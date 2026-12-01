@@ -22,6 +22,7 @@ public class BuilderDb(DbContextOptions<BuilderDb> options) : DbContext(options)
     public DbSet<ScenarioTypeRecord> ScenarioTypes => Set<ScenarioTypeRecord>();
     public DbSet<PublishedScenarioType> PublishedScenarioTypes => Set<PublishedScenarioType>();
     public DbSet<Membership> Memberships => Set<Membership>();
+    public DbSet<Run> Runs => Set<Run>();
 
     /// <summary>SQLite keeps no time zone; every time written is UTC, so read it back as UTC.</summary>
     protected override void ConfigureConventions(ModelConfigurationBuilder configurationBuilder)
@@ -58,5 +59,7 @@ public class BuilderDb(DbContextOptions<BuilderDb> options) : DbContext(options)
             m.Property(x => x.Username).HasColumnName("username").UseCollation("NOCASE");
             m.Property(x => x.Role).HasColumnName("role").HasConversion<string>();
         });
+        // The same shape as RunTable.Prepare's DDL, for the same reason.
+        RunTable.Map(modelBuilder);
     }
 }

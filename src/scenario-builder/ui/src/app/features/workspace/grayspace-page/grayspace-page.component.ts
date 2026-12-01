@@ -14,6 +14,7 @@ import { MeService } from '../../../core/services/me.service';
 import { labelFor } from '../../../shared/labels/question-label';
 import { WorkspaceStore } from '../workspace.store';
 import { EnclaveDiagramComponent } from './enclave-diagram/enclave-diagram.component';
+import { RunsPanelComponent } from './runs-panel/runs-panel.component';
 import { OVERVIEW } from '../topology-page/topology-page.component';
 
 /** One GraySpace decision: what it settles, the Terrain API routes behind it, and the network answers that feed it. */
@@ -43,7 +44,7 @@ const DOCKER_INTERNAL_HOSTS = new Set(['172.17.0.1', 'host.docker.internal', 'ga
 @Component({
   selector: 'app-grayspace-page',
   standalone: true,
-  imports: [RouterLink, DatePipe, JsonPipe, NgTemplateOutlet, EnclaveDiagramComponent],
+  imports: [RouterLink, DatePipe, JsonPipe, NgTemplateOutlet, EnclaveDiagramComponent, RunsPanelComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './grayspace-page.component.html',
   styleUrls: ['./grayspace-page.component.scss']
@@ -78,9 +79,13 @@ export class GraySpacePageComponent {
     { id: 'dns', title: 'DNS and Certificates', decides: 'The enclave’s domains and records, and the certificates its hosts serve.', api: ['GET /capabilities'], answers: [] },
     { id: 'conditions', title: 'Network Conditions', decides: 'Latency, jitter, loss and bandwidth on the base’s links while the instance runs.', api: ['GET /map'], answers: [] },
     {
-      id: 'deploy', title: 'Deploy', decides: 'Check the enclave, plan it, run it as an instance, follow the job, and take it down.',
+      id: 'deploy', title: 'Deploy', decides: 'Check the enclave, plan it, and try an instance of it on the connected deployment. Exercises go under Runs.',
       api: ['POST /enclaves/{slug}/validate', 'PUT /enclaves/{slug}', 'POST /enclaves/{slug}/plan', 'POST /instances', 'GET /instances/{id}', 'GET /jobs/{id}/log',
         'POST /jobs/{id}/cancel', 'POST /jobs/{id}/retry', 'DELETE /instances/{id}'], answers: []
+    },
+    {
+      id: 'runs', title: 'Runs', decides: 'Run the scenario in a GraySpace deployment of its own, with its own core, and remove it all when the run is over.',
+      api: ['POST /deployments', 'PUT /draft', 'POST /deploy', 'DELETE /base?destroy_instances=true', 'DELETE /deployments/{id}'], answers: []
     }
   ];
 
@@ -164,7 +169,7 @@ export class GraySpacePageComponent {
     this.images().filter(i => i.type === 'lxc').sort((a, b) => (a.memory ?? 0) - (b.memory ?? 0))[0] ?? this.images()[0]);
   /** The decisions that edit the enclave: read-only without Edit. Connection and base are an Administrator's, deploy has its own rule. */
   protected edits(decision: string): boolean {
-    return !['connection', 'base', 'deploy'].includes(decision);
+    return !['connection', 'base', 'deploy', 'runs'].includes(decision);
   }
 
   /** Deploy everything runs when nothing else is, and, with no base deployed, only for an admin on a GraySpace that runs base jobs. */

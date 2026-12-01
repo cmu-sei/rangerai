@@ -34,6 +34,11 @@ builder.Services.AddHttpClient(SourceText.WebClient, client => client.Timeout = 
 
 builder.Services.AddHttpClient(GraySpaceClient.Client, client => client.Timeout = TimeSpan.FromSeconds(30));
 builder.Services.AddScoped<GraySpaceClient>();
+// Each run of a scenario is its own GraySpace deployment; the reconciler steps them through deploy and teardown.
+builder.Services.Configure<RunOptions>(builder.Configuration.GetSection(RunOptions.Section));
+builder.Services.AddScoped<RunSteps>();
+builder.Services.AddSingleton<RunReconciler>();
+builder.Services.AddHostedService(sp => sp.GetRequiredService<RunReconciler>());
 
 builder.Services.Configure<ChronicleOptions>(builder.Configuration.GetSection(ChronicleOptions.Section));
 // The Chronicle.Client library calls the API (named HttpClient "chronicle"); ChronicleClient is Scenario Builder's layer over it.
@@ -88,6 +93,7 @@ using (var scope = app.Services.CreateScope())
     db.Database.EnsureCreated();
     // EnsureCreated leaves an existing file alone, so tables added since are made here, idempotently.
     Memberships.Prepare(db);
+    RunTable.Prepare(db);
     if (mode == AuthMode.Local)
         app.Services.GetRequiredService<LocalUsers>().Prepare();
     var scenarioTypes = scope.ServiceProvider.GetRequiredService<ScenarioTypeCatalog>();

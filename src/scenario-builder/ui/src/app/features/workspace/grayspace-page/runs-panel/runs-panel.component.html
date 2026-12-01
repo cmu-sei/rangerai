@@ -1,0 +1,101 @@
+<p class="aside">
+  Each run gets its own GraySpace deployment, with its own core and an instance of this enclave, so one run's injects
+  can't reach another's. Tearing a run down destroys both and removes the deployment.
+</p>
+
+@if (canDeploy()) {
+  <div class="fields start">
+    <label>Name<input class="sb-field" data-testid="run-name" placeholder="the next run number" [value]="name()" (input)="name.set(value($event))" /></label>
+    <label>
+      Core version
+      <select class="sb-field" data-testid="run-core-version" (change)="coreVersion.set(value($event))">
+        <option value="">The connected deployment's</option>
+        @for (v of versions(); track v.name) {
+          <option [value]="v.name" [selected]="v.name === coreVersion()">{{ v.name }}</option>
+        }
+      </select>
+    </label>
+    <label>
+      Scope
+      <select class="sb-field narrow" data-testid="run-core-scope" (change)="coreScope.set(value($event))">
+        <option value="">As connected</option>
+        <option value="tier1">tier1</option>
+        <option value="full">full</option>
+      </select>
+    </label>
+    <button class="sb-button primary end" type="button" data-testid="run-start" [disabled]="!connected() || !!busy()" (click)="start()">Start a run</button>
+  </div>
+}
+
+@if (note(); as n) {
+  <p class="note" role="status" data-testid="run-note">{{ n }}</p>
+}
+
+@if (shown().length) {
+  <ul class="runs" aria-label="Runs">
+    @for (run of shown(); track run.id) {
+      <li [attr.data-testid]="'run-' + run.id">
+        <div class="run-head">
+          <div>
+            <span class="run-name">{{ run.name }}</span>
+            <span class="run-meta">
+              @if (run.deployment) { deployment <code>{{ run.deployment }}</code> · }
+              core {{ run.coreVersion }} ({{ run.coreScope }}) · started by {{ run.startedBy }} {{ run.started | date: 'MMM d HH:mm' }}
+              @if (run.ended) { · ended {{ run.ended | date: 'MMM d HH:mm' }} }
+            </span>
+          </div>
+          <span class="run-state" [class.is-live]="run.state === 'live'" [class.is-halted]="run.halted" data-testid="run-state">
+            {{ label(run) }}@if (run.halted) { (stopped) }@if (isMoving(run)) { … }
+          </span>
+          <span class="buttons">
+            <button class="sb-button ghost" type="button" [attr.aria-expanded]="openId() === run.id" (click)="toggle(run)">Details</button>
+            @if (canDeploy()) {
+              @if (run.halted) {
+                <button class="sb-button" type="button" data-testid="run-retry" [disabled]="!connected() || !!busy()" (click)="retry(run)">Retry</button>
+              }
+              @if (canTearDown(run)) {
+                <button class="sb-button" type="button" data-testid="run-teardown" [disabled]="!connected() || !!busy()" (click)="teardown(run)">Tear down</button>
+              }
+            }
+          </span>
+        </div>
+        @if (run.problem) {
+          <p class="error" data-testid="run-problem">{{ run.problem }}</p>
+        }
+        @if (openId() === run.id) {
+          <div class="run-detail">
+            @if (run.url && run.state !== 'removed') {
+              <p class="aside">GraySpace address for GHOSTS and other apps: <code data-testid="run-url">{{ run.url }}</code></p>
+            }
+            @if (detail(); as d) {
+              @if (d.unavailable) {
+                <p class="aside">{{ d.unavailable }}</p>
+              }
+              @if (d.job; as job) {
+                <p class="aside">{{ job.kind }} job <code>{{ job.id }}</code>: {{ job.state }}@if (job.stage) { at {{ job.stage }} }</p>
+              }
+              @if (d.instance?.hosts?.length) {
+                <ul class="hosts" aria-label="Hosts">
+                  @for (h of d.instance!.hosts!; track h.name) {
+                    <li><code>{{ h.hostname ?? h.name }}</code>@if (h.ip) { {{ h.ip }} }@if (h.public_ip) { · public {{ h.public_ip }} }@if (h.status) { · {{ h.status }} }</li>
+                  }
+                </ul>
+              }
+              @if (d.log) {
+                <pre class="log" aria-label="Run job log">{{ d.log }}</pre>
+              }
+            } @else {
+              <p class="aside">Reading the run's deployment…</p>
+            }
+          </div>
+        }
+      </li>
+    }
+  </ul>
+} @else {
+  <p class="aside" data-testid="runs-empty">No runs @if (removedCount()) { on GraySpace now } @else { yet }.</p>
+}
+
+@if (removedCount()) {
+  <label class="show-removed"><input type="checkbox" [checked]="showRemoved()" (change)="showRemoved.set(checked($event))" /> Show {{ removedCount() }} removed run(s)</label>
+}

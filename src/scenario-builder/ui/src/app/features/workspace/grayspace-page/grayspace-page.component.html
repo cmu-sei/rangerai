@@ -441,6 +441,9 @@
               <ng-container [ngTemplateOutlet]="missing" [ngTemplateOutletContext]="{ part: 'map' }" />
             }
           }
+          @case ('runs') {
+            <app-runs-panel [scenarioId]="store.scenarioId()" [connected]="connected()" [canDeploy]="store.canDeploy()" [versions]="offers()?.versions ?? []" />
+          }
           @case ('deploy') {
             <ol class="steps">
               <li>

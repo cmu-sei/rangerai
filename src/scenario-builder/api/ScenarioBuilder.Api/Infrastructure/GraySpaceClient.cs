@@ -8,18 +8,22 @@ using Microsoft.EntityFrameworkCore;
 namespace ScenarioBuilder.Api.Infrastructure;
 
 /// <summary>A GraySpace call that didn't succeed, as the builder API answers it: a status, a code and a message, and GraySpace's own detail.</summary>
-public sealed class GraySpaceException(int status, string code, string message, JsonNode? detail = null) : Exception(message)
+public sealed class GraySpaceException(int status, string code, string message, JsonNode? detail = null, int? upstream = null) : Exception(message)
 {
     public int Status { get; } = status;
     public string Code { get; } = code;
     public JsonNode? Detail { get; } = detail;
+
+    /// <summary>The status GraySpace answered with; null when it didn't answer, or the call never reached it.</summary>
+    public int? Upstream { get; } = upstream;
 }
 
 /// <summary>
 /// Calls the connected GraySpace's Terrain API (1.7.0 and the enclave-only builds after it) with its token as a bearer. Answers come back as GraySpace wrote
 /// them; a failed call throws <see cref="GraySpaceException"/>. One GraySpace runs several deployments, each a base and
 /// its enclaves: the connection's address is one deployment's base URL (<c>http://host/deployments/abc</c>), which every
-/// call goes under.
+/// call goes under. A run of a scenario has a deployment of its own on the same server, reached with <see cref="In"/>,
+/// and deployments are made and removed with <see cref="AtServer"/>.
 /// </summary>
 public sealed class GraySpaceClient(BuilderDb db, IHttpClientFactory clients)
 {
@@ -27,8 +31,7 @@ public sealed class GraySpaceClient(BuilderDb db, IHttpClientFactory clients)
 
     public async Task<JsonNode?> Json(HttpMethod method, string path, JsonNode? body, CancellationToken ct)
     {
-        var text = await Text(method, path, body, ct);
-        return text.Length == 0 ? null : JsonNode.Parse(text);
+        return Parse(await Text(method, path, body, ct));
     }
 
     public Task<JsonNode?> Get(string path, CancellationToken ct) => Json(HttpMethod.Get, path, null, ct);
@@ -38,6 +41,29 @@ public sealed class GraySpaceClient(BuilderDb db, IHttpClientFactory clients)
         var connection = await Connection(ct);
         return await Send(connection.Url, connection.Token, method, path, body, ct);
     }
+
+    /// <summary>A call to the connected server itself, outside any deployment: to list, create or remove deployments.</summary>
+    public async Task<JsonNode?> AtServer(HttpMethod method, string path, JsonNode? body, CancellationToken ct)
+    {
+        var connection = await Connection(ct);
+        return Parse(await Send(Split(connection.Url).Server, connection.Token, method, path, body, ct));
+    }
+
+    /// <summary>A call to another deployment on the connected server, such as a run's: its routes, by the same token.</summary>
+    public async Task<JsonNode?> In(string deployment, HttpMethod method, string path, JsonNode? body, CancellationToken ct) =>
+        Parse(await TextIn(deployment, method, path, body, ct));
+
+    public async Task<string> TextIn(string deployment, HttpMethod method, string path, JsonNode? body, CancellationToken ct)
+    {
+        var connection = await Connection(ct);
+        return await Send(DeploymentUrl(connection.Url, deployment), connection.Token, method, path, body, ct);
+    }
+
+    /// <summary>The base URL of <paramref name="deployment"/> on the server <paramref name="connected"/> is on.</summary>
+    public static string DeploymentUrl(string connected, string deployment) =>
+        $"{Split(connected).Server}/deployments/{Uri.EscapeDataString(deployment)}";
+
+    private static JsonNode? Parse(string text) => text.Length == 0 ? null : JsonNode.Parse(text);
 
     /// <summary>
     /// Where sites and internet hosts can join the base: GET /attachment-points, as GraySpace wrote it. A GraySpace
@@ -130,10 +156,10 @@ public sealed class GraySpaceClient(BuilderDb db, IHttpClientFactory clients)
         throw status switch
         {
             401 or 403 => new GraySpaceException(StatusCodes.Status502BadGateway, "GRAYSPACE_TOKEN_REJECTED",
-                $"GraySpace at {url} refused the token. An admin reconnects with its GRAYSPACE_API_TOKEN.", detail),
+                $"GraySpace at {url} refused the token. An admin reconnects with its GRAYSPACE_API_TOKEN.", detail, status),
             >= 500 => new GraySpaceException(StatusCodes.Status502BadGateway, "GRAYSPACE_FAILED",
-                $"GraySpace failed: {Describe(detail, status)}", detail),
-            _ => new GraySpaceException(status, "GRAYSPACE_REFUSED", $"GraySpace refused it: {Describe(detail, status)}", detail)
+                $"GraySpace failed: {Describe(detail, status)}", detail, status),
+            _ => new GraySpaceException(status, "GRAYSPACE_REFUSED", $"GraySpace refused it: {Describe(detail, status)}", detail, status)
         };
     }
 

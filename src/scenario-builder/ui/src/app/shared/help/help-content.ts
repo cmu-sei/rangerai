@@ -113,7 +113,8 @@ export const PAGES: Record<PageId, PageHelp> = {
     steps: [
       'An admin connects GraySpace using its deployment URL and API token.',
       'Select Deploy everything to use the current settings, or review the settings individually.',
-      'For a manual deployment, validate and save the enclave, review the plan, then create an instance.'
+      'For a manual deployment, validate and save the enclave, review the plan, then create an instance.',
+      'To run an exercise, start a run under Runs. Each run gets its own GraySpace deployment, and tearing it down removes everything in it.'
     ],
     done: 'An instance is running and its job has finished.',
     notes: ['Settings based on your answers list those answers under From Your Answers.'],

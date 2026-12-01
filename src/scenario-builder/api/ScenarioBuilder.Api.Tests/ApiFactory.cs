@@ -50,6 +50,7 @@ public sealed class ApiFactory : WebApplicationFactory<Program>
         builder.UseSetting("ScenarioTypes:Directory", ScenarioTypesDirectory);
         builder.UseSetting("Libraries:Directory", LibrariesDirectory);
         builder.UseSetting("Chronicle:PublishOnCreate", ChroniclePublishOnCreate ? "true" : "false");
+        builder.UseSetting("Runs:PollSeconds", "0");   // the tests step runs themselves (RunSteps)
         if (Local)
         {
             builder.UseSetting("Authorization:Mode", "Local");

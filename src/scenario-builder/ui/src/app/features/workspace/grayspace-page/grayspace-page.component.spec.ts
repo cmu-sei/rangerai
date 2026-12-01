@@ -84,7 +84,12 @@ async function render(
     baseAction: vi.fn(() => of({ job: { id: 'job-b1' } })),
     destroyBase: vi.fn(() => of([])),
     followBase: vi.fn((): Observable<BaseJobView> => of({})),
-    baseJobAction: vi.fn(() => of({}))
+    baseJobAction: vi.fn(() => of({})),
+    getRuns: vi.fn(() => of([])),
+    getRun: vi.fn(),
+    startRun: vi.fn(),
+    teardownRun: vi.fn(),
+    retryRun: vi.fn()
   };
   TestBed.configureTestingModule({
     providers: [
@@ -142,7 +147,7 @@ describe('GraySpacePageComponent', () => {
     const { root } = await render();
 
     expect(Array.from(root.querySelectorAll('section.decision h2')).map(h => h.textContent?.trim())).toEqual([
-      'Connection', 'Base', 'Enclave', 'Sites and Segments', 'Hosts', 'Role Settings', 'DNS and Certificates', 'Network Conditions', 'Deploy'
+      'Connection', 'Base', 'Enclave', 'Sites and Segments', 'Hosts', 'Role Settings', 'DNS and Certificates', 'Network Conditions', 'Deploy', 'Runs'
     ]);
     const sites = section(root, 'Sites and Segments').querySelector('.answers')!;
     expect(sites.textContent).toContain('IT Network: Corporate services');

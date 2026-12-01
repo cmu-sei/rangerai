@@ -222,3 +222,75 @@ public class Enclave
     public string UpdatedBy { get; set; } = string.Empty;
     public DateTime Updated { get; set; }
 }
+
+/// <summary>Where a run is. Each state's work is done by <c>RunSteps</c>, which moves the run on when it is done.</summary>
+public enum RunState
+{
+    /// <summary>Making the run's own deployment on GraySpace.</summary>
+    Creating,
+
+    /// <summary>Waiting for the deployment's worker, then storing the enclave in it and starting the rollout.</summary>
+    Preparing,
+
+    /// <summary>Following the rollout: the core, then the enclave's instance.</summary>
+    Deploying,
+
+    /// <summary>Built, and running until someone tears it down.</summary>
+    Live,
+
+    /// <summary>Destroying the instance and the core.</summary>
+    TearingDown,
+
+    /// <summary>Removing the empty deployment.</summary>
+    Removing,
+
+    /// <summary>Gone from GraySpace. The row stays as the record of the run.</summary>
+    Removed
+}
+
+/// <summary>
+/// One run of a scenario: its own GraySpace deployment, with its own core and an instance of the scenario's enclave, so
+/// nothing one run does reaches another, and tearing it down removes the deployment and everything in it.
+/// </summary>
+public class Run
+{
+    public int Id { get; set; }
+    public int ScenarioId { get; set; }
+    public string Name { get; set; } = string.Empty;
+
+    /// <summary>The run's GraySpace deployment ID (1-4 lowercase letters and digits); chosen before it is created.</summary>
+    public string Deployment { get; set; } = string.Empty;
+
+    /// <summary>The enclave spec as it was when the run started, stored into the run's deployment.</summary>
+    public string Spec { get; set; } = "{}";
+
+    public string Enclave { get; set; } = string.Empty;
+    public string? EnclaveVersion { get; set; }
+
+    /// <summary>The instance's ID and hostname prefix: the enclave's own, since nothing else shares the deployment.</summary>
+    public string Prefix { get; set; } = string.Empty;
+
+    public string CoreVersion { get; set; } = string.Empty;
+    public string CoreScope { get; set; } = string.Empty;
+
+    public RunState State { get; set; }
+
+    /// <summary>The GraySpace job the run is waiting on: the rollout, or the core's destroy.</summary>
+    public string? JobId { get; set; }
+
+    /// <summary>Why the run hasn't moved on: a GraySpace answer it will try again, or, when halted, a failure it won't.</summary>
+    public string? Problem { get; set; }
+
+    /// <summary>Stopped on a failed job until someone retries it or tears the run down.</summary>
+    public bool Halted { get; set; }
+
+    public string StartedBy { get; set; } = string.Empty;
+    public DateTime Started { get; set; }
+    public DateTime Updated { get; set; }
+
+    /// <summary>Who asked for the teardown, and when; the steps start it at the next state they reach.</summary>
+    public string? TeardownBy { get; set; }
+    public DateTime? TeardownRequested { get; set; }
+
+    public DateTime? Ended { get; set; }
+}

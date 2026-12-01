@@ -6,7 +6,7 @@ import {
 } from '../models/builder.model';
 import {
   BaseJobView, EnclaveAnswer, EnclaveView, FollowView, GraySpaceOffers, GraySpaceStatus, GsPreflight, GsPutEnclaveResult, GsValidateResult,
-  EnclaveSpec
+  EnclaveSpec, RunDetail, RunView
 } from '../models/grayspace.model';
 import { apiUrl } from './address';
 
@@ -273,6 +273,33 @@ export class BuilderApiService {
 
   jobAction(id: number, action: 'cancel' | 'retry'): Observable<EnclaveAnswer> {
     return this.http.post<EnclaveAnswer>(`${this.base}/scenarios/${id}/enclave/job/${action}`, null);
+  }
+
+  /** The scenario's runs, newest first; removed ones stay as their record. */
+  getRuns(id: number): Observable<RunView[]> {
+    return this.http.get<RunView[]>(`${this.base}/scenarios/${id}/runs`);
+  }
+
+  getRun(id: number, runId: number): Observable<RunDetail> {
+    return this.http.get<RunDetail>(`${this.base}/scenarios/${id}/runs/${runId}`);
+  }
+
+  /**
+   * Starts a run in a GraySpace deployment of its own: the draft is saved first, then deployed there with a core.
+   * Left empty, the name is the next run number and the core is the connected deployment's.
+   */
+  startRun(id: number, name: string, coreVersion: string, coreScope: string): Observable<RunView> {
+    return this.http.post<RunView>(`${this.base}/scenarios/${id}/runs`, { name: name || null, coreVersion: coreVersion || null, coreScope: coreScope || null });
+  }
+
+  /** Tears the run down: its instance and core are destroyed, then its deployment removed. */
+  teardownRun(id: number, runId: number): Observable<RunView> {
+    return this.http.delete<RunView>(`${this.base}/scenarios/${id}/runs/${runId}`);
+  }
+
+  /** A run halted on a failed rollout or destroy carries on from there. */
+  retryRun(id: number, runId: number): Observable<RunView> {
+    return this.http.post<RunView>(`${this.base}/scenarios/${id}/runs/${runId}/retry`, null);
   }
 }
 

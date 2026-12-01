@@ -71,3 +71,43 @@ enclave. The deprecated slice names went with them, so the API now uses only the
 
 None of this was checked against the new build's OpenAPI document: its routes need a token. The routes and spec fields
 come from the GraySpace web app's code and the 1.7.0 document, where the enclave names were already the current ones.
+
+## Runs: A Deployment per Exercise
+
+2026-12-01. Every scenario used to deploy into the one deployment an admin connects, so one exercise's injects could
+reach another's, and tearing down left the core behind. Now each **run** of a scenario gets a GraySpace deployment of
+its own. GraySpace needed no change: its control plane already creates and removes deployments.
+
+- **The connected deployment is the workbench.** Offers, drafting, validate, save, plan and the Deploy section's trial
+  instance stay on it. A run never deploys there.
+- **Starting a run** (`POST /api/scenarios/{id}/runs`, a Deployer) saves the draft to the connected deployment, which
+  checks it and gives it a version, and records the run with that spec. Its core is the connected deployment's version
+  and scope, or the first shipped version at tier1 when none is deployed; the request can name another. Its instance
+  takes the enclave's own prefix: nothing else shares the deployment.
+- **The run steps** (`RunSteps`, run by the `RunReconciler` background service every `Runs:PollSeconds`, 5 by default,
+  and at once when an endpoint wakes it) move each run on, one GraySpace call at a time, so a restart or a GraySpace that
+  stops answering only pauses it, and a teardown finishes with nobody on the page:
+  1. *Creating*: `POST /api/v1/deployments` at the server's root, with an ID of `r` and three letters or digits and
+     the description `Scenario Builder run {id}`. The ID is recorded first; a taken ID (409) is tried again with
+     another, unless the deployment has the run's description, when the create's answer was lost.
+  2. *Preparing*: while the new worker starts, GraySpace answers 503, kept as the run's problem. Then
+     `PUT /enclaves/{slug}` (enclaves are stored per deployment), `PUT /draft` with the core and one instance, and
+     `POST /deploy`. A rollout already there is the run's own, picked up rather than started again.
+  3. *Deploying*: the rollout job, to *Live*.
+  4. *Tearing down* (`DELETE /api/scenarios/{id}/runs/{runId}`): a rollout still going is cancelled. While the core is
+     deployed or instances are live, `DELETE /base?destroy_instances=true` (a draft can't remove a core: its null core
+     keeps the deployed one), and its last job, the core's, is followed.
+  5. *Removing*: `DELETE /api/v1/deployments/{id}`, refused while anything is deployed (then back to 4); 404 is gone
+     already. *Removed* keeps the row as the run's record.
+- **Failures:** a GraySpace answer that may change is the run's `problem`, tried again. A failed or cancelled rollout,
+  or a failed destroy, **halts** the run: `POST .../retry` retries the rollout from the stage it failed at, or starts the
+  destroy again; a teardown carries on from a halted run too.
+- **The connection** can't be disconnected, or moved to another server, while any run has a deployment on it
+  (409 `RUNS_ON_GRAYSPACE`): the steps couldn't tear them down.
+- **Table:** `runs`, made at startup in a file from before it, as `memberships` is.
+- **Page:** the Runs section of Deploy to GraySpace lists the runs (removed ones on request), starts one with a name and
+  a core, polls every 3 s while one moves, opens one for its deployment's address (what GHOSTS takes as its GraySpace
+  address), job, hosts and log, and retries or tears it down.
+
+Not yet: As Built relays to Chronicle only for the connected deployment's instance, not a run's; and a run has no
+Player view (`player` in the draft).

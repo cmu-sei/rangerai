@@ -42,7 +42,7 @@ Documents can be made at any stage. While a scenario has open findings, each doc
 
 ## Topology and Deploy
 
-A scenario type with a range has a Topology page. **Deploy to GraySpace** connects to a GraySpace, shows what it offers (its base, attachment points, images and roles), and builds and deploys the scenario's sites, segments and hosts. An Updraft screen shows a read-only preview of what Updraft offers, but isn't connected yet. Crucible is a stub. This is where [Range Automation](../range-automation.md) begins.
+A scenario type with a range has a Topology page. **Deploy to GraySpace** connects to a GraySpace, shows what it offers (its base, attachment points, images and roles), and builds and deploys the scenario's sites, segments and hosts. Each **run** of the scenario, such as one exercise, gets a GraySpace deployment of its own, with its own core and an instance of the enclave, so one run's injects can't reach another's; tearing the run down destroys both and removes the deployment. An Updraft screen shows a read-only preview of what Updraft offers, but isn't connected yet. Crucible is a stub. This is where [Range Automation](../range-automation.md) begins.
 
 ## Models
 

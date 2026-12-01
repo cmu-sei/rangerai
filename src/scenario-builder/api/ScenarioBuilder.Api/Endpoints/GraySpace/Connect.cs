@@ -14,7 +14,7 @@ public record ConnectGraySpace(string? Url, string? Token);
 /// PUT /grayspace — an admin connects GraySpace, or moves it, by its address and its GRAYSPACE_API_TOKEN. The address is
 /// a deployment's base URL (<c>http://grayspace.local:8080/deployments/abc</c>); given the server's alone, it becomes
 /// its default deployment's. They are saved only once GraySpace answers GET /deployments/{id} with them, which it does
-/// with or without a deployed base.
+/// with or without a deployed base. It can't move to another server while runs have deployments on this one.
 /// </summary>
 public class ConnectEndpoint : IEndpoint
 {
@@ -41,6 +41,8 @@ public class ConnectEndpoint : IEndpoint
                 await grayspace.Check(url, token, ct);
 
                 var connection = await db.GraySpaceConnections.FirstOrDefaultAsync(ct);
+                if (connection is not null && !SameServer(connection.Url, url) && await Runs.RunRules.Active(db, ct) is { Count: > 0 } active)
+                    return Runs.RunRules.ActiveRuns(active, "move GraySpace to another server");
                 if (connection is null)
                     db.GraySpaceConnections.Add(connection = new GraySpaceConnection());
                 connection.Url = url;
@@ -51,6 +53,9 @@ public class ConnectEndpoint : IEndpoint
                 return Results.Ok(GraySpaceView.From(connection, answering: true));
             })
             .Requires(Need.Administrator).AddEndpointFilter<GraySpaceFilter>().WithTags(tag);
+
+    private static bool SameServer(string a, string b) =>
+        string.Equals(GraySpaceClient.Split(a).Server, GraySpaceClient.Split(b).Server, StringComparison.OrdinalIgnoreCase);
 
     /// <summary>The address without a trailing slash or /api/v1, which every call adds.</summary>
     private static string Address(string url)
