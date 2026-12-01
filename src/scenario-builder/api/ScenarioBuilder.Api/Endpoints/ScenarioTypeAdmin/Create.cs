@@ -35,5 +35,5 @@ public class CreateEndpoint : IEndpoint
                 await db.SaveChangesAsync(ct);
                 return Results.Created($"/api/admin/scenario-types/{id}", await ScenarioTypeViews.Detail(db, row, ct));
             })
-            .AddEndpointFilter<AdminOnly>().WithTags(tag);
+            .Requires(Need.Administrator).WithTags(tag);
 }

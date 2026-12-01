@@ -39,7 +39,7 @@ public class AddUrlEndpoint : IEndpoint
                     var name = !string.IsNullOrWhiteSpace(body.Name) ? body.Name.Trim() : title ?? (url.Host + url.AbsolutePath).TrimEnd('/');
                     return await SourceRules.Save(db, scenario, caller, SourceKind.Url, name, url.ToString(), text, ct);
                 })
-            .WithTags(tag);
+            .Requires(Need.EditScenario).WithTags(tag);
 
     private static async Task<(string Text, string? Title)> Fetch(HttpClient client, Uri url, CancellationToken ct)
     {

@@ -325,6 +325,19 @@ public sealed class ChronicleClient
     public async Task<RunStarted> RunSubscriberAsync(string chronicleId, string subscriberId, CancellationToken ct = default) =>
         Read<RunStarted>(await Send(HttpMethod.Post, $"{Path(chronicleId)}/subscribers/{Uri.EscapeDataString(subscriberId)}/run", null, ct, retry: false), Lenient)!;
 
+    // ---- Members ----
+
+    /// <summary>
+    /// Names who may read the record, and how far: each person's rung (<c>designer</c>, <c>excon</c> or <c>participant</c>).
+    /// It replaces the members the record had. Chronicle takes it from Integration callers, such as an app publishing a
+    /// scenario on its authors' behalf.
+    /// </summary>
+    public async Task SetMembersAsync(string chronicleId, IEnumerable<ChronicleMember> members, CancellationToken ct = default)
+    {
+        var body = new JsonArray([.. members.Select(m => (JsonNode)new JsonObject { ["username"] = m.Username, ["rung"] = m.Rung })]);
+        await Send(HttpMethod.Put, $"{Path(chronicleId)}/members", body.ToJsonString(), ct);
+    }
+
     // ---- Plumbing ----
 
     private Entry? Typed(RawEntry raw)

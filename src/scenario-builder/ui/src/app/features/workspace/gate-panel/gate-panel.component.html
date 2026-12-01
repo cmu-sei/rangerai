@@ -4,7 +4,9 @@
       <span class="text">The last stage is complete.</span>
     } @else {
       <span class="text">Every question is answered.</span>
-      <button class="sb-button primary" type="button" (click)="advance.emit()">Open the next stage</button>
+      @if (canAdvance()) {
+        <button class="sb-button primary" type="button" (click)="advance.emit()">Open the next stage</button>
+      }
     }
   } @else if (gate().findings.length) {
     <span class="text">

@@ -28,5 +28,5 @@ public class ReuseEndpoint : IEndpoint
                 await db.SaveChangesAsync(ct);
                 return Results.Ok(new EnclaveAnswer(EnclaveView.From(enclave), detail));
             })
-            .AddEndpointFilter<GraySpaceFilter>().WithTags(tag);
+            .AddEndpointFilter<GraySpaceFilter>().Requires(Need.EditScenario).WithTags(tag);
 }

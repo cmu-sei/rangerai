@@ -12,6 +12,8 @@ import { Gate } from '../../../core/models/builder.model';
 export class GatePanelComponent {
   readonly gate = input.required<Gate>();
   readonly lastStage = input(false);
+  /** Only owners and editors open the next stage. */
+  readonly canAdvance = input(true);
   readonly advance = output<void>();
 
   /** Open questions are counted, not listed: each one is already a row below. */

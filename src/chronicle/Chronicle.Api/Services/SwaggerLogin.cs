@@ -13,6 +13,7 @@ namespace Chronicle.Api.Services;
 public static class SwaggerLogin
 {
     private const string Scheme = "keycloak";
+    private const string ApiKeyScheme = "apiKey";
 
     /// <summary>The OpenAPI document says every operation takes Keycloak's OAuth2 code flow.</summary>
     public static OpenApiOptions AddKeycloakSecurity(this OpenApiOptions options, LoginOptions login)
@@ -36,6 +37,26 @@ public static class SwaggerLogin
             };
             document.Security ??= [];
             document.Security.Add(new OpenApiSecurityRequirement { [new OpenApiSecuritySchemeReference(Scheme, document)] = ["openid", "profile"] });
+            return Task.CompletedTask;
+        });
+        return options;
+    }
+
+    /// <summary>The OpenAPI document says an operation also takes an API key from Authorization:ApiKeys, as a bearer token.</summary>
+    public static OpenApiOptions AddApiKeySecurity(this OpenApiOptions options)
+    {
+        options.AddDocumentTransformer((document, _, _) =>
+        {
+            document.Components ??= new OpenApiComponents();
+            document.Components.SecuritySchemes ??= new Dictionary<string, IOpenApiSecurityScheme>();
+            document.Components.SecuritySchemes[ApiKeyScheme] = new OpenApiSecurityScheme
+            {
+                Type = SecuritySchemeType.Http,
+                Scheme = "bearer",
+                Description = "An API key from Authorization:ApiKeys."
+            };
+            document.Security ??= [];
+            document.Security.Add(new OpenApiSecurityRequirement { [new OpenApiSecuritySchemeReference(ApiKeyScheme, document)] = [] });
             return Task.CompletedTask;
         });
         return options;

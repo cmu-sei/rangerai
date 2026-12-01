@@ -23,5 +23,5 @@ public class DiscardEndpoint : IEndpoint
                 proposal.Decided = DateTime.UtcNow;
                 await db.SaveChangesAsync(ct);
                 return Results.Ok(ProposalView.From(proposal));
-            }).WithTags(tag);
+            }).Requires(Need.EditScenario).WithTags(tag);
 }

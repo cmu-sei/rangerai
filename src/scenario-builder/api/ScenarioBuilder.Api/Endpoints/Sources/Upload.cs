@@ -37,5 +37,5 @@ public class UploadEndpoint : IEndpoint
                     ? ErrorResults.Unsupported("SOURCE_UNSUPPORTED", $"{name} isn't a type the builder reads. It reads {string.Join(", ", SourceText.FileTypes)}.")
                     : await SourceRules.Save(db, scenario, caller, SourceKind.File, name, name, text, ct);
             })
-            .WithTags(tag);
+            .Requires(Need.EditScenario).WithTags(tag);
 }

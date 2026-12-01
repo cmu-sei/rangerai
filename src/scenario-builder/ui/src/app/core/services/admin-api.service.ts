@@ -2,7 +2,7 @@ import { Injectable, inject } from '@angular/core';
 import { HttpClient, HttpHeaders } from '@angular/common/http';
 import { Observable, map } from 'rxjs';
 import {
-  ScenarioType, ScenarioTypeAdminSummary, ScenarioTypeDetail, ScenarioTypeVersionView, LibraryDetail, LibraryDraft, LibrarySummary, PreviewRequest, VersionView
+  LocalUser, ScenarioType, ScenarioTypeAdminSummary, ScenarioTypeDetail, ScenarioTypeVersionView, LibraryDetail, LibraryDraft, LibrarySummary, PreviewRequest, VersionView
 } from '../models/builder.model';
 
 /** What a new scenario type starts from: its name, what it is, and the scenario type it copies, if any. */
@@ -13,11 +13,30 @@ export interface NewScenarioType {
   basedOn?: string;
 }
 
-/** The admin API: template libraries, scenario types and the template preview. The API refuses anyone not listed as an admin. */
+/** The admin API: template libraries, scenario types, the template preview and Local mode's users. The API refuses anyone but an Administrator. */
 @Injectable({ providedIn: 'root' })
 export class AdminApiService {
   private readonly http = inject(HttpClient);
   private readonly base = '/api/admin';
+
+  /** Local mode's users. */
+  users(): Observable<LocalUser[]> {
+    return this.http.get<LocalUser[]>('/api/users');
+  }
+
+  createUser(user: { username: string; password: string; displayName?: string; roles: string[] }): Observable<LocalUser> {
+    return this.http.post<LocalUser>('/api/users', user);
+  }
+
+  /** Changes what's given: the display name, the roles, or whether the user is disabled. */
+  updateUser(username: string, change: { displayName?: string; roles?: string[]; disabled?: boolean }): Observable<LocalUser> {
+    return this.http.put<LocalUser>(`/api/users/${encodeURIComponent(username)}`, change);
+  }
+
+  /** Sets a user's password; it unlocks them and ends their sessions. */
+  resetPassword(username: string, password: string): Observable<void> {
+    return this.http.post<void>(`/api/users/${encodeURIComponent(username)}/password`, { password });
+  }
 
   libraries(): Observable<LibrarySummary[]> {
     return this.http.get<LibrarySummary[]>(`${this.base}/libraries`);

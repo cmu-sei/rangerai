@@ -7,16 +7,25 @@ using ScenarioBuilder.Api.Infrastructure;
 
 namespace ScenarioBuilder.Api.Endpoints.Auth;
 
-/// <summary>GET /auth/login?returnUrl= — a browser navigation, not a call: off to Keycloak, then back to returnUrl signed in. Without a login configured, straight back.</summary>
+/// <summary>
+/// GET /auth/login?returnUrl= — a browser navigation, not a call: off to Keycloak, or to the UI's sign-in form in Local
+/// mode, then back to returnUrl signed in. Without a login configured, straight back.
+/// </summary>
 public class SignInEndpoint : IEndpoint
 {
     public RouteHandlerBuilder Register(RouteGroupBuilder group, string tag) =>
-        group.MapGet("/auth/login", (string? returnUrl, IOptions<LoginOptions> login) =>
+        group.MapGet("/auth/login", async (string? returnUrl, HttpContext http, IOptions<LoginOptions> login) =>
             {
                 var target = Login.LocalPath(returnUrl);
-                return login.Value.Active
-                    ? Results.Challenge(new AuthenticationProperties { RedirectUri = target }, [OpenIdConnectDefaults.AuthenticationScheme])
-                    : Results.LocalRedirect(target);
+                if (login.Value.CurrentMode == AuthMode.Keycloak && !await Login.KeycloakReachable(http))
+                    return Results.Json(new ApiError("KEYCLOAK_UNAVAILABLE", "Keycloak can't be reached to sign you in. Try again in a moment."),
+                        statusCode: StatusCodes.Status503ServiceUnavailable);
+                return login.Value.CurrentMode switch
+                {
+                    AuthMode.Keycloak => Results.Challenge(new AuthenticationProperties { RedirectUri = target }, [OpenIdConnectDefaults.AuthenticationScheme]),
+                    AuthMode.Local => Results.LocalRedirect($"/login?returnUrl={Uri.EscapeDataString(target)}"),
+                    _ => Results.LocalRedirect(target)
+                };
             })
             .AllowAnonymous()
             .ExcludeFromDescription();

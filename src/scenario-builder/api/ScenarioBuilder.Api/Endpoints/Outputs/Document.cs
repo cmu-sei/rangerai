@@ -41,5 +41,5 @@ public class DocumentEndpoint : IEndpoint
                     http.Response.Headers.ContentSecurityPolicy = Rendering.Policy;
                     return Results.File(Encoding.UTF8.GetBytes(TemplateRenderer.Page(spec, input, text)), "text/html; charset=utf-8", $"{name}.html");
                 })
-            .WithTags(tag);
+            .Requires(Need.ReadScenario).WithTags(tag);
 }

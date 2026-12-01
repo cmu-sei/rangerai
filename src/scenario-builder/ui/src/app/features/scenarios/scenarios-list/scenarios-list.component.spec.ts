@@ -1,8 +1,10 @@
+import { signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { HttpErrorResponse } from '@angular/common/http';
 import { Router, provideRouter } from '@angular/router';
 import { of, throwError } from 'rxjs';
-import { ScenarioSummary } from '../../../core/models/builder.model';
+import { Me, ScenarioSummary } from '../../../core/models/builder.model';
+import { MeService } from '../../../core/services/me.service';
 import { BuilderApiService } from '../../../core/services/builder-api.service';
 import { ScenariosListComponent } from './scenarios-list.component';
 
@@ -12,10 +14,10 @@ const scenario = (id: number, name: string, extra: Partial<ScenarioSummary> = {}
 });
 
 const harbor = scenario(1, 'Harbor Blackout', { stage: 2, updated: '2026-10-30T09:00:00Z' });
-const rail = scenario(2, 'Rail Freeze', { owner: 'lee', stage: 1, updated: '2026-10-20T09:00:00Z' });
+const rail = scenario(2, 'Rail Freeze', { owner: 'lee', stage: 1, updated: '2026-10-20T09:00:00Z', yourRole: 'Owner' });
 const old = scenario(3, 'Old Drill', { archived: true, updated: '2026-09-01T09:00:00Z' });
 
-async function render() {
+async function render(me: Me = { user: 'dev', admin: true, roles: ['Administrator'], permissions: ['Administer', 'CreateScenarios', 'SeeAllScenarios', 'DeployAny'] }) {
   const api = {
     getScenarios: vi.fn(() => of([rail, harbor, old])),
     getScenarioTypes: () => of([
@@ -26,7 +28,9 @@ async function render() {
     createScenario: vi.fn(() => of(scenario(9, 'New One'))),
     archive: vi.fn((id: number, archived: boolean) => of({ ...[harbor, rail, old].find(s => s.id === id)!, archived }))
   };
-  TestBed.configureTestingModule({ providers: [provideRouter([]), { provide: BuilderApiService, useValue: api }] });
+  TestBed.configureTestingModule({
+    providers: [provideRouter([]), { provide: BuilderApiService, useValue: api }, { provide: MeService, useValue: { me: signal(me) } }]
+  });
   const fixture = TestBed.createComponent(ScenariosListComponent);
   await fixture.whenStable();
   return { fixture, api, root: fixture.nativeElement as HTMLElement };
@@ -138,5 +142,23 @@ describe('ScenariosListComponent', () => {
     await fixture.whenStable();
 
     expect(navigate).toHaveBeenCalledWith(['/scenarios', 9, 'context']);
+  });
+
+  it("hides Create and Archive from someone who can't do either", async () => {
+    const { root } = await render({ user: 'pat', admin: false, roles: [], permissions: [] });
+    expect(root.querySelector('form.create')).toBeNull();
+    const harbor = Array.from(root.querySelectorAll('tbody tr')).find(r => r.textContent?.includes('Harbor Blackout'))!;
+    expect(button(harbor, 'Archive')).toBeFalsy();
+  });
+
+  it('marks the scenarios the person owns, and lets them archive those', async () => {
+    const { root } = await render({ user: 'lee', admin: false, roles: ['Content Developer'], permissions: ['CreateScenarios'] });
+    expect(root.querySelector('form.create')).not.toBeNull();
+    const rail = Array.from(root.querySelectorAll('tbody tr')).find(r => r.textContent?.includes('Rail Freeze'))!;
+    expect(rail.querySelector('.pill.role')!.textContent).toBe('Owner');
+    expect(button(rail, 'Archive')).not.toBeNull();
+    const harbor = Array.from(root.querySelectorAll('tbody tr')).find(r => r.textContent?.includes('Harbor Blackout'))!;
+    expect(harbor.querySelector('.pill.role')).toBeNull();
+    expect(button(harbor, 'Archive')).toBeFalsy();
   });
 });

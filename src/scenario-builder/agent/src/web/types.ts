@@ -31,6 +31,8 @@ export interface WebAgentOptions {
   scenarioId: number;
   /** A model id from the API's list; the first one when absent or unknown. */
   model?: string;
+  /** The person can read the scenario but not change it: the agent only reads, and says so. */
+  readOnly?: boolean;
 }
 
 export type WebAgentEvent =

@@ -29,5 +29,5 @@ public class FollowEndpoint : IEndpoint
                     await relay.Followed(scenario.Slug, EnclaveRules.Spec(enclave), enclave.Version, instance, job, ct);
                 return Results.Ok(new FollowView(EnclaveView.From(enclave), instance, job, log));
             })
-            .AddEndpointFilter<GraySpaceFilter>().WithTags(tag);
+            .AddEndpointFilter<GraySpaceFilter>().Requires(Need.ReadScenario).WithTags(tag);
 }

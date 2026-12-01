@@ -25,7 +25,9 @@ async function render(found: ScenarioTypeUpdatePlan, user = 'dev') {
   const store = {
     scenarioId: signal(7),
     scenarioType: signal({ id: 'red-team-dream', version: found.from, name: 'Red Team Dream', stages: [], drafts: [] } as ScenarioType),
-    progress: signal({ scenarioTypeVersion: found.from } as Progress)
+    progress: signal({ scenarioTypeVersion: found.from } as Progress),
+    yourRole: signal(user === found.owner ? 'Owner' : null),
+    canOwn: signal(user === found.owner)
   };
   TestBed.configureTestingModule({
     providers: [

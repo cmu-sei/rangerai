@@ -1,7 +1,7 @@
 import { Injectable, inject } from '@angular/core';
 import { HttpClient, HttpErrorResponse } from '@angular/common/http';
-import { Observable } from 'rxjs';
-import { Audience, ChronicleRecord, ChronicleSummary, Entry, StreamEvent } from './chronicle.model';
+import { Observable, map } from 'rxjs';
+import { Audience, ChronicleRecord, ChronicleSummary, Entry, LocalUser, Member, StreamEvent } from './chronicle.model';
 
 @Injectable({ providedIn: 'root' })
 export class ChronicleApiService {
@@ -19,6 +19,44 @@ export class ChronicleApiService {
   /** One event, as an audience may see it. */
   getChronicle(id: string, audience: Audience): Observable<ChronicleRecord> {
     return this.http.get<ChronicleRecord>(`/api/chronicles/${encodeURIComponent(id)}`, { params: { audience } });
+  }
+
+  /** The caller's rung on an event: the highest audience they may read it as. Null if the API didn't say. */
+  rungOf(id: string): Observable<Audience | null> {
+    return this.http
+      .get(`/api/chronicles/${encodeURIComponent(id)}`, { params: { audience: 'participant' }, observe: 'response' })
+      .pipe(map(response => (response.headers.get('X-Chronicle-Rung') as Audience | null) ?? null));
+  }
+
+  /** An event's members and their rungs. For Designers. */
+  members(id: string): Observable<Member[]> {
+    return this.http.get<Member[]>(`/api/chronicles/${encodeURIComponent(id)}/members`);
+  }
+
+  /** Adds a member, or moves one to another rung. */
+  setMember(id: string, username: string, rung: Audience): Observable<Member> {
+    return this.http.put<Member>(`/api/chronicles/${encodeURIComponent(id)}/members/${encodeURIComponent(username)}`, { rung });
+  }
+
+  removeMember(id: string, username: string): Observable<void> {
+    return this.http.delete<void>(`/api/chronicles/${encodeURIComponent(id)}/members/${encodeURIComponent(username)}`);
+  }
+
+  /** Local mode's users, for Administrators. */
+  users(): Observable<LocalUser[]> {
+    return this.http.get<LocalUser[]>('/api/users');
+  }
+
+  addUser(user: { username: string; password: string; displayName?: string; roles: string[] }): Observable<LocalUser> {
+    return this.http.post<LocalUser>('/api/users', user);
+  }
+
+  updateUser(username: string, change: { displayName?: string; roles?: string[]; disabled?: boolean }): Observable<LocalUser> {
+    return this.http.put<LocalUser>(`/api/users/${encodeURIComponent(username)}`, change);
+  }
+
+  resetPassword(username: string, password: string): Observable<void> {
+    return this.http.post<void>(`/api/users/${encodeURIComponent(username)}/password`, { password });
   }
 
   /**
@@ -46,6 +84,8 @@ export class ChronicleApiService {
 /** Words for a failed call. */
 export function errorMessage(error: unknown): string {
   if (error instanceof HttpErrorResponse) {
+    const detail = (error.error as { detail?: string } | null)?.detail;
+    if (detail && error.status !== 404) return detail;
     if (error.status === 0) return 'The Chronicle API is not reachable.';
     if (error.status === 404) return 'There is no such event.';
     return `The API answered HTTP ${error.status}.`;

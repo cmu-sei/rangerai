@@ -1,4 +1,5 @@
-import { ChangeDetectionStrategy, Component, inject, input } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, inject, input } from '@angular/core';
+import { can } from '../../../core/services/access';
 import { RouterLink, RouterLinkActive } from '@angular/router';
 import { MeService } from '../../../core/services/me.service';
 import { HelpService } from '../../help/help.service';
@@ -27,7 +28,7 @@ import { ProfileMenuComponent } from '../profile-menu/profile-menu.component';
       }
       <div class="page"><ng-content /></div>
       <div class="tools">
-        @if (me()?.admin) {
+        @if (administer()) {
           <a class="admin" routerLink="/admin" routerLinkActive="active">Admin</a>
         }
         <button type="button" class="guide" data-tour="guide" title="Guide (?)" [attr.aria-expanded]="help.open()" (click)="help.toggle()">
@@ -83,5 +84,6 @@ import { ProfileMenuComponent } from '../profile-menu/profile-menu.component';
 export class TopBarComponent {
   readonly crumb = input<string | null>(null);
   protected readonly me = inject(MeService).me;
+  protected readonly administer = computed(() => can(this.me(), 'Administer'));
   protected readonly help = inject(HelpService);
 }

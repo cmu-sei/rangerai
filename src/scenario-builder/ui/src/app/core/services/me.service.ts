@@ -3,22 +3,30 @@ import { HttpClient, HttpErrorResponse } from '@angular/common/http';
 import { firstValueFrom } from 'rxjs';
 import { Me } from '../models/builder.model';
 
-/** Who is at the keyboard (the Keycloak session's user, or the auth proxy's), read once before the app renders. Null if the API can't say. */
+/** The header the API puts on a 401 for want of a session: Local or Keycloak. */
+export const AUTH_MODE_HEADER = 'X-Auth-Mode';
+
+/** Who is at the keyboard (the session's user, or the auth proxy's), read once before the app renders. Null if the API can't say. */
 @Injectable({ providedIn: 'root' })
 export class MeService {
   private readonly http = inject(HttpClient);
   readonly me = signal<Me | null>(null);
 
   /**
-   * Run by the app initializer, so nothing renders until it's known who is signed in. Without a session the sign-in
-   * interceptor is already on its way to Keycloak, so this never settles and the page never shows; any other failure
-   * lets the app start, and its pages say what's wrong.
+   * Run by the app initializer, so nothing renders until it's known who is signed in. Without a Keycloak session the
+   * sign-in interceptor is already on its way to Keycloak, so this never settles and the page never shows. Without a
+   * Local session the app starts signed out, and the sign-in guard shows the sign-in form. Any other failure lets the
+   * app start, and its pages say what's wrong.
    */
   load(): Promise<void> {
     return firstValueFrom(this.http.get<Me>('/api/me')).then(
       me => this.me.set(me),
       (error: unknown) => {
-        if (error instanceof HttpErrorResponse && error.status === 401) return new Promise<void>(() => {});
+        if (error instanceof HttpErrorResponse && error.status === 401) {
+          if (error.headers.get(AUTH_MODE_HEADER) !== 'Local') return new Promise<void>(() => {});
+          this.me.set({ user: '', admin: false, signedIn: false, mode: 'Local', roles: [], permissions: [] });
+          return undefined;
+        }
         this.me.set(null);
         return undefined;
       }

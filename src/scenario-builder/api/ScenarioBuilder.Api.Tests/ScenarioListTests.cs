@@ -31,10 +31,12 @@ public class ScenarioListTests
     [Fact]
     public async Task Only_the_owner_as_a_person_archives_a_scenario()
     {
-        using var factory = new ApiFactory();
+        using var factory = new ApiFactory { Local = true };
         var owner = factory.Client();
         var id = await CreateScenario(owner);
 
+        // lee is an Editor: sees it, but doesn't own it.
+        (await owner.PutAsJsonAsync($"/api/scenarios/{id}/members/lee", new { role = "Editor" })).EnsureSuccessStatusCode();
         Assert.Equal("NOT_OWNER", await Code(await Archive(factory.Client(user: "lee"), id, true)));
         var byAgent = await Archive(factory.Client(agent: true), id, true);
         Assert.Equal(HttpStatusCode.Forbidden, byAgent.StatusCode);
@@ -52,10 +54,12 @@ public class ScenarioListTests
     [Fact]
     public async Task Only_the_owner_as_a_person_renames_a_scenario_and_its_slug_stays()
     {
-        using var factory = new ApiFactory();
+        using var factory = new ApiFactory { Local = true };
         var owner = factory.Client();
         var id = await CreateScenario(owner);
 
+        // lee is an Editor: sees it, but doesn't own it.
+        (await owner.PutAsJsonAsync($"/api/scenarios/{id}/members/lee", new { role = "Editor" })).EnsureSuccessStatusCode();
         Assert.Equal("NOT_OWNER", await Code(await Rename(factory.Client(user: "lee"), id, "Taken")));
         Assert.Equal("AGENT_CANNOT_DECIDE", await Code(await Rename(factory.Client(agent: true), id, "Taken")));
         Assert.Equal("NAME_REQUIRED", await Code(await Rename(owner, id, "  ")));

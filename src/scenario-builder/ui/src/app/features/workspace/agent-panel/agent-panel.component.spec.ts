@@ -20,10 +20,12 @@ function stubAgent(busy: boolean, delegated = false) {
   };
 }
 
-async function render(busy: boolean, delegated = false) {
+async function render(busy: boolean, delegated = false, edit = true) {
   const agent = stubAgent(busy, delegated);
   TestBed.overrideComponent(AgentPanelComponent, { set: { providers: [{ provide: AgentService, useValue: agent }] } });
-  TestBed.configureTestingModule({ providers: [{ provide: WorkspaceStore, useValue: { scenarioId: () => 1 } }] });
+  TestBed.configureTestingModule({
+    providers: [{ provide: WorkspaceStore, useValue: { scenarioId: () => 1, progress: signal({}), canEdit: signal(edit), canOwn: signal(edit) } }]
+  });
   const fixture = TestBed.createComponent(AgentPanelComponent);
   await fixture.whenStable();
   return { fixture, agent };
@@ -62,5 +64,17 @@ describe('AgentPanelComponent', () => {
     const { fixture } = await render(false, false);
 
     expect(button(fixture.nativeElement, 'Take back control')).toBeUndefined();
+  });
+
+  it('starts an agent that only reads for someone who can\'t change the scenario, and offers no interview', async () => {
+    const { fixture, agent } = await render(false, true, false);
+    const root = fixture.nativeElement as HTMLElement;
+    expect(agent.start).toHaveBeenCalledWith(1, true);
+    expect(button(root, 'Take back control')).toBeUndefined();
+  });
+
+  it('starts the full agent for an owner or editor', async () => {
+    const { agent } = await render(false);
+    expect(agent.start).toHaveBeenCalledWith(1, false);
   });
 });

@@ -22,5 +22,5 @@ public class BaseActionEndpoint : IEndpoint
                 var request = action == "deploy" ? new JsonObject { ["version"] = body?.Version, ["scope"] = body?.Scope } : new JsonObject();
                 return Results.Ok(await grayspace.Json(HttpMethod.Post, $"base/{action}", request, ct));
             })
-            .AddEndpointFilter<AdminOnly>().AddEndpointFilter<GraySpaceFilter>().WithTags(tag);
+            .Requires(Need.Administrator).AddEndpointFilter<GraySpaceFilter>().WithTags(tag);
 }

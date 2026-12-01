@@ -4,17 +4,22 @@ using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Authentication.Cookies;
 using Microsoft.AspNetCore.Authentication.OpenIdConnect;
 using Microsoft.Extensions.Options;
+using ScenarioBuilder.Api.Infrastructure;
 
 namespace ScenarioBuilder.Api.Endpoints.Auth;
 
-/// <summary>POST /auth/logout — a form post from the top bar: ends the session here and at Keycloak, then back to the scenario list.</summary>
+/// <summary>POST /auth/logout — a form post from the top bar: ends the session here (and at Keycloak), then back to the scenario list.</summary>
 public class SignOutEndpoint : IEndpoint
 {
     public RouteHandlerBuilder Register(RouteGroupBuilder group, string tag) =>
-        group.MapPost("/auth/logout", (IOptions<Infrastructure.LoginOptions> login) =>
-                login.Value.Active
-                    ? Results.SignOut(new AuthenticationProperties { RedirectUri = "/" },
-                        [CookieAuthenticationDefaults.AuthenticationScheme, OpenIdConnectDefaults.AuthenticationScheme])
-                    : Results.LocalRedirect("/"))
-            .ExcludeFromDescription();
+        group.MapPost("/auth/logout", async (HttpContext http, IOptions<LoginOptions> login) =>
+            {
+                if (login.Value.CurrentMode == AuthMode.Keycloak)
+                    return Results.SignOut(new AuthenticationProperties { RedirectUri = "/" },
+                        [CookieAuthenticationDefaults.AuthenticationScheme, OpenIdConnectDefaults.AuthenticationScheme]);
+                if (login.Value.CurrentMode == AuthMode.Local)
+                    await http.SignOutAsync(CookieAuthenticationDefaults.AuthenticationScheme);
+                return Results.LocalRedirect("/");
+            })
+            .Requires(Need.SignedIn).ExcludeFromDescription();
 }

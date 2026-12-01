@@ -15,13 +15,19 @@ public sealed record PublishResult(string ChronicleId, int Entries, int World, i
 /// </summary>
 public sealed class ChroniclePublisher(ChronicleClient chronicle)
 {
-    public async Task<PublishResult> Publish(JsonObject doc, string chronicleId, string owner, DateTime created, DateTime updated, CancellationToken ct)
+    /// <summary>
+    /// Publishes the scenario, then names its <paramref name="members"/> as the record's: Owners are Designers, Deployers
+    /// Excon and Participants Participants, so each person reads their own rung in Chronicle without anyone setting it twice.
+    /// </summary>
+    public async Task<PublishResult> Publish(JsonObject doc, string chronicleId, string owner, DateTime created, DateTime updated,
+        IReadOnlyList<Membership> members, CancellationToken ct)
     {
         var record = ChronicleRecordBuilder.Build(doc, chronicleId, owner, created, updated);
         var existing = await chronicle.Get(chronicleId, ct);
         if (existing is null)
         {
             await chronicle.Create(record, ct);
+            await chronicle.SetMembers(chronicleId, Rungs(members), ct);
             return Result(record, record["history"]!.AsArray().Count, await Register(record, doc, ct));
         }
 
@@ -49,8 +55,25 @@ public sealed class ChroniclePublisher(ChronicleClient chronicle)
             await chronicle.Append(chronicleId, entry, ct);
             published++;
         }
+        await chronicle.SetMembers(chronicleId, Rungs(members), ct);
         return Result(await chronicle.Get(chronicleId, ct) ?? existing, published, await Register(record, doc, ct));
     }
+
+    /// <summary>
+    /// Each member's Chronicle rung. Editors have none: the design gives them none, and Designer would show them the ground
+    /// truth that Owners hold; an Owner adds them in Chronicle if they need it.
+    /// </summary>
+    public static IReadOnlyList<global::Chronicle.Client.ChronicleMember> Rungs(IEnumerable<Membership> members) =>
+    [
+        .. members.Select(m => m.Role switch
+            {
+                MembershipRole.Owner => global::Chronicle.Client.ChronicleMember.Designer,
+                MembershipRole.Deployer => global::Chronicle.Client.ChronicleMember.Excon,
+                MembershipRole.Participant => global::Chronicle.Client.ChronicleMember.Participant,
+                _ => null
+            } is { } rung ? new global::Chronicle.Client.ChronicleMember(m.Username, rung) : null)
+            .OfType<global::Chronicle.Client.ChronicleMember>()
+    ];
 
     /// <summary>Registers the downstream agents the record calls for; none when the Chronicle API has no subscribers.</summary>
     private async Task<int> Register(JsonObject record, JsonObject doc, CancellationToken ct)

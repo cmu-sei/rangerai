@@ -25,5 +25,5 @@ public class PublishEndpoint : IEndpoint
                 var (_, version) = await LibraryImport.Apply(db, draft, Caller.From(http).User, ct);
                 return Results.Ok(VersionView.From(version));
             })
-            .AddEndpointFilter<AdminOnly>().WithTags(tag);
+            .Requires(Need.Administrator).WithTags(tag);
 }

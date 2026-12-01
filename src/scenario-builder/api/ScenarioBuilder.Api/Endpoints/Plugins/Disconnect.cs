@@ -20,5 +20,5 @@ public class DisconnectEndpoint : IEndpoint
                 }
                 return Results.NoContent();
             })
-            .AddEndpointFilter<AdminOnly>().WithTags(tag);
+            .Requires(Need.Administrator).WithTags(tag);
 }

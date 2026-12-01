@@ -21,6 +21,7 @@ public class BuilderDb(DbContextOptions<BuilderDb> options) : DbContext(options)
     public DbSet<Enclave> Enclaves => Set<Enclave>();
     public DbSet<ScenarioTypeRecord> ScenarioTypes => Set<ScenarioTypeRecord>();
     public DbSet<PublishedScenarioType> PublishedScenarioTypes => Set<PublishedScenarioType>();
+    public DbSet<Membership> Memberships => Set<Membership>();
 
     /// <summary>SQLite keeps no time zone; every time written is UTC, so read it back as UTC.</summary>
     protected override void ConfigureConventions(ModelConfigurationBuilder configurationBuilder)
@@ -48,5 +49,14 @@ public class BuilderDb(DbContextOptions<BuilderDb> options) : DbContext(options)
         modelBuilder.Entity<Enclave>().HasIndex(e => e.ScenarioId).IsUnique();
         modelBuilder.Entity<ScenarioTypeRecord>().HasIndex(k => k.ScenarioTypeId).IsUnique();
         modelBuilder.Entity<PublishedScenarioType>().HasIndex(p => new { p.ScenarioTypeId, p.Version }).IsUnique();
+        // The same shape as Memberships.Prepare's DDL, which makes the table in files EnsureCreated made before it.
+        modelBuilder.Entity<Membership>(m =>
+        {
+            m.ToTable("memberships");
+            m.HasKey(x => new { x.ScenarioId, x.Username }).HasName("PK_memberships");
+            m.Property(x => x.ScenarioId).HasColumnName("scenario_id");
+            m.Property(x => x.Username).HasColumnName("username").UseCollation("NOCASE");
+            m.Property(x => x.Role).HasColumnName("role").HasConversion<string>();
+        });
     }
 }

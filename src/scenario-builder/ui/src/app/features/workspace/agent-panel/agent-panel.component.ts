@@ -1,4 +1,4 @@
-import { ChangeDetectionStrategy, Component, ElementRef, OnInit, afterRenderEffect, inject, signal, viewChild } from '@angular/core';
+import { ChangeDetectionStrategy, Component, ElementRef, Injector, OnInit, afterRenderEffect, effect, inject, signal, untracked, viewChild } from '@angular/core';
 import type { QuestionCard } from '@scenario-builder/agent-web';
 import { AnswerValue } from '../../../core/models/builder.model';
 import { HelpService } from '../../../shared/help/help.service';
@@ -20,8 +20,9 @@ import { QuestionCardComponent } from './question-card/question-card.component';
 export class AgentPanelComponent implements OnInit {
   protected readonly agent = inject(AgentService);
   protected readonly help = inject(HelpService);
-  private readonly store = inject(WorkspaceStore);
+  protected readonly store = inject(WorkspaceStore);
 
+  private readonly injector = inject(Injector);
   protected readonly draft = signal('');
   private readonly log = viewChild<ElementRef<HTMLElement>>('log');
 
@@ -37,7 +38,13 @@ export class AgentPanelComponent implements OnInit {
   }
 
   ngOnInit(): void {
-    this.agent.start(this.store.scenarioId());
+    // Once it's known what the person may do: someone who can't change the scenario gets an agent that only reads.
+    const started = effect(() => {
+      if (!this.store.progress()) return;
+      const readOnly = !this.store.canEdit();
+      untracked(() => this.agent.start(this.store.scenarioId(), readOnly));
+      started.destroy();
+    }, { injector: this.injector });
   }
 
   protected send(): void {

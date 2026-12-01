@@ -212,3 +212,14 @@ td.actions {
     display: none;
   }
 }
+
+// The caller's membership: an owner's stands out a little.
+.pill.role {
+  margin-left: 0;
+
+  &[data-role='Owner'] {
+    border-color: var(--sb-person);
+    color: var(--sb-person-ink);
+    background: var(--sb-person-soft);
+  }
+}

@@ -17,8 +17,6 @@ public class RenameEndpoint : IEndpoint
                 var caller = Caller.From(http);
                 if (caller.IsAgent)
                     return ErrorResults.Forbidden("AGENT_CANNOT_DECIDE", "Only the owner renames a scenario.");
-                if (caller.User != scenario.Owner)
-                    return ErrorResults.Forbidden("NOT_OWNER", $"Only {scenario.Owner}, the scenario's owner, can rename it.");
                 var name = body.Name?.Trim();
                 if (string.IsNullOrEmpty(name))
                     return ErrorResults.BadRequest("NAME_REQUIRED", "Give the scenario a name.");
@@ -27,5 +25,5 @@ public class RenameEndpoint : IEndpoint
                 await db.SaveChangesAsync(ct);
                 return Results.Ok(ScenarioSummary.From(scenario));
             })
-            .WithTags(tag);
+            .Requires(Need.OwnScenario).WithTags(tag);
 }

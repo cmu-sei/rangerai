@@ -21,5 +21,5 @@ public class ListEndpoint : IEndpoint
                 var connections = await db.PluginConnections.ToDictionaryAsync(c => c.Plugin, ct);
                 return Domain.Plugins.All.Select(p => PluginView.From(p, connections.GetValueOrDefault(p.Id)));
             })
-            .WithTags(tag);
+            .Requires(Need.SignedIn).WithTags(tag);
 }

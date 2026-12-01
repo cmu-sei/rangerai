@@ -70,15 +70,22 @@ public class ProposalTests
     }
 
     [Fact]
-    public async Task Non_owner_cannot_apply()
+    public async Task Someone_who_isnt_an_owner_or_editor_cannot_apply_but_an_editor_can_and_a_stranger_cant_see_it()
     {
-        using var factory = new ApiFactory();
+        using var factory = new ApiFactory { Local = true };
         var (id, proposalId) = await PendingProposal(factory);
 
+        // Not a member: the scenario isn't there, as far as lee can tell.
         var response = await Decide(factory.Client(user: "lee"), id, proposalId, "apply");
+        Assert.Equal(HttpStatusCode.NotFound, response.StatusCode);
+        Assert.Equal("SCENARIO_UNKNOWN", await Code(response));
 
-        Assert.Equal(HttpStatusCode.Forbidden, response.StatusCode);
-        Assert.Equal("NOT_OWNER", await Code(response));
+        // A deployer sees it but isn't an editor; an editor applies.
+        var dev = factory.Client();
+        await dev.PutAsJsonAsync($"/api/scenarios/{id}/members/lee", new { role = "Deployer" });
+        Assert.Equal("NOT_AN_EDITOR", await Code(await Decide(factory.Client(user: "lee"), id, proposalId, "discard")));
+        await dev.PutAsJsonAsync($"/api/scenarios/{id}/members/lee", new { role = "Editor" });
+        Assert.Equal(HttpStatusCode.OK, (await Decide(factory.Client(user: "lee"), id, proposalId, "apply")).StatusCode);
     }
 
     [Fact]

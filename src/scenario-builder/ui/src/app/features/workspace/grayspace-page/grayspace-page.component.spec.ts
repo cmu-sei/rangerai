@@ -58,7 +58,8 @@ async function render(
   status: GraySpaceStatus | null = { connected: true, answering: true, url: 'http://gs.local:8000', connectedBy: 'dev', since: '2026-11-06T09:00:00Z' },
   me: Me = { user: 'dev', admin: true },
   shown: GraySpaceOffers = offers,
-  drafted: EnclaveSpec | null = null
+  drafted: EnclaveSpec | null = null,
+  rights: { edit: boolean; deploy: boolean } = { edit: true, deploy: true }
 ) {
   let enclave: EnclaveView = { spec: newSpec() };
   const api = {
@@ -92,7 +93,10 @@ async function render(
       { provide: MeService, useValue: { me: signal(me) } },
       {
         provide: WorkspaceStore,
-        useValue: { scenarioId: signal(7), scenarioType: signal(scenarioType), name: signal('Cyber Antigen'), answer: (id: string) => id === 'segments' ? answered : undefined }
+        useValue: {
+          scenarioId: signal(7), scenarioType: signal(scenarioType), name: signal('Cyber Antigen'), answer: (id: string) => id === 'segments' ? answered : undefined,
+          canEdit: signal(rights.edit), canDeploy: signal(rights.deploy), canOwn: signal(rights.edit)
+        }
       }
     ]
   });
@@ -473,5 +477,29 @@ describe('GraySpacePageComponent', () => {
       expect(api.createInstance).not.toHaveBeenCalled();
       expect(api.putEnclave).not.toHaveBeenCalled();
     });
+  });
+
+  it('shows an Editor the editing and saving steps but none of the deploy controls', async () => {
+    const { root } = await render(undefined, { user: 'pat', admin: false, roles: [], permissions: [] }, offers, null, { edit: true, deploy: false });
+    for (const id of ['step-plan', 'step-create', 'step-cancel', 'step-retry', 'step-destroy', 'deploy-everything'])
+      expect(root.querySelector(`[data-testid="${id}"]`), id).toBeNull();
+    expect(root.querySelector('[data-testid="step-validate"]')).not.toBeNull();
+    expect(root.querySelector('[data-testid="step-save"]')).not.toBeNull();
+    expect(section(root, 'Enclave').querySelector<HTMLFieldSetElement>('fieldset.offers-edit')!.disabled).toBe(false);
+  });
+
+  it('shows a Participant the enclave read-only, with nothing to save or deploy', async () => {
+    const { root } = await render(undefined, { user: 'sam', admin: false, roles: [], permissions: [] }, offers, null, { edit: false, deploy: false });
+    expect(section(root, 'Enclave').querySelector<HTMLFieldSetElement>('fieldset.offers-edit')!.disabled).toBe(true);
+    for (const id of ['step-validate', 'step-save', 'step-plan', 'step-create', 'step-destroy', 'deploy-everything'])
+      expect(root.querySelector(`[data-testid="${id}"]`), id).toBeNull();
+  });
+
+  it('lets a Deployer deploy without editing', async () => {
+    const { root } = await render(undefined, { user: 'ro', admin: false, roles: ['Range Operator'], permissions: ['SeeAllScenarios', 'DeployAny'] }, offers, null, { edit: false, deploy: true });
+    expect(root.querySelector('[data-testid="step-create"]')).not.toBeNull();
+    expect(root.querySelector('[data-testid="step-destroy"]')).not.toBeNull();
+    expect(root.querySelector('[data-testid="step-save"]')).toBeNull();
+    expect(section(root, 'Enclave').querySelector<HTMLFieldSetElement>('fieldset.offers-edit')!.disabled).toBe(true);
   });
 });

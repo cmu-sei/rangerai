@@ -211,3 +211,11 @@ public sealed record ContextView(string Query, int Items, int Total, int Withhel
 
 /// <summary>An agent run, started; follow it on the live feed.</summary>
 public sealed record RunStarted(string RunId, string SubscriberId);
+
+/// <summary>A person's rung on a record: <c>designer</c>, <c>excon</c> or <c>participant</c>.</summary>
+public sealed record ChronicleMember(string Username, string Rung)
+{
+    public const string Designer = "designer";
+    public const string Excon = "excon";
+    public const string Participant = "participant";
+}

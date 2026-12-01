@@ -1,0 +1,14 @@
+// The sign-in and change-password forms: one small card in the middle of the page.
+.card {
+  box-sizing: border-box; max-width: 380px; margin: 64px auto 32px; padding: 28px 28px 24px;
+  background: var(--sb-surface); border: 1px solid var(--sb-line); border-radius: var(--sb-radius);
+  box-shadow: 0 12px 32px -18px rgb(var(--sb-shadow) / 0.35);
+}
+h1 { margin: 0; font: 600 var(--sb-title) / 1.3 var(--sb-font); color: var(--sb-ink); }
+.sub { margin: 4px 0 20px; color: var(--sb-muted); }
+form { display: flex; flex-direction: column; gap: 14px; margin: 0; }
+label { display: flex; flex-direction: column; gap: 6px; font: 500 var(--sb-small) / 1.3 var(--sb-font); color: var(--sb-muted); }
+.error { margin: 0; color: var(--sb-error); }
+.done { margin: 0; color: var(--sb-pass); }
+.actions { display: flex; align-items: center; gap: 12px; margin-top: 4px; }
+.back { font-size: var(--sb-small); color: var(--sb-muted); }

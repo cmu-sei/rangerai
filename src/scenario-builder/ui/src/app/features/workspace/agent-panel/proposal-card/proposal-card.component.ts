@@ -21,7 +21,7 @@ import { ProposalView } from '../../../../core/models/builder.model';
             <button class="sb-button primary" type="button" (click)="apply.emit()">Apply</button>
           </div>
         } @else {
-          <div class="reason">Waiting for the owner.</div>
+          <div class="reason">Waiting for an owner or editor.</div>
         }
       } @else {
         <div class="status">{{ proposal().status === 'applied' ? 'Applied' : 'Discarded' }}</div>
@@ -40,6 +40,7 @@ import { ProposalView } from '../../../../core/models/builder.model';
 })
 export class ProposalCardComponent {
   readonly proposal = input.required<ProposalView>();
+  /** Owners and editors (and Administrators) apply and discard; everyone else waits for them. */
   readonly isOwner = input(true);
   readonly apply = output<void>();
   readonly discard = output<void>();

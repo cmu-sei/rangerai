@@ -53,7 +53,7 @@ public class PluginTests
     [Fact]
     public async Task Only_admins_connect_or_disconnect_plugins()
     {
-        using var factory = new ApiFactory();
+        using var factory = new ApiFactory { Local = true };
 
         Assert.Equal("NOT_ADMIN", await Code(await Connect(factory.Client(user: "lee"), "cite", "https://cite.local")));
         Assert.Equal("NOT_ADMIN", await Code(await Connect(factory.Client(agent: true), "cite", "https://cite.local")));

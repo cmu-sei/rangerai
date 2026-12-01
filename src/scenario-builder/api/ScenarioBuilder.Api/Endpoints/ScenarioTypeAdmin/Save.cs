@@ -28,5 +28,5 @@ public class SaveEndpoint : IEndpoint
                 await db.SaveChangesAsync(ct);
                 return Results.Ok(await ScenarioTypeViews.Detail(db, row, ct));
             })
-            .AddEndpointFilter<AdminOnly>().WithTags(tag);
+            .Requires(Need.Administrator).WithTags(tag);
 }

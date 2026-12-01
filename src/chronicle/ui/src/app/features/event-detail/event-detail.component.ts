@@ -5,6 +5,7 @@ import { Subscription } from 'rxjs';
 import { ChronicleApiService, errorMessage } from '../../core/chronicle-api.service';
 import { Audience, Author, ChronicleRecord, Entry, Item, PARTS, PartKey } from '../../core/chronicle.model';
 import { ItemView, appOf, authorLabel, titleOf, viewOf, words } from './item-view';
+import { MembersPanelComponent } from './members-panel.component';
 
 /** The API leaves empty lists out, so a part with nothing in it, or a history-less view, arrives absent. */
 function complete(record: ChronicleRecord): ChronicleRecord {
@@ -43,7 +44,7 @@ interface Row {
 @Component({
   selector: 'app-event-detail',
   standalone: true,
-  imports: [DatePipe, RouterLink],
+  imports: [DatePipe, RouterLink, MembersPanelComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './event-detail.component.html',
   styleUrls: ['./event-detail.component.scss']
@@ -59,6 +60,18 @@ export class EventDetailComponent {
     { key: 'excon', label: 'Exercise control' },
     { key: 'designer', label: 'Designer' }
   ];
+
+  /**
+   * The reader's rung: the highest audience they may read, from the API. The switch offers only the audiences up to it,
+   * and none for a participant. Unknown (an older API), every audience is offered and the API decides.
+   */
+  protected readonly rung = signal<Audience | null>(null);
+  protected readonly offered = computed(() => {
+    const rung = this.rung();
+    const at = rung ? this.audiences.findIndex(a => a.key === rung) : this.audiences.length - 1;
+    return this.audiences.slice(0, at + 1);
+  });
+  protected readonly designer = computed(() => this.rung() === 'designer' || this.rung() === null);
 
   protected readonly audience = signal<Audience>('participant');
   protected readonly record = signal<ChronicleRecord | null>(null);
@@ -141,6 +154,10 @@ export class EventDetailComponent {
   private loading?: Subscription;
 
   constructor() {
+    effect(() => {
+      const id = this.id();
+      untracked(() => this.api.rungOf?.(id).subscribe({ next: rung => this.rung.set(rung), error: () => {} }));
+    });
     effect(() => {
       const id = this.id();
       const audience = this.audience();

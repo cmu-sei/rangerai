@@ -1,7 +1,6 @@
 import { ChangeDetectionStrategy, Component, computed, effect, inject, signal } from '@angular/core';
 import { ScenarioTypeUpdatePlan } from '../../../core/models/builder.model';
 import { BuilderApiService, errorMessage } from '../../../core/services/builder-api.service';
-import { MeService } from '../../../core/services/me.service';
 import { spaced } from '../../../shared/labels/question-label';
 import { WorkspaceStore } from '../workspace.store';
 
@@ -19,7 +18,6 @@ import { WorkspaceStore } from '../workspace.store';
 export class ScenarioTypeUpdateComponent {
   protected readonly store = inject(WorkspaceStore);
   private readonly api = inject(BuilderApiService);
-  private readonly me = inject(MeService).me;
 
   protected readonly plan = signal<ScenarioTypeUpdatePlan | null>(null);
   protected readonly open = signal(false);
@@ -30,7 +28,7 @@ export class ScenarioTypeUpdateComponent {
     const plan = this.plan();
     return plan !== null && plan.from !== plan.to;
   });
-  protected readonly owner = computed(() => this.me()?.user === this.plan()?.owner);
+  protected readonly owner = computed(() => this.store.canOwn());
   protected readonly moved = computed(() => this.plan()?.carried.filter(c => c.fromStage !== c.toStage).length ?? 0);
 
   protected readonly spaced = spaced;

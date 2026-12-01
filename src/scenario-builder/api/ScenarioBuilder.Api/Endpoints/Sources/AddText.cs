@@ -25,5 +25,5 @@ public class AddTextEndpoint : IEndpoint
                     return ErrorResults.BadRequest("TEXT_REQUIRED", "Paste the text to add.");
                 return await SourceRules.Save(db, scenario, caller, SourceKind.Text, name, null, body.Text, ct);
             })
-            .WithTags(tag);
+            .Requires(Need.EditScenario).WithTags(tag);
 }

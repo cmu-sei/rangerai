@@ -14,5 +14,5 @@ public class ModelsEndpoint : IEndpoint
                 @object = "list",
                 data = options.Value.Models.Select(m => new { id = m.Name, @object = "model", context_window = m.ContextWindow })
             })
-            .WithTags(tag);
+            .Requires(Need.SignedIn).WithTags(tag);
 }

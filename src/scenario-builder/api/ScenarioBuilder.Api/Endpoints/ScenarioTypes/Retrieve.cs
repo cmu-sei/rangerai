@@ -16,5 +16,5 @@ public class RetrieveEndpoint : IEndpoint
                     ? Results.Ok(scenarioType)
                     : ErrorResults.NotFound("SCENARIO_TYPE_UNKNOWN",
                         $"There is no scenario type '{id}'{(version is null ? "" : $" at version {version}")}. Scenario types: {string.Join(", ", scenarioTypes.All.Select(k => k.Id))}."))
-            .WithTags(tag);
+            .Requires(Need.SignedIn).WithTags(tag);
 }

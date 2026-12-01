@@ -157,6 +157,13 @@ audience may see it:
 `npm install` can fail with `ENOTDIR` on the devcontainer's mount; install in `/tmp` and copy `node_modules` back, as the
 [Scenario Builder README](../scenario-builder/README.md) shows.
 
+### Signing In
+
+Without settings, Chronicle is open, as in development. `Authorization:Mode` turns on sign-in: `Local` (Chronicle's own
+users, with a sign-in form at `/login` and a users page at `/users`) or `Keycloak`. Apps call with a Keycloak token or
+an API key. Each record's members (Designer, Excon, Participant) and the caller's roles decide what they read and
+write. Everything an operator sets is in [Signing In](../../docs/authentication.md).
+
 ### Mock Chronicles from the Scenario Builder
 
 `tools/mock-from-scenario-builder.py` turns each scenario in the Scenario Builder (:5280) into a Chronicle: its

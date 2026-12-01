@@ -32,5 +32,5 @@ public class ImportEndpoint : IEndpoint
                 var (library, _) = await LibraryImport.Apply(db, file, Caller.From(http).User, ct);
                 return Results.Ok(await LibraryViews.Detail(db, library, ct));
             })
-            .AddEndpointFilter<AdminOnly>().WithTags(tag);
+            .Requires(Need.Administrator).WithTags(tag);
 }

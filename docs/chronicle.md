@@ -76,10 +76,14 @@ The Chronicle API stores Chronicles and carries their entries. Locally it runs i
 
 Activity is the live feed, kept in memory (the last 1,000 per Chronicle). Only notable activity, the kind that carries an entry, becomes part of the record. Subscribers are stored with the Chronicle; one registered with an agent can be run, and its output is published back. The Chronicle UI shows all of it, live, on each event's **Subscribers** page.
 
-Every read is an audience's view: `?audience=participant` (the default), `excon` or `designer`, and `?viewers=` for the personas or pools a simulated user speaks for. Entry reads and subscriptions also filter by `parts`, `kinds` and `after`.
+Every read is an audience's view: `?audience=participant`, `excon` or `designer` (the default is the reader's own), and `?viewers=` for the personas or pools a simulated user speaks for. Entry reads and subscriptions also filter by `parts`, `kinds` and `after`.
 
-???+ warning "No authentication yet"
-    The API takes the audience a caller asks for on trust. Don't expose it beyond a development range.
+People sign in with Keycloak or Chronicle's own users, and apps with a Keycloak token or an API key: see
+[Signing In](authentication.md).
+
+With sign-in on, each reader's audience comes from their membership of the record or their role, and can be lowered
+but not raised; without `?audience=` they get their own. In `None` mode everyone is a designer, so keep an open
+Chronicle on a development range.
 
 ## Connecting an App
 

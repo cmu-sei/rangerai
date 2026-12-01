@@ -92,6 +92,7 @@ nav:
   - Chronicle: chronicle.md
   - Scenario Builder: scenario-builder/index.md
   - Range Automation: range-automation.md
+  - Signing In: authentication.md
   - Local Development: development.md
 repo_url: "https://github.com/cmu-sei/rangerai"
 repo_name: "cmu-sei/rangerai"

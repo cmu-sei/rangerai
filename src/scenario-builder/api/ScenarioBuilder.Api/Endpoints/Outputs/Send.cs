@@ -24,5 +24,5 @@ public class SendEndpoint : IEndpoint
                     ? ErrorResults.Conflict("NOT_CONNECTED", $"Connect {plugin.Name} first: an admin adds its API address with + on its card.")
                     : ErrorResults.NotImplemented("SEND_NOT_BUILT", $"{plugin.Name} is connected at {connection.Url}, but sending a scenario to it isn't built yet.");
             })
-            .WithTags(tag);
+            .Requires(Need.EditScenario).WithTags(tag);
 }

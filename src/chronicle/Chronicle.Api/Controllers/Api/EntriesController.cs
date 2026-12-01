@@ -18,6 +18,7 @@ public sealed class EntriesController(ChronicleStore store) : ApiControllerBase
 {
     /// <summary>The history, filtered by audience, parts, kinds and position, as a subscription would be.</summary>
     [HttpGet]
+    [Requires(Need.Participant)]
     [ProducesResponseType<IEnumerable<Entry>>(StatusCodes.Status200OK)]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound)]
     public ActionResult<IEnumerable<Entry>> List(string chronicleId, [FromQuery] EntryQuery query) =>
@@ -27,6 +28,7 @@ public sealed class EntriesController(ChronicleStore store) : ApiControllerBase
 
     /// <summary>One entry, by its sequence number, if the audience may see it.</summary>
     [HttpGet("{sequence:long}")]
+    [Requires(Need.Participant)]
     [ProducesResponseType<Entry>(StatusCodes.Status200OK)]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound)]
     public ActionResult<Entry> Get(string chronicleId, long sequence, [FromQuery] ViewQuery view)
@@ -42,8 +44,10 @@ public sealed class EntriesController(ChronicleStore store) : ApiControllerBase
     /// <summary>
     /// Publishes an entry. 201 when it is stored; 200 with the stored copy when the same entry was stored before, so a
     /// publisher can retry safely; 409 STALE or ID_TAKEN when it conflicts with what others wrote; 422 for any other rule.
+    /// A Designer writes any part; Excon writes as-run and lessons. The author is the caller (see AuthorFor).
     /// </summary>
     [HttpPost]
+    [Requires(Need.Excon)]
     [ProducesResponseType<Entry>(StatusCodes.Status201Created)]
     [ProducesResponseType<Entry>(StatusCodes.Status200OK)]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status400BadRequest)]
@@ -56,6 +60,10 @@ public sealed class EntriesController(ChronicleStore store) : ApiControllerBase
             return ChronicleNotFound(chronicleId);
         if (entry.ChronicleId != chronicleId)
             return Problem(StatusCodes.Status400BadRequest, "WRONG_CHRONICLE", $"The entry is for Chronicle '{entry.ChronicleId}', not '{chronicleId}'.");
+
+        if (PartRefused(entry) is { } refused)
+            return refused;
+        entry = entry with { Author = AuthorFor(entry.Author) };
 
         // A broken rule throws ChronicleException; ChronicleExceptionHandler answers it.
         var (stored, created) = await store.Append(chronicleId, entry, ct);
@@ -71,6 +79,7 @@ public sealed class EntriesController(ChronicleStore store) : ApiControllerBase
     /// sends a <c>heartbeat</c> event every 15 seconds.
     /// </summary>
     [HttpGet("stream")]
+    [Requires(Need.Participant)]
     [Produces("text/event-stream")]
     [ProducesResponseType(StatusCodes.Status200OK)]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound)]

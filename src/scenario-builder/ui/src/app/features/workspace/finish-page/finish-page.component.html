@@ -63,7 +63,7 @@
       } @else {
         <div class="panel empty">
           No document templates are available for this scenario type.
-          @if (me()?.admin) {
+          @if (administer()) {
             <a routerLink="/admin">Manage template libraries</a>.
           } @else {
             Ask an admin to publish a template for this type.
@@ -98,16 +98,20 @@
         @if (published(); as p) {
           <a class="sb-button" id="chronicle-open" data-testid="chronicle-open" [href]="p.url" target="_blank" rel="noopener">Open in Chronicle ↗</a>
         }
-        <button class="sb-button primary" type="button" id="chronicle-publish" data-testid="chronicle-publish" [disabled]="publishing()" (click)="publish()">
-          {{ publishing() ? 'Publishing…' : published() ? 'Publish again' : 'Publish to Chronicle' }}
-        </button>
+        @if (canPublish()) {
+          <button class="sb-button primary" type="button" id="chronicle-publish" data-testid="chronicle-publish" [disabled]="publishing()" (click)="publish()">
+            {{ publishing() ? 'Publishing…' : published() ? 'Publish again' : 'Publish to Chronicle' }}
+          </button>
+        } @else {
+          <span class="hint" data-testid="chronicle-owner-only">The scenario’s owners publish it.</span>
+        }
       </div>
     </div>
   </section>
 
   <section class="block" aria-labelledby="finish-plugins">
     <h2 id="finish-plugins">Plugins</h2>
-    <p class="section-sub">Admins can connect an app using its API URL. Sending scenarios through these plugins is not yet available.</p>
+    <p class="section-sub">Administrators can connect an app using its API URL. Sending scenarios through these plugins is not yet available.</p>
     <ul class="plugins">
       @for (p of plugins(); track p.id) {
         <li class="plugin" [class.connected]="p.connected">
@@ -136,14 +140,16 @@
             <div class="plugin-foot">
               <span class="plugin-state" [attr.title]="p.url ?? null">{{ p.connected ? host(p.url!) : 'Not connected' }}</span>
               <span class="plugin-actions">
-                @if (me()?.admin) {
+                @if (administer()) {
                   @if (p.connected) {
                     <button class="sb-button ghost" type="button" [attr.aria-label]="'Change ' + p.name" (click)="openConnect(p)">Change</button>
                   } @else {
                     <button class="sb-button connect" type="button" [attr.aria-label]="'Connect ' + p.name" (click)="openConnect(p)">+</button>
                   }
                 }
-                <button class="sb-button" type="button" [disabled]="!p.connected" [attr.aria-label]="'Send to ' + p.name" (click)="send(p)">Send</button>
+                @if (store.canEdit()) {
+                  <button class="sb-button" type="button" [disabled]="!p.connected" [attr.aria-label]="'Send to ' + p.name" (click)="send(p)">Send</button>
+                }
               </span>
             </div>
           }

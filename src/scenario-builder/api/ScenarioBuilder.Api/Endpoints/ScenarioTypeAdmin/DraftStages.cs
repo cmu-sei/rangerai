@@ -36,7 +36,7 @@ public class DraftStagesEndpoint : IEndpoint
                     return ErrorResults.BadGateway("MODEL_FAILED", e.Message);
                 }
             })
-            .AddEndpointFilter<AdminOnly>().WithTags(tag);
+            .Requires(Need.Administrator).WithTags(tag);
 
     public static IResult UnknownModel(string? model, ModelOptions options) =>
         ErrorResults.BadRequest("MODEL_UNKNOWN", $"No model named '{model}'. Configured: {string.Join(", ", options.Models.Select(m => m.Name))}.");

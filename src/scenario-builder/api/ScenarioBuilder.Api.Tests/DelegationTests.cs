@@ -15,13 +15,15 @@ public class DelegationTests
     [Fact]
     public async Task Only_the_owner_as_a_person_can_hand_over_the_decisions()
     {
-        using var factory = new ApiFactory();
+        using var factory = new ApiFactory { Local = true };
         var owner = factory.Client();
         var id = await CreateScenario(owner);
 
         var byAgent = await Delegate(factory.Client(agent: true), id, true);
         Assert.Equal(HttpStatusCode.Forbidden, byAgent.StatusCode);
         Assert.Equal("AGENT_CANNOT_DECIDE", await Code(byAgent));
+        // lee is an Editor: sees it, but doesn't own it.
+        (await owner.PutAsJsonAsync($"/api/scenarios/{id}/members/lee", new { role = "Editor" })).EnsureSuccessStatusCode();
         Assert.Equal("NOT_OWNER", await Code(await Delegate(factory.Client(user: "lee"), id, true)));
         Assert.False((bool)(await Progress(owner, id))["delegated"]!);
 

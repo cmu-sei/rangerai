@@ -13,5 +13,5 @@ public class RetrieveEndpoint : IEndpoint
                 await db.ScenarioTypes.FirstOrDefaultAsync(k => k.ScenarioTypeId == id, ct) is { } row
                     ? Results.Ok(await ScenarioTypeViews.Detail(db, row, ct))
                     : ScenarioTypeViews.Missing(id))
-            .AddEndpointFilter<AdminOnly>().WithTags(tag);
+            .Requires(Need.Administrator).WithTags(tag);
 }

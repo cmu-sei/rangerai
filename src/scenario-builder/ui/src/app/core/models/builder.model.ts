@@ -106,7 +106,37 @@ export interface ScenarioSummary {
   updated: string;
   /** Hidden from the list unless Show archived is on. */
   archived: boolean;
+  /** The caller's membership of the scenario; absent when they have none (an Administrator or Range Operator sees it anyway). */
+  yourRole?: MembershipRole | null;
 }
+
+/** A person's role on one scenario. */
+export type MembershipRole = 'Owner' | 'Editor' | 'Deployer' | 'Participant';
+
+export const MEMBERSHIP_ROLES: MembershipRole[] = ['Owner', 'Editor', 'Deployer', 'Participant'];
+
+/** One member of a scenario. */
+export interface Member {
+  username: string;
+  role: MembershipRole;
+}
+
+/** What /api/me's permissions name: what the person may do across the app. */
+export type Permission = 'Administer' | 'CreateScenarios' | 'SeeAllScenarios' | 'DeployAny' | 'ManageUsers';
+
+/** A Local mode user, as the users page shows them. */
+export interface LocalUser {
+  username: string;
+  displayName?: string | null;
+  roles: string[];
+  disabled: boolean;
+  lockedOut: boolean;
+  createdAt: string;
+  lastSignInAt?: string | null;
+}
+
+/** Crucible's app-wide roles. */
+export const APP_ROLES = ['Administrator', 'Content Developer', 'Range Operator', 'Integration'];
 
 export type SourceKind = 'text' | 'url' | 'file';
 
@@ -158,6 +188,8 @@ export interface Gate {
 
 export interface Progress {
   scenarioTypeId: string;
+  /** The caller's membership of the scenario, if any. */
+  yourRole?: MembershipRole | null;
   /** The scenario type version the scenario was made on, which it runs on. */
   scenarioTypeVersion: string;
   stage: number;
@@ -211,11 +243,20 @@ export interface DocumentView {
   format: TemplateFormat;
 }
 
+/** How people sign in, as the API's Authorization:Mode says. */
+export type AuthMode = 'None' | 'Local' | 'Keycloak';
+
 export interface Me {
   user: string;
   admin: boolean;
-  /** Signed in with Keycloak, so there's a session to sign out of. */
+  /** Signed in (with Keycloak or a Local user), so there's a session to sign out of. */
   signedIn?: boolean;
+  /** None, Local or Keycloak. An older API leaves it out. */
+  mode?: AuthMode;
+  /** The person's Crucible roles: Administrator, Content Developer, Range Operator, Integration. */
+  roles?: string[];
+  /** What they may do. Empty for now. */
+  permissions?: string[];
 }
 
 export interface ApiVersion {

@@ -219,7 +219,7 @@ export function createTools(ctx: ToolContext): AgentTool<any, ToolDetails>[] {
   const proposeChange = tool({
     name: "propose_change",
     label: "Propose",
-    description: "Proposes a change to an answer the designer stated. The owner applies or discards it; nothing changes until then.",
+    description: "Proposes a change to an answer the designer stated. One of the scenario's owners or editors applies or discards it; nothing changes until then.",
     parameters: Type.Object({
       questionId: Type.String(),
       value: Type.Union([Type.String(), Type.Array(Type.String())]),
@@ -228,7 +228,7 @@ export function createTools(ctx: ToolContext): AgentTool<any, ToolDetails>[] {
     execute: async (params: { questionId: string; value: string | string[]; reason: string }) => {
       const proposal = await ctx.api.propose(ctx.scenarioId, params);
       ctx.onProposal(proposal);
-      return ok(`Proposal P-${proposal.id} is waiting for the owner. Don't treat it as decided.`, `proposed P-${proposal.id}`);
+      return ok(`Proposal P-${proposal.id} is waiting for an owner or editor to apply or discard it. Don't treat it as decided.`, `proposed P-${proposal.id}`);
     },
   });
 

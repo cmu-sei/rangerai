@@ -5,8 +5,9 @@ using Microsoft.AspNetCore.Mvc;
 
 namespace Chronicle.Api.Controllers.Api;
 
-/// <summary>The spec's JSON Schemas, generated from the Chronicle library, for apps not written in .NET.</summary>
+/// <summary>The spec's JSON Schemas, generated from the Chronicle library, for apps not written in .NET. Open: it's the published schema.</summary>
 [Route("api/schema")]
+[Microsoft.AspNetCore.Authorization.AllowAnonymous]
 public sealed class SchemaController : ApiControllerBase
 {
     /// <summary>The JSON Schema for a whole record.</summary>

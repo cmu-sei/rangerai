@@ -16,5 +16,5 @@ public class ScenarioTypeUpdatePreviewEndpoint : IEndpoint
             await ScenarioState.Load(db, scenarioTypes, id, ct) is { } state
                 ? Results.Ok(ScenarioTypeUpdate.Plan(state.ScenarioType, scenarioTypes.Find(state.ScenarioType.Id)!, state.Scenario, state.Decisions))
                 : ScenarioState.Missing(id))
-            .WithTags(tag);
+            .Requires(Need.ReadScenario).WithTags(tag);
 }

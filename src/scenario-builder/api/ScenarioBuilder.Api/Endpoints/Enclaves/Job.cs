@@ -25,5 +25,5 @@ public class JobEndpoint : IEndpoint
                 await db.SaveChangesAsync(ct);
                 return Results.Ok(new EnclaveAnswer(EnclaveView.From(enclave), result));
             })
-            .AddEndpointFilter<GraySpaceFilter>().WithTags(tag);
+            .AddEndpointFilter<GraySpaceFilter>().Requires(Need.DeployScenario).WithTags(tag);
 }

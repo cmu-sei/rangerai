@@ -25,7 +25,7 @@ async function harness() {
       schemas: [NO_ERRORS_SCHEMA],
       providers: [{
         provide: WorkspaceStore,
-        useValue: { load: () => {}, scenarioId: signal(0), name: signal('S'), scenarioType: signal(scenarioType), progress: signal({}), selectedStage: signal(0), error: signal(null) }
+        useValue: { load: () => {}, scenarioId: signal(0), name: signal('S'), scenarioType: signal(scenarioType), progress: signal({}), selectedStage: signal(0), error: signal(null), canEdit: signal(true), canOwn: signal(true) }
       }]
     }
   });

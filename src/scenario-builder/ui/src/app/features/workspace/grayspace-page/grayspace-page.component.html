@@ -34,7 +34,9 @@
       }
       @if (connected()) {
         <div class="quick">
-          <button class="sb-button primary" type="button" data-testid="deploy-everything" [disabled]="!canDeployAll()" (click)="deployAll()">Deploy everything</button>
+          @if (store.canEdit() && store.canDeploy()) {
+            <button class="sb-button primary" type="button" data-testid="deploy-everything" [disabled]="!canDeployAll()" (click)="deployAll()">Deploy everything</button>
+          }
           <span class="aside">
             @if (!baseDeployed()) { Base {{ chosenVersion() }} ({{ chosenScope() }}), then }
             @if (spec()?.sites?.length || spec()?.hosts?.length) { this enclave as drafted, } @else { one site with one {{ smallestImage()?.name }} host, }
@@ -93,6 +95,8 @@
         }
       }
 
+      <!-- The enclave's own decisions are read-only to anyone who can't edit the scenario. -->
+      <fieldset class="offers-edit" [disabled]="!store.canEdit() && edits(d.id)">
       <div class="offers">
         @switch (d.id) {
           @case ('connection') {
@@ -441,15 +445,21 @@
             <ol class="steps">
               <li>
                 <div><span class="step-name">Validate</span><span class="step-text">Lists errors and warnings in the draft, with their locations and suggested fixes.</span></div>
-                <button class="sb-button" type="button" [disabled]="!connected() || !!busy()" data-testid="step-validate" (click)="validate()">Validate</button>
+                @if (store.canEdit()) {
+                  <button class="sb-button" type="button" [disabled]="!connected() || !!busy()" data-testid="step-validate" (click)="validate()">Validate</button>
+                }
               </li>
               <li>
                 <div><span class="step-name">Save to GraySpace</span><span class="step-text">Stores the draft as a new version of the enclave.</span></div>
-                <button class="sb-button" type="button" [disabled]="!connected() || !!busy()" data-testid="step-save" (click)="save()">Save</button>
+                @if (store.canEdit()) {
+                  <button class="sb-button" type="button" [disabled]="!connected() || !!busy()" data-testid="step-save" (click)="save()">Save</button>
+                }
               </li>
               <li>
                 <div><span class="step-name">Plan</span><span class="step-text">Saves the draft and previews the addresses and capacity the instance would use.</span></div>
-                <button class="sb-button" type="button" [disabled]="!connected() || !!busy()" data-testid="step-plan" (click)="plan()">Plan</button>
+                @if (store.canDeploy()) {
+                  <button class="sb-button" type="button" [disabled]="!connected() || !!busy()" data-testid="step-plan" (click)="plan()">Plan</button>
+                }
               </li>
               <li>
                 <div>
@@ -465,7 +475,9 @@
                     </select>
                   </span>
                 </div>
-                <button class="sb-button primary" type="button" [disabled]="!connected() || !!busy()" data-testid="step-create" (click)="create()">Create instance</button>
+                @if (store.canDeploy()) {
+                  <button class="sb-button primary" type="button" [disabled]="!connected() || !!busy()" data-testid="step-create" (click)="create()">Create instance</button>
+                }
               </li>
               <li>
                 <div>
@@ -489,8 +501,10 @@
                   }
                 </div>
                 <span class="buttons">
-                  <button class="sb-button" type="button" [disabled]="!connected() || !!busy() || !running()" (click)="job('cancel')">Cancel</button>
-                  <button class="sb-button" type="button" [disabled]="!connected() || !!busy() || follow()?.job?.state !== 'failed'" (click)="job('retry')">Retry</button>
+                  @if (store.canDeploy()) {
+                    <button class="sb-button" type="button" data-testid="step-cancel" [disabled]="!connected() || !!busy() || !running()" (click)="job('cancel')">Cancel</button>
+                    <button class="sb-button" type="button" data-testid="step-retry" [disabled]="!connected() || !!busy() || follow()?.job?.state !== 'failed'" (click)="job('retry')">Retry</button>
+                  }
                   <button class="sb-button ghost" type="button" [disabled]="!connected() || !enclave()?.jobId" (click)="refresh()">Refresh</button>
                 </span>
               </li>
@@ -500,7 +514,9 @@
               </li>
               <li>
                 <div><span class="step-name">Destroy</span><span class="step-text">Destroys the instance and reverses its actions. GraySpace keeps the instance record.</span></div>
-                <button class="sb-button" type="button" [disabled]="!connected() || !!busy() || !enclave()?.instanceId || follow()?.instance?.state === 'destroyed'" data-testid="step-destroy" (click)="destroy()">Destroy instance</button>
+                @if (store.canDeploy()) {
+                  <button class="sb-button" type="button" [disabled]="!connected() || !!busy() || !enclave()?.instanceId || follow()?.instance?.state === 'destroyed'" data-testid="step-destroy" (click)="destroy()">Destroy instance</button>
+                }
               </li>
             </ol>
             @if (note(); as n) {
@@ -525,6 +541,7 @@
           }
         }
       </div>
+      </fieldset>
     </section>
   }
 </section>

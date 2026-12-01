@@ -27,7 +27,17 @@ export interface SessionOptions {
   maxTurnsPerPrompt?: number;
   /** Replaces Pi's model call; tests pass the faux provider's. */
   streamFn?: StreamFn;
+  /**
+   * The person can read the scenario but not change it (a Participant or Deployer): the agent gets only the tools that
+   * read, and is told so. The API refuses their changes anyway, the agent's included.
+   */
+  readOnly?: boolean;
 }
+
+/** What the agent is told when the person it works for can't change the scenario. */
+export const READ_ONLY_NOTE =
+  "The person you work for can read this scenario but not change it: only its owners and editors do. " +
+  "Explain the scenario and answer their questions from it and its sources. Don't ask interview questions, and don't try to record, propose, draft or advance anything.";
 
 /** The tools that save something: a call to one of them is progress, not a loop. */
 const SAVES = new Set(["record_answer", "record_answers", "propose_change", "draft", "advance_stage"]);
@@ -41,7 +51,7 @@ export class BuilderSession {
 
   constructor(options: SessionOptions) {
     const maxTurns = options.maxTurnsPerPrompt ?? 12;
-    const tools = createTools({
+    const all = createTools({
       api: options.api,
       scenarioId: options.scenarioId,
       turn: this.turn,
@@ -49,9 +59,11 @@ export class BuilderSession {
       onQuestion: card => this.emit({ type: "question", card }),
       onProposal: proposal => this.emit({ type: "proposal", proposal }),
     });
+    const tools = options.readOnly ? all.filter(t => !SAVES.has(t.name) && t.name !== "ask_user") : all;
+    const prompt = options.systemPrompt ?? systemPrompt();
     this.agent = new Agent({
       initialState: {
-        systemPrompt: options.systemPrompt ?? systemPrompt(),
+        systemPrompt: options.readOnly ? `${prompt}\n\n${READ_ONLY_NOTE}` : prompt,
         model: options.model,
         tools,
         thinkingLevel: "off",

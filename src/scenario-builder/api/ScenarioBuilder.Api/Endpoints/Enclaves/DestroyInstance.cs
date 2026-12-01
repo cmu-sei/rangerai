@@ -21,5 +21,5 @@ public class DestroyInstanceEndpoint : IEndpoint
                 await db.SaveChangesAsync(ct);
                 return Results.Ok(new EnclaveAnswer(EnclaveView.From(enclave), accepted));
             })
-            .AddEndpointFilter<GraySpaceFilter>().WithTags(tag);
+            .AddEndpointFilter<GraySpaceFilter>().Requires(Need.DeployScenario).WithTags(tag);
 }

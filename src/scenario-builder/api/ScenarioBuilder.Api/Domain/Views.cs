@@ -43,6 +43,9 @@ public record ProgressView(
 
     /// <summary>The context the person gave, so the agent knows what it can search. The progress endpoint fills it.</summary>
     public List<SourceSummary> Sources { get; init; } = [];
+
+    /// <summary>The caller's membership of the scenario (Owner, Editor, Deployer or Participant); null when they have none.</summary>
+    public string? YourRole { get; init; }
 }
 
 public record SourceSummary(int Id, string Name, SourceKind Kind, int Characters);

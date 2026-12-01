@@ -56,4 +56,6 @@ Whether gemma-4-26b can guide a designer as well as a frontier model is measured
 
 ## Run It
 
+To set up sign-in (none, Scenario Builder's own users, or Keycloak), and how it signs in to Chronicle, see [Signing In](../authentication.md).
+
 See [Local Development](../development.md), or the [Scenario Builder README](https://github.com/cmu-sei/rangerai/blob/master/src/scenario-builder/README.md) for running the API, UI and tests by hand.

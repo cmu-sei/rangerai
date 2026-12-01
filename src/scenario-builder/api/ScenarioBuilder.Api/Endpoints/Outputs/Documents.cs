@@ -17,7 +17,7 @@ public class DocumentsEndpoint : IEndpoint
                     ? Results.Ok((await Published(db, scenario.ScenarioTypeId, ct))
                         .SelectMany(f => f.Templates.Select(t => new DocumentView(f.Slug, f.Name, f.Version, t.Id, t.Name, t.Audience, t.Format))))
                     : ScenarioState.Missing(id))
-            .WithTags(tag);
+            .Requires(Need.ReadScenario).WithTags(tag);
 
     /// <summary>The latest version of every library serving <paramref name="scenarioTypeId"/>, by library name.</summary>
     public static async Task<List<LibraryFile>> Published(BuilderDb db, string scenarioTypeId, CancellationToken ct) =>

@@ -69,7 +69,9 @@
             <td class="meta">{{ event.entries }}</td>
             <td class="meta">{{ event.created | date: 'MMM d, y, HH:mm' }}</td>
             <td class="actions">
-              @if (event.archived) {
+              @if (event.yourRung && event.yourRung !== 'designer') {
+                <!-- Only Designers archive an event. -->
+              } @else if (event.archived) {
                 <button class="ghost" type="button" [attr.aria-label]="'Restore ' + event.name" (click)="archive(event, false, $event)">Restore</button>
               } @else {
                 <button class="ghost" type="button" [attr.aria-label]="'Archive ' + event.name" (click)="archive(event, true, $event)">Archive</button>

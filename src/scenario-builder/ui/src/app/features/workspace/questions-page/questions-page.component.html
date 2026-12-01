@@ -16,6 +16,7 @@
         <app-gate-panel
           [gate]="progress.gate"
           [lastStage]="progress.lastStage"
+          [canAdvance]="store.canEdit()"
           (advance)="advance()" />
       } @else if (stage.number > progress.stage) {
         <!-- Every stage up to this one must close first, starting with the one that is open. -->
@@ -28,6 +29,9 @@
         <p class="note done">Closed.</p>
       }
 
+      @if (!store.canEdit()) {
+        <p class="note read-only" data-testid="read-only">You can read this scenario. Its owners and editors change it.</p>
+      }
       <div class="ledger-caption">
         <app-legend />
       </div>
@@ -37,7 +41,7 @@
             [attr.data-tour]="first ? 'ledger' : null"
             [question]="question"
             [answer]="store.answer(question.id)"
-            [editable]="stage.number <= progress.stage"
+            [editable]="store.canEdit() && stage.number <= progress.stage"
             (save)="save(question.id, $event)" />
         }
       </div>

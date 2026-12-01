@@ -6,8 +6,10 @@ import { EventKind, ScenarioTypeSummary, ScenarioSummary } from '../../../core/m
 import { byKind } from '../../../core/models/event-kinds';
 import { TopBarComponent } from '../../../shared/components/top-bar/top-bar.component';
 import { WelcomeComponent } from '../welcome/welcome.component';
+import { can, canOwn } from '../../../core/services/access';
+import { MeService } from '../../../core/services/me.service';
 
-type SortKey = 'name' | 'scenarioType' | 'stage' | 'owner' | 'updated';
+type SortKey = 'name' | 'scenarioType' | 'stage' | 'owner' | 'role' | 'updated';
 
 /**
  * Every scenario as a grid to search, sort and archive, and a new one from a scenario type. A new scenario opens on its
@@ -24,12 +26,16 @@ type SortKey = 'name' | 'scenarioType' | 'stage' | 'owner' | 'updated';
 export class ScenariosListComponent implements OnInit {
   private readonly api = inject(BuilderApiService);
   private readonly router = inject(Router);
+  private readonly me = inject(MeService).me;
+  /** Content Developers and Administrators create scenarios. */
+  protected readonly canCreate = computed(() => can(this.me(), 'CreateScenarios'));
 
   protected readonly columns: { key: SortKey; label: string }[] = [
     { key: 'name', label: 'Name' },
     { key: 'scenarioType', label: 'Scenario Type' },
     { key: 'stage', label: 'Stage' },
     { key: 'owner', label: 'Owner' },
+    { key: 'role', label: 'Your Role' },
     { key: 'updated', label: 'Updated' }
   ];
 
@@ -38,6 +44,11 @@ export class ScenariosListComponent implements OnInit {
   /** The new-scenario picker's options, grouped by kind of event. */
   protected readonly scenarioTypeGroups = computed(() => byKind(this.scenarioTypes()));
   protected readonly name = signal('');
+
+  /** Owners (and Administrators) archive and restore. */
+  protected owns(scenario: ScenarioSummary): boolean {
+    return canOwn(this.me(), scenario.yourRole);
+  }
   protected readonly scenarioTypeId = signal('');
   protected readonly query = signal('');
   protected readonly sort = signal<{ key: SortKey; ascending: boolean }>({ key: 'updated', ascending: false });
@@ -118,6 +129,7 @@ export class ScenariosListComponent implements OnInit {
       case 'scenarioType': return this.scenarioTypeName(s.scenarioTypeId);
       case 'stage': return s.stage;
       case 'owner': return s.owner;
+      case 'role': return s.yourRole ?? '';
       case 'updated': return s.updated;
       default: return s.name;
     }

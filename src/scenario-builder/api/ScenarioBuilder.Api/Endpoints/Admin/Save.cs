@@ -36,5 +36,5 @@ public class SaveEndpoint : IEndpoint
                 await db.SaveChangesAsync(ct);
                 return Results.Ok(await LibraryViews.Detail(db, library, ct));
             })
-            .AddEndpointFilter<AdminOnly>().WithTags(tag);
+            .Requires(Need.Administrator).WithTags(tag);
 }

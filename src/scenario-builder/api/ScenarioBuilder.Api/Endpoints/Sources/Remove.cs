@@ -20,5 +20,5 @@ public class RemoveEndpoint : IEndpoint
                 await db.SaveChangesAsync(ct);
                 return Results.NoContent();
             })
-            .WithTags(tag);
+            .Requires(Need.EditScenario).WithTags(tag);
 }

@@ -26,5 +26,5 @@ public class ListEndpoint : IEndpoint
                 .OrderBy(p => p.Id)
                 .ToListAsync(ct);
             return Results.Ok(proposals.Select(ProposalView.From));
-        }).WithTags(tag);
+        }).Requires(Need.ReadScenario).WithTags(tag);
 }

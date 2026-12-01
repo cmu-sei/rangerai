@@ -130,10 +130,12 @@ public class ScenarioTypeUpdateTests
     [Fact]
     public async Task Only_the_owner_updates_and_only_to_the_version_they_reviewed()
     {
-        using var factory = new ApiFactory();
+        using var factory = new ApiFactory { Local = true };
         var owner = factory.Client();
         var id = await OnTheFirstVersion(factory, owner);
 
+        // lee is an Editor: sees it, but doesn't own it.
+        (await owner.PutAsJsonAsync($"/api/scenarios/{id}/members/lee", new { role = "Editor" })).EnsureSuccessStatusCode();
         Assert.Equal("NOT_OWNER", await Code(await Update(factory.Client(user: "lee"), id)));
         Assert.Equal("AGENT_CANNOT_UPDATE", await Code(await Update(factory.Client(agent: true), id)));
         var stale = await Update(owner, id, "0.9.0");

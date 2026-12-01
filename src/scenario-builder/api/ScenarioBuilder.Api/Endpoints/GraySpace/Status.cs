@@ -23,5 +23,5 @@ public class StatusEndpoint : IEndpoint
                     return Results.Ok(GraySpaceView.From(connection, problem: e.Message));
                 }
             })
-            .AddEndpointFilter<GraySpaceFilter>().WithTags(tag);
+            .AddEndpointFilter<GraySpaceFilter>().Requires(Need.SignedIn).WithTags(tag);
 }

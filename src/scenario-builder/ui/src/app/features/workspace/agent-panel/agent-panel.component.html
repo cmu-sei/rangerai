@@ -11,7 +11,9 @@
 @if (agent.delegated()) {
   <div class="delegated" role="status">
     <span>The agent is deciding the rest of this scenario.</span>
-    <button class="sb-button" type="button" (click)="agent.takeBack()">Take back control</button>
+    @if (store.canOwn()) {
+      <button class="sb-button" type="button" (click)="agent.takeBack()">Take back control</button>
+    }
   </div>
 }
 @if (agent.busy()) {
@@ -25,10 +27,16 @@
 <div class="log" #log aria-live="polite">
   @if (agent.items().length === 0 && !agent.error()) {
     <div class="intro">
-      <p>The agent suggests an answer to each question in this stage. You can also enter answers on the Questions page.</p>
-      <p>Type “you decide” to have the agent answer all remaining questions across all stages.</p>
+      @if (store.canEdit()) {
+        <p>The agent suggests an answer to each question in this stage. You can also enter answers on the Questions page.</p>
+        <p>Type “you decide” to have the agent answer all remaining questions across all stages.</p>
+      } @else {
+        <p data-testid="agent-read-only">You can read this scenario but not change it, so the agent only reads it too. Ask it about the scenario and its sources.</p>
+      }
       <div class="intro-actions">
-        <button class="sb-button primary" type="button" [disabled]="agent.busy() || !agent.models().length" (click)="start()">Start with the agent</button>
+        @if (store.canEdit()) {
+          <button class="sb-button primary" type="button" [disabled]="agent.busy() || !agent.models().length" (click)="start()">Start with the agent</button>
+        }
         <button class="sb-button ghost" type="button" (click)="help.show('how', 'agent')">How the agent works</button>
       </div>
     </div>
@@ -56,6 +64,7 @@
       @case ('proposal') {
         <app-proposal-card
           [proposal]="item.proposal"
+          [isOwner]="store.canEdit()"
           (apply)="agent.decide(item.proposal, 'apply')"
           (discard)="agent.decide(item.proposal, 'discard')" />
       }

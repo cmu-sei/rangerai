@@ -1,7 +1,9 @@
-import { ChangeDetectionStrategy, Component } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, inject } from '@angular/core';
 import { RouterLink, RouterLinkActive } from '@angular/router';
+import { can } from '../../../core/services/access';
+import { MeService } from '../../../core/services/me.service';
 
-/** Admin's sections, in the top bar of every Admin page, styled like a scenario's page links. */
+/** Admin's sections, in the top bar of every Admin page, styled like a scenario's page links. Users only in Local mode. */
 @Component({
   selector: 'app-admin-nav',
   standalone: true,
@@ -11,6 +13,9 @@ import { RouterLink, RouterLinkActive } from '@angular/router';
     <nav class="pages" aria-label="Admin">
       <a routerLink="/admin/scenario-types" routerLinkActive="active" ariaCurrentWhenActive="page" data-label="Scenario Types">Scenario Types</a>
       <a routerLink="/admin/libraries" routerLinkActive="active" ariaCurrentWhenActive="page" data-label="Template Libraries">Template Libraries</a>
+      @if (users()) {
+        <a routerLink="/admin/users" routerLinkActive="active" ariaCurrentWhenActive="page" data-label="Users">Users</a>
+      }
     </nav>`,
   styles: [`
     :host { display: flex; height: 100%; }
@@ -27,4 +32,7 @@ import { RouterLink, RouterLinkActive } from '@angular/router';
     }
   `]
 })
-export class AdminNavComponent {}
+export class AdminNavComponent {
+  private readonly me = inject(MeService).me;
+  protected readonly users = computed(() => can(this.me(), 'ManageUsers'));
+}

@@ -49,7 +49,7 @@ public class ScenarioTypeAdminTests
     [Fact]
     public async Task Only_admins_manage_scenario_types()
     {
-        using var factory = new ApiFactory();
+        using var factory = new ApiFactory { Local = true };
 
         var person = await factory.Client(user: "lee").GetAsync("/api/admin/scenario-types");
         Assert.Equal(HttpStatusCode.Forbidden, person.StatusCode);

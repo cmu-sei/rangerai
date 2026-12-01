@@ -12,5 +12,5 @@ public class RetrieveEndpoint : IEndpoint
                 await db.Libraries.FindAsync([id], ct) is { } library
                     ? Results.Ok(await LibraryViews.Detail(db, library, ct))
                     : LibraryViews.Missing(id))
-            .AddEndpointFilter<AdminOnly>().WithTags(tag);
+            .Requires(Need.Administrator).WithTags(tag);
 }

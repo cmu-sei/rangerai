@@ -29,8 +29,6 @@ public class DelegationEndpoint : IEndpoint
                 var caller = Caller.From(http);
                 if (caller.IsAgent)
                     return ErrorResults.Forbidden("AGENT_CANNOT_DECIDE", "Only the owner can hand over the decisions.");
-                if (caller.User != state.Scenario.Owner)
-                    return ErrorResults.Forbidden("NOT_OWNER", $"Only {state.Scenario.Owner}, the scenario's owner, can hand over the decisions.");
 
                 if (state.Scenario.Delegated != body.On)
                 {
@@ -47,5 +45,5 @@ public class DelegationEndpoint : IEndpoint
                     await db.SaveChangesAsync(ct);
                 }
                 return Results.Ok(new DelegationView(state.Scenario.Delegated));
-            }).WithTags(tag);
+            }).Requires(Need.OwnScenario).WithTags(tag);
 }

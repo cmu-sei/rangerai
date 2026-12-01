@@ -267,7 +267,7 @@ describe("the other tools", () => {
 
     expect(proposals).toHaveLength(1);
     expect(text(result)).toContain("P-1");
-    expect(text(result)).toContain("waiting for the owner");
+    expect(text(result)).toContain("waiting for an owner or editor");
   });
 
   it("draft writes the field", async () => {

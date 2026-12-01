@@ -50,7 +50,7 @@ public class ConnectEndpoint : IEndpoint
                 await db.SaveChangesAsync(ct);
                 return Results.Ok(GraySpaceView.From(connection, answering: true));
             })
-            .AddEndpointFilter<AdminOnly>().AddEndpointFilter<GraySpaceFilter>().WithTags(tag);
+            .Requires(Need.Administrator).AddEndpointFilter<GraySpaceFilter>().WithTags(tag);
 
     /// <summary>The address without a trailing slash or /api/v1, which every call adds.</summary>
     private static string Address(string url)

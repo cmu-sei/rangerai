@@ -10,7 +10,8 @@ export const appConfig: ApplicationConfig = {
     provideBrowserGlobalErrorListeners(),
     provideRouter(routes, withComponentInputBinding()),
     provideHttpClient(withFetch(), withInterceptors([signInInterceptor])),
-    // Who is signed in, before anything renders: without a session, straight to Keycloak with nothing shown.
+    // Who is signed in, before anything renders: without a session, straight to Keycloak with nothing shown, or in
+    // Local mode to the sign-in form.
     provideAppInitializer(() => inject(MeService).load())
   ]
 };

@@ -19,5 +19,5 @@ public class ExportEndpoint : IEndpoint
                     ? ErrorResults.Conflict("NOT_PUBLISHED", $"'{id}' has no published version yet. Publish it first.")
                     : Results.File(Encoding.UTF8.GetBytes(latest.Content), "application/json", $"{id}.scenario-type.json");
             })
-            .AddEndpointFilter<AdminOnly>().WithTags(tag);
+            .Requires(Need.Administrator).WithTags(tag);
 }

@@ -19,7 +19,7 @@ import { WorkspaceStore } from '../workspace.store';
 })
 export class ContextPageComponent implements OnInit {
   private readonly api = inject(BuilderApiService);
-  private readonly store = inject(WorkspaceStore);
+  protected readonly store = inject(WorkspaceStore);
   private readonly router = inject(Router);
   private readonly route = inject(ActivatedRoute);
 

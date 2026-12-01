@@ -3,7 +3,9 @@
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.Extensions.DependencyInjection;
+using System.Net.Http.Json;
 using ScenarioBuilder.Api.Domain;
+using ScenarioBuilder.Api.Infrastructure;
 
 namespace ScenarioBuilder.Api.Tests;
 
@@ -27,6 +29,18 @@ public sealed class ApiFactory : WebApplicationFactory<Program>
     /// <summary>Whether creating a scenario creates its Chronicle; off, so tests never reach a Chronicle they didn't fake.</summary>
     public bool ChroniclePublishOnCreate { get; init; }
 
+    /// <summary>
+    /// Local mode, so callers are signed-in users with roles rather than whoever X-Forwarded-User names (in None mode,
+    /// everyone is an Administrator). <see cref="Client"/> signs each user in, making them first with their
+    /// <see cref="Roles"/>: <c>dev</c> is an Administrator and Content Developer, anyone else a Content Developer.
+    /// </summary>
+    public bool Local { get; init; }
+
+    /// <summary>In <see cref="Local"/> mode, the roles of users the tests sign in as, over the defaults.</summary>
+    public Dictionary<string, string[]> Roles { get; init; } = [];
+
+    public const string Password = "test-password-1";
+
     /// <summary>The web the API fetches URL sources from; set it before the first client.</summary>
     public Func<HttpRequestMessage, HttpResponseMessage>? Web { get; init; }
 
@@ -36,6 +50,12 @@ public sealed class ApiFactory : WebApplicationFactory<Program>
         builder.UseSetting("ScenarioTypes:Directory", ScenarioTypesDirectory);
         builder.UseSetting("Libraries:Directory", LibrariesDirectory);
         builder.UseSetting("Chronicle:PublishOnCreate", ChroniclePublishOnCreate ? "true" : "false");
+        if (Local)
+        {
+            builder.UseSetting("Authorization:Mode", "Local");
+            builder.UseSetting("Authorization:Local:AdminUsername", "dev");
+            builder.UseSetting("Authorization:Local:AdminPassword", Password);
+        }
         if (Web is { } web)
             builder.ConfigureServices(services =>
                 services.AddHttpClient(SourceText.WebClient).ConfigurePrimaryHttpMessageHandler(() => new FakeWeb(web)));
@@ -48,10 +68,30 @@ public sealed class ApiFactory : WebApplicationFactory<Program>
     }
 
     /// <summary>A client calling as <paramref name="user"/>, through the agent when <paramref name="agent"/>.</summary>
-    public HttpClient Client(string user = "dev", bool agent = false)
+    public HttpClient Client(string user = "dev", bool agent = false) => SignedIn(this, user, agent, Roles);
+
+    /// <summary>
+    /// A client of <paramref name="app"/> (this factory, or one made from it) as <paramref name="user"/>: named by
+    /// X-Forwarded-User, or in Local mode (whatever the app's mode) made (with its roles) and signed in.
+    /// </summary>
+    public static HttpClient SignedIn(WebApplicationFactory<Program> app, string user = "dev", bool agent = false, Dictionary<string, string[]>? roles = null)
     {
-        var client = CreateClient();
-        client.DefaultRequestHeaders.Add("X-Forwarded-User", user);
+        var client = app.CreateClient();
+        if (app.Services.GetRequiredService<Microsoft.Extensions.Options.IOptions<LoginOptions>>().Value.CurrentMode == AuthMode.Local)
+        {
+            var users = app.Services.GetRequiredService<LocalUsers>();
+            if (users.Find(user) is null)
+                users.Add(user, Password, roles?.GetValueOrDefault(user) ?? [AppRoles.ContentDeveloper]);
+            else if (roles?.GetValueOrDefault(user) is { } wanted)
+                users.Update(user, null, wanted, null);
+            if (user == "dev" && roles?.ContainsKey(user) != true)
+                users.Update(user, null, [AppRoles.Administrator, AppRoles.ContentDeveloper], null);
+            var response = client.PostAsJsonAsync("/api/auth/login", new { username = user, password = Password }).GetAwaiter().GetResult();
+            if (!response.IsSuccessStatusCode)
+                throw new InvalidOperationException($"{user} didn't sign in: {(int)response.StatusCode}");
+        }
+        else
+            client.DefaultRequestHeaders.Add("X-Forwarded-User", user);
         if (agent)
             client.DefaultRequestHeaders.Add("X-Via", "agent");
         return client;

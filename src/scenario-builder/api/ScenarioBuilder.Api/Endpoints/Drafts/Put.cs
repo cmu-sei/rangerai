@@ -46,5 +46,5 @@ public class PutEndpoint : IEndpoint
                 state.Scenario.Updated = now;
                 await db.SaveChangesAsync(ct);
                 return Results.Ok(new DraftView(field, body.Text));
-            }).WithTags(tag);
+            }).Requires(Need.EditScenario).WithTags(tag);
 }

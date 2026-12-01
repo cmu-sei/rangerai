@@ -32,11 +32,15 @@ public class ChronicleTests
         public bool HasSubscribers { get; set; } = true;
         public List<string> Calls { get; } = [];
 
+        /// <summary>Each record's members, as the last PUT /members named them.</summary>
+        public Dictionary<string, JsonArray> Members { get; } = [];
+
         protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken ct)
         {
             var path = request.RequestUri!.AbsolutePath.Split('/', StringSplitOptions.RemoveEmptyEntries);   // api chronicles {id} ...
             Calls.Add($"{request.Method} {request.RequestUri.AbsolutePath}");
-            var body = request.Content is null ? null : JsonNode.Parse(await request.Content.ReadAsStringAsync(ct)) as JsonObject;
+            var node = request.Content is null ? null : JsonNode.Parse(await request.Content.ReadAsStringAsync(ct));
+            var body = node as JsonObject;
             switch (request.Method.Method, path.Length)
             {
                 case ("POST", 2):
@@ -60,6 +64,9 @@ public class ChronicleTests
                     else
                         part.Add(item.DeepClone());
                     return Json(body.ToJsonString(), HttpStatusCode.Created);
+                case ("PUT", 4) when path[3] == "members":
+                    Members[path[2]] = node!.AsArray();
+                    return new HttpResponseMessage(HttpStatusCode.NoContent);
                 case ("PUT", 5) when path[3] == "subscribers":
                     if (!HasSubscribers)
                         return Json("{}", HttpStatusCode.NotFound);
@@ -163,6 +170,25 @@ public class ChronicleTests
         Assert.Equal(kind, (string)record["kind"]!);
         Assert.Equal(scenarioTypeId, (string)record["scenarioType"]!["id"]!);
         Assert.Null(record["scenarioType"]!["kind"]);
+    }
+
+    [Fact]
+    public async Task Publishing_names_the_scenarios_members_as_the_records_with_their_rungs()
+    {
+        using var factory = new ApiFactory();
+        var chronicle = new FakeChronicle();
+        using var app = With(factory, chronicle);
+        var client = Client(app);
+        var id = await CreateScenario(client, "Harbor Blackout");
+        foreach (var (user, role) in new[] { ("lee", "Owner"), ("pat", "Editor"), ("ro", "Deployer"), ("sam", "Participant") })
+            (await client.PutAsJsonAsync($"/api/scenarios/{id}/members/{user}", new { role })).EnsureSuccessStatusCode();
+
+        (await client.PostAsync($"/api/scenarios/{id}/chronicle", null)).EnsureSuccessStatusCode();
+
+        var members = chronicle.Members["harbor-blackout"].Select(m => ((string)m!["username"]!, (string)m["rung"]!)).ToHashSet();
+        // Editors get no rung: an Owner gives them one in Chronicle if they need it.
+        Assert.Equal(new HashSet<(string, string)> { ("dev", "designer"), ("lee", "designer"), ("ro", "excon"), ("sam", "participant") }, members);
+        Assert.Contains("PUT /api/chronicles/harbor-blackout/members", chronicle.Calls);
     }
 
     [Fact]

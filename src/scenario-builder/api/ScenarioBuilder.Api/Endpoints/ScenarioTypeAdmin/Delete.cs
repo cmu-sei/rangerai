@@ -19,5 +19,5 @@ public class DeleteEndpoint : IEndpoint
                 await db.SaveChangesAsync(ct);
                 return Results.NoContent();
             })
-            .AddEndpointFilter<AdminOnly>().WithTags(tag);
+            .Requires(Need.Administrator).WithTags(tag);
 }

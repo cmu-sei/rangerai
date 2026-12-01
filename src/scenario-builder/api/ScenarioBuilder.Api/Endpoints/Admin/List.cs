@@ -15,5 +15,5 @@ public class ListEndpoint : IEndpoint
                 return (await db.Libraries.ToListAsync(ct)).OrderBy(l => l.Name)
                     .Select(l => LibraryViews.Summary(l, versions[l.Id].ToList()));
             })
-            .AddEndpointFilter<AdminOnly>().WithTags(tag);
+            .Requires(Need.Administrator).WithTags(tag);
 }

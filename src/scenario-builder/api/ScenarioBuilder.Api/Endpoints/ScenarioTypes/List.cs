@@ -12,5 +12,5 @@ public class ListEndpoint : IEndpoint
 {
     public RouteHandlerBuilder Register(RouteGroupBuilder group, string tag) =>
         group.MapGet("/scenario-types", (ScenarioTypeCatalog scenarioTypes) => scenarioTypes.Offered.Select(k => new ScenarioTypeSummary(k.Id, k.Version, k.Name, k.Kind ?? ScenarioType.DefaultKind)))
-            .WithTags(tag);
+            .Requires(Need.SignedIn).WithTags(tag);
 }

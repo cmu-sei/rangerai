@@ -117,3 +117,43 @@ describe('EventDetailComponent', () => {
     expect(root.querySelector('[role="alert"]')!.textContent).toContain('There is no such event.');
   });
 });
+
+describe('EventDetailComponent and the reader\'s rung', () => {
+  async function renderAs(rung: Audience) {
+    const api = {
+      getChronicle: vi.fn((_id: string, audience: Audience) => of(record(audience))),
+      stream: vi.fn(() => NEVER),
+      rungOf: vi.fn(() => of(rung)),
+      members: vi.fn(() => of([{ username: 'dana', rung: 'designer' }])),
+      setMember: vi.fn(() => of({ username: 'lee', rung: 'excon' })),
+      removeMember: vi.fn(() => of(undefined))
+    };
+    TestBed.configureTestingModule({ providers: [provideRouter([]), { provide: ChronicleApiService, useValue: api }] });
+    const fixture = TestBed.createComponent(EventDetailComponent);
+    fixture.componentRef.setInput('id', 'harbor-ttx');
+    await fixture.whenStable();
+    return { root: fixture.nativeElement as HTMLElement, api };
+  }
+
+  const offered = (root: HTMLElement) => Array.from(root.querySelectorAll('.audience button')).map(b => b.getAttribute('data-audience'));
+
+  it('offers only the audiences up to exercise control to an Excon reader, and no members or subscribers', async () => {
+    const { root, api } = await renderAs('excon');
+    expect(offered(root)).toEqual(['participant', 'excon']);
+    expect(root.querySelector('app-members-panel')).toBeNull();
+    expect(root.querySelector('[data-subscribers-link]')).toBeNull();
+    expect(api.members).not.toHaveBeenCalled();
+  });
+
+  it('offers a participant no switch at all', async () => {
+    const { root } = await renderAs('participant');
+    expect(root.querySelector('.audience')).toBeNull();
+  });
+
+  it('shows a Designer every audience, the subscribers and the members', async () => {
+    const { root } = await renderAs('designer');
+    expect(offered(root)).toEqual(['participant', 'excon', 'designer']);
+    expect(root.querySelector('[data-subscribers-link]')).not.toBeNull();
+    expect(root.querySelector('[data-member="dana"]')!.textContent).toContain('dana');
+  });
+});

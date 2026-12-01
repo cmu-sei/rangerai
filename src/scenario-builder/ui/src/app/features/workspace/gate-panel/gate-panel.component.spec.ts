@@ -2,10 +2,11 @@ import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { Gate } from '../../../core/models/builder.model';
 import { GatePanelComponent } from './gate-panel.component';
 
-async function render(gate: Gate, lastStage = false): Promise<ComponentFixture<GatePanelComponent>> {
+async function render(gate: Gate, lastStage = false, canAdvance = true): Promise<ComponentFixture<GatePanelComponent>> {
   const fixture = TestBed.createComponent(GatePanelComponent);
   fixture.componentRef.setInput('gate', gate);
   fixture.componentRef.setInput('lastStage', lastStage);
+  fixture.componentRef.setInput('canAdvance', canAdvance);
   await fixture.whenStable();
   return fixture;
 }
@@ -39,5 +40,9 @@ describe('GatePanelComponent', () => {
     const last = await render({ passes: true, findings: [] }, true);
     expect(buttons(last)).toEqual([]);
     expect((last.nativeElement as HTMLElement).textContent).toContain('last stage');
+  });
+
+  it("doesn't offer the next stage to someone who can't change the scenario", async () => {
+    expect(buttons(await render({ passes: true, findings: [] }, false, false))).toEqual([]);
   });
 });

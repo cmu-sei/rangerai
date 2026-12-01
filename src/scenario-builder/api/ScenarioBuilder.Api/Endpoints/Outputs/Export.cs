@@ -31,5 +31,5 @@ public class ExportEndpoint : IEndpoint
                     return Results.File(JsonSerializer.SerializeToUtf8Bytes(document, json.Value.SerializerOptions),
                         "application/json", $"{s.Scenario.Slug}.scenario.json");
                 })
-            .WithTags(tag);
+            .Requires(Need.ReadScenario).WithTags(tag);
 }

@@ -92,6 +92,7 @@ public class LoginTests(ApiFactory factory) : IClassFixture<ApiFactory>
         using var app = WithLogin();
         var client = Client(app);
         client.DefaultRequestHeaders.Add("X-Test-User", "lee");
+        app.Services.GetRequiredService<MembershipStore>().Set("harbor-ttx", "lee", Chronicle.Audience.Designer);
 
         var me = JsonNode.Parse(await client.GetStringAsync("/api/me"))!;
         Assert.Equal("lee", (string)me["user"]!);
@@ -155,6 +156,90 @@ public class LoginTests(ApiFactory factory) : IClassFixture<ApiFactory>
         using var app = factory.WithWebHostBuilder(b => b.UseSetting("Authorization:Enabled", "true"));
         var error = Assert.Throws<InvalidOperationException>(() => app.CreateClient());
         Assert.Contains("Authorization:Authority", error.Message);
+    }
+
+    private static string Token(string audience, string user, string realmAccessJson, SymmetricSecurityKey? key = null) =>
+        new JsonWebTokenHandler().CreateToken(new SecurityTokenDescriptor
+        {
+            Issuer = Issuer,
+            Audience = audience,
+            Subject = new ClaimsIdentity(
+            [
+                new Claim("preferred_username", user),
+                new Claim("realm_access", realmAccessJson, JsonClaimValueTypes.Json)
+            ]),
+            Expires = DateTime.UtcNow.AddMinutes(5),
+            SigningCredentials = new SigningCredentials(key ?? Key, SecurityAlgorithms.HmacSha256)
+        });
+
+    [Fact]
+    public async Task Keycloak_realm_roles_are_the_callers_roles_matched_whatever_their_case()
+    {
+        using var app = WithLogin();
+        var client = Client(app);
+        client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer",
+            Token("chronicle", "lee", """{"roles":["range operator","default-roles-crucible","offline_access","INTEGRATION"]}"""));
+
+        var me = JsonNode.Parse(await client.GetStringAsync("/api/me"))!;
+        Assert.Equal("lee", (string)me["user"]!);
+        Assert.Equal("Keycloak", (string)me["mode"]!);
+        Assert.Equal(["Range Operator", "Integration"], me["roles"]!.AsArray().Select(r => (string)r!));
+        Assert.Equal(["CreateRecords", "PublishEntries", "ReadAllRecords"], me["permissions"]!.AsArray().Select(r => (string)r!));
+    }
+
+    [Fact]
+    public async Task A_token_Chronicle_cant_check_never_gets_in()
+    {
+        using var app = WithLogin();
+        var client = Client(app);
+        var wrongKey = new SymmetricSecurityKey(Encoding.UTF8.GetBytes("another-signing-key-that-is-long-enough-for-hs256"));
+
+        client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer",
+            Token("chronicle", "admin", """{"roles":["Administrator"]}""", wrongKey));
+        Assert.Equal(HttpStatusCode.Unauthorized, (await client.GetAsync("/api/me")).StatusCode);
+        Assert.Equal(HttpStatusCode.Unauthorized, (await client.GetAsync("/api/chronicles")).StatusCode);
+    }
+
+    [Fact]
+    public async Task With_Keycloak_unreachable_signing_in_answers_503_not_500()
+    {
+        using var app = factory.WithWebHostBuilder(b => b.UseSetting("Authorization:Authority", Issuer));
+        var response = await Client(app).GetAsync("/api/auth/login?returnUrl=%2F");
+        Assert.Equal(HttpStatusCode.ServiceUnavailable, response.StatusCode);
+        Assert.Equal("KEYCLOAK_UNAVAILABLE", (string)JsonNode.Parse(await response.Content.ReadAsStringAsync())!["code"]!);
+    }
+
+    [Fact]
+    public async Task With_Keycloak_unreachable_a_token_is_refused_not_let_through()
+    {
+        // No test key in place of Keycloak's: the API has to fetch the realm's keys from an Authority that isn't there.
+        using var app = factory.WithWebHostBuilder(b => b.UseSetting("Authorization:Authority", Issuer));
+        var client = Client(app);
+        client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", Token("chronicle"));
+        Assert.Equal(HttpStatusCode.Unauthorized, (await client.GetAsync("/api/chronicles")).StatusCode);
+    }
+
+    [Fact]
+    public async Task In_Keycloak_mode_an_app_can_call_with_an_API_key_and_any_other_bearer_is_refused()
+    {
+        using var app = WithLogin().WithWebHostBuilder(b =>
+        {
+            b.UseSetting("Authorization:ApiKeys:0:Name", "pandora");
+            b.UseSetting("Authorization:ApiKeys:0:Key", "pandora-key-0123456789");
+            b.UseSetting("Authorization:ApiKeys:0:Roles:0", "integration");
+        });
+        var client = Client(app);
+
+        client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", "pandora-key-0123456789");
+        var me = JsonNode.Parse(await client.GetStringAsync("/api/me"))!;
+        Assert.Equal("pandora", (string)me["user"]!);
+        Assert.Equal(["Integration"], me["roles"]!.AsArray().Select(r => (string)r!));
+
+        foreach (var wrong in new[] { "pandora-key-0123456780", "pandora-key", "not.a.jwt", "a.b.c" })
+        {
+            client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", wrong);
+            Assert.Equal(HttpStatusCode.Unauthorized, (await client.GetAsync("/api/chronicles")).StatusCode);
+        }
     }
 
     [Theory]

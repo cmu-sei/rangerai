@@ -2,7 +2,7 @@ import { Injectable, inject } from '@angular/core';
 import { HttpClient, HttpErrorResponse } from '@angular/common/http';
 import { Observable } from 'rxjs';
 import {
-  AnsweredView, AnswerValue, DocumentView, ScenarioType, ScenarioTypeSummary, ScenarioTypeUpdatePlan, LogEntry, PluginView, Progress, ProposalView, ScenarioSummary, SourceView
+  AnsweredView, AnswerValue, DocumentView, Member, MembershipRole, ScenarioType, ScenarioTypeSummary, ScenarioTypeUpdatePlan, LogEntry, PluginView, Progress, ProposalView, ScenarioSummary, SourceView
 } from '../models/builder.model';
 import {
   BaseJobView, EnclaveAnswer, EnclaveView, FollowView, GraySpaceOffers, GraySpaceStatus, GsPreflight, GsPutEnclaveResult, GsValidateResult,
@@ -27,6 +27,21 @@ export interface ChroniclePublished {
 export class BuilderApiService {
   private readonly http = inject(HttpClient);
   private readonly base = '/api';
+
+  /** Who is on the scenario, Owners first. */
+  getMembers(id: number): Observable<Member[]> {
+    return this.http.get<Member[]>(`${this.base}/scenarios/${id}/members`);
+  }
+
+  /** As an owner: add someone, or change their role. */
+  putMember(id: number, username: string, role: MembershipRole): Observable<Member> {
+    return this.http.put<Member>(`${this.base}/scenarios/${id}/members/${encodeURIComponent(username)}`, { role });
+  }
+
+  /** As an owner: take someone off the scenario. */
+  removeMember(id: number, username: string): Observable<void> {
+    return this.http.delete<void>(`${this.base}/scenarios/${id}/members/${encodeURIComponent(username)}`);
+  }
 
   getScenarioTypes(): Observable<ScenarioTypeSummary[]> {
     return this.http.get<ScenarioTypeSummary[]>(`${this.base}/scenario-types`);

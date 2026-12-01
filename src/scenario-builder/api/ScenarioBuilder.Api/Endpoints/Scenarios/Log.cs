@@ -30,7 +30,7 @@ public class LogEndpoint : IEndpoint
                     Parse(p.Before), Parse(p.After), p.ProposedBy, p.Via, p.Reason)))
                 .OrderBy(e => e.Time);
             return Results.Ok(entries);
-        }).WithTags(tag);
+        }).Requires(Need.ReadScenario).WithTags(tag);
 
     private static JsonNode? Parse(string? json) => json is null ? null : JsonNode.Parse(json);
 }

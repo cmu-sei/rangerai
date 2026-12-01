@@ -22,5 +22,5 @@ public class SearchEndpoint : IEndpoint
                 return Results.Ok(SourceSearch.Search(sources, q ?? "")
                     .Select(p => new PassageView(new SourceRef(p.Source.Id, p.Source.Name), p.Number, p.Of, p.Text)));
             })
-            .WithTags(tag);
+            .Requires(Need.ReadScenario).WithTags(tag);
 }

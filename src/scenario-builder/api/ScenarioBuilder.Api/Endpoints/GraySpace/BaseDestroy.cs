@@ -13,5 +13,5 @@ public class BaseDestroyEndpoint : IEndpoint
     public RouteHandlerBuilder Register(RouteGroupBuilder group, string tag) =>
         group.MapDelete("/grayspace/base", async (GraySpaceClient grayspace, CancellationToken ct) =>
                 Results.Ok(await grayspace.Json(HttpMethod.Delete, "base", null, ct)))
-            .AddEndpointFilter<AdminOnly>().AddEndpointFilter<GraySpaceFilter>().WithTags(tag);
+            .Requires(Need.Administrator).AddEndpointFilter<GraySpaceFilter>().WithTags(tag);
 }

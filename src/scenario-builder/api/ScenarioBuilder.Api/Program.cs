@@ -41,7 +41,7 @@ var chronicleHttp = Chronicle.Client.ServiceCollectionExtensions.AddChronicleCli
     builder.Configuration.GetSection(ChronicleOptions.Section).Bind(o);
     o.App ??= ChronicleClient.App;
 });
-// A Chronicle with a Keycloak login takes Scenario Builder's own token (Chronicle:Token), from a service account.
+// A Chronicle with a sign-in takes Scenario Builder's own token (Chronicle:Token): a service account's, or an API key.
 builder.Services.Configure<ChronicleTokenOptions>(builder.Configuration.GetSection(ChronicleTokenOptions.Section));
 if (builder.Configuration.GetSection(ChronicleTokenOptions.Section).Get<ChronicleTokenOptions>() is { Enabled: true })
 {
@@ -55,8 +55,12 @@ builder.Services.AddScoped<ChroniclePublisher>();
 builder.Services.AddScoped<AsBuiltRelay>();
 builder.Services.Configure<EnclaveDraftOptions>(builder.Configuration.GetSection(EnclaveDraftOptions.Section));
 
-// Keycloak login, when Authorization:Authority is set.
-var login = builder.AddLogin();
+// Sign-in, as Authorization:Mode: None, Local (Scenario Builder's own users, in the same SQLite) or Keycloak.
+builder.Services.AddSingleton(sp => new LocalUsers(
+    sp.GetRequiredService<IConfiguration>().GetConnectionString("Builder") ?? "Data Source=scenario-builder.db",
+    sp.GetRequiredService<IOptions<LoginOptions>>(), sp.GetRequiredService<ILogger<LocalUsers>>()));
+var mode = builder.AddLogin();
+var login = mode != AuthMode.None;
 var loginOptions = builder.Configuration.GetSection(LoginOptions.Section).Get<LoginOptions>() ?? new LoginOptions();
 
 builder.AddApiEndpoints();
@@ -64,8 +68,10 @@ builder.AddApiEndpoints();
 // OpenAPI document at /openapi/v1.json, browsable at /swagger (Development only).
 builder.Services.AddOpenApi(options =>
 {
-    if (login)
+    if (mode == AuthMode.Keycloak)
         options.AddKeycloakSecurity(loginOptions);
+    if (login)
+        options.AddApiKeySecurity();
 });
 
 var app = builder.Build();
@@ -74,6 +80,10 @@ using (var scope = app.Services.CreateScope())
 {
     var db = scope.ServiceProvider.GetRequiredService<BuilderDb>();
     db.Database.EnsureCreated();
+    // EnsureCreated leaves an existing file alone, so tables added since are made here, idempotently.
+    Memberships.Prepare(db);
+    if (mode == AuthMode.Local)
+        app.Services.GetRequiredService<LocalUsers>().Prepare();
     var scenarioTypes = scope.ServiceProvider.GetRequiredService<ScenarioTypeCatalog>();
     await ScenarioTypeStore.Seed(db, Path.GetFullPath(app.Configuration["ScenarioTypes:Directory"] ?? "../../scenario-types", app.Environment.ContentRootPath), CancellationToken.None);
     await ScenarioTypeStore.Load(db, scenarioTypes, CancellationToken.None);
@@ -88,7 +98,7 @@ if (app.Environment.IsDevelopment())
     {
         options.SwaggerEndpoint("/openapi/v1.json", "Scenario Builder API v1");
         options.DocumentTitle = "Scenario Builder API";
-        if (login)
+        if (mode == AuthMode.Keycloak)
             options.UseKeycloakLogin(loginOptions);
     });
 }

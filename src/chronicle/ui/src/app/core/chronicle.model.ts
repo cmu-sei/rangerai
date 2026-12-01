@@ -18,7 +18,29 @@ export interface ChronicleSummary {
   entries: number;
   /** Hidden from the list unless archived ones are shown; still read and published to as before. */
   archived: boolean;
+  /** The reader's rung on it: the highest audience they may read. Designers archive and manage members. */
+  yourRung?: Audience;
 }
+
+/** A member of an event, and the highest audience they read it as. */
+export interface Member {
+  username: string;
+  rung: Audience;
+}
+
+/** A Local mode user, as the users page shows them. */
+export interface LocalUser {
+  username: string;
+  displayName?: string | null;
+  roles: string[];
+  disabled: boolean;
+  lockedOut: boolean;
+  createdAt: string;
+  lastSignInAt?: string | null;
+}
+
+/** Crucible's app-wide roles. */
+export const ROLES = ['Administrator', 'Content Developer', 'Range Operator', 'Integration'] as const;
 
 /** One item in a part. Each kind has its own fields; the list only needs a few common ones. */
 export interface Item {

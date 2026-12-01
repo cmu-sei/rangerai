@@ -27,5 +27,5 @@ public class PublishEndpoint : IEndpoint
                 var published = await ScenarioTypeStore.Publish(db, scenarioTypes, draft, ScenarioTypeStore.Next(latest?.Version), Caller.From(http).User, ct);
                 return Results.Ok(new ScenarioTypeVersionView(published.Version, published.PublishedBy, published.Published, 0));
             })
-            .AddEndpointFilter<AdminOnly>().WithTags(tag);
+            .Requires(Need.Administrator).WithTags(tag);
 }

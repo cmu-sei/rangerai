@@ -9,6 +9,8 @@ using Microsoft.AspNetCore.TestHost;
 using Microsoft.Extensions.DependencyInjection;
 using static ScenarioBuilder.Api.Tests.TestApi;
 
+using ScenarioBuilder.Api.Infrastructure;
+
 namespace ScenarioBuilder.Api.Tests;
 
 public class GraySpaceTests
@@ -48,14 +50,8 @@ public class GraySpaceTests
         factory.WithWebHostBuilder(b => b.ConfigureTestServices(s =>
             s.AddHttpClient("grayspace").ConfigurePrimaryHttpMessageHandler(() => grayspace)));
 
-    private static HttpClient Client(WebApplicationFactory<Program> app, string user = "dev", bool agent = false)
-    {
-        var client = app.CreateClient();
-        client.DefaultRequestHeaders.Add("X-Forwarded-User", user);
-        if (agent)
-            client.DefaultRequestHeaders.Add("X-Via", "agent");
-        return client;
-    }
+    private static HttpClient Client(WebApplicationFactory<Program> app, string user = "dev", bool agent = false) =>
+        ApiFactory.SignedIn(app, user, agent);
 
     private static Task<HttpResponseMessage> Connect(HttpClient client, string url = Address, string token = Token) =>
         client.PutAsJsonAsync("/api/grayspace", new { url, token });
@@ -137,7 +133,7 @@ public class GraySpaceTests
     [Fact]
     public async Task Only_an_admin_connects_or_disconnects_and_the_agent_never_touches_GraySpace()
     {
-        using var factory = new ApiFactory();
+        using var factory = new ApiFactory { Local = true };
         using var app = With(factory, new FakeGraySpace());
         var (_, id) = await Ready(app);
 
@@ -274,6 +270,30 @@ public class GraySpaceTests
     }
 
     [Fact]
+    public async Task A_Range_Operator_deploys_and_destroys_a_scenario_it_isnt_a_member_of_and_an_Editor_cant()
+    {
+        using var factory = new ApiFactory { Local = true, Roles = new() { ["ro"] = [AppRoles.RangeOperator], ["pat"] = [] } };
+        var grayspace = new FakeGraySpace();
+        grayspace.Routes["PUT /deployments/abc/api/v1/enclaves/harbor-blackout"] = () => Json("""{"slug":"harbor-blackout","version":"sha256:aa","created":false,"findings":[]}""");
+        grayspace.Routes["POST /deployments/abc/api/v1/instances"] = () => Json("""{"instance":"harborbl","job":{"id":"job-1","kind":"create","state":"queued"}}""");
+        grayspace.Routes["DELETE /deployments/abc/api/v1/instances/harborbl"] = () => Json("""{"instance":"harborbl","job":{"id":"job-3","kind":"destroy","state":"queued"}}""");
+        using var app = With(factory, grayspace);
+        var (owner, id) = await Ready(app);
+        var url = $"/api/scenarios/{id}/enclave";
+        (await owner.PutAsJsonAsync($"/api/scenarios/{id}/members/pat", new { role = "Editor" })).EnsureSuccessStatusCode();
+
+        var pat = ApiFactory.SignedIn(app, "pat", roles: factory.Roles);
+        Assert.Equal("NOT_A_DEPLOYER", await Code(await pat.PostAsJsonAsync($"{url}/instance", new { })));
+
+        var ro = ApiFactory.SignedIn(app, "ro", roles: factory.Roles);
+        Assert.Equal(HttpStatusCode.OK, (await ro.PostAsJsonAsync($"{url}/instance", new { })).StatusCode);
+        Assert.Equal("NOT_A_DEPLOYER", await Code(await pat.DeleteAsync($"{url}/instance")));
+        Assert.Equal(HttpStatusCode.OK, (await ro.DeleteAsync($"{url}/instance")).StatusCode);
+        // Deploying isn't editing: the Range Operator can't change the topology.
+        Assert.Equal("NOT_AN_EDITOR", await Code(await ro.PostAsync($"{url}/save", null)));
+    }
+
+    [Fact]
     public async Task An_instance_is_created_followed_retried_cancelled_and_destroyed()
     {
         using var factory = new ApiFactory();
@@ -373,7 +393,7 @@ public class GraySpaceTests
     [Fact]
     public async Task Only_an_admin_changes_the_base_and_it_never_takes_live_instances_down_with_it()
     {
-        using var factory = new ApiFactory();
+        using var factory = new ApiFactory { Local = true };
         var grayspace = new FakeGraySpace();
         grayspace.Routes["DELETE /deployments/abc/api/v1/base"] = () =>
             Json("""{"detail":"2 slice instance(s) are live (harborbl, mer); destroy them first, or pass destroy_instances=true"}""", HttpStatusCode.Conflict);

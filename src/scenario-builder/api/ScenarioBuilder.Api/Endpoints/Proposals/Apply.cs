@@ -46,5 +46,5 @@ public class ApplyEndpoint : IEndpoint
                 state.Scenario.Updated = now;
                 await db.SaveChangesAsync(ct);
                 return Results.Ok(ProposalView.From(proposal));
-            }).WithTags(tag);
+            }).Requires(Need.EditScenario).WithTags(tag);
 }

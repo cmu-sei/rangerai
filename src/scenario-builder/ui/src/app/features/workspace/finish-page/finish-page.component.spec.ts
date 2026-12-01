@@ -3,7 +3,7 @@ import { HttpErrorResponse } from '@angular/common/http';
 import { TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
 import { of, throwError } from 'rxjs';
-import { DocumentView, Me, PluginView } from '../../../core/models/builder.model';
+import { DocumentView, Me, MembershipRole, PluginView } from '../../../core/models/builder.model';
 import { BuilderApiService } from '../../../core/services/builder-api.service';
 import { MeService } from '../../../core/services/me.service';
 import { WorkspaceStore } from '../workspace.store';
@@ -22,7 +22,7 @@ const plugins: PluginView[] = [
   plugin('player', 'Player'), plugin('steamfitter', 'Steamfitter'), plugin('ghosts', 'GHOSTS', 'http://ghosts.local:5000')
 ];
 
-async function render(documents: DocumentView[] = [readIn], me: Me | null = { user: 'dev', admin: true }) {
+async function render(documents: DocumentView[] = [readIn], me: Me | null = { user: 'dev', admin: true }, role: MembershipRole | null = 'Owner') {
   const api = {
     getPlugins: vi.fn(() => of(plugins)),
     connectPlugin: vi.fn((id: string, url: string) => of({ ...plugins.find(p => p.id === id)!, connected: true, url, connectedBy: 'dev' })),
@@ -43,7 +43,7 @@ async function render(documents: DocumentView[] = [readIn], me: Me | null = { us
       provideRouter([]),
       { provide: BuilderApiService, useValue: api },
       { provide: MeService, useValue: { me: signal(me) } },
-      { provide: WorkspaceStore, useValue: { scenarioId: () => 7, progress: signal(null), name: signal('Harbor Blackout'), schemaVersion: signal('0.1.0') } }
+      { provide: WorkspaceStore, useValue: { scenarioId: () => 7, progress: signal(null), yourRole: signal(role), canEdit: signal(role === 'Owner' || role === 'Editor' || !!me?.roles?.includes('Administrator') || (!me?.roles && !!me?.admin)), canOwn: signal(role === 'Owner' || !!me?.roles?.includes('Administrator') || (!me?.roles && !!me?.admin)), name: signal('Harbor Blackout'), schemaVersion: signal('0.1.0') } }
     ]
   });
   const fixture = TestBed.createComponent(FinishPageComponent);
@@ -143,6 +143,22 @@ describe('FinishPageComponent', () => {
     expect(api.connectPlugin).toHaveBeenCalledWith('cite', 'https://cite.local/api');
     expect(root.querySelector<HTMLButtonElement>('button[aria-label="Send to CITE"]')!.disabled).toBe(false);
     expect(root.querySelector('input[aria-label="CITE API URL"]')).toBeNull();
+  });
+
+  it('offers Publish to Chronicle to the scenario\'s owners and Administrators only', async () => {
+    const owner = await render([readIn], { user: 'lee', admin: false, roles: [], permissions: [] }, 'Owner');
+    expect(owner.root.querySelector('[data-testid="chronicle-publish"]')).not.toBeNull();
+    TestBed.resetTestingModule();
+    const editor = await render([readIn], { user: 'pat', admin: false, roles: [], permissions: [] }, 'Editor');
+    expect(editor.root.querySelector('[data-testid="chronicle-publish"]')).toBeNull();
+    expect(editor.root.querySelector('[data-testid="chronicle-owner-only"]')).not.toBeNull();
+    expect(editor.root.querySelector('button[aria-label="Send to GHOSTS"]')).not.toBeNull();
+    TestBed.resetTestingModule();
+    const participant = await render([readIn], { user: 'sam', admin: false, roles: [], permissions: [] }, 'Participant');
+    expect(participant.root.querySelector('button[aria-label="Send to GHOSTS"]')).toBeNull();
+    TestBed.resetTestingModule();
+    const admin = await render([readIn], { user: 'ada', admin: true, roles: ['Administrator'], permissions: ['Administer'] }, null);
+    expect(admin.root.querySelector('[data-testid="chronicle-publish"]')).not.toBeNull();
   });
 
   it('offers + only to admins', async () => {

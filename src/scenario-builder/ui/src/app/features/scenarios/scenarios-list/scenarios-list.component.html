@@ -7,7 +7,8 @@
 
   <app-welcome [scenarioTypes]="scenarioTypes()" />
 
-  <form class="create" (submit)="$event.preventDefault(); create()">
+  @if (canCreate()) {
+    <form class="create" (submit)="$event.preventDefault(); create()">
     <input class="sb-field name" placeholder="Name a new scenario" aria-label="Scenario name" [value]="name()" (input)="typed($event)" />
     <select class="sb-field scenario-type" aria-label="Scenario type" [value]="scenarioTypeId()" (change)="picked($event)">
       @for (group of scenarioTypeGroups(); track group.kind) {
@@ -20,6 +21,7 @@
     </select>
     <button class="sb-button primary" type="submit" [disabled]="!name().trim() || !scenarioTypeId()">Create</button>
   </form>
+  }
 
   <div class="tools">
     <input class="sb-field search" type="search" placeholder="Search by name, scenario type or owner" aria-label="Search scenarios"
@@ -58,20 +60,25 @@
             <td class="meta" [class]="scenarioTypeKind(scenario.scenarioTypeId)">{{ scenarioTypeName(scenario.scenarioTypeId) }}</td>
             <td class="stage">Stage {{ scenario.stage }}</td>
             <td class="meta">{{ scenario.owner }}</td>
+            <td class="meta role">
+              @if (scenario.yourRole; as role) { <span class="pill role" [attr.data-role]="role">{{ role }}</span> }
+            </td>
             <td class="meta when">{{ scenario.updated | date: 'MMM d, HH:mm' }}</td>
             <td class="actions">
-              @if (scenario.archived) {
-                <button class="sb-button ghost" type="button" (click)="archive(scenario, false)">Restore</button>
-              } @else {
-                <button class="sb-button ghost" type="button" (click)="archive(scenario, true)">Archive</button>
+              @if (owns(scenario)) {
+                @if (scenario.archived) {
+                  <button class="sb-button ghost" type="button" (click)="archive(scenario, false)">Restore</button>
+                } @else {
+                  <button class="sb-button ghost" type="button" (click)="archive(scenario, true)">Archive</button>
+                }
               }
             </td>
           </tr>
         } @empty {
           <tr>
-            <td class="empty" colspan="6">
+            <td class="empty" colspan="7">
               @if (!scenarios().length) {
-                No scenarios yet. Enter a name and choose a type to create one.
+                @if (canCreate()) { No scenarios yet. Enter a name and choose a type to create one. } @else { No scenarios yet. A scenario's owner adds you to it. }
               } @else if (showArchived()) {
                 No matching scenarios. Try another search.
               } @else {

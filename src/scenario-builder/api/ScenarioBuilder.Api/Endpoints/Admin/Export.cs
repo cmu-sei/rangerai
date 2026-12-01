@@ -19,5 +19,5 @@ public class ExportEndpoint : IEndpoint
                     ? ErrorResults.Conflict("NOT_PUBLISHED", $"{library.Name} has no published version yet. Publish it first.")
                     : Results.File(Encoding.UTF8.GetBytes(latest.Content), "application/json", $"{library.Slug}.library.json");
             })
-            .AddEndpointFilter<AdminOnly>().WithTags(tag);
+            .Requires(Need.Administrator).WithTags(tag);
 }

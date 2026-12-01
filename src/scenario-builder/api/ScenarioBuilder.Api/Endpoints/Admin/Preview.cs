@@ -32,5 +32,5 @@ public class PreviewEndpoint : IEndpoint
                     return ErrorResults.BadRequest("TEMPLATE_INVALID", e.Message);
                 }
             })
-            .AddEndpointFilter<AdminOnly>().WithTags(tag);
+            .Requires(Need.Administrator).WithTags(tag);
 }

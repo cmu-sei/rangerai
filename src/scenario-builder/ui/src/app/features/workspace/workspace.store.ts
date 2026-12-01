@@ -2,6 +2,8 @@ import { Injectable, computed, inject, signal } from '@angular/core';
 import { forkJoin, switchMap } from 'rxjs';
 import { BuilderApiService, errorMessage } from '../../core/services/builder-api.service';
 import { AnsweredView, ScenarioType, Progress } from '../../core/models/builder.model';
+import { canDeploy, canEdit, canOwn } from '../../core/services/access';
+import { MeService } from '../../core/services/me.service';
 
 /**
  * One scenario's state for its workspace pages and agent panel, provided by the scenario shell.
@@ -10,6 +12,7 @@ import { AnsweredView, ScenarioType, Progress } from '../../core/models/builder.
 @Injectable()
 export class WorkspaceStore {
   private readonly api = inject(BuilderApiService);
+  private readonly me = inject(MeService).me;
 
   readonly scenarioId = signal(0);
   readonly name = signal<string | null>(null);
@@ -21,6 +24,14 @@ export class WorkspaceStore {
   /** The stage the Questions page shows. It follows the open stage whenever a new one opens. */
   readonly selectedStage = signal(0);
 
+  /** The person's membership of the scenario (Owner, Editor, Deployer or Participant); null when they have none. */
+  readonly yourRole = computed(() => this.progress()?.yourRole ?? null);
+  /** Changes the scenario (Owner, Editor, Administrator); anyone else gets a read-only workspace. */
+  readonly canEdit = computed(() => canEdit(this.me(), this.yourRole()));
+  /** Deploys its range (Owner, Deployer, Range Operator, Administrator). */
+  readonly canDeploy = computed(() => canDeploy(this.me(), this.yourRole()));
+  /** Renames, archives, hands over decisions, publishes and manages members (Owner, Administrator). */
+  readonly canOwn = computed(() => canOwn(this.me(), this.yourRole()));
   readonly answers = computed(() => new Map((this.progress()?.answered ?? []).map(a => [a.id, a] as const)));
 
   private openStage = -1;

@@ -470,3 +470,11 @@ table {
   font-size: var(--sb-small);
   align-self: center;
 }
+
+// Holds a decision's controls, so they can be disabled together for someone who can't edit the scenario.
+.offers-edit {
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}

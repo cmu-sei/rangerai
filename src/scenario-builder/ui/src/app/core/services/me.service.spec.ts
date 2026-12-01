@@ -47,4 +47,12 @@ describe('MeService.load', () => {
     expect(service.me()).toBeNull();
     expect(signIn).not.toHaveBeenCalled();
   });
+
+  it('starts the app signed out in Local mode, for the sign-in form to show', async () => {
+    const { service, backend } = setup();
+    const loaded = service.load();
+    backend.expectOne('/api/me').flush(null, { status: 401, statusText: 'Unauthorized', headers: { 'X-Auth-Mode': 'Local' } });
+    await loaded;
+    expect(service.me()).toEqual({ user: '', admin: false, signedIn: false, mode: 'Local', roles: [], permissions: [] });
+  });
 });

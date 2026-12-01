@@ -31,8 +31,6 @@ public class ScenarioTypeUpdateApplyEndpoint : IEndpoint
                 if (caller.IsAgent)
                     return ErrorResults.Forbidden("AGENT_CANNOT_UPDATE", "Only the owner can update the scenario to a new version of its scenario type.");
                 var scenario = state.Scenario;
-                if (caller.User != scenario.Owner)
-                    return ErrorResults.Forbidden("NOT_OWNER", $"Only {scenario.Owner}, the scenario's owner, can update it to a new version of its scenario type.");
                 var latest = scenarioTypes.Find(scenario.ScenarioTypeId)!;
                 if (latest.Version == scenario.ScenarioTypeVersion)
                     return ErrorResults.Conflict("UP_TO_DATE", $"The scenario is already on the latest version, {latest.Version}.");
@@ -75,5 +73,5 @@ public class ScenarioTypeUpdateApplyEndpoint : IEndpoint
                 scenario.Updated = now;
                 await db.SaveChangesAsync(ct);
                 return Results.Ok(plan);
-            }).WithTags(tag);
+            }).Requires(Need.OwnScenario).WithTags(tag);
 }

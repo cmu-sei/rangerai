@@ -19,7 +19,7 @@ public class BaseJobEndpoint : IEndpoint
                 var log = await grayspace.Text(HttpMethod.Get, $"jobs/{Uri.EscapeDataString((string)job["id"]!)}/log?follow=false", null, ct);
                 return Results.Ok(new BaseJobView(job, log));
             })
-            .AddEndpointFilter<GraySpaceFilter>().WithTags(tag);
+            .AddEndpointFilter<GraySpaceFilter>().Requires(Need.SignedIn).WithTags(tag);
 
     /// <summary>The newest job GraySpace has run on the base, or null.</summary>
     public static async Task<JsonNode?> Latest(GraySpaceClient grayspace, CancellationToken ct) =>

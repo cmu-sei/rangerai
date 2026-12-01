@@ -37,5 +37,5 @@ public class CreateEndpoint : IEndpoint
                 await db.SaveChangesAsync(ct);
                 return Results.Created($"/api/admin/libraries/{library.Id}", await LibraryViews.Detail(db, library, ct));
             })
-            .AddEndpointFilter<AdminOnly>().WithTags(tag);
+            .Requires(Need.Administrator).WithTags(tag);
 }

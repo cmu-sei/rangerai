@@ -13,5 +13,5 @@ public class ListEndpoint : IEndpoint
                 await db.Scenarios.FindAsync([id], ct) is null
                     ? ScenarioState.Missing(id)
                     : Results.Ok((await db.Sources.Where(s => s.ScenarioId == id).OrderBy(s => s.Id).ToListAsync(ct)).Select(SourceView.From)))
-            .WithTags(tag);
+            .Requires(Need.ReadScenario).WithTags(tag);
 }

@@ -37,5 +37,5 @@ public class DraftStageEndpoint : IEndpoint
                     return ErrorResults.BadGateway("MODEL_FAILED", e.Message);
                 }
             })
-            .AddEndpointFilter<AdminOnly>().WithTags(tag);
+            .Requires(Need.Administrator).WithTags(tag);
 }

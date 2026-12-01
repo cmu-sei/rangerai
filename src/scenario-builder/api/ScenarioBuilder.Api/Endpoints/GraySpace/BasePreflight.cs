@@ -20,5 +20,5 @@ public class BasePreflightEndpoint : IEndpoint
                     query.Add($"scope={Uri.EscapeDataString(scope.Trim())}");
                 return Results.Ok(await grayspace.Get(query.Count == 0 ? "base/preflight" : $"base/preflight?{string.Join('&', query)}", ct));
             })
-            .AddEndpointFilter<AdminOnly>().AddEndpointFilter<GraySpaceFilter>().WithTags(tag);
+            .Requires(Need.Administrator).AddEndpointFilter<GraySpaceFilter>().WithTags(tag);
 }

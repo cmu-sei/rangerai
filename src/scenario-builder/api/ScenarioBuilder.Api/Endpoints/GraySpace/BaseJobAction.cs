@@ -16,5 +16,5 @@ public class BaseJobActionEndpoint : IEndpoint
                     return ErrorResults.Conflict("NO_JOB", "GraySpace hasn't run a job on the base yet.");
                 return Results.Ok(await grayspace.Json(HttpMethod.Post, $"jobs/{Uri.EscapeDataString((string)job["id"]!)}/{action}", null, ct));
             })
-            .AddEndpointFilter<AdminOnly>().AddEndpointFilter<GraySpaceFilter>().WithTags(tag);
+            .Requires(Need.Administrator).AddEndpointFilter<GraySpaceFilter>().WithTags(tag);
 }

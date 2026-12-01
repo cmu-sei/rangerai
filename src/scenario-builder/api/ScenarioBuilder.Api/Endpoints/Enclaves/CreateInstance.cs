@@ -41,5 +41,5 @@ public class CreateInstanceEndpoint : IEndpoint
                     await relay.Building(scenario.Slug, EnclaveRules.Spec(enclave), version, enclave.InstanceId, ct);
                 return Results.Ok(new EnclaveAnswer(EnclaveView.From(enclave), accepted));
             })
-            .AddEndpointFilter<GraySpaceFilter>().WithTags(tag);
+            .AddEndpointFilter<GraySpaceFilter>().Requires(Need.DeployScenario).WithTags(tag);
 }

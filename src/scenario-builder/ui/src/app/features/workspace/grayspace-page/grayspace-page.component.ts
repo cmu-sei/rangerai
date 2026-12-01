@@ -9,6 +9,7 @@ import {
   GsPutEnclaveResult, GsRole, GsServer, GsValidateResult, EnclaveSpec
 } from '../../../core/models/grayspace.model';
 import { BuilderApiService, errorMessage } from '../../../core/services/builder-api.service';
+import { can } from '../../../core/services/access';
 import { MeService } from '../../../core/services/me.service';
 import { labelFor } from '../../../shared/labels/question-label';
 import { WorkspaceStore } from '../workspace.store';
@@ -114,7 +115,7 @@ export class GraySpacePageComponent {
   protected readonly baseVersion = signal('');
   protected readonly baseScope = signal('');
 
-  protected readonly admin = computed(() => this.me.me()?.admin ?? false);
+  protected readonly admin = computed(() => can(this.me.me(), 'Administer'));
   /** A GraySpace is saved, though it may not answer now. */
   protected readonly saved = computed(() => this.status()?.connected ?? false);
   /** The saved GraySpace answered just now; every GraySpace step waits for it. */
@@ -161,6 +162,11 @@ export class GraySpacePageComponent {
   /** The default host's image for an empty draft: the container image needing the least memory, else the first image. */
   protected readonly smallestImage = computed(() =>
     this.images().filter(i => i.type === 'lxc').sort((a, b) => (a.memory ?? 0) - (b.memory ?? 0))[0] ?? this.images()[0]);
+  /** The decisions that edit the enclave: read-only without Edit. Connection and base are an Administrator's, deploy has its own rule. */
+  protected edits(decision: string): boolean {
+    return !['connection', 'base', 'deploy'].includes(decision);
+  }
+
   /** Deploy everything runs when nothing else is, and, with no base deployed, only for an admin on a GraySpace that runs base jobs. */
   protected readonly canDeployAll = computed(() =>
     this.connected() && !this.busy() && !this.quickRunning() && !this.running() && !this.baseRunning() &&

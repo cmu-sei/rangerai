@@ -3,18 +3,18 @@
 namespace Chronicle.Api.Models;
 
 /// <summary>
-/// Who is reading: an audience, and the personas, pools, sides or organizations it speaks for. The audience is taken on
-/// trust; this API has no authentication yet.
+/// Who is reading: an audience, and the personas, pools, sides or organizations it speaks for. The audience is capped at
+/// the caller's rung on the record: asking for more is refused, and asking for none gets the rung.
 /// </summary>
 public class ViewQuery
 {
-    /// <summary>participant, excon or designer; absent means participant.</summary>
-    public Audience? Audience { get; init; }
+    /// <summary>participant, excon or designer; absent means the caller's rung on the record.</summary>
+    public Audience? Audience { get; set; }
 
     /// <summary>Ids the reader speaks for, matched against each item's knownBy. Repeat the parameter for several.</summary>
     public List<string> Viewers { get; init; } = [];
 
-    /// <summary>The audience, defaulting to participant so an unmarked read fails closed.</summary>
+    /// <summary>The audience: the caller's rung when none was asked for, else participant, so an unmarked read fails closed.</summary>
     public Audience AudienceOrDefault => Audience ?? Chronicle.Audience.Participant;
 }
 

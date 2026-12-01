@@ -10,10 +10,12 @@ namespace ScenarioBuilder.Api.Endpoints.Scenarios;
 public record CreateScenario(string? Name, string? ScenarioTypeId);
 
 public record ScenarioSummary(
-    int Id, string Slug, string Name, string ScenarioTypeId, string ScenarioTypeVersion, string Owner, int Stage, DateTime Created, DateTime Updated, bool Archived)
+    int Id, string Slug, string Name, string ScenarioTypeId, string ScenarioTypeVersion, string Owner, int Stage, DateTime Created, DateTime Updated, bool Archived,
+    string? YourRole = null)
 {
-    public static ScenarioSummary From(Scenario s) =>
-        new(s.Id, s.Slug, s.Name, s.ScenarioTypeId, s.ScenarioTypeVersion, s.Owner, s.Stage, s.Created, s.Updated, s.Archived);
+    /// <summary>The scenario, and the caller's membership of it (Owner, Editor, Deployer or Participant), if any.</summary>
+    public static ScenarioSummary From(Scenario s, MembershipRole? yourRole = null) =>
+        new(s.Id, s.Slug, s.Name, s.ScenarioTypeId, s.ScenarioTypeVersion, s.Owner, s.Stage, s.Created, s.Updated, s.Archived, yourRole?.ToString());
 }
 
 /// <summary>
@@ -53,6 +55,9 @@ public class CreateEndpoint : IEndpoint
             };
             db.Scenarios.Add(scenario);
             await db.SaveChangesAsync(ct);
+            // The creator is its first Owner.
+            db.Memberships.Add(new Membership { ScenarioId = scenario.Id, Username = caller.User, Role = MembershipRole.Owner });
+            await db.SaveChangesAsync(ct);
 
             // A question that defaults to the scenario's name starts answered with it; the owner can change it later.
             var value = JsonValue.Create(name).ToJsonString(Ledger.Storage);
@@ -71,8 +76,8 @@ public class CreateEndpoint : IEndpoint
 
             if (chronicle.PublishOnCreate)
                 await PublishToChronicle(scenario, scenarioType, db, publisher, log, ct);
-            return Results.Created($"/api/scenarios/{scenario.Id}", ScenarioSummary.From(scenario));
-        }).WithTags(tag);
+            return Results.Created($"/api/scenarios/{scenario.Id}", ScenarioSummary.From(scenario, MembershipRole.Owner));
+        }).Requires(Need.CreateScenarios).WithTags(tag);
 
     private static async Task PublishToChronicle(Scenario scenario, ScenarioType scenarioType, BuilderDb db, ChroniclePublisher publisher,
         ILogger log, CancellationToken ct)
@@ -83,7 +88,8 @@ public class CreateEndpoint : IEndpoint
         {
             var decisions = await db.Decisions.Where(d => d.ScenarioId == scenario.Id).ToListAsync(ct);
             var doc = ScenarioDocument.Build(scenarioType, scenario, decisions);
-            await publisher.Publish(doc, scenario.Slug, scenario.Owner, scenario.Created, scenario.Updated, timeout.Token);
+            await publisher.Publish(doc, scenario.Slug, scenario.Owner, scenario.Created, scenario.Updated, await Memberships.Of(db, scenario.Id, ct),
+                timeout.Token);
         }
         catch (Exception e) when (e is ChronicleException || (e is OperationCanceledException && !ct.IsCancellationRequested))
         {

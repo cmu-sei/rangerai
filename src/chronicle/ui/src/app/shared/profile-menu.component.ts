@@ -1,10 +1,11 @@
 import { ChangeDetectionStrategy, Component, ElementRef, Injector, afterNextRender, computed, inject, signal } from '@angular/core';
+import { Router } from '@angular/router';
 import { MeService } from '../core/me.service';
 import { ThemeService } from '../core/theme.service';
 
 /**
- * The person's pill at the end of the top bar: an initial and their name, opening on click to light or dark mode and,
- * signed in with Keycloak, Sign out. Arrow keys move through the menu; Escape, a click outside or the focus leaving
+ * The person's pill at the end of the top bar: an initial and their name, opening on click to their roles, light or dark
+ * mode, Change password (Local mode) and Sign out (Local and Keycloak). In None mode it says sign-in is off. Arrow keys move through the menu; Escape, a click outside or the focus leaving
  * closes it.
  */
 @Component({
@@ -26,7 +27,12 @@ import { ThemeService } from '../core/theme.service';
     @if (open()) {
       <div class="menu" role="menu" [attr.aria-label]="label()">
         @if (signedIn()) {
-          <div class="who" role="presentation">Signed in as <strong>{{ user() }}</strong></div>
+          <div class="who" role="presentation">
+            Signed in as <strong>{{ user() }}</strong>
+            @if (roles().length) { <span class="roles">{{ roles().join(' · ') }}</span> }
+          </div>
+        } @else if (off()) {
+          <div class="off" role="presentation">Sign-in is off</div>
         }
         <button type="button" class="item theme" role="menuitem" (click)="theme.toggle()">
           @if (theme.theme() === 'dark') {
@@ -37,6 +43,18 @@ import { ThemeService } from '../core/theme.service';
             Dark mode
           }
         </button>
+        @if (manageUsers()) {
+          <button type="button" class="item users" role="menuitem" (click)="go('/users')">
+            <svg viewBox="0 0 16 16" aria-hidden="true"><circle cx="6" cy="5.5" r="2.3" /><path d="M1.8 13c.5-2.2 2.1-3.4 4.2-3.4s3.7 1.2 4.2 3.4M10.5 3.6a2.2 2.2 0 0 1 0 4M12 9.8c1.2.4 2 1.5 2.3 3.2" /></svg>
+            Users
+          </button>
+        }
+        @if (signedIn() && local()) {
+          <button type="button" class="item password" role="menuitem" (click)="go('/password')">
+            <svg viewBox="0 0 16 16" aria-hidden="true"><rect x="3" y="7" width="10" height="6.5" rx="1.5" /><path d="M5.5 7V5a2.5 2.5 0 0 1 5 0v2" /></svg>
+            Change password
+          </button>
+        }
         @if (signedIn()) {
           <form method="post" action="/api/auth/logout" role="presentation">
             <button type="submit" class="item sign-out" role="menuitem">
@@ -74,7 +92,9 @@ import { ThemeService } from '../core/theme.service';
       padding: 4px 8px 8px; margin-bottom: 4px; border-bottom: 1px solid var(--ch-line);
       font-size: var(--ch-small); color: var(--ch-muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
       strong { color: var(--ch-ink); font-weight: 600; }
+      .roles { display: block; margin-top: 3px; font-size: 11px; color: var(--ch-faint); white-space: normal; }
     }
+    .off { padding: 4px 8px 8px; margin-bottom: 4px; border-bottom: 1px solid var(--ch-line); font-size: var(--ch-small); color: var(--ch-muted); }
     form { margin: 0; }
     .item {
       display: flex; align-items: center; gap: 10px; width: 100%; padding: 6px 8px; border: 0; border-radius: 6px;
@@ -93,8 +113,22 @@ export class ProfileMenuComponent {
   protected readonly open = signal(false);
   protected readonly user = computed(() => this.me()?.user ?? null);
   protected readonly signedIn = computed(() => !!this.me()?.signedIn);
+  protected readonly roles = computed(() => this.me()?.roles ?? []);
+  protected readonly local = computed(() => this.me()?.mode === 'Local');
+  /** No sign-in at all: None mode (or an older API that doesn't say, with nobody signed in). */
+  protected readonly off = computed(() => {
+    const me = this.me();
+    return !!me && (me.mode === 'None' || (!me.mode && !me.signedIn));
+  });
   protected readonly initial = computed(() => this.user()?.trim()[0] ?? '');
   protected readonly label = computed(() => (this.user() ? `Account: ${this.user()}` : 'Account'));
+
+  protected readonly manageUsers = computed(() => (this.me()?.permissions ?? []).includes('ManageUsers'));
+
+  protected go(url: string): void {
+    this.open.set(false);
+    void this.injector.get(Router).navigateByUrl(url);
+  }
 
   protected toggle(): void {
     this.open.update(open => !open);

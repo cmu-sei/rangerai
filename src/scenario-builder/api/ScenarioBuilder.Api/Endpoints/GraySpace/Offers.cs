@@ -54,5 +54,5 @@ public class OffersEndpoint : IEndpoint
                 return Results.Ok(new OffersView(server, capabilities, await Part("base", "base"), versions,
                     await Ask("attachmentPoints", async () => await grayspace.AttachmentPoints(ct)), await Part("map", "map"), await Part("enclaves", "enclaves"), problems));
             })
-            .AddEndpointFilter<GraySpaceFilter>().WithTags(tag);
+            .AddEndpointFilter<GraySpaceFilter>().Requires(Need.SignedIn).WithTags(tag);
 }

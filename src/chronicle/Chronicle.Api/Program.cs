@@ -2,11 +2,13 @@
 
 using Chronicle;
 using Chronicle.Api.Services;
+using Microsoft.Extensions.Options;
 
 var builder = WebApplication.CreateBuilder(args);
 
 // Bodies read and write exactly as the spec's own JSON does.
-builder.Services.AddControllers()
+// Every action says who may call it (RequiresAttribute), and RequiresFilter enforces it.
+builder.Services.AddControllers(options => options.Filters.Add<RequiresFilter>())
     .AddJsonOptions(options => ChronicleJson.Apply(options.JsonSerializerOptions));
 
 builder.Services.AddProblemDetails();
@@ -18,6 +20,10 @@ builder.Services.AddSingleton(sp => new ChronicleStore(
     sp.GetRequiredService<ILogger<ChronicleStore>>()));
 
 // The live side: activity, subscribers (in the same SQLite), their agents and the WebSocket that carries it all.
+builder.Services.AddSingleton(sp => new MembershipStore(
+    sp.GetRequiredService<IConfiguration>().GetConnectionString("Chronicle") ?? "Data Source=chronicle.db"));
+builder.Services.AddSingleton<Access>();
+builder.Services.AddScoped<RequiresFilter>();
 builder.Services.AddSingleton<LiveHub>();
 builder.Services.AddSingleton(sp => new SubscriberStore(
     sp.GetRequiredService<IConfiguration>().GetConnectionString("Chronicle") ?? "Data Source=chronicle.db"));
@@ -26,15 +32,21 @@ builder.Services.AddSingleton<AgentRunner>();
 builder.Services.Configure<AgentOptions>(builder.Configuration.GetSection("Agents"));
 builder.Services.AddHttpClient(AgentRunner.Client, c => c.Timeout = TimeSpan.FromMinutes(5));
 
-// Keycloak login, when Authorization:Authority is set.
-var login = builder.AddLogin();
+// Sign-in, as Authorization:Mode: None, Local (Chronicle's own users, in the same SQLite) or Keycloak.
+builder.Services.AddSingleton(sp => new LocalUsers(
+    sp.GetRequiredService<IConfiguration>().GetConnectionString("Chronicle") ?? "Data Source=chronicle.db",
+    sp.GetRequiredService<IOptions<LoginOptions>>(), sp.GetRequiredService<ILogger<LocalUsers>>()));
+var mode = builder.AddLogin();
+var login = mode != AuthMode.None;
 var loginOptions = builder.Configuration.GetSection(LoginOptions.Section).Get<LoginOptions>() ?? new LoginOptions();
 
 // OpenAPI document at /openapi/v1.json, browsable at /swagger (Development only).
 builder.Services.AddOpenApi(options =>
 {
-    if (login)
+    if (mode == AuthMode.Keycloak)
         options.AddKeycloakSecurity(loginOptions);
+    if (login)
+        options.AddApiKeySecurity();
 });
 
 var app = builder.Build();
@@ -42,9 +54,17 @@ var app = builder.Build();
 var store = app.Services.GetRequiredService<ChronicleStore>();
 store.Load();
 app.Services.GetRequiredService<SubscriberStore>().Load();
+var memberships = app.Services.GetRequiredService<MembershipStore>();
+memberships.Load();
+if (mode == AuthMode.Local)
+    app.Services.GetRequiredService<LocalUsers>().Prepare();
 if (app.Configuration.GetValue<bool>("Samples:Seed"))
     await SampleSeeder.Seed(store,
         Path.GetFullPath(app.Configuration["Samples:Directory"] ?? "../samples", app.Environment.ContentRootPath), app.Logger);
+// Records from before memberships belong to nobody, so only Administrators and apps see them, unless this names a Designer.
+if (app.Configuration["Authorization:BackfillDesigner"] is { Length: > 0 } backfill
+    && memberships.Backfill(backfill.Trim(), store.All().Select(c => c.Record.Id)) is > 0 and var backfilled)
+    app.Logger.LogInformation("Made {User} the Designer of {Count} Chronicles with no members (Authorization:BackfillDesigner).", backfill, backfilled);
 
 app.UseExceptionHandler();
 app.UseWebSockets(new WebSocketOptions { KeepAliveInterval = TimeSpan.FromSeconds(20) });
@@ -60,13 +80,13 @@ if (app.Environment.IsDevelopment())
     {
         options.SwaggerEndpoint("/openapi/v1.json", "Chronicle API v1");
         options.DocumentTitle = "Chronicle API";
-        if (login)
+        if (mode == AuthMode.Keycloak)
             options.UseKeycloakLogin(loginOptions);
     });
 }
 
 app.MapHealthChecks("/health");
-// With a login, every controller needs a signed-in user or an app's token unless it says AllowAnonymous.
+// With a sign-in, every controller needs a signed-in user, an app's token or an API key unless it says AllowAnonymous.
 var controllers = app.MapControllers();
 if (login)
     controllers.RequireAuthorization();

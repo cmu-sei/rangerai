@@ -17,5 +17,5 @@ public class PullEndpoint : IEndpoint
                 await ScenarioState.Load(db, scenarioTypes, id, ct) is { } s
                     ? Results.Ok(ScenarioDocument.Build(s.ScenarioType, s.Scenario, s.Decisions, await db.Enclaves.FirstOrDefaultAsync(e => e.ScenarioId == id, ct)))
                     : ScenarioState.Missing(id))
-            .WithTags(tag);
+            .Requires(Need.ReadScenario).WithTags(tag);
 }

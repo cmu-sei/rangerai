@@ -28,5 +28,5 @@ public class ConnectEndpoint : IEndpoint
                 await db.SaveChangesAsync(ct);
                 return Results.Ok(PluginView.From(plugin, connection));
             })
-            .AddEndpointFilter<AdminOnly>().WithTags(tag);
+            .Requires(Need.Administrator).WithTags(tag);
 }

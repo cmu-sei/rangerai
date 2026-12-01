@@ -23,6 +23,7 @@ public sealed class LiveController(
     /// may see it.
     /// </summary>
     [HttpGet("live")]
+    [Requires(Need.Participant)]
     [ProducesResponseType(StatusCodes.Status101SwitchingProtocols)]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status400BadRequest)]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound)]
@@ -96,6 +97,7 @@ public sealed class LiveController(
     /// activity carries its sequence. Visibility defaults to excon, or for a notable one to its item's visibility.
     /// </summary>
     [HttpPost("activity")]
+    [Requires(Need.Excon)]
     [ProducesResponseType<Activity>(StatusCodes.Status201Created)]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status400BadRequest)]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound)]
@@ -107,12 +109,19 @@ public sealed class LiveController(
             return ChronicleNotFound(chronicleId);
         if (post.Entry is { } entry && entry.ChronicleId != chronicleId)
             return Problem(StatusCodes.Status400BadRequest, "WRONG_CHRONICLE", $"The entry is for Chronicle '{entry.ChronicleId}', not '{chronicleId}'.");
+        if (post.Entry is { } notable)
+        {
+            if (PartRefused(notable) is { } refused)
+                return refused;
+            post = post with { Entry = notable with { Author = AuthorFor(notable.Author) } };
+        }
         var stored = await activity.Report(chronicleId, post, ct);
         return StatusCode(StatusCodes.Status201Created, stored);
     }
 
     /// <summary>The recent activity an audience may see, oldest first (the last 1,000 are kept, in memory).</summary>
     [HttpGet("activity")]
+    [Requires(Need.Participant)]
     [ProducesResponseType<IEnumerable<Activity>>(StatusCodes.Status200OK)]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound)]
     public ActionResult<IEnumerable<Activity>> Recent(string chronicleId, [FromQuery] ViewQuery view, [FromQuery] int limit = 200) =>
@@ -120,6 +129,7 @@ public sealed class LiveController(
 
     /// <summary>The subscribers an audience may see: those reading at its level or below.</summary>
     [HttpGet("subscribers")]
+    [Requires(Need.Designer)]
     [ProducesResponseType<IEnumerable<Subscriber>>(StatusCodes.Status200OK)]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound)]
     public ActionResult<IEnumerable<Subscriber>> Subscribers(string chronicleId, [FromQuery] ViewQuery view) =>
@@ -127,6 +137,7 @@ public sealed class LiveController(
 
     /// <summary>Registers or replaces a subscriber. With an agent, the Chronicle can run it.</summary>
     [HttpPut("subscribers/{subscriberId}")]
+    [Requires(Need.Designer)]
     [ProducesResponseType<Subscriber>(StatusCodes.Status200OK)]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound)]
     public ActionResult<Subscriber> Register(string chronicleId, string subscriberId, [FromBody] SubscriberPut body)
@@ -139,6 +150,7 @@ public sealed class LiveController(
     }
 
     [HttpDelete("subscribers/{subscriberId}")]
+    [Requires(Need.Designer)]
     [ProducesResponseType(StatusCodes.Status204NoContent)]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound)]
     public IActionResult Unregister(string chronicleId, string subscriberId) =>
@@ -148,6 +160,7 @@ public sealed class LiveController(
 
     /// <summary>Runs a subscriber's agent in the background; follow it on the live feed.</summary>
     [HttpPost("subscribers/{subscriberId}/run")]
+    [Requires(Need.Designer)]
     [ProducesResponseType<RunStarted>(StatusCodes.Status202Accepted)]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound)]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status409Conflict)]
@@ -162,6 +175,7 @@ public sealed class LiveController(
 
     /// <summary>A view as text a model can read, with how much of the record it withholds.</summary>
     [HttpGet("context")]
+    [Requires(Need.Participant)]
     [ProducesResponseType<ContextView>(StatusCodes.Status200OK)]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound)]
     public ActionResult<ContextView> Context(string chronicleId, [FromQuery] EntryQuery query) =>

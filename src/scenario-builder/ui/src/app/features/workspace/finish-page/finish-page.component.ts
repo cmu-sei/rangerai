@@ -3,6 +3,7 @@ import { RouterLink } from '@angular/router';
 import { map } from 'rxjs';
 import { DocumentView, PluginView } from '../../../core/models/builder.model';
 import { BuilderApiService, ChroniclePublished, errorMessage } from '../../../core/services/builder-api.service';
+import { can } from '../../../core/services/access';
 import { MeService } from '../../../core/services/me.service';
 import { AUDIENCES, FORMATS } from '../../../shared/labels/document-labels';
 import { WorkspaceStore } from '../workspace.store';
@@ -23,6 +24,9 @@ export class FinishPageComponent {
   protected readonly store = inject(WorkspaceStore);
   protected readonly api = inject(BuilderApiService);
   protected readonly me = inject(MeService).me;
+  protected readonly administer = computed(() => can(this.me(), 'Administer'));
+  /** Owners and Administrators publish to Chronicle. */
+  protected readonly canPublish = computed(() => this.store.canOwn());
 
   protected readonly plugins = signal<PluginView[]>([]);
   /** The plugin whose address is being entered, and what's typed so far. */

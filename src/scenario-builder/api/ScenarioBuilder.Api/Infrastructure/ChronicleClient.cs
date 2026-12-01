@@ -62,6 +62,14 @@ public sealed class ChronicleClient(global::Chronicle.Client.ChronicleClient api
         }
     }
 
+    /// <summary>Names who reads the record, and how far; it replaces the record's members.</summary>
+    public Task SetMembers(string chronicleId, IReadOnlyList<global::Chronicle.Client.ChronicleMember> members, CancellationToken ct) =>
+        Call(async () =>
+        {
+            await api.SetMembersAsync(chronicleId, members, ct);
+            return true;
+        });
+
     public string AgentModel => options.Value.AgentModel;
 
     public bool PublishOnCreate => options.Value.PublishOnCreate;

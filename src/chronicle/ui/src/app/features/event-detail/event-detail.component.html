@@ -14,9 +14,11 @@
           <span class="live-word">{{ liveLabel() }}</span>
           <span class="live-sub">subscribed as {{ audienceLabel() }}</span>
         </span>
-        <a class="subs-link" [routerLink]="['/events', record.id, 'subscribers']" data-subscribers-link>
-          <span class="pulse" aria-hidden="true"></span>Subscribers<span class="arrow" aria-hidden="true">→</span>
-        </a>
+        @if (designer()) {
+          <a class="subs-link" [routerLink]="['/events', record.id, 'subscribers']" data-subscribers-link>
+            <span class="pulse" aria-hidden="true"></span>Subscribers<span class="arrow" aria-hidden="true">→</span>
+          </a>
+        }
       </div>
       <h1>{{ record.name }}</h1>
       @if (record.description) {
@@ -50,12 +52,14 @@
     </header>
 
     <div class="toolbar">
-      <div class="audience" role="radiogroup" aria-label="View as">
-        <span class="ch-label">View as</span>
-        @for (a of audiences; track a.key) {
-          <button type="button" role="radio" [attr.data-audience]="a.key" [attr.aria-checked]="audience() === a.key" (click)="setAudience(a.key)">{{ a.label }}</button>
-        }
-      </div>
+      @if (offered().length > 1) {
+        <div class="audience" role="radiogroup" aria-label="View as">
+          <span class="ch-label">View as</span>
+          @for (a of offered(); track a.key) {
+            <button type="button" role="radio" [attr.data-audience]="a.key" [attr.aria-checked]="audience() === a.key" (click)="setAudience(a.key)">{{ a.label }}</button>
+          }
+        </div>
+      }
       <p class="audience-note">
         @switch (audience()) {
           @case ('participant') { Shows only items shared with participants. }
@@ -85,6 +89,10 @@
         </li>
       }
     </ol>
+
+    @if (rung() === 'designer') {
+      <app-members-panel [chronicleId]="record.id" />
+    }
 
     <div class="columns" [class.switching]="switching()">
       <div class="main">

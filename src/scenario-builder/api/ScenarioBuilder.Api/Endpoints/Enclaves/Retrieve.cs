@@ -11,5 +11,5 @@ public class RetrieveEndpoint : IEndpoint
     public RouteHandlerBuilder Register(RouteGroupBuilder group, string tag) =>
         group.MapGet("/scenarios/{id:int}/enclave", async (int id, BuilderDb db, CancellationToken ct) =>
                 await EnclaveRules.Find(db, id, ct) is { } enclave ? Results.Ok(EnclaveView.From(enclave)) : ScenarioState.Missing(id))
-            .AddEndpointFilter<GraySpaceFilter>().WithTags(tag);
+            .AddEndpointFilter<GraySpaceFilter>().Requires(Need.ReadScenario).WithTags(tag);
 }

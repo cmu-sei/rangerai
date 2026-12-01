@@ -90,12 +90,14 @@ public class ApiTests(ApiFactory factory) : IClassFixture<ApiFactory>
     }
 
     [Fact]
-    public async Task A_read_is_a_participant_view_unless_asked_otherwise()
+    public async Task A_read_is_the_audience_asked_for_and_otherwise_the_callers_rung()
     {
-        var participant = await http.GetStringAsync("/api/chronicles/harbor-ttx");
+        // Without a sign-in the caller is an Administrator, a Designer on every record.
+        Assert.Contains("patient-zero", await http.GetStringAsync("/api/chronicles/harbor-ttx"));
+        var participant = await http.GetStringAsync("/api/chronicles/harbor-ttx?audience=participant");
         Assert.DoesNotContain("patient-zero", participant);
         Assert.Contains("patient-zero", await http.GetStringAsync("/api/chronicles/harbor-ttx?audience=excon"));
-        Assert.Contains("harbor-master-away", await http.GetStringAsync("/api/chronicles/harbor-ttx?viewers=office-staff"));
+        Assert.Contains("harbor-master-away", await http.GetStringAsync("/api/chronicles/harbor-ttx?audience=participant&viewers=office-staff"));
     }
 
     [Fact]
@@ -149,7 +151,7 @@ public class ApiTests(ApiFactory factory) : IClassFixture<ApiFactory>
         await http.PostAsync($"/api/chronicles/{id}/entries", Json(secret));
 
         using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(10));
-        using var stream = await http.GetStreamAsync($"/api/chronicles/{id}/entries/stream?parts=world", cts.Token);
+        using var stream = await http.GetStreamAsync($"/api/chronicles/{id}/entries/stream?audience=participant&parts=world", cts.Token);
         using var reader = new StreamReader(stream);
         // Nothing in the history is the participant's, so the stream is ready at once, caught up to entry 1.
         Assert.Equal(("ready", "1"), await NextEvent(reader, cts.Token));
@@ -189,7 +191,7 @@ public class ApiTests(ApiFactory factory) : IClassFixture<ApiFactory>
 
         var secret = Entry.Add(id, Part.World, new Fact { Id = "secret", Text = "x" }, Me, DateTimeOffset.UtcNow);
         await http.PostAsync($"/api/chronicles/{id}/entries", Json(secret));
-        Assert.Equal(HttpStatusCode.NotFound, (await http.GetAsync($"/api/chronicles/{id}/entries/2")).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await http.GetAsync($"/api/chronicles/{id}/entries/2?audience=participant")).StatusCode);
         Assert.Equal(HttpStatusCode.OK, (await http.GetAsync($"/api/chronicles/{id}/entries/2?audience=excon")).StatusCode);
     }
 

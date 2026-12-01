@@ -187,7 +187,7 @@ export const CONCEPTS: Concept[] = [
     body: [
       'The agent asks one question at a time and explains its recommended answer.',
       'Choose a recommendation, reply in your own words or answer a row on the Questions page.',
-      'If the agent proposes a change to a stated answer, the scenario owner can apply or discard it.'
+      'If the agent proposes a change to a stated answer, one of the scenario\'s owners or editors can apply or discard it.'
     ]
   },
   {

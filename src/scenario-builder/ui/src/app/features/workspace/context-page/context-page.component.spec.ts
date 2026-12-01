@@ -11,7 +11,7 @@ import { ContextPageComponent } from './context-page.component';
 const source = (id: number, name: string, kind: SourceView['kind'], characters: number, origin?: string): SourceView =>
   ({ id, kind, name, origin, characters, addedBy: 'dev', added: '2026-10-30T09:00:00Z' });
 
-async function render(existing: SourceView[] = []) {
+async function render(existing: SourceView[] = [], edit = true) {
   const api = {
     getSources: vi.fn(() => of(existing)),
     addTextSource: vi.fn((_: number, name: string, text: string) => of(source(10, name, 'text', text.length))),
@@ -20,7 +20,7 @@ async function render(existing: SourceView[] = []) {
     removeSource: vi.fn(() => of(undefined)),
     rename: vi.fn((id: number, name: string) => of({ id, name }))
   };
-  const store = { scenarioId: () => 7, name: signal<string | null>('Harbor Blackout'), refresh: vi.fn() };
+  const store = { scenarioId: () => 7, name: signal<string | null>('Harbor Blackout'), refresh: vi.fn(), canEdit: signal(edit), canOwn: signal(edit) };
   TestBed.configureTestingModule({
     providers: [
       provideRouter([]),
@@ -137,5 +137,15 @@ describe('ContextPageComponent', () => {
     button(root, 'Start the questions')!.click();
 
     expect(navigate).toHaveBeenCalledWith(['../questions'], expect.anything());
+  });
+
+  it('shows a Participant the sources read-only: nothing to add, upload, remove or rename', async () => {
+    const { root } = await render([source(1, 'Brief', 'text', 120)], false);
+    expect(root.querySelector('.panel.add')).toBeNull();
+    expect(root.querySelector('form.rename')).toBeNull();
+    expect(root.querySelector('input[type="file"]')).toBeNull();
+    expect([...root.querySelectorAll('button')].map(b => b.textContent?.trim())).not.toContain('Remove');
+    expect(root.querySelector('[data-testid="read-only"]')).not.toBeNull();
+    expect(root.textContent).toContain('Brief');
   });
 });

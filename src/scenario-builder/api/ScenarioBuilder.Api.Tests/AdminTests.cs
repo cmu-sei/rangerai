@@ -35,7 +35,7 @@ public class AdminTests
     [Fact]
     public async Task Only_admins_manage_libraries()
     {
-        using var factory = new ApiFactory();
+        using var factory = new ApiFactory { Local = true };
 
         var person = await factory.Client(user: "lee").GetAsync("/api/admin/libraries");
         Assert.Equal(HttpStatusCode.Forbidden, person.StatusCode);
@@ -51,7 +51,7 @@ public class AdminTests
     [Fact]
     public async Task Me_says_who_is_an_admin()
     {
-        using var factory = new ApiFactory();
+        using var factory = new ApiFactory { Local = true };
 
         var dev = (await factory.Client().GetFromJsonAsync<JsonObject>("/api/me"))!;
         Assert.Equal("dev", (string)dev["user"]!);

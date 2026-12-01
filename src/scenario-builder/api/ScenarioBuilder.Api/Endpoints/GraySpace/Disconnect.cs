@@ -18,5 +18,5 @@ public class DisconnectEndpoint : IEndpoint
                 }
                 return Results.NoContent();
             })
-            .AddEndpointFilter<AdminOnly>().AddEndpointFilter<GraySpaceFilter>().WithTags(tag);
+            .Requires(Need.Administrator).AddEndpointFilter<GraySpaceFilter>().WithTags(tag);
 }

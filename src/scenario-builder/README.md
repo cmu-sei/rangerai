@@ -36,6 +36,15 @@ Install in a container-local folder and copy `node_modules` back:
 mkdir -p /tmp/sb-agent && cp agent/package*.json /tmp/sb-agent && (cd /tmp/sb-agent && npm ci) && cp -a /tmp/sb-agent/node_modules agent/
 ```
 
+## Signing in
+
+Without settings, nobody signs in and everyone is an Administrator; the auth proxy's `X-Forwarded-User` (or `dev`) only
+names the user, so a scenario's owner is still whoever created it. `Authorization:Mode` turns on sign-in: `Local`
+(Scenario Builder's own users, with a sign-in form at `/login` and a users page in Admin) or `Keycloak`. Then roles
+(Administrator, Content Developer, Range Operator) and each scenario's members (Owner, Editor, Deployer, Participant)
+decide who may do what. Everything an operator sets, including how Scenario Builder signs in to Chronicle, is in
+[Signing In](../../docs/authentication.md).
+
 ## Models
 
 The API is the only path to a model (`ModelServers` in `api/ScenarioBuilder.Api/appsettings.json`);

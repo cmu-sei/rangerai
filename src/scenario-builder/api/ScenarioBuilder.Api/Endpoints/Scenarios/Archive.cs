@@ -17,11 +17,9 @@ public class ArchiveEndpoint : IEndpoint
                 var caller = Caller.From(http);
                 if (caller.IsAgent)
                     return ErrorResults.Forbidden("AGENT_CANNOT_DECIDE", "Only the owner archives a scenario.");
-                if (caller.User != scenario.Owner)
-                    return ErrorResults.Forbidden("NOT_OWNER", $"Only {scenario.Owner}, the scenario's owner, can archive it.");
                 scenario.Archived = body.Archived;
                 await db.SaveChangesAsync(ct);
                 return Results.Ok(ScenarioSummary.From(scenario));
             })
-            .WithTags(tag);
+            .Requires(Need.OwnScenario).WithTags(tag);
 }

@@ -26,5 +26,5 @@ public class ImportEndpoint : IEndpoint
                 var row = await db.ScenarioTypes.FirstAsync(k => k.ScenarioTypeId == scenarioType!.Id, ct);
                 return Results.Ok(await ScenarioTypeViews.Detail(db, row, ct));
             })
-            .AddEndpointFilter<AdminOnly>().WithTags(tag);
+            .Requires(Need.Administrator).WithTags(tag);
 }

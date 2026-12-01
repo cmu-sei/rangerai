@@ -73,4 +73,36 @@ describe('ProfileMenuComponent', () => {
     await settle();
     expect(root.querySelector('[role="menu"]')).toBeNull();
   });
+
+  it('shows the roles, and in Local mode offers Change password before Sign out', async () => {
+    const root = await render({ user: 'admin', signedIn: true, mode: 'Local', roles: ['Administrator', 'Range Operator'], permissions: [] });
+    root.querySelector<HTMLButtonElement>('button.pill')!.click();
+    await settle();
+    expect(root.querySelector('.who .roles')!.textContent).toBe('Administrator · Range Operator');
+    const items = [...root.querySelectorAll('[role="menuitem"]')].map(i => i.textContent?.trim());
+    expect(items).toEqual([expect.stringMatching(/mode$/), 'Change password', 'Sign out']);
+  });
+
+  it('offers Sign out but no password with Keycloak', async () => {
+    const root = await render({ user: 'lee', signedIn: true, mode: 'Keycloak', roles: [], permissions: [] });
+    root.querySelector<HTMLButtonElement>('button.pill')!.click();
+    await settle();
+    expect(root.querySelector('.who .roles')).toBeNull();
+    expect([...root.querySelectorAll('[role="menuitem"]')].map(i => i.textContent?.trim())).toEqual([expect.stringMatching(/mode$/), 'Sign out']);
+  });
+
+  it('says sign-in is off in None mode', async () => {
+    const root = await render({ user: null, signedIn: false, mode: 'None', roles: [], permissions: [] });
+    root.querySelector<HTMLButtonElement>('button.pill')!.click();
+    await settle();
+    expect(root.querySelector('.off')!.textContent?.trim()).toBe('Sign-in is off');
+    expect(root.querySelector('form')).toBeNull();
+  });
+  it('links an Administrator to the users page in Local mode', async () => {
+    const root = await render({ user: 'admin', signedIn: true, mode: 'Local', roles: ['Administrator'], permissions: ['ManageUsers'] });
+    root.querySelector<HTMLButtonElement>('button.pill')!.click();
+    await settle();
+    expect([...root.querySelectorAll('[role="menuitem"]')].map(i => i.textContent?.trim()))
+      .toEqual([expect.stringMatching(/mode$/), 'Users', 'Change password', 'Sign out']);
+  });
 });

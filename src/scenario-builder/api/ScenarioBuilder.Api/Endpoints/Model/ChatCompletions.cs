@@ -51,7 +51,7 @@ public class ChatCompletionsEndpoint : IEndpoint
                 return Error(StatusCodes.Status504GatewayTimeout,
                     $"The model server at {entry.BaseUrl} didn't answer within {options.Value.TimeoutMinutes} minutes.");
             }
-        }).WithTags(tag);
+        }).Requires(Need.UseModel).WithTags(tag);
 
     private static IResult Error(int status, string message) => Results.Json(new { error = new { message } }, statusCode: status);
 

@@ -37,7 +37,8 @@ export class ScenarioShellComponent implements OnInit {
     { path: 'summary', label: 'Summary' },
     { path: 'log', label: 'Decision Log' },
     ...(this.store.scenarioType()?.topology ? [{ path: 'topology', label: 'Topology' }] : []),
-    { path: 'finish', label: 'Finish' }
+    { path: 'finish', label: 'Finish' },
+    { path: 'members', label: 'Members' }
   ]);
 
   constructor() {

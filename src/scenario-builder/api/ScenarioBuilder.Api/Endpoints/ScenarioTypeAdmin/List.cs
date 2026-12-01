@@ -9,5 +9,5 @@ public class ListEndpoint : IEndpoint
 {
     public RouteHandlerBuilder Register(RouteGroupBuilder group, string tag) =>
         group.MapGet("/admin/scenario-types", (BuilderDb db, CancellationToken ct) => ScenarioTypeViews.List(db, ct))
-            .AddEndpointFilter<AdminOnly>().WithTags(tag);
+            .Requires(Need.Administrator).WithTags(tag);
 }

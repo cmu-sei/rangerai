@@ -43,10 +43,11 @@ export class AgentService {
     inject(DestroyRef).onDestroy(() => this.agent?.abort());
   }
 
-  async start(scenarioId: number): Promise<void> {
+  /** Starts the agent, read-only when the person can't change the scenario, so the agent only reads. */
+  async start(scenarioId: number, readOnly = false): Promise<void> {
     try {
       const { createWebAgent } = await import('@scenario-builder/agent-web');
-      this.attach(await createWebAgent({ apiUrl: location.origin, scenarioId }));
+      this.attach(await createWebAgent({ apiUrl: location.origin, scenarioId, readOnly }));
     } catch (e) {
       this.error.set(`The agent can't start: ${errorMessage(e)}`);
     }

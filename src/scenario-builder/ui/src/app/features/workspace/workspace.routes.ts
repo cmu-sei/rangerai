@@ -38,6 +38,10 @@ export const WORKSPACE_ROUTES: Routes = [
         path: 'finish',
         loadComponent: () => import('./finish-page/finish-page.component').then(m => m.FinishPageComponent)
       },
+      {
+        path: 'members',
+        loadComponent: () => import('./members-page/members-page.component').then(m => m.MembersPageComponent)
+      },
       { path: 'json', redirectTo: 'finish' }
     ]
   }

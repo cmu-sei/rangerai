@@ -44,5 +44,5 @@ public class CreateEndpoint : IEndpoint
                 db.Proposals.Add(proposal);
                 await db.SaveChangesAsync(ct);
                 return Results.Created($"/api/scenarios/{id}/proposals/{proposal.Id}", ProposalView.From(proposal));
-            }).WithTags(tag);
+            }).Requires(Need.EditScenario).WithTags(tag);
 }

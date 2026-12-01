@@ -4,6 +4,7 @@ import { fauxAssistantMessage, fauxToolCall } from "@earendil-works/pi-ai";
 import { builderModel } from "../src/core/model.ts";
 import { prune } from "../src/core/prune.ts";
 import { BuilderSession } from "../src/core/session.ts";
+import { READ_ONLY_NOTE } from "../src/core/session.ts";
 import type { SessionEvent } from "../src/core/session.ts";
 import { FakeApi } from "./fake-api.ts";
 import { fauxModel } from "./faux.ts";
@@ -23,6 +24,20 @@ function session() {
 }
 
 describe("BuilderSession", () => {
+  it("only reads, and is told why, for someone who can't change the scenario", () => {
+    const { stream } = fauxModel();
+    const s = new BuilderSession({
+      model: builderModel("http://builder", { id: "m", contextWindow: 32768 }),
+      api: new FakeApi(),
+      scenarioId: 1,
+      streamFn: stream,
+      readOnly: true,
+    });
+    expect(s.agent.state.tools.map(t => t.name).sort()).toEqual(["get_progress", "search_sources"]);
+    expect(s.agent.state.systemPrompt).toContain(READ_ONLY_NOTE);
+    expect(session().s.agent.state.tools.map(t => t.name)).toContain("record_answer");
+  });
+
   it("ends the turn after a successful ask_user", async () => {
     const { faux, s, events } = session();
     faux.setResponses([

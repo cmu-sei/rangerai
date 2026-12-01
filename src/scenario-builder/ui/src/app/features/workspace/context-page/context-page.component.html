@@ -7,12 +7,15 @@
     <button class="sb-button primary" type="button" (click)="start()">Start the questions</button>
   </header>
 
-  <form class="panel rename" (submit)="$event.preventDefault(); rename()">
-    <label for="scenario-name">Name</label>
-    <input id="scenario-name" class="sb-field" aria-label="Scenario name" [value]="name()" (input)="field(name, $event)" />
-    <button class="sb-button" type="submit" [disabled]="!renamable()">Rename</button>
-  </form>
+  @if (store.canOwn()) {
+    <form class="panel rename" (submit)="$event.preventDefault(); rename()">
+      <label for="scenario-name">Name</label>
+      <input id="scenario-name" class="sb-field" aria-label="Scenario name" [value]="name()" (input)="field(name, $event)" />
+      <button class="sb-button" type="submit" [disabled]="!renamable()">Rename</button>
+    </form>
+  }
 
+  @if (store.canEdit()) {
   <div class="panel add">
     <form class="part" (submit)="$event.preventDefault(); addText()">
       <h2>Paste Text</h2>
@@ -45,6 +48,9 @@
       </div>
     </div>
   </div>
+  } @else {
+    <p class="note read-only" data-testid="read-only">You can read this scenario's context. Its owners and editors add and remove sources.</p>
+  }
 
   @if (error(); as error) {
     <p class="error" role="alert">{{ error }}</p>
@@ -64,7 +70,9 @@
           </div>
           <span class="meta">{{ s.characters | number }} characters</span>
           <span class="meta">{{ s.addedBy }}, {{ s.added | date: 'MMM d, HH:mm' }}</span>
-          <button class="sb-button ghost" type="button" (click)="remove(s)">Remove</button>
+          @if (store.canEdit()) {
+            <button class="sb-button ghost" type="button" (click)="remove(s)">Remove</button>
+          }
         </div>
       } @empty {
         <p class="empty">No sources yet. You can start the questions without adding any.</p>
