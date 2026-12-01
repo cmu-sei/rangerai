@@ -1,0 +1,16 @@
+# Every image builds from the repository root (the shared Crucible docker-build workflow's context).
+# Keep the context to sources: local installs and build output are rebuilt inside the image.
+.git/
+.github/
+.vscode/
+.idea/
+**/node_modules/
+**/dist/
+**/.angular/
+**/bin/
+**/obj/
+**/*.db
+**/*.db-shm
+**/*.db-wal
+docs/
+site/

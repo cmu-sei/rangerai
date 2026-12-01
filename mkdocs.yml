@@ -93,6 +93,7 @@ nav:
   - Scenario Builder: scenario-builder/index.md
   - Range Automation: range-automation.md
   - Signing In: authentication.md
+  - Container Images: containers.md
   - Local Development: development.md
 repo_url: "https://github.com/cmu-sei/rangerai"
 repo_name: "cmu-sei/rangerai"

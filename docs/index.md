@@ -19,7 +19,7 @@ AI makes this worse when it works from scraps. A model asked cold invents things
 | [Scenario Builder](scenario-builder/index.md) | Experimental | A guided workspace, with an AI agent, for writing the scenario: the world and what the event must achieve. |
 | [Range Automation](range-automation.md) | Next | Builds, runs and adapts the range from the Chronicle. |
 
-To deploy Chronicle or Scenario Builder with sign-in (none, their own users, or Keycloak), see [Signing In](authentication.md).
+To deploy Chronicle or Scenario Builder with sign-in (none, their own users, or Keycloak), see [Signing In](authentication.md). The images to deploy, and how to run them, are on [Container Images](containers.md).
 
 They fit together like this:
 

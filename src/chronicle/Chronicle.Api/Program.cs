@@ -1,5 +1,6 @@
 // Copyright 2017 Carnegie Mellon University. All Rights Reserved. See LICENSE.md file for terms.
 
+using Microsoft.AspNetCore.DataProtection;
 using Chronicle;
 using Chronicle.Api.Services;
 using Microsoft.Extensions.Options;
@@ -36,6 +37,11 @@ builder.Services.AddHttpClient(AgentRunner.Client, c => c.Timeout = TimeSpan.Fro
 builder.Services.AddSingleton(sp => new LocalUsers(
     sp.GetRequiredService<IConfiguration>().GetConnectionString("Chronicle") ?? "Data Source=chronicle.db",
     sp.GetRequiredService<IOptions<LoginOptions>>(), sp.GetRequiredService<ILogger<LocalUsers>>()));
+// DataProtection:KeysPath keeps the keys that sign session cookies on disk (the container image sets it to its
+// volume), so sign-ins survive a restart and are shared by every replica that mounts it.
+if (builder.Configuration["DataProtection:KeysPath"] is { Length: > 0 } keysPath)
+    builder.Services.AddDataProtection().PersistKeysToFileSystem(new DirectoryInfo(keysPath));
+
 var mode = builder.AddLogin();
 var login = mode != AuthMode.None;
 var loginOptions = builder.Configuration.GetSection(LoginOptions.Section).Get<LoginOptions>() ?? new LoginOptions();
