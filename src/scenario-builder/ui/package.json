@@ -3,11 +3,11 @@
   "version": "0.0.0",
   "scripts": {
     "ng": "ng",
-    "prestart": "node scripts/agent-web.mjs",
-    "start": "ng serve",
-    "prebuild": "node scripts/agent-web.mjs",
+    "prestart": "node scripts/check-addresses.mjs && node scripts/agent-web.mjs",
+    "start": "node scripts/serve.mjs",
+    "prebuild": "node scripts/check-addresses.mjs && node scripts/agent-web.mjs",
     "build": "ng build",
-    "pretest": "node scripts/agent-web.mjs",
+    "pretest": "node scripts/check-addresses.mjs && node scripts/agent-web.mjs",
     "test": "ng test --watch=false"
   },
   "private": true,

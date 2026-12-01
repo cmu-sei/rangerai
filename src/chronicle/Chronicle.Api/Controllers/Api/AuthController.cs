@@ -57,9 +57,9 @@ public sealed class AuthController(IOptions<LoginOptions> login, LocalUsers user
                 "Keycloak can't be reached to sign you in. Try again in a moment.");
         return Mode switch
         {
-            AuthMode.Keycloak => Challenge(new AuthenticationProperties { RedirectUri = target }, OpenIdConnectDefaults.AuthenticationScheme),
-            AuthMode.Local => LocalRedirect($"/login?returnUrl={Uri.EscapeDataString(target)}"),
-            _ => LocalRedirect(target)
+            AuthMode.Keycloak => Challenge(new AuthenticationProperties { RedirectUri = Login.InApp(Request, target) }, OpenIdConnectDefaults.AuthenticationScheme),
+            AuthMode.Local => LocalRedirect(Login.InApp(Request, $"/login?returnUrl={Uri.EscapeDataString(target)}")),
+            _ => LocalRedirect(Login.InApp(Request, target))
         };
     }
 
@@ -109,11 +109,11 @@ public sealed class AuthController(IOptions<LoginOptions> login, LocalUsers user
     public async Task<IActionResult> Logout()
     {
         if (Mode == AuthMode.Keycloak)
-            return SignOut(new AuthenticationProperties { RedirectUri = "/" },
+            return SignOut(new AuthenticationProperties { RedirectUri = Login.InApp(Request, "/") },
                 CookieAuthenticationDefaults.AuthenticationScheme, OpenIdConnectDefaults.AuthenticationScheme);
         if (Mode == AuthMode.Local)
             await HttpContext.SignOutAsync(CookieAuthenticationDefaults.AuthenticationScheme);
-        return LocalRedirect("/");
+        return LocalRedirect(Login.InApp(Request, "/"));
     }
 
     private ObjectResult NotLocal() =>

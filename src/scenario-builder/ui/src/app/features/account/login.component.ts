@@ -5,6 +5,7 @@ import { firstValueFrom } from 'rxjs';
 import { TopBarComponent } from '../../shared/components/top-bar/top-bar.component';
 import { MeService } from '../../core/services/me.service';
 import { returnPath, signInUrl } from '../../core/services/sign-in.interceptor';
+import { apiUrl, appUrl } from '../../core/services/address';
 
 /** The location, as a seam for tests: signing in reloads the app on the page the person asked for. */
 export const reload = { to: (url: string) => location.assign(url) };
@@ -67,8 +68,8 @@ export class LoginComponent implements OnInit {
     this.busy.set(true);
     this.error.set(null);
     try {
-      await firstValueFrom(this.http.post('/api/auth/login', { username: this.username().trim(), password: this.password() }));
-      reload.to(returnPath(this.returnUrl()));
+      await firstValueFrom(this.http.post(apiUrl('auth/login'), { username: this.username().trim(), password: this.password() }));
+      reload.to(appUrl(returnPath(this.returnUrl())));
     } catch (error: unknown) {
       this.password.set('');
       this.error.set(

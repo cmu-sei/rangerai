@@ -1,5 +1,6 @@
 import { ChangeDetectionStrategy, Component, ElementRef, Injector, afterNextRender, computed, inject, signal } from '@angular/core';
 import { Router } from '@angular/router';
+import { apiUrl } from '../core/address';
 import { MeService } from '../core/me.service';
 import { ThemeService } from '../core/theme.service';
 
@@ -56,7 +57,7 @@ import { ThemeService } from '../core/theme.service';
           </button>
         }
         @if (signedIn()) {
-          <form method="post" action="/api/auth/logout" role="presentation">
+          <form method="post" [attr.action]="logoutUrl" role="presentation">
             <button type="submit" class="item sign-out" role="menuitem">
               <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M6 2.5H3.5v11H6M10.5 5l3 3-3 3M13.5 8H6.5" /></svg>
               Sign out
@@ -110,6 +111,7 @@ export class ProfileMenuComponent {
   private readonly injector = inject(Injector);
   protected readonly theme = inject(ThemeService);
 
+  protected readonly logoutUrl = apiUrl('auth/logout');
   protected readonly open = signal(false);
   protected readonly user = computed(() => this.me()?.user ?? null);
   protected readonly signedIn = computed(() => !!this.me()?.signedIn);

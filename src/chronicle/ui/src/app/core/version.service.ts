@@ -1,5 +1,6 @@
 import { Injectable, inject, signal } from '@angular/core';
 import { HttpClient } from '@angular/common/http';
+import { apiUrl } from './address';
 
 /** GET /api/version, as Scenario Builder's API answers it too. */
 export interface ApiVersion {
@@ -12,7 +13,7 @@ export class VersionService {
   readonly version = signal<string | null>(null);
 
   constructor() {
-    inject(HttpClient).get<ApiVersion>('/api/version').subscribe({
+    inject(HttpClient).get<ApiVersion>(apiUrl('version')).subscribe({
       next: v => this.version.set(v.version),
       error: () => this.version.set(null)
     });

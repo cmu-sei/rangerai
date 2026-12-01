@@ -22,9 +22,9 @@ public class SignInEndpoint : IEndpoint
                         statusCode: StatusCodes.Status503ServiceUnavailable);
                 return login.Value.CurrentMode switch
                 {
-                    AuthMode.Keycloak => Results.Challenge(new AuthenticationProperties { RedirectUri = target }, [OpenIdConnectDefaults.AuthenticationScheme]),
-                    AuthMode.Local => Results.LocalRedirect($"/login?returnUrl={Uri.EscapeDataString(target)}"),
-                    _ => Results.LocalRedirect(target)
+                    AuthMode.Keycloak => Results.Challenge(new AuthenticationProperties { RedirectUri = Login.InApp(http.Request, target) }, [OpenIdConnectDefaults.AuthenticationScheme]),
+                    AuthMode.Local => Results.LocalRedirect(Login.InApp(http.Request, $"/login?returnUrl={Uri.EscapeDataString(target)}")),
+                    _ => Results.LocalRedirect(Login.InApp(http.Request, target))
                 };
             })
             .AllowAnonymous()

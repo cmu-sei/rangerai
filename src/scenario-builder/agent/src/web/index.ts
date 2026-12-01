@@ -32,7 +32,8 @@ interface TestOptions {
 }
 
 export const createWebAgent: CreateWebAgent = async (options: WebAgentOptions & TestOptions): Promise<WebAgent> => {
-  const base = options.apiUrl.replace(/\/+$/, "");
+  // Under the page's <base href> unless told otherwise, so the agent follows the app under a path.
+  const base = (options.apiUrl ?? new URL(".", document.baseURI).href).replace(/\/+$/, "");
   const models = options.models ?? (await listModels(base));
   if (!models.length) throw new Error("The Scenario Builder API offers no models. Check ModelServers in its settings.");
   let model = models.find(m => m.id === options.model) ?? models[0];

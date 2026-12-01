@@ -97,12 +97,15 @@ using (var scope = app.Services.CreateScope())
     await LibrarySeeder.Seed(db, scenarioTypes, libraries, CancellationToken.None);
 }
 
+// PathBase (e.g. /scenario-builder) first, then everything else under it.
+app.UseAppPathBase();
+
 if (app.Environment.IsDevelopment())
 {
     app.MapOpenApi();
     app.UseSwaggerUI(options =>
     {
-        options.SwaggerEndpoint("/openapi/v1.json", "Scenario Builder API v1");
+        options.SwaggerEndpoint($"{Login.PathBaseOf(app.Configuration)}/openapi/v1.json", "Scenario Builder API v1");
         options.DocumentTitle = "Scenario Builder API";
         if (mode == AuthMode.Keycloak)
             options.UseKeycloakLogin(loginOptions);

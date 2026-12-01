@@ -3,6 +3,8 @@
 /out-tsc
 /node_modules
 /.angular/cache
+# Written by scripts/serve.mjs for a dev server under a path
+/.angular/base-path
 /coverage
 npm-debug.log
 .DS_Store

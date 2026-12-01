@@ -4,6 +4,7 @@ import { Router } from '@angular/router';
 import { firstValueFrom } from 'rxjs';
 import { MeService } from '../../core/me.service';
 import { returnPath, signInUrl } from '../../core/sign-in.interceptor';
+import { apiUrl, appUrl } from '../../core/address';
 
 /** The location, as a seam for tests: signing in reloads the app on the page the person asked for. */
 export const reload = { to: (url: string) => location.assign(url) };
@@ -64,8 +65,8 @@ export class LoginComponent implements OnInit {
     this.busy.set(true);
     this.error.set(null);
     try {
-      await firstValueFrom(this.http.post('/api/auth/login', { username: this.username().trim(), password: this.password() }));
-      reload.to(returnPath(this.returnUrl()));
+      await firstValueFrom(this.http.post(apiUrl('auth/login'), { username: this.username().trim(), password: this.password() }));
+      reload.to(appUrl(returnPath(this.returnUrl())));
     } catch (error: unknown) {
       this.password.set('');
       this.error.set(

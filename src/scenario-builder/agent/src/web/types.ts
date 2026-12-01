@@ -26,8 +26,11 @@ export interface ProposalView {
 }
 
 export interface WebAgentOptions {
-  /** The builder's origin; /api is added. Model calls go through its /api/model pass-through. */
-  apiUrl: string;
+  /**
+   * The builder's root address, under its path if it has one (http://host/scenario-builder); /api is added. Model calls
+   * go through its /api/model pass-through. Absent, it's the page's own base (document.baseURI).
+   */
+  apiUrl?: string;
   scenarioId: number;
   /** A model id from the API's list; the first one when absent or unknown. */
   model?: string;

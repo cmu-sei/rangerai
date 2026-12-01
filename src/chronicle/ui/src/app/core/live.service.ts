@@ -3,6 +3,7 @@ import { HttpClient } from '@angular/common/http';
 import { Observable } from 'rxjs';
 import { Audience } from './chronicle.model';
 import { LiveMessage, LiveState } from './live.model';
+import { apiUrl, wsUrl } from './address';
 
 /** What a live connection yields: its state as it changes, and each message. */
 export type LiveEvent = { type: 'state'; state: LiveState } | { type: 'message'; message: LiveMessage };
@@ -25,8 +26,7 @@ export class LiveService {
       let stopped = false;
       const open = (first: boolean) => {
         subscriber.next({ type: 'state', state: first ? 'connecting' : 'reconnecting' });
-        const scheme = location.protocol === 'https:' ? 'wss' : 'ws';
-        socket = new WebSocket(`${scheme}://${location.host}/api/chronicles/${encodeURIComponent(id)}/live?audience=${audience}`);
+        socket = new WebSocket(wsUrl(`api/chronicles/${encodeURIComponent(id)}/live?audience=${audience}`));
         socket.onopen = () => {
           delay = 1000;
           subscriber.next({ type: 'state', state: 'live' });
@@ -57,6 +57,6 @@ export class LiveService {
   /** Starts a subscriber's agent; follow it on the live feed. */
   run(id: string, subscriberId: string): Observable<{ runId: string; subscriberId: string }> {
     return this.http.post<{ runId: string; subscriberId: string }>(
-      `/api/chronicles/${encodeURIComponent(id)}/subscribers/${encodeURIComponent(subscriberId)}/run`, {});
+      apiUrl(`chronicles/${encodeURIComponent(id)}/subscribers/${encodeURIComponent(subscriberId)}/run`), {});
   }
 }

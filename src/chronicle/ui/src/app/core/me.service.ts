@@ -1,6 +1,7 @@
 import { Injectable, inject, signal } from '@angular/core';
 import { HttpClient, HttpErrorResponse } from '@angular/common/http';
 import { firstValueFrom } from 'rxjs';
+import { apiUrl } from './address';
 
 /** How people sign in, as the API's Authorization:Mode says. */
 export type AuthMode = 'None' | 'Local' | 'Keycloak';
@@ -34,7 +35,7 @@ export class MeService {
    * app start, and its pages say what's wrong.
    */
   load(): Promise<void> {
-    return firstValueFrom(this.http.get<Me>('/api/me')).then(
+    return firstValueFrom(this.http.get<Me>(apiUrl('me'))).then(
       me => this.me.set(me),
       (error: unknown) => {
         if (error instanceof HttpErrorResponse && error.status === 401) {

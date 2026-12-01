@@ -3,10 +3,11 @@ import { InjectionToken, inject } from '@angular/core';
 import { CanActivateFn, Router } from '@angular/router';
 import { tap } from 'rxjs';
 import { AUTH_MODE_HEADER, MeService } from './me.service';
+import { apiUrl, inAppPath } from './address';
 
 /** Where the browser goes to sign in with Keycloak, coming back to returnUrl. */
-export function signInUrl(returnUrl = location.pathname + location.search): string {
-  return `/api/auth/login?returnUrl=${encodeURIComponent(returnUrl)}`;
+export function signInUrl(returnUrl = inAppPath()): string {
+  return apiUrl(`auth/login?returnUrl=${encodeURIComponent(returnUrl)}`);
 }
 
 /** The sign-in form's path, in Local mode. */
@@ -51,7 +52,7 @@ export const signInInterceptor: HttpInterceptorFn = (req, next) => {
   return next(req).pipe(
     tap({
       error: (error: unknown) => {
-        if (error instanceof HttpErrorResponse && error.status === 401 && req.url.startsWith('/api/') && !req.url.startsWith('/api/auth/'))
+        if (error instanceof HttpErrorResponse && error.status === 401 && req.url.startsWith(apiUrl('')) && !req.url.startsWith(apiUrl('auth/')))
           signIn(error.headers.get(AUTH_MODE_HEADER) ?? me.me()?.mode);
       }
     })

@@ -293,6 +293,12 @@ Set these up in your realm. The Crucible development realm already has them.
   groups) as you want. The apps read them from the token's `realm_access.roles`, which Keycloak's built-in `roles`
   scope adds. Other realm roles, such as `default-roles-crucible`, are ignored.
 
+**Under a path.** When an app shares a host under a path (see
+[Running under a path](containers.md#running-under-a-path)), the path goes in every address above: the redirect URI
+is `https://range.example.org/chronicle/api/auth/callback`, the post logout redirect URI
+`https://range.example.org/chronicle/*`, and Swagger's `https://range.example.org/chronicle/swagger/oauth2-redirect.html`.
+The same for `/scenario-builder`. Development's `http://localhost:<port>/*` already covers any path.
+
 **One address per app.** People open the UI, and the UI reaches its API under `/api` on the **same origin** (same
 scheme, host and port), through your ingress. That is because the sign-in is a cookie, and the browser only sends it
 to the site that set it.
@@ -432,6 +438,7 @@ Each app reads its own copy of these. "Both" means both apps have the setting.
 
 | Setting | Environment variable | Default | What it does | Modes |
 |---|---|---|---|---|
+| `PathBase` | `PathBase` | empty | The app's path when it shares a host, e.g. `/chronicle`; see [Running under a path](containers.md#running-under-a-path). | All |
 | `Authorization:Mode` | `Authorization__Mode` | unset: `Keycloak` if `Authority` is set, else `None` | `None`, `Local` or `Keycloak`. | All |
 | `Authorization:Enabled` | `Authorization__Enabled` | unset | Older switch: `false` = `None`, `true` = `Keycloak`. `Mode` wins over it. | All |
 | `Authorization:Authority` | `Authorization__Authority` | unset | Keycloak realm address. | Keycloak |
@@ -468,7 +475,8 @@ send the cookie. Usually the UI and the API are on different origins. Serve both
 **Keycloak says "Invalid parameter: redirect_uri".** The app asked Keycloak to send the person back to an address the
 client doesn't list. Behind an `https` ingress, the app may think it's on `http`: set
 `ASPNETCORE_FORWARDEDHEADERS_ENABLED=true` on the API so it trusts the ingress's `X-Forwarded-Proto` header. Then
-check that the client's redirect URI is exactly `https://<ui-address>/api/auth/callback`.
+check that the client's redirect URI is exactly `https://<ui-address>/api/auth/callback`, with the app's path in it if
+it has one.
 
 **Signed in, but every call says 401.** The cookie isn't sent to the API. The UI and the API must share an origin;
 see the [checklist](#keycloak-checklist). Opening the API's own address (say, port 5285) in the browser is a

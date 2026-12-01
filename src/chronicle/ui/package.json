@@ -3,8 +3,10 @@
   "version": "0.0.0",
   "scripts": {
     "ng": "ng",
-    "start": "ng serve",
+    "start": "node scripts/serve.mjs",
+    "prebuild": "node scripts/check-addresses.mjs",
     "build": "ng build",
+    "pretest": "node scripts/check-addresses.mjs",
     "test": "ng test --watch=false"
   },
   "private": true,

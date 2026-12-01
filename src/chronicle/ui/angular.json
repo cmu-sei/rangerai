@@ -36,7 +36,8 @@
               ],
               "outputHashing": "all"
             },
-            "development": { "optimization": false, "extractLicenses": false, "sourceMap": true }
+            "development": { "optimization": false, "extractLicenses": false, "sourceMap": true },
+            "base-path": { "index": { "input": ".angular/base-path/index.html", "output": "index.html" } }
           },
           "defaultConfiguration": "production"
         },
@@ -44,10 +45,11 @@
           "builder": "@angular/build:dev-server",
           "configurations": {
             "production": { "buildTarget": "ui:build:production" },
-            "development": { "buildTarget": "ui:build:development" }
+            "development": { "buildTarget": "ui:build:development" },
+            "base-path": { "buildTarget": "ui:build:development,base-path" }
           },
           "defaultConfiguration": "development",
-          "options": { "port": 4320, "proxyConfig": "proxy.conf.json" }
+          "options": { "port": 4320, "proxyConfig": "proxy.conf.mjs" }
         },
         "test": { "builder": "@angular/build:unit-test" }
       }

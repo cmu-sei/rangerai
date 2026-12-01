@@ -2,6 +2,7 @@ import { Injectable, inject, signal } from '@angular/core';
 import { HttpClient, HttpErrorResponse } from '@angular/common/http';
 import { firstValueFrom } from 'rxjs';
 import { Me } from '../models/builder.model';
+import { apiUrl } from './address';
 
 /** The header the API puts on a 401 for want of a session: Local or Keycloak. */
 export const AUTH_MODE_HEADER = 'X-Auth-Mode';
@@ -19,7 +20,7 @@ export class MeService {
    * app start, and its pages say what's wrong.
    */
   load(): Promise<void> {
-    return firstValueFrom(this.http.get<Me>('/api/me')).then(
+    return firstValueFrom(this.http.get<Me>(apiUrl('me'))).then(
       me => this.me.set(me),
       (error: unknown) => {
         if (error instanceof HttpErrorResponse && error.status === 401) {

@@ -1,5 +1,6 @@
 import { Injectable, inject, signal } from '@angular/core';
 import { HttpClient } from '@angular/common/http';
+import { apiUrl } from './address';
 
 /** One of the Ranger apps, as the API's appsettings.json lists them; unlinked without a URL. */
 export interface RangerApp {
@@ -14,6 +15,6 @@ export class AppsService {
   readonly apps = signal<RangerApp[]>([]);
 
   constructor() {
-    inject(HttpClient).get<RangerApp[]>('/api/apps').subscribe({ next: apps => this.apps.set(apps), error: () => {} });
+    inject(HttpClient).get<RangerApp[]>(apiUrl('apps')).subscribe({ next: apps => this.apps.set(apps), error: () => {} });
   }
 }

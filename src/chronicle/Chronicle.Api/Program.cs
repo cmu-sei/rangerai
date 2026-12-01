@@ -72,6 +72,8 @@ if (app.Configuration["Authorization:BackfillDesigner"] is { Length: > 0 } backf
     && memberships.Backfill(backfill.Trim(), store.All().Select(c => c.Record.Id)) is > 0 and var backfilled)
     app.Logger.LogInformation("Made {User} the Designer of {Count} Chronicles with no members (Authorization:BackfillDesigner).", backfill, backfilled);
 
+// PathBase (e.g. /chronicle) first, then everything else under it.
+app.UseAppPathBase();
 app.UseExceptionHandler();
 app.UseWebSockets(new WebSocketOptions { KeepAliveInterval = TimeSpan.FromSeconds(20) });
 app.UseStatusCodePages();
@@ -84,7 +86,7 @@ if (app.Environment.IsDevelopment())
     app.MapOpenApi();
     app.UseSwaggerUI(options =>
     {
-        options.SwaggerEndpoint("/openapi/v1.json", "Chronicle API v1");
+        options.SwaggerEndpoint($"{Login.PathBaseOf(app.Configuration)}/openapi/v1.json", "Chronicle API v1");
         options.DocumentTitle = "Chronicle API";
         if (mode == AuthMode.Keycloak)
             options.UseKeycloakLogin(loginOptions);

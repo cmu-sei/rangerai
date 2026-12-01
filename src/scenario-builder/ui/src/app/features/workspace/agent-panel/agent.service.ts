@@ -5,6 +5,7 @@ import { BuilderApiService, errorMessage } from '../../../core/services/builder-
 import { AnswerValue, Progress, ProposalView } from '../../../core/models/builder.model';
 import { WorkspaceStore } from '../workspace.store';
 import { delegatesAll, finished, madeProgress } from './delegation';
+import { appRoot } from '../../../core/services/address';
 
 export type AgentItem =
   | { kind: 'user'; text: string }
@@ -47,7 +48,7 @@ export class AgentService {
   async start(scenarioId: number, readOnly = false): Promise<void> {
     try {
       const { createWebAgent } = await import('@scenario-builder/agent-web');
-      this.attach(await createWebAgent({ apiUrl: location.origin, scenarioId, readOnly }));
+      this.attach(await createWebAgent({ apiUrl: appRoot(), scenarioId, readOnly }));
     } catch (e) {
       this.error.set(`The agent can't start: ${errorMessage(e)}`);
     }

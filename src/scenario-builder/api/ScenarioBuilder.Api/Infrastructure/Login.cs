@@ -187,6 +187,30 @@ public static class Login
 
     private const string Either = "CookieOrBearer";
 
+    /// <summary>
+    /// <c>PathBase</c> as written (<c>ghosts</c>, <c>/ghosts</c> or <c>/ghosts/</c>) made one form: <c>/ghosts</c>, or empty for
+    /// the root. See crucible-development's design-specs/dotnet/path-base.md.
+    /// </summary>
+    public static string NormalizePathBase(string? value) => value?.Trim().Trim('/') is { Length: > 0 } path ? $"/{path}" : "";
+
+    /// <summary>The app's path base, from <c>PathBase</c>.</summary>
+    public static string PathBaseOf(IConfiguration configuration) => NormalizePathBase(configuration["PathBase"]);
+
+    /// <summary>A path inside the app (<c>/scenarios/3</c>, from <see cref="LocalPath"/>) as an address on this site: the path base in front.</summary>
+    public static string InApp(HttpRequest request, string localPath) => $"{request.PathBase}{localPath}";
+
+    /// <summary>
+    /// First in the pipeline: the app answers under its <c>PathBase</c> (and still at the root, as ASP.NET does). Routing
+    /// follows straight after, so routes match the rest of the path.
+    /// </summary>
+    public static WebApplication UseAppPathBase(this WebApplication app)
+    {
+        if (PathBaseOf(app.Configuration) is { Length: > 0 } pathBase)
+            app.UsePathBase(pathBase);
+        app.UseRouting();
+        return app;
+    }
+
     /// <summary>Registers the sign-in for the configured mode and says which it is. A misconfiguration stops startup.</summary>
     public static AuthMode AddLogin(this WebApplicationBuilder builder)
     {
@@ -214,6 +238,8 @@ public static class Login
             {
                 o.Cookie.Name = "scenario-builder";
                 o.Cookie.HttpOnly = true;
+                // Under a path, only this app's requests carry the cookie; another app on the host doesn't get it.
+                o.Cookie.Path = PathBaseOf(builder.Configuration) is { Length: > 0 } cookiePath ? cookiePath : "/";
                 o.Cookie.SameSite = SameSiteMode.Lax;
                 o.Cookie.SecurePolicy = CookieSecurePolicy.SameAsRequest;
                 o.ExpireTimeSpan = TimeSpan.FromHours(options.SessionHours);

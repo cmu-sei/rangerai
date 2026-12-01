@@ -50,7 +50,7 @@ Each API keeps everything it stores in `/data`: its SQLite database, and the key
 **Mount a volume there.** Without one, every restart loses the records or scenarios, and signs everyone out.
 
 **The UI and its API must share one address.** The browser keeps the sign-in cookie for one origin, and each UI
-calls `/api` on its own origin. So whatever is in front (an ingress, a reverse proxy) sends `/api` to the API and
+calls `api/` under its own address. So whatever is in front (an ingress, a reverse proxy) sends `/api` to the API and
 everything else to the UI:
 
 ```text
@@ -97,12 +97,104 @@ Chronicle__Token__ClientSecret=<the client's secret>
 
 Sign-in settings for every mode are on [Signing In](authentication.md).
 
+## Running under a path
+
+Usually each app gets its own host name: `https://chronicle.example.org/`. It can instead share one host with other
+apps, each under its own path: `https://range.example.org/chronicle/` and `https://range.example.org/scenario-builder/`.
+The same images do both; nothing is rebuilt.
+
+Think of the path as the app's street address on a shared street. Three things need to know it:
+
+| Who | Setting | Example | What it does |
+|---|---|---|---|
+| The API | `PathBase` | `/chronicle` | The API answers under `/chronicle/api/...`, puts its sign-in cookie on `/chronicle` only, and sends people back to `/chronicle/...` after signing in or out. |
+| The UI image | `APP_BASEHREF` | `/chronicle` | When the container starts, the page is rewritten to load everything from `/chronicle/`, and the files are served there. |
+| The ingress | its paths | `/chronicle/api`, `/chronicle` | Sends `/chronicle/api/...` to the API and the rest of `/chronicle/...` to the UI. |
+
+Rules of thumb:
+
+- **Use the same path for an app's UI and its API.** The UI is at `/chronicle/`, its API at `/chronicle/api/`.
+- **Write it any way:** `chronicle`, `/chronicle` and `/chronicle/` all mean the same. Leave both settings empty for
+  an app at the root of its own host.
+- **The ingress keeps the prefix.** It passes `/chronicle/api/me` to the API as `/chronicle/api/me`, not as
+  `/api/me`. Don't use a rewrite or "strip prefix" rule. This is how Crucible's Helm charts route the other apps.
+- **Addresses in settings include the path.** The app switcher's entries (`Apps:0:Url`, `Apps:1:Url`, ...) and
+  Scenario Builder's link to Chronicle (`Chronicle:UiUrl`) are written in settings, so write them with the path:
+  `https://range.example.org/chronicle`. Scenario Builder's `Chronicle:Url` (how its API reaches Chronicle's API)
+  includes the path too: `http://chronicle-api:8080/chronicle`.
+- **Keycloak's redirect URIs include the path:** `https://range.example.org/chronicle/api/auth/callback`. See
+  [Signing In](authentication.md#keycloak-checklist).
+
+**Example: Kubernetes ingress for both apps on one host.**
+
+```yaml
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: ranger
+spec:
+  rules:
+    - host: range.example.org
+      http:
+        paths:
+          - path: /chronicle/api
+            pathType: Prefix
+            backend:
+              service: { name: chronicle-api, port: { number: 8080 } }
+          - path: /chronicle
+            pathType: Prefix
+            backend:
+              service: { name: chronicle-ui, port: { number: 8080 } }
+          - path: /scenario-builder/api
+            pathType: Prefix
+            backend:
+              service: { name: scenario-builder-api, port: { number: 8080 } }
+          - path: /scenario-builder
+            pathType: Prefix
+            backend:
+              service: { name: scenario-builder-ui, port: { number: 8080 } }
+```
+
+And the settings that go with it:
+
+```bash
+# chronicle-api
+PathBase=/chronicle
+Apps__0__Id=chronicle
+Apps__0__Name=Chronicle
+Apps__0__Url=https://range.example.org/chronicle
+Apps__1__Id=scenario-builder
+Apps__1__Name=Scenario Builder
+Apps__1__Url=https://range.example.org/scenario-builder
+
+# chronicle-ui
+APP_BASEHREF=/chronicle
+
+# scenario-builder-api
+PathBase=/scenario-builder
+Chronicle__Url=http://chronicle-api:8080/chronicle
+Chronicle__UiUrl=https://range.example.org/chronicle
+# (and the same Apps__* list as Chronicle's)
+
+# scenario-builder-ui
+APP_BASEHREF=/scenario-builder
+```
+
+The health checks stay where they are: the API also answers at its root (`/health`, `/api/version`), so probes
+don't need the path.
+
+**Trying it on your machine.** Each UI's dev server takes a path too: start the API with `PathBase=/chronicle`, then
+`CHRONICLE_BASE_PATH=/chronicle npm start` in `src/chronicle/ui` and open `http://localhost:4320/chronicle/`. For
+Scenario Builder it's `SCENARIO_BUILDER_BASE_PATH=/scenario-builder`. If the API isn't on its usual port, set
+`CHRONICLE_API_URL` or `SCENARIO_BUILDER_API_URL` to where it is.
+
 ## Settings the images set for you
 
 | Setting | Value | Why |
 |---|---|---|
 | `ASPNETCORE_HTTP_PORTS` | `8080` | The port the API listens on |
 | `ASPNETCORE_FORWARDEDHEADERS_ENABLED` | `true` | Trust the proxy's `X-Forwarded-Proto` and `X-Forwarded-Host` |
+| `PathBase` (API) and `APP_BASEHREF` (UI) | empty | The app's path when it shares a host; see [Running under a path](#running-under-a-path) |
 | `ConnectionStrings__Chronicle` or `ConnectionStrings__Builder` | `Data Source=/data/<app>.db` | The database on the volume |
 | `DataProtection__KeysPath` | `/data/keys` | Session keys on the volume, so sign-ins survive a restart |
 

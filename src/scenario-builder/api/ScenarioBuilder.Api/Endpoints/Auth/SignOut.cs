@@ -15,11 +15,11 @@ public class SignOutEndpoint : IEndpoint
         group.MapPost("/auth/logout", async (HttpContext http, IOptions<LoginOptions> login) =>
             {
                 if (login.Value.CurrentMode == AuthMode.Keycloak)
-                    return Results.SignOut(new AuthenticationProperties { RedirectUri = "/" },
+                    return Results.SignOut(new AuthenticationProperties { RedirectUri = Login.InApp(http.Request, "/") },
                         [CookieAuthenticationDefaults.AuthenticationScheme, OpenIdConnectDefaults.AuthenticationScheme]);
                 if (login.Value.CurrentMode == AuthMode.Local)
                     await http.SignOutAsync(CookieAuthenticationDefaults.AuthenticationScheme);
-                return Results.LocalRedirect("/");
+                return Results.LocalRedirect(Login.InApp(http.Request, "/"));
             })
             .Requires(Need.SignedIn).ExcludeFromDescription();
 }

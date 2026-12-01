@@ -4,6 +4,7 @@ import { Observable, map } from 'rxjs';
 import {
   LocalUser, ScenarioType, ScenarioTypeAdminSummary, ScenarioTypeDetail, ScenarioTypeVersionView, LibraryDetail, LibraryDraft, LibrarySummary, PreviewRequest, VersionView
 } from '../models/builder.model';
+import { apiUrl } from './address';
 
 /** What a new scenario type starts from: its name, what it is, and the scenario type it copies, if any. */
 export interface NewScenarioType {
@@ -17,25 +18,25 @@ export interface NewScenarioType {
 @Injectable({ providedIn: 'root' })
 export class AdminApiService {
   private readonly http = inject(HttpClient);
-  private readonly base = '/api/admin';
+  private readonly base = apiUrl('admin');
 
   /** Local mode's users. */
   users(): Observable<LocalUser[]> {
-    return this.http.get<LocalUser[]>('/api/users');
+    return this.http.get<LocalUser[]>(apiUrl('users'));
   }
 
   createUser(user: { username: string; password: string; displayName?: string; roles: string[] }): Observable<LocalUser> {
-    return this.http.post<LocalUser>('/api/users', user);
+    return this.http.post<LocalUser>(apiUrl('users'), user);
   }
 
   /** Changes what's given: the display name, the roles, or whether the user is disabled. */
   updateUser(username: string, change: { displayName?: string; roles?: string[]; disabled?: boolean }): Observable<LocalUser> {
-    return this.http.put<LocalUser>(`/api/users/${encodeURIComponent(username)}`, change);
+    return this.http.put<LocalUser>(apiUrl(`users/${encodeURIComponent(username)}`), change);
   }
 
   /** Sets a user's password; it unlocks them and ends their sessions. */
   resetPassword(username: string, password: string): Observable<void> {
-    return this.http.post<void>(`/api/users/${encodeURIComponent(username)}/password`, { password });
+    return this.http.post<void>(apiUrl(`users/${encodeURIComponent(username)}/password`), { password });
   }
 
   libraries(): Observable<LibrarySummary[]> {
@@ -118,7 +119,7 @@ export class AdminApiService {
 
   /** The models the API can reach, by name. */
   models(): Observable<string[]> {
-    return this.http.get<{ data: { id: string }[] }>('/api/model/models').pipe(map(list => list.data.map(m => m.id)));
+    return this.http.get<{ data: { id: string }[] }>(apiUrl('model/models')).pipe(map(list => list.data.map(m => m.id)));
   }
 
   /** The rendered page, as its audience would get it. */

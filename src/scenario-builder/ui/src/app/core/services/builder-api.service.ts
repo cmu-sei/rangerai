@@ -8,6 +8,7 @@ import {
   BaseJobView, EnclaveAnswer, EnclaveView, FollowView, GraySpaceOffers, GraySpaceStatus, GsPreflight, GsPutEnclaveResult, GsValidateResult,
   EnclaveSpec
 } from '../models/grayspace.model';
+import { apiUrl } from './address';
 
 /**
  * The Scenario Builder API, called as the person at the keyboard: these calls never send X-Via,
@@ -26,7 +27,7 @@ export interface ChroniclePublished {
 @Injectable({ providedIn: 'root' })
 export class BuilderApiService {
   private readonly http = inject(HttpClient);
-  private readonly base = '/api';
+  private readonly base = apiUrl('').replace(/\/$/, '');
 
   /** Who is on the scenario, Owners first. */
   getMembers(id: number): Observable<Member[]> {

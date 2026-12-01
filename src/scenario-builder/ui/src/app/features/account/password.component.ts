@@ -4,6 +4,7 @@ import { RouterLink } from '@angular/router';
 import { firstValueFrom } from 'rxjs';
 import { TopBarComponent } from '../../shared/components/top-bar/top-bar.component';
 import { MeService } from '../../core/services/me.service';
+import { apiUrl } from '../../core/services/address';
 
 /** /password — a Local mode user changes their own password. */
 @Component({
@@ -67,7 +68,7 @@ export class PasswordComponent {
     this.error.set(null);
     this.done.set(false);
     try {
-      await firstValueFrom(this.http.post('/api/auth/password', { currentPassword: this.current(), newPassword: this.next() }));
+      await firstValueFrom(this.http.post(apiUrl('auth/password'), { currentPassword: this.current(), newPassword: this.next() }));
       this.current.set('');
       this.next.set('');
       this.again.set('');

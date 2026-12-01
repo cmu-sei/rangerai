@@ -15,4 +15,11 @@ RUN cd ui && npm run build -- --configuration production
 FROM nginxinc/nginx-unprivileged:stable-alpine AS prod
 COPY src/scenario-builder/ui/nginx.conf /etc/nginx/conf.d/default.conf
 COPY --from=build /src/scenario-builder/ui/dist/ui/browser /usr/share/nginx/html
+# APP_BASEHREF (e.g. /scenario-builder) puts the UI under a path when the container starts. nginx runs as an
+# unprivileged user, so the script needs to be able to rewrite index.html and add the link.
+COPY --chmod=755 src/scenario-builder/ui/nginx-basehref.sh /docker-entrypoint.d/40-basehref.sh
+USER root
+RUN chown -R 101:0 /usr/share/nginx/html && chmod -R g+w /usr/share/nginx/html
+USER 101
+ENV APP_BASEHREF=""
 EXPOSE 8080

@@ -2,61 +2,62 @@ import { Injectable, inject } from '@angular/core';
 import { HttpClient, HttpErrorResponse } from '@angular/common/http';
 import { Observable, map } from 'rxjs';
 import { Audience, ChronicleRecord, ChronicleSummary, Entry, LocalUser, Member, StreamEvent } from './chronicle.model';
+import { apiUrl } from './address';
 
 @Injectable({ providedIn: 'root' })
 export class ChronicleApiService {
   private readonly http = inject(HttpClient);
 
   getChronicles(): Observable<ChronicleSummary[]> {
-    return this.http.get<ChronicleSummary[]>('/api/chronicles');
+    return this.http.get<ChronicleSummary[]>(apiUrl('chronicles'));
   }
 
   /** Archives an event, hiding it from the list, or brings it back. */
   archive(id: string, archived: boolean): Observable<ChronicleSummary> {
-    return this.http.put<ChronicleSummary>(`/api/chronicles/${encodeURIComponent(id)}/archive`, { archived });
+    return this.http.put<ChronicleSummary>(apiUrl(`chronicles/${encodeURIComponent(id)}/archive`), { archived });
   }
 
   /** One event, as an audience may see it. */
   getChronicle(id: string, audience: Audience): Observable<ChronicleRecord> {
-    return this.http.get<ChronicleRecord>(`/api/chronicles/${encodeURIComponent(id)}`, { params: { audience } });
+    return this.http.get<ChronicleRecord>(apiUrl(`chronicles/${encodeURIComponent(id)}`), { params: { audience } });
   }
 
   /** The caller's rung on an event: the highest audience they may read it as. Null if the API didn't say. */
   rungOf(id: string): Observable<Audience | null> {
     return this.http
-      .get(`/api/chronicles/${encodeURIComponent(id)}`, { params: { audience: 'participant' }, observe: 'response' })
+      .get(apiUrl(`chronicles/${encodeURIComponent(id)}`), { params: { audience: 'participant' }, observe: 'response' })
       .pipe(map(response => (response.headers.get('X-Chronicle-Rung') as Audience | null) ?? null));
   }
 
   /** An event's members and their rungs. For Designers. */
   members(id: string): Observable<Member[]> {
-    return this.http.get<Member[]>(`/api/chronicles/${encodeURIComponent(id)}/members`);
+    return this.http.get<Member[]>(apiUrl(`chronicles/${encodeURIComponent(id)}/members`));
   }
 
   /** Adds a member, or moves one to another rung. */
   setMember(id: string, username: string, rung: Audience): Observable<Member> {
-    return this.http.put<Member>(`/api/chronicles/${encodeURIComponent(id)}/members/${encodeURIComponent(username)}`, { rung });
+    return this.http.put<Member>(apiUrl(`chronicles/${encodeURIComponent(id)}/members/${encodeURIComponent(username)}`), { rung });
   }
 
   removeMember(id: string, username: string): Observable<void> {
-    return this.http.delete<void>(`/api/chronicles/${encodeURIComponent(id)}/members/${encodeURIComponent(username)}`);
+    return this.http.delete<void>(apiUrl(`chronicles/${encodeURIComponent(id)}/members/${encodeURIComponent(username)}`));
   }
 
   /** Local mode's users, for Administrators. */
   users(): Observable<LocalUser[]> {
-    return this.http.get<LocalUser[]>('/api/users');
+    return this.http.get<LocalUser[]>(apiUrl('users'));
   }
 
   addUser(user: { username: string; password: string; displayName?: string; roles: string[] }): Observable<LocalUser> {
-    return this.http.post<LocalUser>('/api/users', user);
+    return this.http.post<LocalUser>(apiUrl('users'), user);
   }
 
   updateUser(username: string, change: { displayName?: string; roles?: string[]; disabled?: boolean }): Observable<LocalUser> {
-    return this.http.put<LocalUser>(`/api/users/${encodeURIComponent(username)}`, change);
+    return this.http.put<LocalUser>(apiUrl(`users/${encodeURIComponent(username)}`), change);
   }
 
   resetPassword(username: string, password: string): Observable<void> {
-    return this.http.post<void>(`/api/users/${encodeURIComponent(username)}/password`, { password });
+    return this.http.post<void>(apiUrl(`users/${encodeURIComponent(username)}/password`), { password });
   }
 
   /**
@@ -66,7 +67,7 @@ export class ChronicleApiService {
   stream(id: string, audience: Audience): Observable<StreamEvent> {
     return new Observable<StreamEvent>(subscriber => {
       if (typeof EventSource === 'undefined') return;
-      const source = new EventSource(`/api/chronicles/${encodeURIComponent(id)}/entries/stream?audience=${audience}`);
+      const source = new EventSource(apiUrl(`chronicles/${encodeURIComponent(id)}/entries/stream?audience=${audience}`));
       source.onopen = () => subscriber.next({ type: 'open' });
       source.onerror = () => subscriber.next({ type: 'error' });
       source.addEventListener('entry', event => {

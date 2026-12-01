@@ -2,6 +2,7 @@ import { ChangeDetectionStrategy, Component, ElementRef, Injector, afterNextRend
 import { Router } from '@angular/router';
 import { MeService } from '../../../core/services/me.service';
 import { ThemeService } from '../../../core/services/theme.service';
+import { apiUrl } from '../../../core/services/address';
 
 /**
  * The person's pill at the end of the top bar: an initial and their name, opening on click to their roles, light or dark
@@ -50,7 +51,7 @@ import { ThemeService } from '../../../core/services/theme.service';
           </button>
         }
         @if (signedIn()) {
-          <form method="post" action="/api/auth/logout" role="presentation">
+          <form method="post" [attr.action]="logoutUrl" role="presentation">
             <button type="submit" class="item sign-out" role="menuitem">
               <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M6 2.5H3.5v11H6M10.5 5l3 3-3 3M13.5 8H6.5" /></svg>
               Sign out
@@ -106,6 +107,8 @@ export class ProfileMenuComponent {
 
   protected readonly open = signal(false);
   protected readonly user = computed(() => this.me()?.user ?? null);
+  /** Sign-out is a plain form post, under the app's path. */
+  protected readonly logoutUrl = apiUrl('auth/logout');
   protected readonly signedIn = computed(() => !!this.me()?.signedIn);
   protected readonly roles = computed(() => this.me()?.roles ?? []);
   protected readonly local = computed(() => this.me()?.mode === 'Local');
