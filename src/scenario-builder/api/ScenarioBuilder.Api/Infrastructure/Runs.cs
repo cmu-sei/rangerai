@@ -80,7 +80,7 @@ public static class RunTable
 /// Moves each run on GraySpace through its states, one call at a time, so a restart or a GraySpace that stops answering
 /// only pauses it: Creating makes the run's deployment; Preparing stores the enclave in it and starts a rollout of a
 /// core and one instance; Deploying follows the rollout to Live. A teardown destroys the instances and the core
-/// (DELETE /base?destroy_instances=true), then removes the empty deployment. A GraySpace answer that may change (the
+/// (DELETE /core?destroy_instances=true, or /base on a GraySpace before 1.26), then removes the empty deployment. A GraySpace answer that may change (the
 /// new deployment's worker still starting, another job running) is kept as the run's problem and tried again; a failed
 /// rollout or destroy halts the run until someone retries it or tears it down.
 /// </summary>
