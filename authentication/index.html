@@ -1,0 +1,1707 @@
+
+<!doctype html>
+<html lang="en" class="no-js">
+  <head>
+    
+      <meta charset="utf-8">
+      <meta name="viewport" content="width=device-width,initial-scale=1">
+      
+        <meta name="description" content="Ranger is AI infrastructure that helps with automation and orchestration for cyber range training, exercise, and experimentation: Chronicle, Scenario Builder and Range Automation.">
+      
+      
+        <meta name="author" content="Ranger Team at CMU SEI">
+      
+      
+      
+        <link rel="prev" href="../range-automation/">
+      
+      
+        <link rel="next" href="../containers/">
+      
+      
+        
+      
+      
+      <link rel="icon" href="../assets/ranger.png">
+      <meta name="generator" content="mkdocs-1.6.1, mkdocs-material-9.8.2">
+    
+    
+      
+        <title>Signing In - Ranger Documentation</title>
+      
+    
+    
+      <link rel="stylesheet" href="../assets/stylesheets/main.57a0d79d.min.css">
+      
+        
+        <link rel="stylesheet" href="../assets/stylesheets/palette.fb2fffe2.min.css">
+      
+      
+
+
+    
+    
+      
+    
+    
+      
+        
+        
+        <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+        <link rel="stylesheet" href="https://fonts.googleapis.com/css?family=Roboto:300,300i,400,400i,700,700i%7CRoboto+Mono:400,400i,700,700i&display=fallback">
+        <style>:root{--md-text-font:"Roboto";--md-code-font:"Roboto Mono"}</style>
+      
+    
+    
+      <link rel="stylesheet" href="../assets/extra.css">
+    
+    <script>__md_scope=new URL("..",location),__md_hash=e=>[...e].reduce(((e,_)=>(e<<5)-e+_.charCodeAt(0)),0),__md_get=(e,_=localStorage,t=__md_scope)=>JSON.parse(_.getItem(t.pathname+"."+e)),__md_set=(e,_,t=localStorage,a=__md_scope)=>{try{t.setItem(a.pathname+"."+e,JSON.stringify(_))}catch(e){}}</script>
+    
+      
+
+    
+    
+  </head>
+  
+  
+    
+    
+      
+    
+    
+    
+    
+    <body dir="ltr" data-md-color-scheme="default" data-md-color-primary="green" data-md-color-accent="indigo">
+  
+    
+    <input class="md-toggle" data-md-toggle="drawer" type="checkbox" id="__drawer" autocomplete="off">
+    <input class="md-toggle" data-md-toggle="search" type="checkbox" id="__search" autocomplete="off">
+    <label class="md-overlay" for="__drawer"></label>
+    <div data-md-component="skip">
+      
+        
+        <a href="#signing-in" class="md-skip">
+          Skip to content
+        </a>
+      
+    </div>
+    <div data-md-component="announce">
+      
+    </div>
+    
+    
+      
+
+  
+
+<header class="md-header md-header--shadow md-header--lifted" data-md-component="header">
+  <nav class="md-header__inner md-grid" aria-label="Header">
+    <a href=".." title="Ranger Documentation" class="md-header__button md-logo" aria-label="Ranger Documentation" data-md-component="logo">
+      
+  <img src="../assets/ranger.png" alt="logo">
+
+    </a>
+    <label class="md-header__button md-icon" for="__drawer">
+      
+      <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M3 6h18v2H3zm0 5h18v2H3zm0 5h18v2H3z"/></svg>
+    </label>
+    <div class="md-header__title" data-md-component="header-title">
+      <div class="md-header__ellipsis">
+        <div class="md-header__topic">
+          <span class="md-ellipsis">
+            Ranger Documentation
+          </span>
+        </div>
+        <div class="md-header__topic" data-md-component="header-topic">
+          <span class="md-ellipsis">
+            
+              Signing In
+            
+          </span>
+        </div>
+      </div>
+    </div>
+    
+      
+        <form class="md-header__option" data-md-component="palette">
+  
+    
+    
+    
+    <input class="md-option" data-md-color-media="" data-md-color-scheme="default" data-md-color-primary="green" data-md-color-accent="indigo"  aria-label="Switch to dark mode"  type="radio" name="__palette" id="__palette_0">
+    
+      <label class="md-header__button md-icon" title="Switch to dark mode" for="__palette_1" hidden>
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M12 8a4 4 0 0 0-4 4 4 4 0 0 0 4 4 4 4 0 0 0 4-4 4 4 0 0 0-4-4m0 10a6 6 0 0 1-6-6 6 6 0 0 1 6-6 6 6 0 0 1 6 6 6 6 0 0 1-6 6m8-9.31V4h-4.69L12 .69 8.69 4H4v4.69L.69 12 4 15.31V20h4.69L12 23.31 15.31 20H20v-4.69L23.31 12z"/></svg>
+      </label>
+    
+  
+    
+    
+    
+    <input class="md-option" data-md-color-media="" data-md-color-scheme="slate" data-md-color-primary="khaki" data-md-color-accent="indigo"  aria-label="Switch to light mode"  type="radio" name="__palette" id="__palette_1">
+    
+      <label class="md-header__button md-icon" title="Switch to light mode" for="__palette_0" hidden>
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M12 18c-.89 0-1.74-.2-2.5-.55C11.56 16.5 13 14.42 13 12s-1.44-4.5-3.5-5.45C10.26 6.2 11.11 6 12 6a6 6 0 0 1 6 6 6 6 0 0 1-6 6m8-9.31V4h-4.69L12 .69 8.69 4H4v4.69L.69 12 4 15.31V20h4.69L12 23.31 15.31 20H20v-4.69L23.31 12z"/></svg>
+      </label>
+    
+  
+</form>
+      
+    
+    
+      <script>var palette=__md_get("__palette");if(palette&&palette.color){if("(prefers-color-scheme)"===palette.color.media){var media=matchMedia("(prefers-color-scheme: light)"),input=document.querySelector(media.matches?"[data-md-color-media='(prefers-color-scheme: light)']":"[data-md-color-media='(prefers-color-scheme: dark)']");palette.color.media=input.getAttribute("data-md-color-media"),palette.color.scheme=input.getAttribute("data-md-color-scheme"),palette.color.primary=input.getAttribute("data-md-color-primary"),palette.color.accent=input.getAttribute("data-md-color-accent")}for(var[key,value]of Object.entries(palette.color))document.body.setAttribute("data-md-color-"+key,value)}</script>
+    
+    
+    
+      
+      
+        <label class="md-header__button md-icon" for="__search">
+          
+          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M9.5 3A6.5 6.5 0 0 1 16 9.5c0 1.61-.59 3.09-1.56 4.23l.27.27h.79l5 5-1.5 1.5-5-5v-.79l-.27-.27A6.52 6.52 0 0 1 9.5 16 6.5 6.5 0 0 1 3 9.5 6.5 6.5 0 0 1 9.5 3m0 2C7 5 5 7 5 9.5S7 14 9.5 14 14 12 14 9.5 12 5 9.5 5"/></svg>
+        </label>
+        <div class="md-search" data-md-component="search" role="dialog">
+  <label class="md-search__overlay" for="__search"></label>
+  <div class="md-search__inner" role="search">
+    <form class="md-search__form" name="search">
+      <input type="text" class="md-search__input" name="query" aria-label="Search" placeholder="Search" autocapitalize="off" autocorrect="off" autocomplete="off" spellcheck="false" data-md-component="search-query" required>
+      <label class="md-search__icon md-icon" for="__search">
+        
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M9.5 3A6.5 6.5 0 0 1 16 9.5c0 1.61-.59 3.09-1.56 4.23l.27.27h.79l5 5-1.5 1.5-5-5v-.79l-.27-.27A6.52 6.52 0 0 1 9.5 16 6.5 6.5 0 0 1 3 9.5 6.5 6.5 0 0 1 9.5 3m0 2C7 5 5 7 5 9.5S7 14 9.5 14 14 12 14 9.5 12 5 9.5 5"/></svg>
+        
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M20 11v2H8l5.5 5.5-1.42 1.42L4.16 12l7.92-7.92L13.5 5.5 8 11z"/></svg>
+      </label>
+      <nav class="md-search__options" aria-label="Search">
+        
+        <button type="reset" class="md-search__icon md-icon" title="Clear" aria-label="Clear" tabindex="-1">
+          
+          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M19 6.41 17.59 5 12 10.59 6.41 5 5 6.41 10.59 12 5 17.59 6.41 19 12 13.41 17.59 19 19 17.59 13.41 12z"/></svg>
+        </button>
+      </nav>
+      
+    </form>
+    <div class="md-search__output">
+      <div class="md-search__scrollwrap" tabindex="0" data-md-scrollfix>
+        <div class="md-search-result" data-md-component="search-result">
+          <div class="md-search-result__meta">
+            Initializing search
+          </div>
+          <ol class="md-search-result__list" role="presentation"></ol>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+      
+    
+    
+      <div class="md-header__source">
+        <a href="https://github.com/cmu-sei/rangerai" title="Go to repository" class="md-source" data-md-component="source">
+  <div class="md-source__icon md-icon">
+    
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 448 512"><!--! Font Awesome Free 7.1.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2025 Fonticons, Inc.--><path d="M439.6 236.1 244 40.5c-5.4-5.5-12.8-8.5-20.4-8.5s-15 3-20.4 8.4L162.5 81l51.5 51.5c27.1-9.1 52.7 16.8 43.4 43.7l49.7 49.7c34.2-11.8 61.2 31 35.5 56.7-26.5 26.5-70.2-2.9-56-37.3L240.3 199v121.9c25.3 12.5 22.3 41.8 9.1 55-6.4 6.4-15.2 10.1-24.3 10.1s-17.8-3.6-24.3-10.1c-17.6-17.6-11.1-46.9 11.2-56v-123c-20.8-8.5-24.6-30.7-18.6-45L142.6 101 8.5 235.1C3 240.6 0 247.9 0 255.5s3 15 8.5 20.4l195.6 195.7c5.4 5.4 12.7 8.4 20.4 8.4s15-3 20.4-8.4l194.7-194.7c5.4-5.4 8.4-12.8 8.4-20.4s-3-15-8.4-20.4"/></svg>
+  </div>
+  <div class="md-source__repository">
+    cmu-sei/rangerai
+  </div>
+</a>
+      </div>
+    
+  </nav>
+  
+    
+      
+<nav class="md-tabs" aria-label="Tabs" data-md-component="tabs">
+  <div class="md-grid">
+    <ul class="md-tabs__list">
+      
+        
+  
+  
+  
+  
+    <li class="md-tabs__item">
+      <a href=".." class="md-tabs__link">
+        
+  
+  
+    
+  
+  Home
+
+      </a>
+    </li>
+  
+
+      
+        
+  
+  
+  
+  
+    <li class="md-tabs__item">
+      <a href="../chronicle/" class="md-tabs__link">
+        
+  
+  
+    
+  
+  Chronicle
+
+      </a>
+    </li>
+  
+
+      
+        
+  
+  
+  
+  
+    <li class="md-tabs__item">
+      <a href="../scenario-builder/" class="md-tabs__link">
+        
+  
+  
+    
+  
+  Scenario Builder
+
+      </a>
+    </li>
+  
+
+      
+        
+  
+  
+  
+  
+    <li class="md-tabs__item">
+      <a href="../range-automation/" class="md-tabs__link">
+        
+  
+  
+    
+  
+  Range Automation
+
+      </a>
+    </li>
+  
+
+      
+        
+  
+  
+  
+    
+  
+  
+    <li class="md-tabs__item md-tabs__item--active">
+      <a href="./" class="md-tabs__link">
+        
+  
+  
+    
+  
+  Signing In
+
+      </a>
+    </li>
+  
+
+      
+        
+  
+  
+  
+  
+    <li class="md-tabs__item">
+      <a href="../containers/" class="md-tabs__link">
+        
+  
+  
+    
+  
+  Container Images
+
+      </a>
+    </li>
+  
+
+      
+        
+  
+  
+  
+  
+    <li class="md-tabs__item">
+      <a href="../development/" class="md-tabs__link">
+        
+  
+  
+    
+  
+  Local Development
+
+      </a>
+    </li>
+  
+
+      
+    </ul>
+  </div>
+</nav>
+    
+  
+</header>
+    
+    <div class="md-container" data-md-component="container">
+      
+      
+        
+      
+      <main class="md-main" data-md-component="main">
+        <div class="md-main__inner md-grid">
+          
+            
+              
+              <div class="md-sidebar md-sidebar--primary" data-md-component="sidebar" data-md-type="navigation" >
+                <div class="md-sidebar__scrollwrap">
+                  <div class="md-sidebar__inner">
+                    
+
+
+  
+
+
+  
+
+<nav class="md-nav md-nav--primary md-nav--lifted md-nav--integrated" aria-label="Navigation" data-md-level="0">
+  <label class="md-nav__title" for="__drawer">
+    <a href=".." title="Ranger Documentation" class="md-nav__button md-logo" aria-label="Ranger Documentation" data-md-component="logo">
+      
+  <img src="../assets/ranger.png" alt="logo">
+
+    </a>
+    Ranger Documentation
+  </label>
+  
+    <div class="md-nav__source">
+      <a href="https://github.com/cmu-sei/rangerai" title="Go to repository" class="md-source" data-md-component="source">
+  <div class="md-source__icon md-icon">
+    
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 448 512"><!--! Font Awesome Free 7.1.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2025 Fonticons, Inc.--><path d="M439.6 236.1 244 40.5c-5.4-5.5-12.8-8.5-20.4-8.5s-15 3-20.4 8.4L162.5 81l51.5 51.5c27.1-9.1 52.7 16.8 43.4 43.7l49.7 49.7c34.2-11.8 61.2 31 35.5 56.7-26.5 26.5-70.2-2.9-56-37.3L240.3 199v121.9c25.3 12.5 22.3 41.8 9.1 55-6.4 6.4-15.2 10.1-24.3 10.1s-17.8-3.6-24.3-10.1c-17.6-17.6-11.1-46.9 11.2-56v-123c-20.8-8.5-24.6-30.7-18.6-45L142.6 101 8.5 235.1C3 240.6 0 247.9 0 255.5s3 15 8.5 20.4l195.6 195.7c5.4 5.4 12.7 8.4 20.4 8.4s15-3 20.4-8.4l194.7-194.7c5.4-5.4 8.4-12.8 8.4-20.4s-3-15-8.4-20.4"/></svg>
+  </div>
+  <div class="md-source__repository">
+    cmu-sei/rangerai
+  </div>
+</a>
+    </div>
+  
+  <ul class="md-nav__list" data-md-scrollfix>
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href=".." class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Home
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../chronicle/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Chronicle
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../scenario-builder/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Scenario Builder
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../range-automation/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Range Automation
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+    
+  
+  
+  
+    <li class="md-nav__item md-nav__item--active">
+      
+      <input class="md-nav__toggle md-toggle" type="checkbox" id="__toc">
+      
+      
+        
+      
+      
+        <label class="md-nav__link md-nav__link--active" for="__toc">
+          
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Signing In
+  
+
+    
+  </span>
+  
+  
+
+          <span class="md-nav__icon md-icon"></span>
+        </label>
+      
+      <a href="./" class="md-nav__link md-nav__link--active">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Signing In
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+      
+        
+
+<nav class="md-nav md-nav--secondary" aria-label="Table of contents">
+  
+  
+  
+    
+  
+  
+    <label class="md-nav__title" for="__toc">
+      <span class="md-nav__icon md-icon"></span>
+      Table of contents
+    </label>
+    <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
+      
+        <li class="md-nav__item">
+  <a href="#which-mode-do-i-want" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Which Mode Do I Want?
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#setting-it-up" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Setting It Up
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Setting It Up">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#none" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        None
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#local" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Local
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#keycloak" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Keycloak
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#api-keys" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        API Keys
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#what-happens-if-you-get-it-wrong" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        What Happens If You Get It Wrong
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#keycloak-checklist" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Keycloak Checklist
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#scenario-builder-to-chronicle" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Scenario Builder to Chronicle
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#roles-and-members" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Roles and Members
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Roles and Members">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#in-scenario-builder" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        In Scenario Builder
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#in-chronicle" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        In Chronicle
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#settings-reference" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Settings Reference
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#troubleshooting" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Troubleshooting
+      
+    </span>
+  </a>
+  
+</li>
+      
+    </ul>
+  
+</nav>
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../containers/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Container Images
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../development/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Local Development
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+  </ul>
+</nav>
+                  </div>
+                </div>
+              </div>
+            
+            
+          
+          
+            <div class="md-content" data-md-component="content">
+              
+              <article class="md-content__inner md-typeset">
+                
+                  
+
+
+  
+  
+
+
+<h1 id="signing-in">Signing In<a class="headerlink" href="#signing-in" title="Permanent link">&para;</a></h1>
+<p>This page is for whoever deploys <strong>Chronicle</strong> and <strong>Scenario Builder</strong>. It says how people and other apps sign in,
+what to set, and what to do when it goes wrong. You don't need to know the code.</p>
+<p>Both apps work the same way, so one page covers both. Where they differ, the page says so.</p>
+<h2 id="which-mode-do-i-want">Which Mode Do I Want?<a class="headerlink" href="#which-mode-do-i-want" title="Permanent link">&para;</a></h2>
+<p>Each app has one setting, <code>Authorization:Mode</code>, with three choices. The app reads it when it starts.</p>
+<p><strong>None.</strong> Nobody signs in. Everyone who can reach the app is an administrator and can use all of it. Scenario
+Builder names people from the <code>X-Forwarded-User</code> header that an auth proxy (a gateway that signs people in before they
+reach the app) adds, so each author's scenarios stay theirs, or calls everyone <code>dev</code>. The name doesn't limit anything.
+Pick it for one developer on a laptop, or when a proxy in front already decides who gets in. It is <strong>not</strong> a security
+boundary: anyone can send that header. The profile menu says "Sign-in is off".</p>
+<p><strong>Local.</strong> The app keeps its own list of users and passwords, and shows its own sign-in form. Pick it where there is
+no Keycloak: an air-gapped range, a demo box, a quick trial. The first administrator comes from settings.</p>
+<p><strong>Keycloak.</strong> People sign in on Keycloak's page (Keycloak is the sign-in server the other Crucible apps use), then
+come back signed in. Pick it wherever the rest of Crucible runs, so people use one account everywhere.</p>
+<table>
+<thead>
+<tr>
+<th>You have…</th>
+<th>Pick</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Just yourself, on your own machine</td>
+<td><code>None</code></td>
+</tr>
+<tr>
+<td>An auth proxy that already controls who gets in</td>
+<td><code>None</code></td>
+</tr>
+<tr>
+<td>No Keycloak, but people who need their own accounts</td>
+<td><code>Local</code></td>
+</tr>
+<tr>
+<td>The Crucible stack with Keycloak</td>
+<td><code>Keycloak</code></td>
+</tr>
+</tbody>
+</table>
+<p>The two apps don't have to match. Chronicle can be <code>Local</code> while Scenario Builder is <code>Keycloak</code>, for example.
+Scenario Builder then signs in to Chronicle as itself, in whatever way Chronicle's mode needs. See
+<a href="#scenario-builder-to-chronicle">Scenario Builder to Chronicle</a>.</p>
+<p><strong>If you set nothing,</strong> the apps behave as they always have: <code>Keycloak</code> when <code>Authorization:Authority</code> is set, and
+<code>None</code> when it isn't. The older <code>Authorization:Enabled</code> setting still works: <code>false</code> means <code>None</code> and <code>true</code> means
+<code>Keycloak</code>. When <code>Mode</code> is set, it wins over both.</p>
+<p>Apps and tools that can't use a sign-in page (Pandora, n8n, an MCP tool, a script) use an <strong>API key</strong> in <code>Local</code>
+and <code>Keycloak</code> modes. See <a href="#api-keys">API keys</a>.</p>
+<h2 id="setting-it-up">Setting It Up<a class="headerlink" href="#setting-it-up" title="Permanent link">&para;</a></h2>
+<p>Settings go in each app's <code>appsettings.json</code>, or in environment variables. An environment variable is the same name
+with each <code>:</code> written as <code>__</code> (two underscores), which is how Docker, Kubernetes and Aspire pass them. A list item
+gets its number: <code>Authorization:ApiKeys:0:Name</code> is <code>Authorization__ApiKeys__0__Name</code>.</p>
+<p>The examples use these addresses. Use your own.</p>
+<table>
+<thead>
+<tr>
+<th></th>
+<th>UI (what people open)</th>
+<th>API</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Chronicle</td>
+<td><code>https://chronicle.example.org</code></td>
+<td>the same origin, under <code>/api</code></td>
+</tr>
+<tr>
+<td>Scenario Builder</td>
+<td><code>https://scenario-builder.example.org</code></td>
+<td>the same origin, under <code>/api</code></td>
+</tr>
+<tr>
+<td>Keycloak realm</td>
+<td><code>https://keycloak.example.org/realms/crucible</code></td>
+<td></td>
+</tr>
+</tbody>
+</table>
+<h3 id="none">None<a class="headerlink" href="#none" title="Permanent link">&para;</a></h3>
+<p>Nothing is needed; this is what you get with no <code>Authorization</code> settings. To say so out loud:</p>
+<div class="highlight"><pre><span></span><code><span class="p">{</span><span class="w"> </span><span class="nt">"Authorization"</span><span class="p">:</span><span class="w"> </span><span class="p">{</span><span class="w"> </span><span class="nt">"Mode"</span><span class="p">:</span><span class="w"> </span><span class="s2">"None"</span><span class="w"> </span><span class="p">}</span><span class="w"> </span><span class="p">}</span>
+</code></pre></div>
+<div class="highlight"><pre><span></span><code><span class="nv">Authorization__Mode</span><span class="o">=</span>None
+</code></pre></div>
+<h3 id="local">Local<a class="headerlink" href="#local" title="Permanent link">&para;</a></h3>
+<p>The smallest working setup, the same for both apps:</p>
+<div class="highlight"><pre><span></span><code><span class="p">{</span>
+<span class="w">  </span><span class="nt">"Authorization"</span><span class="p">:</span><span class="w"> </span><span class="p">{</span>
+<span class="w">    </span><span class="nt">"Mode"</span><span class="p">:</span><span class="w"> </span><span class="s2">"Local"</span><span class="p">,</span>
+<span class="w">    </span><span class="nt">"Local"</span><span class="p">:</span><span class="w"> </span><span class="p">{</span><span class="w"> </span><span class="nt">"AdminPassword"</span><span class="p">:</span><span class="w"> </span><span class="s2">"change-me-to-something-long"</span><span class="w"> </span><span class="p">}</span>
+<span class="w">  </span><span class="p">}</span>
+<span class="p">}</span>
+</code></pre></div>
+<div class="highlight"><pre><span></span><code><span class="nv">Authorization__Mode</span><span class="o">=</span>Local
+<span class="nv">Authorization__Local__AdminPassword</span><span class="o">=</span>change-me-to-something-long
+</code></pre></div>
+<p>When the app starts with no users yet, it creates the administrator <code>admin</code> with that password. Sign in at the app's
+address; the form appears on its own. Then change the password from the profile menu (your name, top right).</p>
+<p>After that first start, <code>AdminPassword</code> is not read again. Changing it later does <strong>not</strong> reset anyone's password.
+You may remove it from your settings once the admin exists.</p>
+<p>Optional settings:</p>
+<div class="highlight"><pre><span></span><code><span class="p">{</span>
+<span class="w">  </span><span class="nt">"Authorization"</span><span class="p">:</span><span class="w"> </span><span class="p">{</span>
+<span class="w">    </span><span class="nt">"Mode"</span><span class="p">:</span><span class="w"> </span><span class="s2">"Local"</span><span class="p">,</span>
+<span class="w">    </span><span class="nt">"Local"</span><span class="p">:</span><span class="w"> </span><span class="p">{</span>
+<span class="w">      </span><span class="nt">"AdminUsername"</span><span class="p">:</span><span class="w"> </span><span class="s2">"admin"</span><span class="p">,</span>
+<span class="w">      </span><span class="nt">"AdminPassword"</span><span class="p">:</span><span class="w"> </span><span class="s2">"change-me-to-something-long"</span><span class="p">,</span>
+<span class="w">      </span><span class="nt">"MaxFailedSignIns"</span><span class="p">:</span><span class="w"> </span><span class="mi">5</span><span class="p">,</span>
+<span class="w">      </span><span class="nt">"LockoutMinutes"</span><span class="p">:</span><span class="w"> </span><span class="mi">15</span><span class="p">,</span>
+<span class="w">      </span><span class="nt">"MinPasswordLength"</span><span class="p">:</span><span class="w"> </span><span class="mi">8</span>
+<span class="w">    </span><span class="p">},</span>
+<span class="w">    </span><span class="nt">"SessionHours"</span><span class="p">:</span><span class="w"> </span><span class="mi">8</span>
+<span class="w">  </span><span class="p">}</span>
+<span class="p">}</span>
+</code></pre></div>
+<div class="highlight"><pre><span></span><code><span class="nv">Authorization__Local__AdminUsername</span><span class="o">=</span>admin
+<span class="nv">Authorization__Local__MaxFailedSignIns</span><span class="o">=</span><span class="m">5</span>
+<span class="nv">Authorization__Local__LockoutMinutes</span><span class="o">=</span><span class="m">15</span>
+<span class="nv">Authorization__Local__MinPasswordLength</span><span class="o">=</span><span class="m">8</span>
+<span class="nv">Authorization__SessionHours</span><span class="o">=</span><span class="m">8</span>
+</code></pre></div>
+<p>Users are kept in the app's own SQLite database file, in a <code>users</code> table: Chronicle's <code>chronicle.db</code>, Scenario
+Builder's <code>scenario-builder.db</code>. Back that file up and you back up the users. Passwords are stored only as salted
+hashes.</p>
+<p><strong>Managing users.</strong> An Administrator manages users on the users page: in Chronicle, <strong>Users</strong> in the profile menu
+(<code>/users</code>); in Scenario Builder, <strong>Admin › Users</strong>. There they add a user, give roles, disable or enable an account,
+and set a new password (which also unlocks a locked-out user). There's no self-registration. The app won't disable,
+demote or remove the last enabled Administrator, so somebody can always manage users.</p>
+<p>Each person changes their own password from the profile menu, under <strong>Change password</strong>. Changing a password, or an
+administrator resetting it, signs that user out everywhere else. So does disabling them, or taking a role away.</p>
+<p><strong>Getting back in.</strong> If every administrator is locked out or has lost their password, set these two settings and
+restart:</p>
+<div class="highlight"><pre><span></span><code><span class="p">{</span><span class="w"> </span><span class="nt">"Authorization"</span><span class="p">:</span><span class="w"> </span><span class="p">{</span><span class="w"> </span><span class="nt">"Local"</span><span class="p">:</span><span class="w"> </span><span class="p">{</span><span class="w"> </span><span class="nt">"RecoverAdmin"</span><span class="p">:</span><span class="w"> </span><span class="kc">true</span><span class="p">,</span><span class="w"> </span><span class="nt">"AdminPassword"</span><span class="p">:</span><span class="w"> </span><span class="s2">"a-new-long-password"</span><span class="w"> </span><span class="p">}</span><span class="w"> </span><span class="p">}</span><span class="w"> </span><span class="p">}</span>
+</code></pre></div>
+<div class="highlight"><pre><span></span><code><span class="nv">Authorization__Local__RecoverAdmin</span><span class="o">=</span><span class="nb">true</span>
+<span class="nv">Authorization__Local__AdminPassword</span><span class="o">=</span>a-new-long-password
+</code></pre></div>
+<p>At startup the app gives <code>AdminUsername</code> (default <code>admin</code>) that password, enables and unlocks the account, makes it an
+Administrator, and signs out its old sessions. It creates the account if it was removed. The log says it did so.
+<strong>Then remove <code>RecoverAdmin</code> and restart</strong>: while it's on, every restart resets that password again.</p>
+<h3 id="keycloak">Keycloak<a class="headerlink" href="#keycloak" title="Permanent link">&para;</a></h3>
+<p><strong>Chronicle</strong>, smallest working setup:</p>
+<div class="highlight"><pre><span></span><code><span class="p">{</span>
+<span class="w">  </span><span class="nt">"Authorization"</span><span class="p">:</span><span class="w"> </span><span class="p">{</span>
+<span class="w">    </span><span class="nt">"Mode"</span><span class="p">:</span><span class="w"> </span><span class="s2">"Keycloak"</span><span class="p">,</span>
+<span class="w">    </span><span class="nt">"Authority"</span><span class="p">:</span><span class="w"> </span><span class="s2">"https://keycloak.example.org/realms/crucible"</span>
+<span class="w">  </span><span class="p">}</span>
+<span class="p">}</span>
+</code></pre></div>
+<div class="highlight"><pre><span></span><code><span class="nv">Authorization__Mode</span><span class="o">=</span>Keycloak
+<span class="nv">Authorization__Authority</span><span class="o">=</span>https://keycloak.example.org/realms/crucible
+</code></pre></div>
+<p><strong>Scenario Builder</strong>, the same:</p>
+<div class="highlight"><pre><span></span><code><span class="p">{</span>
+<span class="w">  </span><span class="nt">"Authorization"</span><span class="p">:</span><span class="w"> </span><span class="p">{</span>
+<span class="w">    </span><span class="nt">"Mode"</span><span class="p">:</span><span class="w"> </span><span class="s2">"Keycloak"</span><span class="p">,</span>
+<span class="w">    </span><span class="nt">"Authority"</span><span class="p">:</span><span class="w"> </span><span class="s2">"https://keycloak.example.org/realms/crucible"</span>
+<span class="w">  </span><span class="p">}</span>
+<span class="p">}</span>
+</code></pre></div>
+<div class="highlight"><pre><span></span><code><span class="nv">Authorization__Mode</span><span class="o">=</span>Keycloak
+<span class="nv">Authorization__Authority</span><span class="o">=</span>https://keycloak.example.org/realms/crucible
+</code></pre></div>
+<p>The client names default to the ones in the <a href="#keycloak-checklist">checklist</a>. Set them only if yours differ:</p>
+<div class="highlight"><pre><span></span><code><span class="p">{</span>
+<span class="w">  </span><span class="nt">"Authorization"</span><span class="p">:</span><span class="w"> </span><span class="p">{</span>
+<span class="w">    </span><span class="nt">"ClientId"</span><span class="p">:</span><span class="w"> </span><span class="s2">"chronicle.ui"</span><span class="p">,</span>
+<span class="w">    </span><span class="nt">"SwaggerClientId"</span><span class="p">:</span><span class="w"> </span><span class="s2">"chronicle.api"</span><span class="p">,</span>
+<span class="w">    </span><span class="nt">"Audience"</span><span class="p">:</span><span class="w"> </span><span class="s2">"chronicle"</span><span class="p">,</span>
+<span class="w">    </span><span class="nt">"UserClaim"</span><span class="p">:</span><span class="w"> </span><span class="s2">"preferred_username"</span><span class="p">,</span>
+<span class="w">    </span><span class="nt">"RolesClaimPath"</span><span class="p">:</span><span class="w"> </span><span class="s2">"realm_access.roles"</span><span class="p">,</span>
+<span class="w">    </span><span class="nt">"RequireHttpsMetadata"</span><span class="p">:</span><span class="w"> </span><span class="kc">true</span><span class="p">,</span>
+<span class="w">    </span><span class="nt">"SessionHours"</span><span class="p">:</span><span class="w"> </span><span class="mi">8</span>
+<span class="w">  </span><span class="p">}</span>
+<span class="p">}</span>
+</code></pre></div>
+<div class="highlight"><pre><span></span><code><span class="nv">Authorization__ClientId</span><span class="o">=</span>chronicle.ui
+<span class="nv">Authorization__SwaggerClientId</span><span class="o">=</span>chronicle.api
+<span class="nv">Authorization__Audience</span><span class="o">=</span>chronicle
+<span class="nv">Authorization__UserClaim</span><span class="o">=</span>preferred_username
+<span class="nv">Authorization__RolesClaimPath</span><span class="o">=</span>realm_access.roles
+<span class="nv">Authorization__RequireHttpsMetadata</span><span class="o">=</span><span class="nb">true</span>
+<span class="nv">Authorization__SessionHours</span><span class="o">=</span><span class="m">8</span>
+</code></pre></div>
+<p>For Scenario Builder, the defaults are <code>scenario-builder.ui</code>, <code>scenario-builder.api</code> and <code>scenario-builder</code>.</p>
+<p><code>RequireHttpsMetadata</code> is <code>true</code> by default and should stay so. Set it to <code>false</code> only for a development Keycloak
+on plain <code>http</code>.</p>
+<h3 id="api-keys">API Keys<a class="headerlink" href="#api-keys" title="Permanent link">&para;</a></h3>
+<p>An API key is a long secret string that an app or tool sends instead of signing in. Each key has a name (who is
+calling) and roles (what it may do). It works in <code>Local</code> and <code>Keycloak</code> modes; <code>None</code> doesn't need one.</p>
+<div class="highlight"><pre><span></span><code><span class="p">{</span>
+<span class="w">  </span><span class="nt">"Authorization"</span><span class="p">:</span><span class="w"> </span><span class="p">{</span>
+<span class="w">    </span><span class="nt">"ApiKeys"</span><span class="p">:</span><span class="w"> </span><span class="p">[</span>
+<span class="w">      </span><span class="p">{</span><span class="w"> </span><span class="nt">"Name"</span><span class="p">:</span><span class="w"> </span><span class="s2">"pandora"</span><span class="p">,</span><span class="w"> </span><span class="nt">"Key"</span><span class="p">:</span><span class="w"> </span><span class="s2">"a-long-random-string-0123456789"</span><span class="p">,</span><span class="w"> </span><span class="nt">"Roles"</span><span class="p">:</span><span class="w"> </span><span class="p">[</span><span class="w"> </span><span class="s2">"Integration"</span><span class="w"> </span><span class="p">]</span><span class="w"> </span><span class="p">},</span>
+<span class="w">      </span><span class="p">{</span><span class="w"> </span><span class="nt">"Name"</span><span class="p">:</span><span class="w"> </span><span class="s2">"mcp-tool"</span><span class="p">,</span><span class="w"> </span><span class="nt">"Key"</span><span class="p">:</span><span class="w"> </span><span class="s2">"another-long-random-string-9876"</span><span class="p">,</span><span class="w"> </span><span class="nt">"Roles"</span><span class="p">:</span><span class="w"> </span><span class="p">[</span><span class="w"> </span><span class="s2">"Content Developer"</span><span class="w"> </span><span class="p">]</span><span class="w"> </span><span class="p">}</span>
+<span class="w">    </span><span class="p">]</span>
+<span class="w">  </span><span class="p">}</span>
+<span class="p">}</span>
+</code></pre></div>
+<div class="highlight"><pre><span></span><code><span class="nv">Authorization__ApiKeys__0__Name</span><span class="o">=</span>pandora
+<span class="nv">Authorization__ApiKeys__0__Key</span><span class="o">=</span>a-long-random-string-0123456789
+<span class="nv">Authorization__ApiKeys__0__Roles__0</span><span class="o">=</span>Integration
+<span class="nv">Authorization__ApiKeys__1__Name</span><span class="o">=</span>mcp-tool
+<span class="nv">Authorization__ApiKeys__1__Key</span><span class="o">=</span>another-long-random-string-9876
+<span class="nv">Authorization__ApiKeys__1__Roles__0</span><span class="o">=</span>Content<span class="w"> </span>Developer
+</code></pre></div>
+<p>The caller sends the key in a header: <code>Authorization: Bearer a-long-random-string-0123456789</code>.</p>
+<ul>
+<li>Make keys at least 16 characters; 32 random characters is better (<code>openssl rand -hex 24</code> makes one).</li>
+<li>Give each app its own key, so you can take one away without breaking the others.</li>
+<li>Keep keys out of source control. Put them in a secret (a Kubernetes Secret, an <code>.env</code> file that isn't committed).</li>
+<li>In <code>Keycloak</code> mode, a bearer value shaped like a Keycloak token (three dot-separated parts) is checked as a Keycloak
+  token; anything else is checked as an API key. Neither ever falls back to letting the call in.</li>
+</ul>
+<h2 id="what-happens-if-you-get-it-wrong">What Happens If You Get It Wrong<a class="headerlink" href="#what-happens-if-you-get-it-wrong" title="Permanent link">&para;</a></h2>
+<p>The apps refuse to start rather than run open by mistake. The message in the log says what to fix.</p>
+<table>
+<thead>
+<tr>
+<th>Message</th>
+<th>Why</th>
+<th>Fix</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>Authorization:Mode is 'Open'. Set it to None, Local or Keycloak.</code></td>
+<td><code>Mode</code> has a value the app doesn't know (here, <code>Open</code>).</td>
+<td>Use <code>None</code>, <code>Local</code> or <code>Keycloak</code>. Case doesn't matter.</td>
+</tr>
+<tr>
+<td><code>Authorization:Mode is Keycloak (or Authorization:Enabled is true) but Authorization:Authority isn't set. Set it to the Keycloak realm, e.g. https://localhost:8443/realms/crucible, or set Authorization:Mode to None or Local.</code></td>
+<td>Keycloak mode needs to know which Keycloak.</td>
+<td>Set <code>Authorization:Authority</code> to your realm's address.</td>
+</tr>
+<tr>
+<td><code>Authorization:Mode is Local and there are no users yet, but Authorization:Local:AdminPassword isn't set. Set it (and Authorization:Local:AdminUsername, default admin) to create the first administrator.</code></td>
+<td>Nobody could sign in.</td>
+<td>Set <code>Authorization:Local:AdminPassword</code> for the first start.</td>
+</tr>
+<tr>
+<td><code>Authorization:ApiKeys:0:Name isn't set. Every API key names the app or tool that uses it.</code></td>
+<td>A key has no name.</td>
+<td>Give it a <code>Name</code>.</td>
+</tr>
+<tr>
+<td><code>Authorization:ApiKeys:0:Key must be at least 16 characters, and not a JWT.</code></td>
+<td>The key is too short to be safe, or looks like a Keycloak token.</td>
+<td>Make a longer random key.</td>
+</tr>
+<tr>
+<td><code>Authorization:ApiKeys:0:Roles has 'Superuser'. Roles are Administrator, Content Developer, Range Operator, Integration.</code></td>
+<td>A role name isn't one of the four.</td>
+<td>Use one of the four <a href="#roles-and-members">roles</a>. Case doesn't matter.</td>
+</tr>
+<tr>
+<td><code>Two Authorization:ApiKeys share a key. Give each app or tool its own.</code></td>
+<td>The same key is listed twice.</td>
+<td>Make each key different.</td>
+</tr>
+</tbody>
+</table>
+<p>The <code>0</code> in a message is the key's place in the list, counting from zero.</p>
+<p>When Keycloak is down, or a token can't be checked, calls get <code>401</code> (not signed in). The apps never fall back to
+letting people in.</p>
+<h2 id="keycloak-checklist">Keycloak Checklist<a class="headerlink" href="#keycloak-checklist" title="Permanent link">&para;</a></h2>
+<p>Set these up in your realm. The Crucible development realm already has them.</p>
+<p><strong>For Chronicle:</strong></p>
+<ul class="task-list">
+<li class="task-list-item"><label class="task-list-control"><input type="checkbox" disabled/><span class="task-list-indicator"></span></label> Client <code>chronicle.ui</code>: public (no secret), Standard flow on, PKCE method <code>S256</code>.</li>
+<li>Valid redirect URI: <code>https://chronicle.example.org/api/auth/callback</code></li>
+<li>Valid post logout redirect URI: <code>https://chronicle.example.org/*</code></li>
+<li class="task-list-item"><label class="task-list-control"><input type="checkbox" disabled/><span class="task-list-indicator"></span></label> Client <code>chronicle.api</code>, for Swagger (the API's test page at <code>/swagger</code>): public, PKCE, redirect URI
+  <code>https://&lt;chronicle-api-address&gt;/swagger/oauth2-redirect.html</code>.</li>
+<li class="task-list-item"><label class="task-list-control"><input type="checkbox" disabled/><span class="task-list-indicator"></span></label> Client scope <code>chronicle</code> with an <strong>Audience</strong> mapper that adds <code>chronicle</code>, as a default scope of both clients and
+  of any app that calls Chronicle (such as <code>scenario-builder.service</code>). It tells Chronicle that a token is meant for it.</li>
+</ul>
+<p><strong>For Scenario Builder:</strong></p>
+<ul class="task-list">
+<li class="task-list-item"><label class="task-list-control"><input type="checkbox" disabled/><span class="task-list-indicator"></span></label> Client <code>scenario-builder.ui</code>: public, Standard flow on, PKCE <code>S256</code>.</li>
+<li>Valid redirect URI: <code>https://scenario-builder.example.org/api/auth/callback</code></li>
+<li>Valid post logout redirect URI: <code>https://scenario-builder.example.org/*</code></li>
+<li class="task-list-item"><label class="task-list-control"><input type="checkbox" disabled/><span class="task-list-indicator"></span></label> Client <code>scenario-builder.api</code>, for Swagger: public, PKCE, redirect URI
+  <code>https://&lt;scenario-builder-api-address&gt;/swagger/oauth2-redirect.html</code>.</li>
+<li class="task-list-item"><label class="task-list-control"><input type="checkbox" disabled/><span class="task-list-indicator"></span></label> Client scope <code>scenario-builder</code> with an Audience mapper that adds <code>scenario-builder</code>, as a default scope of both
+  clients.</li>
+<li class="task-list-item"><label class="task-list-control"><input type="checkbox" disabled/><span class="task-list-indicator"></span></label> Client <code>scenario-builder.service</code>: confidential (has a secret), <strong>Service accounts</strong> on, Standard flow off, with
+  the <code>chronicle</code> client scope. Scenario Builder uses it to call Chronicle as itself. Give its service account the
+  <code>Integration</code> realm role.</li>
+</ul>
+<p><strong>Roles:</strong></p>
+<ul class="task-list">
+<li class="task-list-item"><label class="task-list-control"><input type="checkbox" disabled/><span class="task-list-indicator"></span></label> Realm roles <code>Administrator</code>, <code>Content Developer</code>, <code>Range Operator</code> and <code>Integration</code>, assigned to users (and
+  groups) as you want. The apps read them from the token's <code>realm_access.roles</code>, which Keycloak's built-in <code>roles</code>
+  scope adds. Other realm roles, such as <code>default-roles-crucible</code>, are ignored.</li>
+</ul>
+<p><strong>Under a path.</strong> When an app shares a host under a path (see
+<a href="../containers/#running-under-a-path">Running under a path</a>), the path goes in every address above: the redirect URI
+is <code>https://range.example.org/chronicle/api/auth/callback</code>, the post logout redirect URI
+<code>https://range.example.org/chronicle/*</code>, and Swagger's <code>https://range.example.org/chronicle/swagger/oauth2-redirect.html</code>.
+The same for <code>/scenario-builder</code>. Development's <code>http://localhost:&lt;port&gt;/*</code> already covers any path.</p>
+<p><strong>One address per app.</strong> People open the UI, and the UI reaches its API under <code>/api</code> on the <strong>same origin</strong> (same
+scheme, host and port), through your ingress. That is because the sign-in is a cookie, and the browser only sends it
+to the site that set it.</p>
+<h2 id="scenario-builder-to-chronicle">Scenario Builder to Chronicle<a class="headerlink" href="#scenario-builder-to-chronicle" title="Permanent link">&para;</a></h2>
+<p>Scenario Builder publishes scenarios to Chronicle. It does so as itself, not as the person, so it needs Chronicle's
+permission. What to set depends on <strong>Chronicle's</strong> mode; Scenario Builder's own mode doesn't matter here.</p>
+<table>
+<thead>
+<tr>
+<th>Chronicle's mode</th>
+<th>Set in Scenario Builder</th>
+<th>Set in Chronicle</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>None</code></td>
+<td>Nothing</td>
+<td>Nothing</td>
+</tr>
+<tr>
+<td><code>Local</code></td>
+<td><code>Chronicle:Token:ApiKey</code></td>
+<td>A matching entry in <code>Authorization:ApiKeys</code> with the <code>Integration</code> role</td>
+</tr>
+<tr>
+<td><code>Keycloak</code></td>
+<td><code>Chronicle:Token:ClientId</code> and <code>ClientSecret</code> (or <code>Chronicle:Token:ApiKey</code>, as for Local)</td>
+<td>Nothing more (or the matching API key)</td>
+</tr>
+</tbody>
+</table>
+<p><strong>Chronicle in Local mode.</strong> In Scenario Builder:</p>
+<div class="highlight"><pre><span></span><code><span class="p">{</span><span class="w"> </span><span class="nt">"Chronicle"</span><span class="p">:</span><span class="w"> </span><span class="p">{</span><span class="w"> </span><span class="nt">"Url"</span><span class="p">:</span><span class="w"> </span><span class="s2">"https://chronicle.example.org"</span><span class="p">,</span><span class="w"> </span><span class="nt">"Token"</span><span class="p">:</span><span class="w"> </span><span class="p">{</span><span class="w"> </span><span class="nt">"ApiKey"</span><span class="p">:</span><span class="w"> </span><span class="s2">"sb-to-chronicle-0123456789abcdef"</span><span class="w"> </span><span class="p">}</span><span class="w"> </span><span class="p">}</span><span class="w"> </span><span class="p">}</span>
+</code></pre></div>
+<div class="highlight"><pre><span></span><code><span class="nv">Chronicle__Url</span><span class="o">=</span>https://chronicle.example.org
+<span class="nv">Chronicle__Token__ApiKey</span><span class="o">=</span>sb-to-chronicle-0123456789abcdef
+</code></pre></div>
+<p>And in Chronicle, the same key:</p>
+<div class="highlight"><pre><span></span><code><span class="p">{</span>
+<span class="w">  </span><span class="nt">"Authorization"</span><span class="p">:</span><span class="w"> </span><span class="p">{</span>
+<span class="w">    </span><span class="nt">"ApiKeys"</span><span class="p">:</span><span class="w"> </span><span class="p">[</span><span class="w"> </span><span class="p">{</span><span class="w"> </span><span class="nt">"Name"</span><span class="p">:</span><span class="w"> </span><span class="s2">"scenario-builder"</span><span class="p">,</span><span class="w"> </span><span class="nt">"Key"</span><span class="p">:</span><span class="w"> </span><span class="s2">"sb-to-chronicle-0123456789abcdef"</span><span class="p">,</span><span class="w"> </span><span class="nt">"Roles"</span><span class="p">:</span><span class="w"> </span><span class="p">[</span><span class="w"> </span><span class="s2">"Integration"</span><span class="w"> </span><span class="p">]</span><span class="w"> </span><span class="p">}</span><span class="w"> </span><span class="p">]</span>
+<span class="w">  </span><span class="p">}</span>
+<span class="p">}</span>
+</code></pre></div>
+<div class="highlight"><pre><span></span><code><span class="nv">Authorization__ApiKeys__0__Name</span><span class="o">=</span>scenario-builder
+<span class="nv">Authorization__ApiKeys__0__Key</span><span class="o">=</span>sb-to-chronicle-0123456789abcdef
+<span class="nv">Authorization__ApiKeys__0__Roles__0</span><span class="o">=</span>Integration
+</code></pre></div>
+<p><strong>Chronicle in Keycloak mode.</strong> In Scenario Builder:</p>
+<div class="highlight"><pre><span></span><code><span class="p">{</span>
+<span class="w">  </span><span class="nt">"Chronicle"</span><span class="p">:</span><span class="w"> </span><span class="p">{</span>
+<span class="w">    </span><span class="nt">"Url"</span><span class="p">:</span><span class="w"> </span><span class="s2">"https://chronicle.example.org"</span><span class="p">,</span>
+<span class="w">    </span><span class="nt">"Token"</span><span class="p">:</span><span class="w"> </span><span class="p">{</span>
+<span class="w">      </span><span class="nt">"ClientId"</span><span class="p">:</span><span class="w"> </span><span class="s2">"scenario-builder.service"</span><span class="p">,</span>
+<span class="w">      </span><span class="nt">"ClientSecret"</span><span class="p">:</span><span class="w"> </span><span class="s2">"the-client-secret-from-keycloak"</span><span class="p">,</span>
+<span class="w">      </span><span class="nt">"TokenUrl"</span><span class="p">:</span><span class="w"> </span><span class="s2">"https://keycloak.example.org/realms/crucible/protocol/openid-connect/token"</span>
+<span class="w">    </span><span class="p">}</span>
+<span class="w">  </span><span class="p">}</span>
+<span class="p">}</span>
+</code></pre></div>
+<div class="highlight"><pre><span></span><code><span class="nv">Chronicle__Url</span><span class="o">=</span>https://chronicle.example.org
+<span class="nv">Chronicle__Token__ClientId</span><span class="o">=</span>scenario-builder.service
+<span class="nv">Chronicle__Token__ClientSecret</span><span class="o">=</span>the-client-secret-from-keycloak
+<span class="nv">Chronicle__Token__TokenUrl</span><span class="o">=</span>https://keycloak.example.org/realms/crucible/protocol/openid-connect/token
+</code></pre></div>
+<p><code>TokenUrl</code> may be left out when Scenario Builder's own <code>Authorization:Authority</code> is the same realm. When <code>ApiKey</code> is
+set, it is used, and <code>ClientId</code> is ignored.</p>
+<h2 id="roles-and-members">Roles and Members<a class="headerlink" href="#roles-and-members" title="Permanent link">&para;</a></h2>
+<p>Two things decide what someone may do: their <strong>roles</strong>, which apply across the whole app, and their <strong>memberships</strong>,
+which apply to one scenario or one Chronicle record.</p>
+<p><strong>Roles.</strong> There are four. A person can have none, one or several. In <code>Keycloak</code> mode they come from Keycloak's realm
+roles; in <code>Local</code> mode an Administrator sets them on the users page; an API key has the roles listed with it. In <code>None</code>
+mode everyone is an Administrator. The profile menu (your name, top right) shows your roles.</p>
+<p><strong>Members.</strong> A membership gives one person one role on one scenario or record. Whoever creates a scenario or record
+becomes its first member with the top membership (Owner, or Designer in Chronicle). People can be added by username
+before they ever sign in. Someone with no app-wide role can still sign in, and sees only what they're a member of.</p>
+<h3 id="in-scenario-builder">In Scenario Builder<a class="headerlink" href="#in-scenario-builder" title="Permanent link">&para;</a></h3>
+<table>
+<thead>
+<tr>
+<th>Membership</th>
+<th>Can</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Owner</td>
+<td>Everything on the scenario: edit, deploy, rename, archive, delegate, publish to Chronicle, manage members</td>
+</tr>
+<tr>
+<td>Editor</td>
+<td>Answer questions, write drafts, add and remove sources, apply or discard the agent's proposals, edit the enclave</td>
+</tr>
+<tr>
+<td>Deployer</td>
+<td>See the scenario, and deploy or tear down its range</td>
+</tr>
+<tr>
+<td>Participant</td>
+<td>See the scenario</td>
+</tr>
+</tbody>
+</table>
+<p>A scenario always keeps at least one Owner. An Owner manages members on the scenario's <strong>Members</strong> page.</p>
+<table>
+<thead>
+<tr>
+<th>Role</th>
+<th>Can</th>
+<th>Can't</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Administrator</td>
+<td>Everything: Admin pages (template libraries, scenario types, plugins, GraySpace), every scenario, users (Local mode)</td>
+<td>Nothing is held back</td>
+</tr>
+<tr>
+<td>Content Developer</td>
+<td>Create scenarios, and use the model; work on scenarios they're a member of</td>
+<td>See or change other people's scenarios; use the Admin pages</td>
+</tr>
+<tr>
+<td>Range Operator</td>
+<td>See every scenario, and deploy or tear down any of them</td>
+<td>Edit a scenario they aren't an Owner or Editor of; use the Admin pages</td>
+</tr>
+<tr>
+<td>Integration</td>
+<td>Calls from other apps, as their membership allows</td>
+<td>Use the Admin pages</td>
+</tr>
+</tbody>
+</table>
+<p>When a scenario is published to Chronicle, its Owners become the record's Designers, its Deployers its Excon members,
+and its Participants its Participant members. Editors aren't carried over, because Designer would show them the
+ground truth.</p>
+<p>The agent acts with its person's rights, but never deploys, removes sources, applies or discards proposals, publishes,
+or manages members or users.</p>
+<h3 id="in-chronicle">In Chronicle<a class="headerlink" href="#in-chronicle" title="Permanent link">&para;</a></h3>
+<p>A record's memberships follow who may see what, from most to least:</p>
+<table>
+<thead>
+<tr>
+<th>Membership</th>
+<th>Reads</th>
+<th>Writes</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Designer</td>
+<td>Everything, including the ground truth</td>
+<td>All parts; archive; members; simulated readers (subscribers)</td>
+</tr>
+<tr>
+<td>Excon (exercise control)</td>
+<td>Up to what exercise control sees</td>
+<td>As-run entries, lessons, and activity</td>
+</tr>
+<tr>
+<td>Participant</td>
+<td>What participants see</td>
+<td>Nothing</td>
+</tr>
+</tbody>
+</table>
+<p>A reader always sees the record at their own level. They may ask to see it as a lower level (<code>?audience=participant</code>),
+but not a higher one: that gets <code>403 AUDIENCE_NOT_ALLOWED</code>. The record list shows only records the reader has a level
+on. A record always keeps at least one Designer.</p>
+<table>
+<thead>
+<tr>
+<th>Role</th>
+<th>Level on every record</th>
+<th>Also</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Administrator</td>
+<td>Designer</td>
+<td>Users (Local mode)</td>
+</tr>
+<tr>
+<td>Range Operator</td>
+<td>Excon</td>
+<td></td>
+</tr>
+<tr>
+<td>Content Developer</td>
+<td>none, beyond their own records</td>
+<td>Creates records</td>
+</tr>
+<tr>
+<td>Integration</td>
+<td>Designer</td>
+<td>Creates records, publishes entries, and names the person an entry is by</td>
+</tr>
+</tbody>
+</table>
+<p>Entries say who wrote them. For a person, Chronicle fills that in from who is signed in; only an Integration caller
+may name someone else, and Chronicle records which app sent it.</p>
+<p><strong>Records from before memberships</strong> have no members, so only Administrators, Range Operators and apps see them. To give
+one person Designer on all of them, set <code>Authorization:BackfillDesigner</code> to their username and restart; it only adds
+that person to records with no members.</p>
+<h2 id="settings-reference">Settings Reference<a class="headerlink" href="#settings-reference" title="Permanent link">&para;</a></h2>
+<p>Each app reads its own copy of these. "Both" means both apps have the setting.</p>
+<table>
+<thead>
+<tr>
+<th>Setting</th>
+<th>Environment variable</th>
+<th>Default</th>
+<th>What it does</th>
+<th>Modes</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>PathBase</code></td>
+<td><code>PathBase</code></td>
+<td>empty</td>
+<td>The app's path when it shares a host, e.g. <code>/chronicle</code>; see <a href="../containers/#running-under-a-path">Running under a path</a>.</td>
+<td>All</td>
+</tr>
+<tr>
+<td><code>Authorization:Mode</code></td>
+<td><code>Authorization__Mode</code></td>
+<td>unset: <code>Keycloak</code> if <code>Authority</code> is set, else <code>None</code></td>
+<td><code>None</code>, <code>Local</code> or <code>Keycloak</code>.</td>
+<td>All</td>
+</tr>
+<tr>
+<td><code>Authorization:Enabled</code></td>
+<td><code>Authorization__Enabled</code></td>
+<td>unset</td>
+<td>Older switch: <code>false</code> = <code>None</code>, <code>true</code> = <code>Keycloak</code>. <code>Mode</code> wins over it.</td>
+<td>All</td>
+</tr>
+<tr>
+<td><code>Authorization:Authority</code></td>
+<td><code>Authorization__Authority</code></td>
+<td>unset</td>
+<td>Keycloak realm address.</td>
+<td>Keycloak</td>
+</tr>
+<tr>
+<td><code>Authorization:ClientId</code></td>
+<td><code>Authorization__ClientId</code></td>
+<td><code>chronicle.ui</code> / <code>scenario-builder.ui</code></td>
+<td>Keycloak client the browser signs in with.</td>
+<td>Keycloak</td>
+</tr>
+<tr>
+<td><code>Authorization:SwaggerClientId</code></td>
+<td><code>Authorization__SwaggerClientId</code></td>
+<td><code>chronicle.api</code> / <code>scenario-builder.api</code></td>
+<td>Keycloak client Swagger signs in with.</td>
+<td>Keycloak</td>
+</tr>
+<tr>
+<td><code>Authorization:Audience</code></td>
+<td><code>Authorization__Audience</code></td>
+<td><code>chronicle</code> / <code>scenario-builder</code></td>
+<td>Audience a bearer token must carry.</td>
+<td>Keycloak</td>
+</tr>
+<tr>
+<td><code>Authorization:AuthorizationUrl</code></td>
+<td><code>Authorization__AuthorizationUrl</code></td>
+<td>under <code>Authority</code></td>
+<td>Keycloak's sign-in endpoint, for Swagger.</td>
+<td>Keycloak</td>
+</tr>
+<tr>
+<td><code>Authorization:TokenUrl</code></td>
+<td><code>Authorization__TokenUrl</code></td>
+<td>under <code>Authority</code></td>
+<td>Keycloak's token endpoint, for Swagger.</td>
+<td>Keycloak</td>
+</tr>
+<tr>
+<td><code>Authorization:RequireHttpsMetadata</code></td>
+<td><code>Authorization__RequireHttpsMetadata</code></td>
+<td><code>true</code></td>
+<td>Insist on <code>https</code> to Keycloak.</td>
+<td>Keycloak</td>
+</tr>
+<tr>
+<td><code>Authorization:UserClaim</code></td>
+<td><code>Authorization__UserClaim</code></td>
+<td><code>preferred_username</code></td>
+<td>Token claim that names the user.</td>
+<td>Keycloak</td>
+</tr>
+<tr>
+<td><code>Authorization:RolesClaimPath</code></td>
+<td><code>Authorization__RolesClaimPath</code></td>
+<td><code>realm_access.roles</code></td>
+<td>Where in the token the roles are.</td>
+<td>Keycloak</td>
+</tr>
+<tr>
+<td><code>Authorization:SessionHours</code></td>
+<td><code>Authorization__SessionHours</code></td>
+<td><code>8</code></td>
+<td>How long a sign-in lasts while idle.</td>
+<td>Local, Keycloak</td>
+</tr>
+<tr>
+<td><code>Authorization:ApiKeys:N:Name</code></td>
+<td><code>Authorization__ApiKeys__N__Name</code></td>
+<td>none</td>
+<td>Who a key belongs to.</td>
+<td>Local, Keycloak</td>
+</tr>
+<tr>
+<td><code>Authorization:ApiKeys:N:Key</code></td>
+<td><code>Authorization__ApiKeys__N__Key</code></td>
+<td>none</td>
+<td>The secret, 16 characters or more.</td>
+<td>Local, Keycloak</td>
+</tr>
+<tr>
+<td><code>Authorization:ApiKeys:N:Roles:M</code></td>
+<td><code>Authorization__ApiKeys__N__Roles__M</code></td>
+<td>none</td>
+<td>The key's roles.</td>
+<td>Local, Keycloak</td>
+</tr>
+<tr>
+<td><code>Authorization:Local:AdminUsername</code></td>
+<td><code>Authorization__Local__AdminUsername</code></td>
+<td><code>admin</code></td>
+<td>First administrator's username.</td>
+<td>Local</td>
+</tr>
+<tr>
+<td><code>Authorization:Local:AdminPassword</code></td>
+<td><code>Authorization__Local__AdminPassword</code></td>
+<td>none</td>
+<td>First administrator's password; read only while there are no users.</td>
+<td>Local</td>
+</tr>
+<tr>
+<td><code>Authorization:Local:MaxFailedSignIns</code></td>
+<td><code>Authorization__Local__MaxFailedSignIns</code></td>
+<td><code>5</code></td>
+<td>Wrong passwords in a row before a lockout.</td>
+<td>Local</td>
+</tr>
+<tr>
+<td><code>Authorization:Local:LockoutMinutes</code></td>
+<td><code>Authorization__Local__LockoutMinutes</code></td>
+<td><code>15</code></td>
+<td>How long a lockout lasts.</td>
+<td>Local</td>
+</tr>
+<tr>
+<td><code>Authorization:Local:MinPasswordLength</code></td>
+<td><code>Authorization__Local__MinPasswordLength</code></td>
+<td><code>8</code></td>
+<td>Shortest new password allowed.</td>
+<td>Local</td>
+</tr>
+<tr>
+<td><code>Authorization:BackfillDesigner</code> (Chronicle)</td>
+<td><code>Authorization__BackfillDesigner</code></td>
+<td>unset</td>
+<td>At startup, make this user Designer of every record that has no members.</td>
+<td>All</td>
+</tr>
+<tr>
+<td><code>Authorization:DefaultUser</code> (Chronicle)</td>
+<td><code>Authorization__DefaultUser</code></td>
+<td><code>admin</code></td>
+<td>The name given to callers in <code>None</code> mode without <code>X-Forwarded-User</code> (Scenario Builder uses <code>dev</code>).</td>
+<td>None</td>
+</tr>
+<tr>
+<td><code>Authorization:Local:RecoverAdmin</code></td>
+<td><code>Authorization__Local__RecoverAdmin</code></td>
+<td><code>false</code></td>
+<td>At startup, give <code>AdminUsername</code> the <code>AdminPassword</code> again, enabled, unlocked and an Administrator. Remove after use.</td>
+<td>Local</td>
+</tr>
+<tr>
+<td><code>Chronicle:Token:ApiKey</code> (Scenario Builder)</td>
+<td><code>Chronicle__Token__ApiKey</code></td>
+<td>unset</td>
+<td>Chronicle API key Scenario Builder sends. Wins over <code>ClientId</code>.</td>
+<td>Any (Chronicle <code>Local</code> or <code>Keycloak</code>)</td>
+</tr>
+<tr>
+<td><code>Chronicle:Token:ClientId</code> (Scenario Builder)</td>
+<td><code>Chronicle__Token__ClientId</code></td>
+<td>unset</td>
+<td>Keycloak service account for calling Chronicle.</td>
+<td>Any (Chronicle <code>Keycloak</code>)</td>
+</tr>
+<tr>
+<td><code>Chronicle:Token:ClientSecret</code> (Scenario Builder)</td>
+<td><code>Chronicle__Token__ClientSecret</code></td>
+<td>unset</td>
+<td>That client's secret.</td>
+<td>Any (Chronicle <code>Keycloak</code>)</td>
+</tr>
+<tr>
+<td><code>Chronicle:Token:TokenUrl</code> (Scenario Builder)</td>
+<td><code>Chronicle__Token__TokenUrl</code></td>
+<td>under Scenario Builder's <code>Authority</code></td>
+<td>Keycloak token endpoint for that client.</td>
+<td>Any (Chronicle <code>Keycloak</code>)</td>
+</tr>
+</tbody>
+</table>
+<h2 id="troubleshooting">Troubleshooting<a class="headerlink" href="#troubleshooting" title="Permanent link">&para;</a></h2>
+<p><strong>The page keeps going to Keycloak and back (a redirect loop).</strong> The sign-in worked, but the browser didn't keep or
+send the cookie. Usually the UI and the API are on different origins. Serve both under one address.</p>
+<p><strong>Keycloak says "Invalid parameter: redirect_uri".</strong> The app asked Keycloak to send the person back to an address the
+client doesn't list. Behind an <code>https</code> ingress, the app may think it's on <code>http</code>: set
+<code>ASPNETCORE_FORWARDEDHEADERS_ENABLED=true</code> on the API so it trusts the ingress's <code>X-Forwarded-Proto</code> header. Then
+check that the client's redirect URI is exactly <code>https://&lt;ui-address&gt;/api/auth/callback</code>, with the app's path in it if
+it has one.</p>
+<p><strong>Signed in, but every call says 401.</strong> The cookie isn't sent to the API. The UI and the API must share an origin;
+see the <a href="#keycloak-checklist">checklist</a>. Opening the API's own address (say, port 5285) in the browser is a
+different origin from the UI's.</p>
+<p><strong><code>403 CROSS_SITE</code>.</strong> A change (a save, a sign-in) came from another site's page. The apps refuse those to stop other
+sites acting in your name. Make the change from the app's own pages. If it comes from your own tool, have it send an
+API key in the <code>Authorization</code> header instead of a cookie.</p>
+<p><strong>A user is locked out after too many wrong passwords.</strong> Wait 15 minutes (or <code>LockoutMinutes</code>); restarting doesn't
+clear it. Or have an Administrator set them a new password on the users page, which unlocks them at once.</p>
+<p><strong>An administrator is locked out, or nobody knows the admin password.</strong> Use <code>RecoverAdmin</code>, as in
+<a href="#local">Getting back in</a>. Changing <code>AdminPassword</code> alone does nothing once users exist. Other users and their roles
+are kept.</p>
+<p><strong>Scenario Builder can't publish to Chronicle.</strong> Check Chronicle's mode, then the
+<a href="#scenario-builder-to-chronicle">matching row</a>:</p>
+<ul>
+<li><code>401</code> from Chronicle: the key or token isn't accepted. For Local, the two <code>Key</code> values must match exactly. For
+  Keycloak, the <code>scenario-builder.service</code> token must carry the <code>chronicle</code> audience (add the <code>chronicle</code> client scope).</li>
+<li><code>Keycloak refused Scenario Builder's sign-in to Chronicle as scenario-builder.service</code>: the client ID or secret is
+  wrong, or the client's service account is off.</li>
+<li><code>Set Chronicle:Token:TokenUrl, or Authorization:Authority, for Scenario Builder to sign in to Chronicle.</code>: set
+  <code>Chronicle:Token:TokenUrl</code>.</li>
+</ul>
+<p><strong>Signing in answers <code>503 KEYCLOAK_UNAVAILABLE</code>.</strong> The app can't reach Keycloak at <code>Authorization:Authority</code>. Check
+the address, and that the API's network (not only your browser's) can reach it and trusts its certificate.</p>
+<p><strong><code>404</code> for a scenario or record that exists.</strong> The person isn't a member of it and has no role that sees everything,
+so the app answers as if it weren't there. Add them as a member, or give them a role.</p>
+<p><strong><code>403 NOT_AN_EDITOR</code>, <code>NOT_OWNER</code>, <code>NOT_A_DEPLOYER</code>, <code>NOT_ADMIN</code>, <code>PART_NOT_ALLOWED</code> or <code>AUDIENCE_NOT_ALLOWED</code>.</strong> The
+person can see the scenario or record, but their membership or roles don't allow this. Give them a higher membership
+(for example Editor instead of Participant) or the role they need.</p>
+<p><strong>The profile menu says "Sign-in is off".</strong> The app is in <code>None</code> mode. Set <code>Authorization:Mode</code> if you meant otherwise.</p>
+
+
+
+
+
+
+
+
+
+
+
+
+                
+              </article>
+            </div>
+          
+          
+<script>var target=document.getElementById(location.hash.slice(1));target&&target.name&&(target.checked=target.name.startsWith("__tabbed_"))</script>
+        </div>
+        
+      </main>
+      
+        <footer class="md-footer">
+  
+  <div class="md-footer-meta md-typeset">
+    <div class="md-footer-meta__inner md-grid">
+      <div class="md-copyright">
+  
+    <div class="md-copyright__highlight">
+      Copyright &copy; 2026 Carnegie Mellon University. All rights reserved.
+
+    </div>
+  
+  
+    Made with
+    <a href="https://squidfunk.github.io/mkdocs-material/" target="_blank" rel="noopener">
+      Material for MkDocs
+    </a>
+  
+</div>
+      
+        
+<div class="md-social">
+  
+    
+    
+    
+    
+    <a href="https://github.com/cmu-sei/rangerai/issues/new?template=question.md" target="_blank" rel="noopener" title="Ask a Question" class="md-social__link">
+      <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M20 2H4c-1.1 0-2 .9-2 2v18l4-4h14c1.1 0 2-.9 2-2V4c0-1.1-.9-2-2-2m-7 12h-2v-2h2zm1.8-5c-.3.4-.7.6-1.1.8-.3.2-.4.3-.5.5-.2.2-.2.4-.2.7h-2c0-.5.1-.8.3-1.1.2-.2.6-.5 1.1-.8.3-.1.5-.3.6-.5s.2-.5.2-.7c0-.3-.1-.5-.3-.7s-.5-.3-.8-.3-.5.1-.7.2q-.3.15-.3.6h-2c.1-.7.4-1.3.9-1.7s1.2-.5 2.1-.5 1.7.2 2.2.6.8 1 .8 1.7q.15.6-.3 1.2"/></svg>
+    </a>
+  
+    
+    
+    
+    
+    <a href="https://github.com/cmu-sei/rangerai/issues/new?template=bug_report.md" target="_blank" rel="noopener" title="Report a Problem" class="md-social__link">
+      <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 576 512"><!--! Font Awesome Free 7.1.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2025 Fonticons, Inc.--><path d="M192 96c0-53 43-96 96-96s96 43 96 96v3.6c0 15.7-12.7 28.4-28.4 28.4H220.5c-15.7 0-28.4-12.7-28.4-28.4V96zm345.6 12.8c10.6 14.1 7.7 34.2-6.4 44.8l-97.8 73.3c5.3 8.9 9.3 18.7 11.8 29.1H544c17.7 0 32 14.3 32 32s-14.3 32-32 32h-96v32c0 2.6-.1 5.3-.2 7.9l83.4 62.5c14.1 10.6 17 30.7 6.4 44.8s-30.7 17-44.8 6.4l-63.1-47.3c-23.2 44.2-66.5 76.2-117.7 83.9V280c0-13.3-10.7-24-24-24s-24 10.7-24 24v230.2c-51.2-7.7-94.5-39.7-117.7-83.9l-63.1 47.3c-14.1 10.6-34.2 7.7-44.8-6.4s-7.7-34.2 6.4-44.8l83.4-62.5c-.1-2.6-.2-5.2-.2-7.9v-32H32c-17.7 0-32-14.3-32-32s14.3-32 32-32h98.8c2.5-10.4 6.5-20.2 11.8-29.1l-97.8-73.3c-14.1-10.6-17-30.7-6.4-44.8s30.7-17 44.8-6.4L192 184c12.3-5.1 25.8-8 40-8h112c14.2 0 27.7 2.8 40 8l108.8-81.6c14.1-10.6 34.2-7.7 44.8 6.4"/></svg>
+    </a>
+  
+    
+    
+    
+    
+    <a href="https://github.com/cmu-sei/rangerai/issues/new?template=feature_request.md" target="_blank" rel="noopener" title="Request a Feature" class="md-social__link">
+      <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M12 6a6 6 0 0 1 6 6c0 2.22-1.21 4.16-3 5.2V19a1 1 0 0 1-1 1h-4a1 1 0 0 1-1-1v-1.8c-1.79-1.04-3-2.98-3-5.2a6 6 0 0 1 6-6m2 15v1a1 1 0 0 1-1 1h-2a1 1 0 0 1-1-1v-1zm6-10h3v2h-3zM1 11h3v2H1zM13 1v3h-2V1zM4.92 3.5l2.13 2.14-1.42 1.41L3.5 4.93zm12.03 2.13 2.12-2.13 1.43 1.43-2.13 2.12z"/></svg>
+    </a>
+  
+    
+    
+    
+    
+    <a href="https://github.com/cmu-sei/rangerai/discussions" target="_blank" rel="noopener" title="Ranger Community Discussions" class="md-social__link">
+      <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 576 512"><!--! Font Awesome Free 7.1.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2025 Fonticons, Inc.--><path d="M76.2 258.7c6.1-15.2 4-32.6-5.6-45.9C56.1 192.7 48 169.1 48 144c0-66.8 60.5-128 144-128s144 61.2 144 128-60.5 128-144 128c-15.9 0-31.1-2.3-45.3-6.5-10.3-3.1-21.4-2.5-31.4 1.5l-50.4 20.2 11.4-28.5zM0 144c0 35.8 11.6 69.1 31.7 96.8L1.9 315.2c-1.3 3.2-1.9 6.6-1.9 10C0 340 12 352 26.8 352c3.4 0 6.8-.7 10-1.9l96.3-38.5c18.6 5.5 38.4 8.4 58.9 8.4 106 0 192-78.8 192-176S298-32 192-32 0 46.8 0 144m384 368c20.6 0 40.3-3 58.9-8.4l96.3 38.5c3.2 1.3 6.6 1.9 10 1.9 14.8 0 26.8-12 26.8-26.8 0-3.4-.7-6.8-1.9-10l-29.7-74.4c20-27.8 31.7-61.1 31.7-96.8 0-82.4-61.7-151.5-145-170.7-1.6 16.3-5.1 31.9-10.1 46.9 63.9 14.8 107.2 67.3 107.2 123.9 0 25.1-8.1 48.7-22.6 68.8-9.6 13.3-11.7 30.6-5.6 45.9l11.4 28.5-50.4-20.2c-10-4-21.1-4.5-31.4-1.5-14.2 4.2-29.4 6.5-45.3 6.5-72.2 0-127.1-45.7-140.7-101.2-15.6 3.2-31.7 5-48.1 5.2 16.4 81.9 94.7 144 188.8 144z"/></svg>
+    </a>
+  
+    
+    
+    
+    
+    <a href="https://github.com/cmu-sei/rangerai" target="_blank" rel="noopener" title="cmu-sei/rangerai on GitHub" class="md-social__link">
+      <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512"><!--! Font Awesome Free 7.1.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2025 Fonticons, Inc.--><path d="M173.9 397.4c0 2-2.3 3.6-5.2 3.6-3.3.3-5.6-1.3-5.6-3.6 0-2 2.3-3.6 5.2-3.6 3-.3 5.6 1.3 5.6 3.6m-31.1-4.5c-.7 2 1.3 4.3 4.3 4.9 2.6 1 5.6 0 6.2-2s-1.3-4.3-4.3-5.2c-2.6-.7-5.5.3-6.2 2.3m44.2-1.7c-2.9.7-4.9 2.6-4.6 4.9.3 2 2.9 3.3 5.9 2.6 2.9-.7 4.9-2.6 4.6-4.6-.3-1.9-3-3.2-5.9-2.9M252.8 8C114.1 8 8 113.3 8 252c0 110.9 69.8 205.8 169.5 239.2 12.8 2.3 17.3-5.6 17.3-12.1 0-6.2-.3-40.4-.3-61.4 0 0-70 15-84.7-29.8 0 0-11.4-29.1-27.8-36.6 0 0-22.9-15.7 1.6-15.4 0 0 24.9 2 38.6 25.8 21.9 38.6 58.6 27.5 72.9 20.9 2.3-16 8.8-27.1 16-33.7-55.9-6.2-112.3-14.3-112.3-110.5 0-27.5 7.6-41.3 23.6-58.9-2.6-6.5-11.1-33.3 2.6-67.9 20.9-6.5 69 27 69 27 20-5.6 41.5-8.5 62.8-8.5s42.8 2.9 62.8 8.5c0 0 48.1-33.6 69-27 13.7 34.7 5.2 61.4 2.6 67.9 16 17.7 25.8 31.5 25.8 58.9 0 96.5-58.9 104.2-114.8 110.5 9.2 7.9 17 22.9 17 46.4 0 33.7-.3 75.4-.3 83.6 0 6.5 4.6 14.4 17.3 12.1C436.2 457.8 504 362.9 504 252 504 113.3 391.5 8 252.8 8M105.2 352.9c-1.3 1-1 3.3.7 5.2 1.6 1.6 3.9 2.3 5.2 1 1.3-1 1-3.3-.7-5.2-1.6-1.6-3.9-2.3-5.2-1m-10.8-8.1c-.7 1.3.3 2.9 2.3 3.9 1.6 1 3.6.7 4.3-.7.7-1.3-.3-2.9-2.3-3.9-2-.6-3.6-.3-4.3.7m32.4 35.6c-1.6 1.3-1 4.3 1.3 6.2 2.3 2.3 5.2 2.6 6.5 1 1.3-1.3.7-4.3-1.3-6.2-2.2-2.3-5.2-2.6-6.5-1m-11.4-14.7c-1.6 1-1.6 3.6 0 5.9s4.3 3.3 5.6 2.3c1.6-1.3 1.6-3.9 0-6.2-1.4-2.3-4-3.3-5.6-2"/></svg>
+    </a>
+  
+    
+    
+    
+    
+    <a href="mailto:info@sei.cmu.edu?subject=ranger%20Feedback" target="_blank" rel="noopener" title="Email Ranger Team at CMU SEI" class="md-social__link">
+      <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512"><!--! Font Awesome Free 7.1.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2025 Fonticons, Inc.--><path d="M61.4 64C27.5 64 0 91.5 0 125.4c0 .9 0 1.7.1 2.6H0v256c0 35.3 28.7 64 64 64h384c35.3 0 64-28.7 64-64V128h-.1c0-.9.1-1.7.1-2.6 0-33.9-27.5-61.4-61.4-61.4zM464 192.3V384c0 8.8-7.2 16-16 16H64c-8.8 0-16-7.2-16-16V192.3l154.8 117.4c31.4 23.9 74.9 23.9 106.4 0zM48 125.4c0-7.4 6-13.4 13.4-13.4h389.2c7.4 0 13.4 6 13.4 13.4 0 4.2-2 8.2-5.3 10.7L280.2 271.5c-14.3 10.8-34.1 10.8-48.4 0L53.3 136.1c-3.3-2.5-5.3-6.5-5.3-10.7"/></svg>
+    </a>
+  
+    
+    
+    
+    
+    <a href="https://www.sei.cmu.edu/" target="_blank" rel="noopener" title="Software Engineering Institute" class="md-social__link">
+      <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512"><!--! Font Awesome Free 7.1.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2025 Fonticons, Inc.--><path d="M277.8 8.6c-12.3-11.4-31.3-11.4-43.5 0l-224 208c-9.6 9-12.8 22.9-8 35.1S18.8 272 32 272h16v176c0 35.3 28.7 64 64 64h288c35.3 0 64-28.7 64-64V272h16c13.2 0 25-8.1 29.8-20.3s1.6-26.2-8-35.1zM240 320h32c26.5 0 48 21.5 48 48v96H192v-96c0-26.5 21.5-48 48-48"/></svg>
+    </a>
+  
+</div>
+      
+    </div>
+  </div>
+</footer>
+      
+    </div>
+    <div class="md-dialog" data-md-component="dialog">
+      <div class="md-dialog__inner md-typeset"></div>
+    </div>
+    
+    
+    
+      
+      
+      <script id="__config" type="application/json">{"annotate": null, "base": "..", "features": ["navigation.tabs", "navigation.tabs.sticky", "navigation.sections", "navigation.indexes", "toc.integrate"], "search": "../assets/javascripts/workers/search.a7633da7.min.js", "tags": null, "translations": {"clipboard.copied": "Copied to clipboard", "clipboard.copy": "Copy to clipboard", "search.result.more.one": "1 more on this page", "search.result.more.other": "# more on this page", "search.result.none": "No matching documents", "search.result.one": "1 matching document", "search.result.other": "# matching documents", "search.result.placeholder": "Type to start searching", "search.result.term.missing": "Missing", "select.version": "Select version"}, "version": null}</script>
+    
+    
+      <script src="../assets/javascripts/bundle.a5f9d56c.min.js"></script>
+      
+    
+  </body>
+</html>
