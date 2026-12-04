@@ -45,7 +45,7 @@ export interface SiteCard {
   segments: SegmentLane[];
 }
 
-/** One place on the base where the enclave joins it, and everything that joins there. */
+/** One place on the core where the enclave joins it, and everything that joins there. */
 export interface AttachColumn {
   key: string;
   router?: string;
@@ -67,7 +67,7 @@ const SHOWN_LABELS = ['ghosts.pool', 'purpose', 'vendor', 'pandora.site'];
 const DEFAULT_STAGES = ['validate', 'allocate', 'render', 'apply', 'wait', 'configure', 'dns', 'conditions', 'check', 'ready'];
 
 /**
- * The enclave as a picture: the base it joins, where each site's edge and each internet host attaches, the segments
+ * The enclave as a picture: the core it joins, where each site's edge and each internet host attaches, the segments
  * and hosts behind each edge, and the names and certificates it serves. With a follow view it shows the build as
  * GraySpace reports it: the job's stages, and each host's addresses and status as the manifest fills in.
  */
@@ -101,9 +101,9 @@ export class EnclaveDiagramComponent {
 
   protected readonly baseName = computed(() => {
     const o = this.offers();
-    return o?.base?.version?.name ?? o?.server?.base?.name ?? null;
+    return o?.core?.version?.name ?? o?.server?.core?.name ?? null;
   });
-  protected readonly routers = computed(() => this.offers()?.base?.routers?.expected ?? null);
+  protected readonly routers = computed(() => this.offers()?.core?.routers?.expected ?? null);
 
   protected readonly stages = computed<StageStep[]>(() => {
     const job = this.job();

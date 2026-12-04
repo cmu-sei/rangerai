@@ -19,11 +19,12 @@ public sealed class GraySpaceException(int status, string code, string message, 
 }
 
 /// <summary>
-/// Calls the connected GraySpace's Terrain API (1.7.0 and the enclave-only builds after it) with its token as a bearer. Answers come back as GraySpace wrote
-/// them; a failed call throws <see cref="GraySpaceException"/>. One GraySpace runs several deployments, each a base and
-/// its enclaves: the connection's address is one deployment's base URL (<c>http://host/deployments/abc</c>), which every
-/// call goes under. A run of a scenario has a deployment of its own on the same server, reached with <see cref="In"/>,
-/// and deployments are made and removed with <see cref="AtServer"/>.
+/// Calls the connected GraySpace's Terrain API (1.7.0 and the enclave-only builds after it, through 1.26, which calls the
+/// base the core) with its token as a bearer. Answers come back as GraySpace wrote them; a failed call throws
+/// <see cref="GraySpaceException"/>. One GraySpace runs several deployments, each a core and its enclaves: the
+/// connection's address is one deployment's base URL (<c>http://host/deployments/abc</c>), which every call goes under.
+/// A run of a scenario has a deployment of its own on the same server, reached with <see cref="In"/>, and deployments
+/// are made and removed with <see cref="AtServer"/>.
 /// </summary>
 public sealed class GraySpaceClient(BuilderDb db, IHttpClientFactory clients)
 {
@@ -35,6 +36,39 @@ public sealed class GraySpaceClient(BuilderDb db, IHttpClientFactory clients)
     }
 
     public Task<JsonNode?> Get(string path, CancellationToken ct) => Json(HttpMethod.Get, path, null, ct);
+
+    /// <summary>
+    /// One of the core's routes: <paramref name="path"/> under <c>/core</c> (<c>""</c>, <c>"versions"</c>,
+    /// <c>"preflight?version=…"</c>). Contract 1.26 renamed the base the core; a GraySpace before it has no
+    /// <c>/core</c>, so a 404 there asks again at <c>/base</c>, the name 1.26 keeps as a deprecated alias until 2.0.
+    /// A 404 from the route itself comes back the same from either, having changed nothing.
+    /// </summary>
+    public async Task<JsonNode?> Core(HttpMethod method, string path, JsonNode? body, CancellationToken ct)
+    {
+        var rest = path.Length == 0 || path[0] == '?' ? path : $"/{path}";
+        try
+        {
+            return await Json(method, $"core{rest}", body, ct);
+        }
+        catch (GraySpaceException e) when (e.Status == StatusCodes.Status404NotFound)
+        {
+            return await Json(method, $"base{rest}", body, ct);
+        }
+    }
+
+    /// <summary>
+    /// GET /capabilities with the core names contract 1.26 added (<c>core</c>, <c>core_jobs</c>,
+    /// <c>core_jobs_unavailable_reason</c>), taken from the base ones when an older GraySpace wrote only those.
+    /// </summary>
+    public async Task<JsonNode?> Capabilities(string? version, CancellationToken ct)
+    {
+        var capabilities = await Get(version is null ? "capabilities" : $"capabilities?version={Uri.EscapeDataString(version)}", ct);
+        if (capabilities is JsonObject o)
+            foreach (var (core, base_) in new[] { ("core", "base"), ("core_jobs", "base_jobs"), ("core_jobs_unavailable_reason", "base_jobs_unavailable_reason") })
+                if (!o.ContainsKey(core) && o.TryGetPropertyValue(base_, out var value))
+                    o[core] = value?.DeepClone();
+        return capabilities;
+    }
 
     public async Task<string> Text(HttpMethod method, string path, JsonNode? body, CancellationToken ct)
     {
@@ -66,8 +100,8 @@ public sealed class GraySpaceClient(BuilderDb db, IHttpClientFactory clients)
     private static JsonNode? Parse(string text) => text.Length == 0 ? null : JsonNode.Parse(text);
 
     /// <summary>
-    /// Where sites and internet hosts can join the base: GET /attachment-points, as GraySpace wrote it. A GraySpace
-    /// without that route (it was dropped after 1.7.0) gets the base's routers from GET /map instead, each with its
+    /// Where sites and internet hosts can join the core: GET /attachment-points, as GraySpace wrote it. A GraySpace
+    /// without that route (it was dropped after 1.7.0) gets the core's routers from GET /map instead, each with its
     /// ISP, ASN, location and coordinates.
     /// </summary>
     public async Task<JsonArray> AttachmentPoints(CancellationToken ct)
@@ -107,7 +141,7 @@ public sealed class GraySpaceClient(BuilderDb db, IHttpClientFactory clients)
 
     /// <summary>
     /// Whether the deployment at <paramref name="url"/> answers with <paramref name="token"/>, which it does with or
-    /// without a deployed base: GET /deployments/{id} at the server's root.
+    /// without a deployed core: GET /deployments/{id} at the server's root.
     /// </summary>
     public Task Check(string url, string token, CancellationToken ct)
     {

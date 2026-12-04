@@ -22,7 +22,7 @@
           <p class="pill jobs-pill" role="note" data-testid="jobs-reason">Can’t run jobs yet@if (srv.jobs_unavailable_reason) {. {{ srv.jobs_unavailable_reason }}}</p>
         }
         <p class="server" data-testid="server-summary">
-          <span>{{ srv.base ? 'Base ' + srv.base.name + ' (' + srv.base.scope + ')' : 'No base deployed' }}</span>
+          <span>{{ srv.core ? 'Core ' + srv.core.name + ' (' + srv.core.scope + ')' : 'No core deployed' }}</span>
           <span>{{ srv.images.length }} {{ srv.images.length === 1 ? 'image' : 'images' }}, {{ srv.roles.length }} {{ srv.roles.length === 1 ? 'role' : 'roles' }}</span>
           @if (srv.capacity; as cap) {
             <span>{{ cap.node }}: {{ cap.cpus ?? '?' }} CPUs, {{ gib(cap.memory_free) }} of {{ gib(cap.memory_total) }} free</span>
@@ -38,7 +38,7 @@
             <button class="sb-button primary" type="button" data-testid="deploy-everything" [disabled]="!canDeployAll()" (click)="deployAll()">Deploy everything</button>
           }
           <span class="aside">
-            @if (!baseDeployed()) { Base {{ chosenVersion() }} ({{ chosenScope() }}), then }
+            @if (!baseDeployed()) { Core {{ chosenVersion() }} ({{ chosenScope() }}), then }
             @if (spec()?.sites?.length || spec()?.hosts?.length) { this enclave as drafted, } @else { one site with one {{ smallestImage()?.name }} host, }
             then an instance of it.
           </span>
@@ -144,8 +144,8 @@
               </dl>
             }
           }
-          @case ('base') {
-            @if (offers()?.base; as b) {
+          @case ('core') {
+            @if (offers()?.core; as b) {
               <dl class="facts">
                 <dt>Status</dt><dd>{{ b.status }}</dd>
                 <dt>Version</dt><dd>{{ b.version?.name ?? 'Unrecorded' }}@if (b.version) { ({{ b.version.scope }}) }</dd>
@@ -153,24 +153,24 @@
                 <dt>BGP Sessions</dt><dd>{{ b.bgp.established ?? '?' }} of {{ b.bgp.total ?? '?' }} established</dd>
               </dl>
             } @else {
-              <ng-container [ngTemplateOutlet]="missing" [ngTemplateOutletContext]="{ part: 'base' }" />
+              <ng-container [ngTemplateOutlet]="missing" [ngTemplateOutletContext]="{ part: 'core' }" />
             }
             @if (admin()) {
               @if (server(); as srv) {
-                @if (!srv.base_jobs) {
-                  <p class="aside">This GraySpace can’t run base jobs@if (srv.base_jobs_unavailable_reason) {: {{ srv.base_jobs_unavailable_reason }}}.</p>
+                @if (!srv.core_jobs) {
+                  <p class="aside">This GraySpace can’t run core jobs@if (srv.core_jobs_unavailable_reason) {: {{ srv.core_jobs_unavailable_reason }}}.</p>
                 }
               }
               <div class="fields">
                 <label>Version
-                  <select class="sb-field" aria-label="Base version" (change)="setBaseVersion(value($event))">
+                  <select class="sb-field" aria-label="Core version" (change)="setBaseVersion(value($event))">
                     @for (v of offers()?.versions ?? []; track v.name) {
                       <option [value]="v.name" [selected]="v.name === chosenVersion()" [disabled]="!!v.problems?.length">{{ v.name }}{{ v.deployed ? ' (deployed)' : '' }}</option>
                     }
                   </select>
                 </label>
                 <label>Scope
-                  <select class="sb-field" aria-label="Base scope" (change)="setBaseScope(value($event))">
+                  <select class="sb-field" aria-label="Core scope" (change)="setBaseScope(value($event))">
                     <option value="full" [selected]="chosenScope() === 'full'">Full</option>
                     <option value="tier1" [selected]="chosenScope() === 'tier1'">Tier 1 ISPs Only</option>
                   </select>
@@ -178,9 +178,9 @@
               </div>
               <span class="buttons base-actions">
                 <button class="sb-button" type="button" [disabled]="!connected() || !!busy() || !chosenVersion()" (click)="checkBase()">Check</button>
-                <button class="sb-button primary" type="button" [disabled]="!baseReady() || !preflight()?.ready" (click)="deployBase()">Deploy base</button>
-                <button class="sb-button" type="button" [disabled]="!baseReady() || !baseDeployed()" (click)="configureBase()">Configure base</button>
-                <button class="sb-button" type="button" [disabled]="!baseReady() || !baseDeployed()" (click)="destroyBase()">Destroy base</button>
+                <button class="sb-button primary" type="button" [disabled]="!baseReady() || !preflight()?.ready" (click)="deployBase()">Deploy core</button>
+                <button class="sb-button" type="button" [disabled]="!baseReady() || !baseDeployed()" (click)="configureBase()">Configure core</button>
+                <button class="sb-button" type="button" [disabled]="!baseReady() || !baseDeployed()" (click)="destroyBase()">Destroy core</button>
               </span>
               @if (preflight(); as p) {
                 <table class="findings">
@@ -194,7 +194,7 @@
                 </table>
               }
             } @else {
-              <p class="aside">An admin deploys, configures or destroys the base.</p>
+              <p class="aside">An admin deploys, configures or destroys the core.</p>
             }
             @if (baseFollow()?.job; as job) {
               <p class="state">
@@ -204,12 +204,12 @@
                 <p class="error">{{ job.error }}</p>
               }
               @if (baseFollow()?.log) {
-                <pre class="log" aria-label="Base job log">{{ baseFollow()!.log }}</pre>
+                <pre class="log" aria-label="Core job log">{{ baseFollow()!.log }}</pre>
               }
               @if (admin()) {
                 <span class="buttons">
-                  <button class="sb-button" type="button" [disabled]="!connected() || !!busy() || !baseRunning()" (click)="baseJob('cancel')">Cancel base job</button>
-                  <button class="sb-button" type="button" [disabled]="!connected() || !!busy() || job.state !== 'failed'" (click)="baseJob('retry')">Retry base job</button>
+                  <button class="sb-button" type="button" [disabled]="!connected() || !!busy() || !baseRunning()" (click)="baseJob('cancel')">Cancel core job</button>
+                  <button class="sb-button" type="button" [disabled]="!connected() || !!busy() || job.state !== 'failed'" (click)="baseJob('retry')">Retry core job</button>
                 </span>
               }
             }

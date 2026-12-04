@@ -21,7 +21,7 @@ public class ReuseEndpoint : IEndpoint
 
                 var detail = await grayspace.Get($"enclaves/{Uri.EscapeDataString(body.Slug.Trim())}", ct);
                 if (detail?["spec"] is not JsonObject spec)
-                    return ErrorResults.Conflict("ENCLAVE_HAS_NO_SPEC", $"{body.Slug} is GraySpace's base, not an enclave a scenario can reuse.");
+                    return ErrorResults.Conflict("ENCLAVE_HAS_NO_SPEC", $"{body.Slug} is GraySpace's core, not an enclave a scenario can reuse.");
                 enclave.Spec = spec.ToJsonString();
                 enclave.Version = (string?)detail["version"];
                 EnclaveRules.Touch(db, enclave, http);

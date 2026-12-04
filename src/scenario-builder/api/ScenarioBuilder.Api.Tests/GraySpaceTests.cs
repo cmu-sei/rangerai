@@ -21,14 +21,21 @@ public class GraySpaceTests
     /// <summary>The call that says whether the connected deployment answers, made at the server's root.</summary>
     private const string Deployment = "GET /api/v1/deployments/abc";
 
+    /// <summary>GET /capabilities as contract 1.26 writes it: the core names beside the deprecated base ones.</summary>
+    private const string Capabilities126 =
+        """{"base":{"name":"grayspace/2026.11","scope":"full"},"core":{"name":"grayspace/2026.11","scope":"full"},"jobs":true,"base_jobs":true,"core_jobs":true,"slice_pool":"192.168.0.0/16","images":[],"roles":[],"dns":{"tlds":["com"],"hosting":[],"resolvers":[]},"cas":[],"isps":[]}""";
+
+    /// <summary>GET /capabilities before contract 1.26: the base names only.</summary>
+    private const string Capabilities125 =
+        """{"base":{"name":"grayspace/2026.11","scope":"full"},"jobs":true,"base_jobs":false,"base_jobs_unavailable_reason":"no checkout","slice_pool":"192.168.0.0/16","images":[],"roles":[],"dns":{"tlds":["com"],"hosting":[],"resolvers":[]},"cas":[],"isps":[]}""";
+
     /// <summary>Stands in for GraySpace: answers "METHOD /path?query" as told (404 otherwise), and records every call.</summary>
     private sealed class FakeGraySpace : HttpMessageHandler
     {
         public Dictionary<string, Func<HttpResponseMessage>> Routes { get; } = new()
         {
             [Deployment] = () => Json("""{"id":"abc","default":true,"url":"/deployments/abc"}"""),
-            ["GET /deployments/abc/api/v1/capabilities"] = () => Json(
-                """{"base":{"name":"grayspace/2026.10","scope":"full"},"jobs":true,"slice_pool":"192.168.0.0/16","images":[],"roles":[],"dns":{"tlds":["com"],"hosting":[],"resolvers":[]},"cas":[],"isps":[]}""")
+            ["GET /deployments/abc/api/v1/capabilities"] = () => Json(Capabilities126)
         };
 
         public List<(string Route, string? Auth, string? Body)> Calls { get; } = [];
@@ -174,7 +181,7 @@ public class GraySpaceTests
     {
         using var factory = new ApiFactory();
         var grayspace = new FakeGraySpace();
-        grayspace.Routes["GET /deployments/abc/api/v1/base"] = () => Json("""{"status":"healthy","routers":{"expected":3,"running":3}}""");
+        grayspace.Routes["GET /deployments/abc/api/v1/core"] = () => Json("""{"status":"healthy","routers":{"expected":3,"running":3}}""");
         grayspace.Routes["GET /deployments/abc/api/v1/map"] = () => Json("""
             {"type":"FeatureCollection","features":[{"type":"Feature","id":"lum-chi","geometry":{"type":"Point","coordinates":[-87.63,41.88]},
              "properties":{"id":"lum-chi","kind":"router","isp":"Lumen","asn":3356,"location":"Chicago"}}]}
@@ -187,7 +194,9 @@ public class GraySpaceTests
 
         Assert.Equal("192.168.0.0/16", (string)offers["server"]!["slice_pool"]!);
         Assert.Equal("com", (string)offers["capabilities"]!["dns"]!["tlds"]![0]!);
-        Assert.Equal("healthy", (string)offers["base"]!["status"]!);
+        Assert.Equal("healthy", (string)offers["core"]!["status"]!);
+        Assert.Equal("grayspace/2026.11", (string)offers["server"]!["core"]!["name"]!);
+        Assert.DoesNotContain(grayspace.Calls, c => c.Route == "GET /deployments/abc/api/v1/base");
         Assert.Equal("other", (string)offers["enclaves"]![0]!["slug"]!);
         // No GET /attachment-points: the map's routers stand in for them.
         Assert.Equal(("lum-chi", "Lumen", "Chicago", 41.88), ((string)offers["attachmentPoints"]![0]!["router"]!, (string)offers["attachmentPoints"]![0]!["isp"]!,
@@ -197,21 +206,22 @@ public class GraySpaceTests
     }
 
     [Fact]
-    public async Task With_no_base_deployed_it_connects_and_offers_what_the_server_has()
+    public async Task With_no_core_deployed_it_connects_and_offers_what_the_server_has()
     {
         using var factory = new ApiFactory();
         var grayspace = new FakeGraySpace();
         var capabilities = grayspace.Routes["GET /deployments/abc/api/v1/capabilities"];
         grayspace.Routes["GET /deployments/abc/api/v1/capabilities"] = () => Json(
             """{"detail":"The deployed base version is unknown or not a shipped version; name one with ?version="}""", HttpStatusCode.Conflict);
-        grayspace.Routes["GET /deployments/abc/api/v1/base/versions"] = () => Json("""[{"name":"grayspace/2026.10","deployed":false}]""");
-        grayspace.Routes["GET /deployments/abc/api/v1/capabilities?version=grayspace%2F2026.10"] = capabilities;
+        grayspace.Routes["GET /deployments/abc/api/v1/core/versions"] = () => Json("""[{"name":"grayspace/2026.11","deployed":false}]""");
+        grayspace.Routes["GET /deployments/abc/api/v1/capabilities?version=grayspace%2F2026.11"] = capabilities;
         using var app = With(factory, grayspace);
         var (client, _) = await Ready(app);
 
         var offers = (await client.GetFromJsonAsync<JsonObject>("/api/grayspace/offers"))!;
 
         Assert.Equal("192.168.0.0/16", (string)offers["server"]!["slice_pool"]!);
+        Assert.Null(offers["server"]!["core"]);
         Assert.Null(offers["server"]!["base"]);
         Assert.Null(offers["capabilities"]);
         Assert.Contains("name one with ?version=", (string)offers["problems"]!["capabilities"]!);
@@ -352,19 +362,20 @@ public class GraySpaceTests
     }
 
     [Fact]
-    public async Task An_admin_checks_deploys_configures_and_destroys_the_base_and_follows_its_job()
+    public async Task An_admin_checks_deploys_configures_and_destroys_the_core_and_follows_its_job()
     {
         using var factory = new ApiFactory();
         var grayspace = new FakeGraySpace();
-        grayspace.Routes["GET /deployments/abc/api/v1/base/versions"] = () => Json("""[{"name":"grayspace/2026.10","csv_sha256":"aa","deployed":false,"summary":null}]""");
-        grayspace.Routes["GET /deployments/abc/api/v1/base/preflight?version=grayspace%2F2026.10&scope=tier1"] = () =>
+        grayspace.Routes["GET /deployments/abc/api/v1/core"] = () => Json("""{"version":null,"status":"not_deployed","routers":{"expected":0},"bgp":{}}""");
+        grayspace.Routes["GET /deployments/abc/api/v1/core/versions"] = () => Json("""[{"name":"grayspace/2026.10","csv_sha256":"aa","deployed":false,"summary":null}]""");
+        grayspace.Routes["GET /deployments/abc/api/v1/core/preflight?version=grayspace%2F2026.10&scope=tier1"] = () =>
             Json("""{"ready":true,"version":"grayspace/2026.10","scope":"tier1","checks":[{"name":"proxmox-api","status":"ok","message":"reachable"}]}""");
-        grayspace.Routes["POST /deployments/abc/api/v1/base/deploy"] = () => Json("""{"job":{"id":"job-b1","kind":"deploy_base","target":"base","state":"queued"}}""", HttpStatusCode.Accepted);
-        grayspace.Routes["POST /deployments/abc/api/v1/base/configure"] = () => Json("""{"job":{"id":"job-b2","kind":"configure_base","target":"base","state":"queued"}}""", HttpStatusCode.Accepted);
+        grayspace.Routes["POST /deployments/abc/api/v1/core/deploy"] = () => Json("""{"job":{"id":"job-b1","kind":"deploy_base","target":"base","state":"queued"}}""", HttpStatusCode.Accepted);
+        grayspace.Routes["POST /deployments/abc/api/v1/core/configure"] = () => Json("""{"job":{"id":"job-b2","kind":"configure_base","target":"base","state":"queued"}}""", HttpStatusCode.Accepted);
         grayspace.Routes["GET /deployments/abc/api/v1/jobs?target=base&limit=1"] = () => Json("""[{"id":"job-b2","kind":"configure_base","target":"base","state":"failed","stage":"ansible"}]""");
         grayspace.Routes["GET /deployments/abc/api/v1/jobs/job-b2/log?follow=false"] = () => new HttpResponseMessage { Content = new StringContent("ansible failed\n") };
         grayspace.Routes["POST /deployments/abc/api/v1/jobs/job-b2/retry"] = () => Json("""{"job":{"id":"job-b3","kind":"configure_base","target":"base","state":"queued"}}""", HttpStatusCode.Accepted);
-        grayspace.Routes["DELETE /deployments/abc/api/v1/base"] = () => Json("""[{"id":"job-b4","kind":"destroy_base","target":"base","state":"queued"}]""", HttpStatusCode.Accepted);
+        grayspace.Routes["DELETE /deployments/abc/api/v1/core"] = () => Json("""[{"id":"job-b4","kind":"destroy_base","target":"base","state":"queued"}]""", HttpStatusCode.Accepted);
         using var app = With(factory, grayspace);
         var (client, _) = await Ready(app);
 
@@ -379,23 +390,24 @@ public class GraySpaceTests
         Assert.Equal("grayspace/2026.10", (string)offers["versions"]![0]!["name"]!);
         Assert.True((bool)preflight["ready"]!);
         Assert.Equal("job-b1", (string)deployed["job"]!["id"]!);
-        var deploy = grayspace.BodyOf("POST /deployments/abc/api/v1/base/deploy");
+        var deploy = grayspace.BodyOf("POST /deployments/abc/api/v1/core/deploy");
         Assert.Equal(("grayspace/2026.10", "tier1"), ((string)deploy["version"]!, (string)deploy["scope"]!));
         Assert.Equal("job-b2", (string)configured["job"]!["id"]!);
         Assert.Equal(("job-b2", "ansible"), ((string)followed["job"]!["id"]!, (string)followed["job"]!["stage"]!));
         Assert.Contains("ansible failed", (string)followed["log"]!);
         Assert.Equal("job-b3", (string)retried["job"]!["id"]!);
         Assert.Equal("job-b4", (string)destroyed[0]!["id"]!);
+        Assert.DoesNotContain(grayspace.Calls, c => c.Route.Contains("/api/v1/base"));
         Assert.Equal("ACTION_UNKNOWN", await Code(await client.PostAsync("/api/grayspace/base/rebuild", null)));
         Assert.Equal("ACTION_UNKNOWN", await Code(await client.PostAsync("/api/grayspace/base/job/resume", null)));
     }
 
     [Fact]
-    public async Task Only_an_admin_changes_the_base_and_it_never_takes_live_instances_down_with_it()
+    public async Task Only_an_admin_changes_the_core_and_it_never_takes_live_instances_down_with_it()
     {
         using var factory = new ApiFactory { Local = true };
         var grayspace = new FakeGraySpace();
-        grayspace.Routes["DELETE /deployments/abc/api/v1/base"] = () =>
+        grayspace.Routes["DELETE /deployments/abc/api/v1/core"] = () =>
             Json("""{"detail":"2 slice instance(s) are live (harborbl, mer); destroy them first, or pass destroy_instances=true"}""", HttpStatusCode.Conflict);
         grayspace.Routes["GET /deployments/abc/api/v1/jobs?target=base&limit=1"] = () => Json("[]");
         using var app = With(factory, grayspace);
@@ -418,6 +430,49 @@ public class GraySpaceTests
         Assert.Equal((HttpStatusCode.Conflict, "GRAYSPACE_REFUSED"), (refused.StatusCode, (string)body["code"]!));
         Assert.Contains("harborbl, mer", (string)body["message"]!);
         Assert.DoesNotContain(grayspace.Calls, c => c.Route.Contains("destroy_instances"));
+        // A refusal is GraySpace's answer, not a missing route: it isn't asked again under the base names.
+        Assert.DoesNotContain(grayspace.Calls, c => c.Route == "DELETE /deployments/abc/api/v1/base");
+    }
+
+    [Fact]
+    public async Task A_GraySpace_before_contract_1_26_is_asked_by_its_base_names()
+    {
+        using var factory = new ApiFactory();
+        var grayspace = new FakeGraySpace();
+        grayspace.Routes["GET /deployments/abc/api/v1/capabilities"] = () => Json(Capabilities125);
+        grayspace.Routes["GET /deployments/abc/api/v1/base"] = () => Json("""{"status":"healthy","routers":{"expected":3,"running":3}}""");
+        grayspace.Routes["GET /deployments/abc/api/v1/base/versions"] = () => Json("""[{"name":"grayspace/2026.11","deployed":true}]""");
+        grayspace.Routes["GET /deployments/abc/api/v1/base/preflight?version=grayspace%2F2026.11&scope=tier1"] = () => Json("""{"ready":true,"checks":[]}""");
+        grayspace.Routes["POST /deployments/abc/api/v1/base/deploy"] = () => Json("""{"job":{"id":"job-b1","kind":"deploy_base","target":"base","state":"queued"}}""", HttpStatusCode.Accepted);
+        grayspace.Routes["POST /deployments/abc/api/v1/base/configure"] = () => Json("""{"job":{"id":"job-b2","kind":"configure_base","target":"base","state":"queued"}}""", HttpStatusCode.Accepted);
+        grayspace.Routes["DELETE /deployments/abc/api/v1/base"] = () => Json("""[{"id":"job-b3","kind":"destroy_base","target":"base","state":"queued"}]""", HttpStatusCode.Accepted);
+        using var app = With(factory, grayspace);
+        var (client, _) = await Ready(app);
+
+        var offers = (await client.GetFromJsonAsync<JsonObject>("/api/grayspace/offers"))!;
+        var preflight = (await client.GetFromJsonAsync<JsonObject>("/api/grayspace/base/preflight?version=grayspace/2026.11&scope=tier1"))!;
+        var deployed = await Body(await client.PostAsJsonAsync("/api/grayspace/base/deploy", new { version = "grayspace/2026.11", scope = "tier1" }));
+        var configured = await Body(await client.PostAsync("/api/grayspace/base/configure", null));
+        var destroyed = JsonNode.Parse(await (await client.DeleteAsync("/api/grayspace/base")).Content.ReadAsStringAsync())!;
+
+        Assert.Equal("healthy", (string)offers["core"]!["status"]!);
+        Assert.Equal("grayspace/2026.11", (string)offers["versions"]![0]!["name"]!);
+        Assert.DoesNotContain(offers["problems"]!.AsObject(), p => p.Key is "core" or "versions");
+        // The core names are filled from the base ones, for both the server part and the capabilities.
+        foreach (var part in new[] { "server", "capabilities" })
+        {
+            Assert.Equal("grayspace/2026.11", (string)offers[part]!["core"]!["name"]!);
+            Assert.False((bool)offers[part]!["core_jobs"]!);
+            Assert.Equal("no checkout", (string)offers[part]!["core_jobs_unavailable_reason"]!);
+        }
+        Assert.True((bool)preflight["ready"]!);
+        Assert.Equal("job-b1", (string)deployed["job"]!["id"]!);
+        Assert.Equal("grayspace/2026.11", (string)grayspace.BodyOf("POST /deployments/abc/api/v1/base/deploy")["version"]!);
+        Assert.Equal("job-b2", (string)configured["job"]!["id"]!);
+        Assert.Equal("job-b3", (string)destroyed[0]!["id"]!);
+        // Each was asked by its core name first.
+        Assert.Contains(grayspace.Calls, c => c.Route == "POST /deployments/abc/api/v1/core/deploy");
+        Assert.Contains(grayspace.Calls, c => c.Route == "DELETE /deployments/abc/api/v1/core");
     }
 
     [Fact]

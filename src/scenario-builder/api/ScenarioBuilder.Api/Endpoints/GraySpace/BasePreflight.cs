@@ -5,7 +5,7 @@ using ScenarioBuilder.Api.Infrastructure;
 namespace ScenarioBuilder.Api.Endpoints.GraySpace;
 
 /// <summary>
-/// GET /grayspace/base/preflight?version=&amp;scope= — an admin asks whether GraySpace's site can deploy a base version at
+/// GET /grayspace/base/preflight?version=&amp;scope= — an admin asks whether GraySpace's site can deploy a core version at
 /// a scope: each check as GraySpace reports it. A deploy is refused while any is an error.
 /// </summary>
 public class BasePreflightEndpoint : IEndpoint
@@ -18,7 +18,7 @@ public class BasePreflightEndpoint : IEndpoint
                     query.Add($"version={Uri.EscapeDataString(version.Trim())}");
                 if (!string.IsNullOrWhiteSpace(scope))
                     query.Add($"scope={Uri.EscapeDataString(scope.Trim())}");
-                return Results.Ok(await grayspace.Get(query.Count == 0 ? "base/preflight" : $"base/preflight?{string.Join('&', query)}", ct));
+                return Results.Ok(await grayspace.Core(HttpMethod.Get, query.Count == 0 ? "preflight" : $"preflight?{string.Join('&', query)}", null, ct));
             })
             .Requires(Need.Administrator).AddEndpointFilter<GraySpaceFilter>().WithTags(tag);
 }

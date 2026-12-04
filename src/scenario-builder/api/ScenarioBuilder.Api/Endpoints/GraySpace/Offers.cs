@@ -6,14 +6,14 @@ using ScenarioBuilder.Api.Infrastructure;
 namespace ScenarioBuilder.Api.Endpoints.GraySpace;
 
 /// <summary>What GraySpace offers an enclave, each part as GraySpace wrote it; <c>problems</c> says why a part is missing.</summary>
-public record OffersView(JsonNode? Server, JsonNode? Capabilities, JsonNode? Base, JsonNode? Versions, JsonNode? AttachmentPoints, JsonNode? Map, JsonNode? Enclaves, Dictionary<string, string> Problems);
+public record OffersView(JsonNode? Server, JsonNode? Capabilities, JsonNode? Core, JsonNode? Versions, JsonNode? AttachmentPoints, JsonNode? Map, JsonNode? Enclaves, Dictionary<string, string> Problems);
 
 /// <summary>
-/// GET /grayspace/offers — the connected deployment's server part (images, roles, jobs, capacity), the deployed base's
-/// capabilities (DNS, CAs, ISPs), base, the base versions it ships, attachment points, map and enclaves. The deployment
-/// must answer; any part GraySpace can't give, such as capabilities with no base deployed, is left out, with its reason.
-/// The server part is GET /capabilities without what a base adds. With no base deployed it is asked for a shipped
-/// version, and its <c>base</c> is null.
+/// GET /grayspace/offers — the connected deployment's server part (images, roles, jobs, capacity), the deployed core's
+/// capabilities (DNS, CAs, ISPs), core, the core versions it ships, attachment points, map and enclaves. The deployment
+/// must answer; any part GraySpace can't give, such as capabilities with no core deployed, is left out, with its reason.
+/// The server part is GET /capabilities without what a core adds. With no core deployed it is asked for a shipped
+/// version, and its <c>core</c> is null. Capabilities carry the core names of contract 1.26 from an older GraySpace too.
 /// </summary>
 public class OffersEndpoint : IEndpoint
 {
@@ -24,6 +24,7 @@ public class OffersEndpoint : IEndpoint
                 var problems = new Dictionary<string, string>();
 
                 Task<JsonNode?> Part(string name, string path) => Ask(name, () => grayspace.Get(path, ct));
+                Task<JsonNode?> CorePart(string name, string path) => Ask(name, () => grayspace.Core(HttpMethod.Get, path, null, ct));
 
                 async Task<JsonNode?> Ask(string name, Func<Task<JsonNode?>> ask)
                 {
@@ -38,20 +39,20 @@ public class OffersEndpoint : IEndpoint
                     }
                 }
 
-                var capabilities = await Part("capabilities", "capabilities");
-                var versions = await Part("versions", "base/versions");
+                var capabilities = await Ask("capabilities", () => grayspace.Capabilities(null, ct));
+                var versions = await CorePart("versions", "versions");
                 var server = capabilities;
                 if (server is null)
                 {
                     var shipped = (versions as JsonArray)?.Select(v => (string?)v?["name"]).FirstOrDefault(name => name is not null);
-                    server = shipped is null ? null : await Part("server", $"capabilities?version={Uri.EscapeDataString(shipped)}");
+                    server = shipped is null ? null : await Ask("server", () => grayspace.Capabilities(shipped, ct));
                     if (server is JsonObject undeployed)
-                        undeployed["base"] = null;
+                        undeployed["core"] = undeployed["base"] = null;
                     else
                         problems.TryAdd("server", problems.GetValueOrDefault("capabilities") ?? "GraySpace gave no capabilities.");
                 }
 
-                return Results.Ok(new OffersView(server, capabilities, await Part("base", "base"), versions,
+                return Results.Ok(new OffersView(server, capabilities, await CorePart("core", ""), versions,
                     await Ask("attachmentPoints", async () => await grayspace.AttachmentPoints(ct)), await Part("map", "map"), await Part("enclaves", "enclaves"), problems));
             })
             .AddEndpointFilter<GraySpaceFilter>().Requires(Need.SignedIn).WithTags(tag);

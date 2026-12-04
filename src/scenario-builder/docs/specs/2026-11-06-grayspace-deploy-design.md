@@ -72,6 +72,23 @@ enclave. The deprecated slice names went with them, so the API now uses only the
 None of this was checked against the new build's OpenAPI document: its routes need a token. The routes and spec fields
 come from the GraySpace web app's code and the 1.7.0 document, where the enclave names were already the current ones.
 
+## GraySpace 1.26: The Base Is the Core
+
+2026-11-23. Contract 1.26 calls the base the core. Its routes are at `/core`, with `/base` kept as a deprecated alias
+until 2.0, and responses name it `core` beside each `base` field. The builder now uses the core names:
+
+- Core calls (`GET /core`, `/core/versions`, `/core/preflight`, `POST /core/deploy`, `/core/configure`, `DELETE /core`)
+  go to `/core` first. A 404 there asks again at `/base`, so a GraySpace before 1.26 still works. A refusal that
+  isn't a 404, such as a 409 while instances are live, isn't asked again.
+- Offers carry GraySpace's capabilities with `core`, `core_jobs` and `core_jobs_unavailable_reason`, filled from the
+  base names when an older GraySpace wrote only those. Offers name the deployed core `core`, not `base`, and its
+  problem is under `core`.
+- The page says core: the Core section, Deploy/Configure/Destroy core, the server summary and Deploy everything.
+- Values keep their names, as they do in GraySpace until 2.0: core jobs are still `target=base` with kinds such as
+  `deploy_base`, and the `base` enclave can't be reused. The builder's own routes are still `/api/grayspace/base/*`.
+
+This was checked against the 1.26.0 OpenAPI document in the GraySpace repository (`openapi/grayspace-v1.json`).
+
 ## Runs: A Deployment per Exercise
 
 2026-12-01. Every scenario used to deploy into the one deployment an admin connects, so one exercise's injects could
