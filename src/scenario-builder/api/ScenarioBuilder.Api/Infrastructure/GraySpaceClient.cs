@@ -43,16 +43,26 @@ public sealed class GraySpaceClient(BuilderDb db, IHttpClientFactory clients)
     /// <c>/core</c>, so a 404 there asks again at <c>/base</c>, the name 1.26 keeps as a deprecated alias until 2.0.
     /// A 404 from the route itself comes back the same from either, having changed nothing.
     /// </summary>
-    public async Task<JsonNode?> Core(HttpMethod method, string path, JsonNode? body, CancellationToken ct)
+    public Task<JsonNode?> Core(HttpMethod method, string path, JsonNode? body, CancellationToken ct) =>
+        CoreOrBase(route => Json(method, route, body, ct), path);
+
+    /// <summary>
+    /// <see cref="Core"/> in a run's <paramref name="deployment"/>, as <see cref="In"/> is. A deployment that isn't
+    /// there answers 404 at <c>/core</c> and at <c>/base</c> alike, so that 404 still comes back.
+    /// </summary>
+    public Task<JsonNode?> CoreIn(string deployment, HttpMethod method, string path, JsonNode? body, CancellationToken ct) =>
+        CoreOrBase(route => In(deployment, method, route, body, ct), path);
+
+    private static async Task<JsonNode?> CoreOrBase(Func<string, Task<JsonNode?>> send, string path)
     {
         var rest = path.Length == 0 || path[0] == '?' ? path : $"/{path}";
         try
         {
-            return await Json(method, $"core{rest}", body, ct);
+            return await send($"core{rest}");
         }
         catch (GraySpaceException e) when (e.Status == StatusCodes.Status404NotFound)
         {
-            return await Json(method, $"base{rest}", body, ct);
+            return await send($"base{rest}");
         }
     }
 

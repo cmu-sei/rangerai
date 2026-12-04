@@ -198,6 +198,8 @@ public sealed class RunSteps(BuilderDb db, GraySpaceClient grayspace, ILogger<Ru
         run.EnclaveVersion = (string?)stored?["version"] ?? run.EnclaveVersion;
         var draft = new JsonObject
         {
+            // Contract 1.26 names it core and keeps base as a deprecated alias: both, the same, suit any GraySpace.
+            ["core"] = new JsonObject { ["version"] = run.CoreVersion, ["scope"] = run.CoreScope },
             ["base"] = new JsonObject { ["version"] = run.CoreVersion, ["scope"] = run.CoreScope },
             ["enclaves"] = new JsonArray(new JsonObject { ["slug"] = run.Enclave, ["version"] = run.EnclaveVersion, ["prefix"] = run.Prefix })
         };
@@ -281,7 +283,7 @@ public sealed class RunSteps(BuilderDb db, GraySpaceClient grayspace, ILogger<Ru
         JsonNode? core;
         try
         {
-            core = await grayspace.In(run.Deployment, HttpMethod.Get, "base", null, ct);
+            core = await grayspace.CoreIn(run.Deployment, HttpMethod.Get, "", null, ct);
         }
         catch (GraySpaceException e) when (e.Upstream == StatusCodes.Status404NotFound)
         {
@@ -294,7 +296,7 @@ public sealed class RunSteps(BuilderDb db, GraySpaceClient grayspace, ILogger<Ru
             Moved(run, RunState.Removing);
             return;
         }
-        var jobs = await grayspace.In(run.Deployment, HttpMethod.Delete, "base?destroy_instances=true", null, ct) as JsonArray ?? [];
+        var jobs = await grayspace.CoreIn(run.Deployment, HttpMethod.Delete, "?destroy_instances=true", null, ct) as JsonArray ?? [];
         run.JobId = (string?)jobs.LastOrDefault()?["id"];
         run.Problem = null;
     }

@@ -75,13 +75,13 @@ public class StartEndpoint : IEndpoint
     /// <summary>The connected deployment's core version and scope; with none deployed, the version it ships first (the deployed one, if marked).</summary>
     private static async Task<(string? Version, string? Scope)> Core(GraySpaceClient grayspace, CancellationToken ct)
     {
-        var core = await grayspace.Get("base", ct);
+        var core = await grayspace.Core(HttpMethod.Get, "", null, ct);
         var deployed = core?["version"];
         var name = deployed is JsonObject o ? (string?)o["name"] : deployed is JsonValue value && value.TryGetValue(out string? text) ? text : null;
         var scope = (deployed as JsonObject)?["scope"] is JsonValue sv && sv.TryGetValue(out string? sc) ? sc : (string?)(core?["scope"] as JsonValue);
         if ((string?)core?["status"] != "not_deployed" && name is { Length: > 0 })
             return (name, scope);
-        var versions = (await grayspace.Get("base/versions", ct) as JsonArray ?? []).OfType<JsonObject>().ToList();
+        var versions = (await grayspace.Core(HttpMethod.Get, "versions", null, ct) as JsonArray ?? []).OfType<JsonObject>().ToList();
         var shipped = versions.FirstOrDefault(x => x["deployed"]?.GetValue<bool>() == true) ?? versions.FirstOrDefault();
         return ((string?)shipped?["name"], null);
     }

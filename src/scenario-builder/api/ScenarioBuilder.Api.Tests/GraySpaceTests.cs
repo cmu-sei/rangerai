@@ -195,6 +195,7 @@ public class GraySpaceTests
         Assert.Equal("192.168.0.0/16", (string)offers["server"]!["slice_pool"]!);
         Assert.Equal("com", (string)offers["capabilities"]!["dns"]!["tlds"]![0]!);
         Assert.Equal("healthy", (string)offers["core"]!["status"]!);
+        Assert.True(JsonNode.DeepEquals(offers["core"], offers["base"]));   // for a page from before the core names
         Assert.Equal("grayspace/2026.11", (string)offers["server"]!["core"]!["name"]!);
         Assert.DoesNotContain(grayspace.Calls, c => c.Route == "GET /deployments/abc/api/v1/base");
         Assert.Equal("other", (string)offers["enclaves"]![0]!["slug"]!);
@@ -456,6 +457,7 @@ public class GraySpaceTests
         var destroyed = JsonNode.Parse(await (await client.DeleteAsync("/api/grayspace/base")).Content.ReadAsStringAsync())!;
 
         Assert.Equal("healthy", (string)offers["core"]!["status"]!);
+        Assert.True(JsonNode.DeepEquals(offers["core"], offers["base"]));   // for a page from before the core names
         Assert.Equal("grayspace/2026.11", (string)offers["versions"]![0]!["name"]!);
         Assert.DoesNotContain(offers["problems"]!.AsObject(), p => p.Key is "core" or "versions");
         // The core names are filled from the base ones, for both the server part and the capabilities.

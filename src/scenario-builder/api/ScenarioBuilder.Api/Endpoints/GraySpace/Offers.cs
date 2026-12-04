@@ -6,7 +6,11 @@ using ScenarioBuilder.Api.Infrastructure;
 namespace ScenarioBuilder.Api.Endpoints.GraySpace;
 
 /// <summary>What GraySpace offers an enclave, each part as GraySpace wrote it; <c>problems</c> says why a part is missing.</summary>
-public record OffersView(JsonNode? Server, JsonNode? Capabilities, JsonNode? Core, JsonNode? Versions, JsonNode? AttachmentPoints, JsonNode? Map, JsonNode? Enclaves, Dictionary<string, string> Problems);
+/// <remarks><c>base</c> is <c>core</c> again, and a <c>core</c> problem is a <c>base</c> one too, for a page from before the core names.</remarks>
+public record OffersView(JsonNode? Server, JsonNode? Capabilities, JsonNode? Core, JsonNode? Versions, JsonNode? AttachmentPoints, JsonNode? Map, JsonNode? Enclaves, Dictionary<string, string> Problems)
+{
+    public JsonNode? Base => Core?.DeepClone();
+}
 
 /// <summary>
 /// GET /grayspace/offers — the connected deployment's server part (images, roles, jobs, capacity), the deployed core's
@@ -52,7 +56,10 @@ public class OffersEndpoint : IEndpoint
                         problems.TryAdd("server", problems.GetValueOrDefault("capabilities") ?? "GraySpace gave no capabilities.");
                 }
 
-                return Results.Ok(new OffersView(server, capabilities, await CorePart("core", ""), versions,
+                var core = await CorePart("core", "");
+                if (problems.TryGetValue("core", out var coreProblem))
+                    problems["base"] = coreProblem;
+                return Results.Ok(new OffersView(server, capabilities, core, versions,
                     await Ask("attachmentPoints", async () => await grayspace.AttachmentPoints(ct)), await Part("map", "map"), await Part("enclaves", "enclaves"), problems));
             })
             .AddEndpointFilter<GraySpaceFilter>().Requires(Need.SignedIn).WithTags(tag);
