@@ -80,7 +80,7 @@ public static class RunTable
 /// Moves each run on GraySpace through its states, one call at a time, so a restart or a GraySpace that stops answering
 /// only pauses it: Creating makes the run's deployment; Preparing stores the enclave in it and starts a rollout of a
 /// core and one instance; Deploying follows the rollout to Live. A teardown destroys the instances and the core
-/// (DELETE /base?destroy_instances=true), then removes the empty deployment. A GraySpace answer that may change (the
+/// (DELETE /core?destroy_instances=true, or /base on a GraySpace before 1.26), then removes the empty deployment. A GraySpace answer that may change (the
 /// new deployment's worker still starting, another job running) is kept as the run's problem and tried again; a failed
 /// rollout or destroy halts the run until someone retries it or tears it down.
 /// </summary>
@@ -198,6 +198,8 @@ public sealed class RunSteps(BuilderDb db, GraySpaceClient grayspace, ILogger<Ru
         run.EnclaveVersion = (string?)stored?["version"] ?? run.EnclaveVersion;
         var draft = new JsonObject
         {
+            // Contract 1.26 names it core and keeps base as a deprecated alias: both, the same, suit any GraySpace.
+            ["core"] = new JsonObject { ["version"] = run.CoreVersion, ["scope"] = run.CoreScope },
             ["base"] = new JsonObject { ["version"] = run.CoreVersion, ["scope"] = run.CoreScope },
             ["enclaves"] = new JsonArray(new JsonObject { ["slug"] = run.Enclave, ["version"] = run.EnclaveVersion, ["prefix"] = run.Prefix })
         };
@@ -281,7 +283,7 @@ public sealed class RunSteps(BuilderDb db, GraySpaceClient grayspace, ILogger<Ru
         JsonNode? core;
         try
         {
-            core = await grayspace.In(run.Deployment, HttpMethod.Get, "base", null, ct);
+            core = await grayspace.CoreIn(run.Deployment, HttpMethod.Get, "", null, ct);
         }
         catch (GraySpaceException e) when (e.Upstream == StatusCodes.Status404NotFound)
         {
@@ -294,7 +296,7 @@ public sealed class RunSteps(BuilderDb db, GraySpaceClient grayspace, ILogger<Ru
             Moved(run, RunState.Removing);
             return;
         }
-        var jobs = await grayspace.In(run.Deployment, HttpMethod.Delete, "base?destroy_instances=true", null, ct) as JsonArray ?? [];
+        var jobs = await grayspace.CoreIn(run.Deployment, HttpMethod.Delete, "?destroy_instances=true", null, ct) as JsonArray ?? [];
         run.JobId = (string?)jobs.LastOrDefault()?["id"];
         run.Problem = null;
     }

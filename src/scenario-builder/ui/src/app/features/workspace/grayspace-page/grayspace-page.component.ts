@@ -26,7 +26,7 @@ interface Decision {
   answers: string[];
 }
 
-/** A place a site's edge or an internet host can join the base, as a select option. */
+/** A place a site's edge or an internet host can join the core, as a select option. */
 interface AttachOption {
   value: string;
   label: string;
@@ -60,15 +60,15 @@ export class GraySpacePageComponent {
   protected readonly decisions: Decision[] = [
     { id: 'connection', title: 'Connection', decides: 'Which GraySpace builds the range, and whether it can run jobs now.', api: ['GET /deployments/{id}', 'GET /capabilities'], answers: [] },
     {
-      id: 'base', title: 'Base', decides: 'The simulated internet the enclave joins: its version and health. An admin deploys, configures or destroys it.',
-      api: ['GET /base', 'GET /base/versions', 'GET /base/preflight', 'POST /base/deploy', 'POST /base/configure', 'DELETE /base', 'GET /jobs?target=base'], answers: []
+      id: 'core', title: 'Core', decides: 'The simulated internet the enclave joins: its version and health. An admin deploys, configures or destroys it.',
+      api: ['GET /core', 'GET /core/versions', 'GET /core/preflight', 'POST /core/deploy', 'POST /core/configure', 'DELETE /core', 'GET /jobs?target=base'], answers: []
     },
     {
       id: 'enclave', title: 'Enclave', decides: 'Build a new enclave from this scenario, or reuse one already on GraySpace. Each save is a new version.',
       api: ['GET /enclaves', 'GET /enclaves/{slug}'], answers: ['rangeReference', 'buildLimits']
     },
     {
-      id: 'sites', title: 'Sites and Segments', decides: 'Where each site’s edge router joins the base, how it’s addressed, and the segments behind it.',
+      id: 'sites', title: 'Sites and Segments', decides: 'Where each site’s edge router joins the core, how it’s addressed, and the segments behind it.',
       api: ['GET /attachment-points', 'GET /map'], answers: ['segments', 'connectivity']
     },
     {
@@ -77,7 +77,7 @@ export class GraySpacePageComponent {
     },
     { id: 'roles', title: 'Role Settings', decides: 'The values a role needs to be set up, given once for the enclave.', api: ['GET /capabilities'], answers: ['identity'] },
     { id: 'dns', title: 'DNS and Certificates', decides: 'The enclave’s domains and records, and the certificates its hosts serve.', api: ['GET /capabilities'], answers: [] },
-    { id: 'conditions', title: 'Network Conditions', decides: 'Latency, jitter, loss and bandwidth on the base’s links while the instance runs.', api: ['GET /map'], answers: [] },
+    { id: 'conditions', title: 'Network Conditions', decides: 'Latency, jitter, loss and bandwidth on the core’s links while the instance runs.', api: ['GET /map'], answers: [] },
     {
       id: 'deploy', title: 'Deploy', decides: 'Check the enclave, plan it, and try an instance of it on the connected deployment. Exercises go under Runs.',
       api: ['POST /enclaves/{slug}/validate', 'PUT /enclaves/{slug}', 'POST /enclaves/{slug}/plan', 'POST /instances', 'GET /instances/{id}', 'GET /jobs/{id}/log',
@@ -96,7 +96,7 @@ export class GraySpacePageComponent {
   protected readonly baseFollow = signal<BaseJobView | null>(null);
   /** The last check of the chosen version and scope; picking another clears it, so Deploy waits for a new check. */
   protected readonly preflight = signal<GsPreflight | null>(null);
-  /** What the last base step said, or why it failed. */
+  /** What the last core step said, or why it failed. */
   protected readonly baseNote = signal<string | null>(null);
   /** What Deploy everything is doing now, or where it stopped. */
   protected readonly quick = signal<string | null>(null);
@@ -156,28 +156,28 @@ export class GraySpacePageComponent {
   protected readonly versions = computed(() => this.offers()?.enclaves?.find(s => s.slug === this.spec()?.slug)?.versions ?? []);
   protected readonly running = computed(() => !!this.follow()?.job && !this.follow()!.job!.finished);
   protected readonly baseRunning = computed(() => !!this.baseFollow()?.job && !this.baseFollow()!.job!.finished);
-  protected readonly baseDeployed = computed(() => !!this.offers()?.base && this.offers()!.base!.status !== 'not_deployed');
-  /** Whether a base job can start now: GraySpace can run them, and none is running. */
-  protected readonly baseReady = computed(() => this.connected() && !this.busy() && !this.baseRunning() && !!this.server()?.base_jobs);
+  protected readonly baseDeployed = computed(() => !!this.offers()?.core && this.offers()!.core!.status !== 'not_deployed');
+  /** Whether a core job can start now: GraySpace can run them, and none is running. */
+  protected readonly baseReady = computed(() => this.connected() && !this.busy() && !this.baseRunning() && !!this.server()?.core_jobs);
   /** The version a deploy uses: the one picked, else the deployed one, else the first GraySpace ships. */
   protected readonly chosenVersion = computed(() =>
     this.baseVersion() || this.offers()?.versions?.find(v => v.deployed)?.name || this.offers()?.versions?.[0]?.name || '');
-  /** The scope a deploy uses: the one picked, else the deployed one, else tier1, the smaller base and the quickest to a working network. */
-  protected readonly chosenScope = computed(() => this.baseScope() || this.offers()?.base?.version?.scope || 'tier1');
+  /** The scope a deploy uses: the one picked, else the deployed one, else tier1, the smaller core and the quickest to a working network. */
+  protected readonly chosenScope = computed(() => this.baseScope() || this.offers()?.core?.version?.scope || 'tier1');
   /** The default host's image for an empty draft: the container image needing the least memory, else the first image. */
   protected readonly smallestImage = computed(() =>
     this.images().filter(i => i.type === 'lxc').sort((a, b) => (a.memory ?? 0) - (b.memory ?? 0))[0] ?? this.images()[0]);
-  /** The decisions that edit the enclave: read-only without Edit. Connection and base are an Administrator's, deploy has its own rule. */
+  /** The decisions that edit the enclave: read-only without Edit. Connection and core are an Administrator's, deploy has its own rule. */
   protected edits(decision: string): boolean {
-    return !['connection', 'base', 'deploy', 'runs'].includes(decision);
+    return !['connection', 'core', 'deploy', 'runs'].includes(decision);
   }
 
-  /** Deploy everything runs when nothing else is, and, with no base deployed, only for an admin on a GraySpace that runs base jobs. */
+  /** Deploy everything runs when nothing else is, and, with no core deployed, only for an admin on a GraySpace that runs core jobs. */
   protected readonly canDeployAll = computed(() =>
     this.connected() && !this.busy() && !this.quickRunning() && !this.running() && !this.baseRunning() &&
-    (this.baseDeployed() || (this.admin() && !!this.server()?.base_jobs && !!this.chosenVersion())));
+    (this.baseDeployed() || (this.admin() && !!this.server()?.core_jobs && !!this.chosenVersion())));
 
-  /** Every place a site or an internet host can join the base: an ISP, a location, or an exact router. */
+  /** Every place a site or an internet host can join the core: an ISP, a location, or an exact router. */
   protected readonly attachOptions = computed<AttachOption[]>(() => {
     const isps = this.capabilities()?.isps ?? [];
     const points = this.offers()?.attachmentPoints ?? [];
@@ -273,7 +273,7 @@ export class GraySpacePageComponent {
     });
   }
 
-  /** GraySpace's latest base job; again every 2 s while it runs, and the offers again once it finishes, for the base it left. */
+  /** GraySpace's latest core job; again every 2 s while it runs, and the offers again once it finishes, for the core it left. */
   protected refreshBase(): void {
     clearTimeout(this.baseTimer);
     this.api.followBase().subscribe({
@@ -331,7 +331,7 @@ export class GraySpacePageComponent {
   }
 
   /**
-   * Deploys whatever is missing, in order, each with its default: the base (the chosen version and scope, checked
+   * Deploys whatever is missing, in order, each with its default: the core (the chosen version and scope, checked
    * first) if none is deployed; then the enclave as drafted, or one NAT site with one segment and one host on the
    * smallest image if the draft is empty; then an instance of it, followed to the end. Pressed again, it carries on.
    */
@@ -341,19 +341,19 @@ export class GraySpacePageComponent {
       if (!this.baseDeployed()) {
         if (!this.baseRunning()) {
           const [version, scope] = [this.chosenVersion(), this.chosenScope()];
-          this.quick.set(`Checking base ${version} (${scope})…`);
+          this.quick.set(`Checking core ${version} (${scope})…`);
           const check = await this.call(this.api.getBasePreflight(version, scope));
           this.preflight.set(check);
           if (!check.ready) {
-            this.quick.set('The base check found errors: see Base.');
+            this.quick.set('The core check found errors: see Core.');
             return;
           }
-          this.quick.set(`Deploying base ${version} (${scope})…`);
+          this.quick.set(`Deploying core ${version} (${scope})…`);
           await this.call(this.api.baseAction('deploy', version, scope));
         }
-        const job = await this.waitFor(() => this.api.followBase(), f => this.baseFollow.set(f), 'Deploying the base');
+        const job = await this.waitFor(() => this.api.followBase(), f => this.baseFollow.set(f), 'Deploying the core');
         if (job?.state !== 'succeeded') {
-          this.quick.set(`The base deploy ${job?.state ?? 'stopped'}${job?.stage ? ` at ${job.stage}` : ''}: see Base for its log.`);
+          this.quick.set(`The core deploy ${job?.state ?? 'stopped'}${job?.stage ? ` at ${job.stage}` : ''}: see Core for its log.`);
           return;
         }
         this.offers.set(await this.call(this.api.getGraySpaceOffers()));
@@ -443,7 +443,7 @@ export class GraySpacePageComponent {
   }
 
   protected destroyBase(): void {
-    if (!confirm('Destroy the base on GraySpace? Its routers and core services are taken down for everyone. GraySpace refuses while any instance is live.')) {
+    if (!confirm('Destroy the core on GraySpace? Its routers and services are taken down for everyone. GraySpace refuses while any instance is live.')) {
       return;
     }
     this.baseStep('destroy-base', this.api.destroyBase(), () => this.refreshBase());
@@ -453,7 +453,7 @@ export class GraySpacePageComponent {
     this.baseStep(`base-${action}`, this.api.baseJobAction(action), () => this.refreshBase());
   }
 
-  /** Runs one base step; a refusal's message shows under Base. */
+  /** Runs one core step; a refusal's message shows under Core. */
   private baseStep<T>(name: string, call: Observable<T>, done: (answer: T) => void): void {
     this.busy.set(name);
     this.baseNote.set(null);

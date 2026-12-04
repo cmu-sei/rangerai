@@ -5,10 +5,10 @@ using ScenarioBuilder.Api.Infrastructure;
 
 namespace ScenarioBuilder.Api.Endpoints.GraySpace;
 
-/// <summary>The base's latest job as GraySpace reports it, and its log so far; neither before the first.</summary>
+/// <summary>The core's latest job as GraySpace reports it, and its log so far; neither before the first.</summary>
 public record BaseJobView(JsonNode? Job, string? Log);
 
-/// <summary>GET /grayspace/base/job — GraySpace's latest base job, whoever started it; the page polls it while the job runs.</summary>
+/// <summary>GET /grayspace/base/job — GraySpace's latest core job, whoever started it; the page polls it while the job runs.</summary>
 public class BaseJobEndpoint : IEndpoint
 {
     public RouteHandlerBuilder Register(RouteGroupBuilder group, string tag) =>
@@ -21,7 +21,7 @@ public class BaseJobEndpoint : IEndpoint
             })
             .AddEndpointFilter<GraySpaceFilter>().Requires(Need.SignedIn).WithTags(tag);
 
-    /// <summary>The newest job GraySpace has run on the base, or null.</summary>
+    /// <summary>The newest job GraySpace has run on the core, or null. Jobs still name it <c>base</c> as their target, in 1.26 too.</summary>
     public static async Task<JsonNode?> Latest(GraySpaceClient grayspace, CancellationToken ct) =>
         await grayspace.Get("jobs?target=base&limit=1", ct) is JsonArray { Count: > 0 } jobs ? jobs[0] : null;
 }

@@ -94,6 +94,12 @@ public partial class RunTests
 
         private HttpResponseMessage Answer(string method, string path, string? body)
         {
+            if (CoreRoute().Match(path) is { Success: true } named)
+            {
+                if (named.Groups[1].Value != CoreRoutes)
+                    return Json("""{"detail":"Not Found"}""", HttpStatusCode.NotFound);
+                path = CoreRoute().Replace(path, "/api/v1/base", 1);   // answered below by the routes' old name
+            }
             switch (method, path)
             {
                 case ("GET", "/api/v1/deployments/abc"):
@@ -142,6 +148,12 @@ public partial class RunTests
                 return Json("""{"version":"sha256:aa","created":true,"findings":[]}""");
             return Json("""{"detail":"Not Found"}""", HttpStatusCode.NotFound);
         }
+
+        /// <summary>
+        /// Where the core's routes are: <c>base</c>, as before contract 1.26, or <c>core</c> alone, as after 2.0 drops the
+        /// alias. The other name answers 404.
+        /// </summary>
+        public string CoreRoutes { get; set; } = "base";
 
         /// <summary>New deployments' workers answer 503 until the test says they've started.</summary>
         public bool StartSlowly { get; set; }
@@ -212,6 +224,9 @@ public partial class RunTests
 
         [GeneratedRegex(@"^/deployments/([a-z0-9]+)/api/v1/(.*)$")]
         private static partial Regex InDeployment();
+
+        [GeneratedRegex(@"/api/v1/(core|base)(?=$|[/?])")]
+        private static partial Regex CoreRoute();
 
         [GeneratedRegex(@"^jobs/([^/?]+)(.*)$")]
         private static partial Regex JobRoute();
@@ -311,6 +326,60 @@ public partial class RunTests
         // The connected deployment is where the enclave is built; nothing is deployed there.
         Assert.DoesNotContain(grayspace.Calls, c => c.Route.StartsWith("PUT /deployments/abc/api/v1/draft") || c.Route.StartsWith("POST /deployments/abc/api/v1/deploy")
             || c.Route.StartsWith("POST /deployments/abc/api/v1/instances") || c.Route.StartsWith("DELETE /deployments/abc"));
+    }
+
+    [Fact]
+    public async Task A_GraySpace_with_only_core_routes_starts_and_tears_down_a_run_without_asking_for_the_base()
+    {
+        using var factory = new ApiFactory();
+        var grayspace = new FakeServer { CoreRoutes = "core" };
+        using var app = With(factory, grayspace);
+        var (client, id) = await Ready(app);
+
+        var run = (int)(await Start(client, id))["id"]!;
+        await Step(app);
+        var mine = grayspace.Deployments.Keys.Single();
+        var draft = grayspace.Deployments[mine].Draft!;
+        Assert.Equal(("grayspace/2026.11", "full"), ((string)draft["core"]!["version"]!, (string)draft["core"]!["scope"]!));
+        Assert.True(JsonNode.DeepEquals(draft["core"], draft["base"]));   // the deprecated name, the same, for a GraySpace before 1.26
+
+        grayspace.Finish(grayspace.LastJob("rollout"));
+        await Step(app);
+        Assert.Equal("live", await StateOf(client, id, run));
+        Assert.Equal(HttpStatusCode.Accepted, (await client.DeleteAsync($"/api/scenarios/{id}/runs/{run}")).StatusCode);
+        await Step(app);
+        Assert.Contains(grayspace.Calls, c => c.Route == $"DELETE /deployments/{mine}/api/v1/core?destroy_instances=true");
+        grayspace.Finish(grayspace.LastJob("destroy_base"));
+        await Step(app);
+
+        Assert.Equal("removed", await StateOf(client, id, run));
+        Assert.DoesNotContain(mine, grayspace.Deployments.Keys);
+        Assert.DoesNotContain(grayspace.Calls, c => c.Route.Contains("/api/v1/base"));
+    }
+
+    [Theory]
+    [InlineData("base")]
+    [InlineData("core")]
+    public async Task Tearing_down_a_run_whose_deployment_is_gone_removes_it_without_destroying_anything(string coreRoutes)
+    {
+        using var factory = new ApiFactory();
+        var grayspace = new FakeServer { CoreRoutes = coreRoutes };
+        using var app = With(factory, grayspace);
+        var (client, id) = await Ready(app);
+        var run = (int)(await Start(client, id))["id"]!;
+        await Step(app);
+        grayspace.Finish(grayspace.LastJob("rollout"));
+        await Step(app);
+        Assert.Equal("live", await StateOf(client, id, run));
+
+        var mine = grayspace.Deployments.Keys.Single();
+        grayspace.Deployments.Remove(mine);   // removed at GraySpace, behind the builder's back
+        Assert.Equal(HttpStatusCode.Accepted, (await client.DeleteAsync($"/api/scenarios/{id}/runs/{run}")).StatusCode);
+        await Step(app);
+        await Step(app);
+
+        Assert.Equal("removed", await StateOf(client, id, run));
+        Assert.DoesNotContain(grayspace.Calls, c => c.Route.StartsWith($"DELETE /deployments/{mine}/"));
     }
 
     [Fact]

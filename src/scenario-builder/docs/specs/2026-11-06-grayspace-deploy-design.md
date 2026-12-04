@@ -72,6 +72,26 @@ enclave. The deprecated slice names went with them, so the API now uses only the
 None of this was checked against the new build's OpenAPI document: its routes need a token. The routes and spec fields
 come from the GraySpace web app's code and the 1.7.0 document, where the enclave names were already the current ones.
 
+## GraySpace 1.26: The Base Is the Core
+
+2026-11-23. Contract 1.26 calls the base the core. Its routes are at `/core`, with `/base` kept as a deprecated alias
+until 2.0, and responses name it `core` beside each `base` field. The builder now uses the core names:
+
+- Core calls (`GET /core`, `/core/versions`, `/core/preflight`, `POST /core/deploy`, `/core/configure`, `DELETE /core`)
+  go to `/core` first. A 404 there asks again at `/base`, so a GraySpace before 1.26 still works. A refusal that
+  isn't a 404, such as a 409 while instances are live, isn't asked again. Runs do the same in their own deployments,
+  and a run's draft gives the core as `core` and as `base`, the same, as the contract allows.
+- Offers send the core as `base` too, and a `core` problem as a `base` one, so a page from before this change still
+  finds the core while the API and UI containers are upgraded one after the other.
+- Offers carry GraySpace's capabilities with `core`, `core_jobs` and `core_jobs_unavailable_reason`, filled from the
+  base names when an older GraySpace wrote only those. Offers name the deployed core `core`, not `base`, and its
+  problem is under `core`.
+- The page says core: the Core section, Deploy/Configure/Destroy core, the server summary and Deploy everything.
+- Values keep their names, as they do in GraySpace until 2.0: core jobs are still `target=base` with kinds such as
+  `deploy_base`, and the `base` enclave can't be reused. The builder's own routes are still `/api/grayspace/base/*`.
+
+This was checked against the 1.26.0 OpenAPI document in the GraySpace repository (`openapi/grayspace-v1.json`).
+
 ## Runs: A Deployment per Exercise
 
 2026-12-01. Every scenario used to deploy into the one deployment an admin connects, so one exercise's injects could
@@ -91,11 +111,11 @@ its own. GraySpace needed no change: its control plane already creates and remov
      the description `Scenario Builder run {id}`. The ID is recorded first; a taken ID (409) is tried again with
      another, unless the deployment has the run's description, when the create's answer was lost.
   2. *Preparing*: while the new worker starts, GraySpace answers 503, kept as the run's problem. Then
-     `PUT /enclaves/{slug}` (enclaves are stored per deployment), `PUT /draft` with the core and one instance, and
+     `PUT /enclaves/{slug}` (enclaves are stored per deployment), `PUT /draft` with the core (as `core` and `base`) and one instance, and
      `POST /deploy`. A rollout already there is the run's own, picked up rather than started again.
   3. *Deploying*: the rollout job, to *Live*.
   4. *Tearing down* (`DELETE /api/scenarios/{id}/runs/{runId}`): a rollout still going is cancelled. While the core is
-     deployed or instances are live, `DELETE /base?destroy_instances=true` (a draft can't remove a core: its null core
+     deployed or instances are live, `DELETE /core?destroy_instances=true` (`/base` before 1.26; a draft can't remove a core: its null core
      keeps the deployed one), and its last job, the core's, is followed.
   5. *Removing*: `DELETE /api/v1/deployments/{id}`, refused while anything is deployed (then back to 4); 404 is gone
      already. *Removed* keeps the row as the run's record.

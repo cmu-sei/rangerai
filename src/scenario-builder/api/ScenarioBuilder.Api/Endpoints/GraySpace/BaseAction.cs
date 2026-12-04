@@ -5,12 +5,12 @@ using ScenarioBuilder.Api.Infrastructure;
 
 namespace ScenarioBuilder.Api.Endpoints.GraySpace;
 
-/// <summary>The base version and scope to deploy; GraySpace keeps the deployed ones for any left out.</summary>
+/// <summary>The core version and scope to deploy; GraySpace keeps the deployed ones for any left out.</summary>
 public record BaseActionRequest(string? Version, string? Scope);
 
 /// <summary>
-/// POST /grayspace/base/{deploy|configure} — an admin deploys a base version at a scope, or configures the deployed base
-/// again. GraySpace runs either as a job, which GET /grayspace/base/job follows.
+/// POST /grayspace/base/{deploy|configure} — an admin deploys a core version at a scope, or configures the deployed core
+/// again (GraySpace's POST /core/{action}). GraySpace runs either as a job, which GET /grayspace/base/job follows.
 /// </summary>
 public class BaseActionEndpoint : IEndpoint
 {
@@ -18,9 +18,9 @@ public class BaseActionEndpoint : IEndpoint
         group.MapPost("/grayspace/base/{action}", async (string action, BaseActionRequest? body, GraySpaceClient grayspace, CancellationToken ct) =>
             {
                 if (action is not ("deploy" or "configure"))
-                    return ErrorResults.NotFound("ACTION_UNKNOWN", $"The base can be deployed or configured, not '{action}'.");
+                    return ErrorResults.NotFound("ACTION_UNKNOWN", $"The core can be deployed or configured, not '{action}'.");
                 var request = action == "deploy" ? new JsonObject { ["version"] = body?.Version, ["scope"] = body?.Scope } : new JsonObject();
-                return Results.Ok(await grayspace.Json(HttpMethod.Post, $"base/{action}", request, ct));
+                return Results.Ok(await grayspace.Core(HttpMethod.Post, action, request, ct));
             })
             .Requires(Need.Administrator).AddEndpointFilter<GraySpaceFilter>().WithTags(tag);
 }

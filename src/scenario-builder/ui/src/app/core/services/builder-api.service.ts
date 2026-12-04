@@ -205,17 +205,17 @@ export class BuilderApiService {
     return this.http.get<GraySpaceOffers>(`${this.base}/grayspace/offers`);
   }
 
-  /** As an admin: whether GraySpace's site can deploy a base version at a scope. */
+  /** As an admin: whether GraySpace's site can deploy a core version at a scope. */
   getBasePreflight(version: string, scope: string): Observable<GsPreflight> {
     return this.http.get<GsPreflight>(`${this.base}/grayspace/base/preflight`, { params: { version, scope } });
   }
 
-  /** As an admin: deploy a base version at a scope, or configure the deployed base again. GraySpace runs either as a job. */
+  /** As an admin: deploy a core version at a scope, or configure the deployed core again. GraySpace runs either as a job. */
   baseAction(action: 'deploy' | 'configure', version?: string, scope?: string): Observable<unknown> {
     return this.http.post(`${this.base}/grayspace/base/${action}`, action === 'deploy' ? { version, scope } : null);
   }
 
-  /** As an admin: destroy the base. GraySpace refuses while any instance is live. */
+  /** As an admin: destroy the core. GraySpace refuses while any instance is live. */
   destroyBase(): Observable<unknown> {
     return this.http.delete(`${this.base}/grayspace/base`);
   }

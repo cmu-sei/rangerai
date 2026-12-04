@@ -4,7 +4,7 @@ using ScenarioBuilder.Api.Infrastructure;
 
 namespace ScenarioBuilder.Api.Endpoints.GraySpace;
 
-/// <summary>POST /grayspace/base/job/{cancel|retry} — an admin cancels the base's latest job, or retries it from the stage it failed at.</summary>
+/// <summary>POST /grayspace/base/job/{cancel|retry} — an admin cancels the core's latest job, or retries it from the stage it failed at.</summary>
 public class BaseJobActionEndpoint : IEndpoint
 {
     public RouteHandlerBuilder Register(RouteGroupBuilder group, string tag) =>
@@ -13,7 +13,7 @@ public class BaseJobActionEndpoint : IEndpoint
                 if (action is not ("cancel" or "retry"))
                     return ErrorResults.NotFound("ACTION_UNKNOWN", $"A job can be cancelled or retried, not '{action}'.");
                 if (await BaseJobEndpoint.Latest(grayspace, ct) is not { } job)
-                    return ErrorResults.Conflict("NO_JOB", "GraySpace hasn't run a job on the base yet.");
+                    return ErrorResults.Conflict("NO_JOB", "GraySpace hasn't run a job on the core yet.");
                 return Results.Ok(await grayspace.Json(HttpMethod.Post, $"jobs/{Uri.EscapeDataString((string)job["id"]!)}/{action}", null, ct));
             })
             .Requires(Need.Administrator).AddEndpointFilter<GraySpaceFilter>().WithTags(tag);

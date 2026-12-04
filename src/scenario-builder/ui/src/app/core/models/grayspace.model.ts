@@ -1,4 +1,4 @@
-// The builder API's GraySpace views (camelCase), and GraySpace's own JSON as its Terrain API 1.7.0 writes it (snake_case),
+// The builder API's GraySpace views (camelCase), and GraySpace's own JSON as its Terrain API writes it (snake_case; 1.7.0 through 1.26, which calls the base the core),
 // which the builder API passes through. Only the fields the Deploy to GraySpace page reads are typed.
 
 /** GET /api/grayspace. The token is never in it. The address is a deployment's base URL (http://host/deployments/abc). */
@@ -40,23 +40,23 @@ export interface GsServer {
   hostname: string;
 }
 
-/** The server part of GET /capabilities: this GraySpace, with or without a deployed base. */
+/** The server part of GET /capabilities: this GraySpace, with or without a deployed core. The builder API fills the core names from the base ones for a GraySpace before 1.26. */
 export interface GsServerInfo {
   jobs: boolean;
   jobs_unavailable_reason?: string | null;
-  base_jobs?: boolean;
-  base_jobs_unavailable_reason?: string | null;
+  core_jobs?: boolean;
+  core_jobs_unavailable_reason?: string | null;
   enclave_features: string[];
   management_subnet: string;
   enclave_pool: string;
   images: GsImage[];
   roles: GsRole[];
   capacity?: { node: string; cpus?: number | null; memory_free?: number | null; memory_total?: number | null } | null;
-  /** The deployed base, or null before one is. */
-  base?: { name: string; scope: string } | null;
+  /** The deployed core, or null before one is. */
+  core?: { name: string; scope: string } | null;
 }
 
-/** GET /capabilities: what the deployed base offers. Only its base parts are read here; the rest are read as the server part. */
+/** GET /capabilities: what the deployed core offers. Only its core parts are read here; the rest are read as the server part. */
 export interface GsCapabilities {
   dns: { tlds: string[]; hosting: GsServer[]; resolvers: GsServer[] };
   cas: { hostname: string; name: string }[];
@@ -70,14 +70,14 @@ export interface GsBase {
   bgp: { total?: number | null; established?: number | null };
 }
 
-/** A base version GraySpace ships; one whose files fail to load lists its problems. */
+/** A core version GraySpace ships; one whose files fail to load lists its problems. */
 export interface GsBaseVersion {
   name: string;
   deployed: boolean;
   problems?: string[];
 }
 
-/** GET /api/grayspace/base/preflight: whether GraySpace's site can deploy a base version at a scope. */
+/** GET /api/grayspace/base/preflight: whether GraySpace's site can deploy a core version at a scope. */
 export interface GsPreflight {
   ready: boolean;
   version?: string | null;
@@ -104,7 +104,7 @@ export interface GsEnclaveSummary {
 export interface GraySpaceOffers {
   server?: GsServerInfo;
   capabilities?: GsCapabilities;
-  base?: GsBase;
+  core?: GsBase;
   versions?: GsBaseVersion[];
   attachmentPoints?: GsAttachmentPoint[];
   map?: { features: { id: string; properties: { kind: string; type?: string; state?: string } }[] };
@@ -112,7 +112,7 @@ export interface GraySpaceOffers {
   problems: Record<string, string>;
 }
 
-/** Where a site's edge, or an internet host, joins the base: an ISP, a location or an exact router. */
+/** Where a site's edge, or an internet host, joins the core: an ISP, a location or an exact router. */
 export interface GsAttach {
   isp?: string;
   location?: string;
@@ -156,7 +156,7 @@ export interface GsDnsRecord {
   ttl?: number;
 }
 
-/** A certificate a host serves, issued by a base CA. */
+/** A certificate a host serves, issued by a core CA. */
 export interface GsTls {
   host: string;
   names: string[];
@@ -277,7 +277,7 @@ export interface GsManifestHost {
   status?: string;
 }
 
-/** GET /api/grayspace/base/job: GraySpace's latest base job and its log; neither before the first. */
+/** GET /api/grayspace/base/job: GraySpace's latest core job and its log; neither before the first. */
 export interface BaseJobView {
   job?: GsJob | null;
   log?: string | null;

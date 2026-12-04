@@ -25,7 +25,7 @@ const newSpec = (): EnclaveSpec => ({ apiVersion: 'grayspace/v1', kind: 'Enclave
 
 const offers: GraySpaceOffers = {
   server: {
-    jobs: true, base_jobs: true, enclave_features: ['nat-site', 'internet-host'], management_subnet: '10.0.0.0/16', enclave_pool: '192.168.0.0/16',
+    jobs: true, core_jobs: true, enclave_features: ['nat-site', 'internet-host'], management_subnet: '10.0.0.0/16', enclave_pool: '192.168.0.0/16',
     images: [{ name: 'ubuntu-24.04-vm', type: 'vm', os_family: 'ubuntu', description: 'Ubuntu 24.04', cores: 2, memory: 2048, disk: 20 }],
     roles: [
       { name: 'web', description: 'nginx', os_families: ['ubuntu'] },
@@ -41,7 +41,7 @@ const offers: GraySpaceOffers = {
     cas: [{ hostname: 'ca-graytrust', name: 'GrayTrust' }],
     isps: [{ name: 'Lumen', asn: 3356, locations: ['Chicago'] }]
   },
-  base: { version: { name: 'grayspace/2026.10', scope: 'tier1' }, status: 'healthy', routers: { expected: 3, running: 3 }, bgp: { total: 4, established: 4 } },
+  core: { version: { name: 'grayspace/2026.10', scope: 'tier1' }, status: 'healthy', routers: { expected: 3, running: 3 }, bgp: { total: 4, established: 4 } },
   map: { features: [{ id: 'lum-chi:are-ash', properties: { kind: 'link', type: 'PEERS_WITH', state: 'up' } }] },
   enclaves: [],
   problems: { attachmentPoints: 'GraySpace refused it: Not Found' }
@@ -147,7 +147,7 @@ describe('GraySpacePageComponent', () => {
     const { root } = await render();
 
     expect(Array.from(root.querySelectorAll('section.decision h2')).map(h => h.textContent?.trim())).toEqual([
-      'Connection', 'Base', 'Enclave', 'Sites and Segments', 'Hosts', 'Role Settings', 'DNS and Certificates', 'Network Conditions', 'Deploy', 'Runs'
+      'Connection', 'Core', 'Enclave', 'Sites and Segments', 'Hosts', 'Role Settings', 'DNS and Certificates', 'Network Conditions', 'Deploy', 'Runs'
     ]);
     const sites = section(root, 'Sites and Segments').querySelector('.answers')!;
     expect(sites.textContent).toContain('IT Network: Corporate services');
@@ -164,9 +164,9 @@ describe('GraySpacePageComponent', () => {
     expect(map.target).toBe('_blank');
     const summary = root.querySelector('[data-testid="server-summary"]')!;
     expect(Array.from(summary.querySelectorAll('span')).map(s => s.textContent?.trim()))
-      .toEqual(['No base deployed', '1 image, 2 roles', 'Capacity unknown', 'Runs jobs']);
+      .toEqual(['No core deployed', '1 image, 2 roles', 'Capacity unknown', 'Runs jobs']);
     expect(section(root, 'Connection').textContent).toContain('192.168.0.0/16');
-    expect(section(root, 'Base').textContent).toContain('3 of 3 running');
+    expect(section(root, 'Core').textContent).toContain('3 of 3 running');
     expect(section(root, 'Hosts').textContent).toContain('ubuntu-24.04-vm');
     expect(section(root, 'Role Settings').textContent).toContain('client_url');
     expect(section(root, 'DNS and Certificates').textContent).toContain('GrayTrust');
@@ -174,8 +174,8 @@ describe('GraySpacePageComponent', () => {
     expect(section(root, 'Sites and Segments').textContent).toContain('GraySpace refused it: Not Found');
   });
 
-  it('with no base deployed, shows what the server has, and why DNS and certificates are missing', async () => {
-    const noBase = 'GraySpace refused it: The deployed base version is unknown or not a shipped version; name one with ?version=';
+  it('with no core deployed, shows what the server has, and why DNS and certificates are missing', async () => {
+    const noBase = 'GraySpace refused it: The deployed core version is unknown or not a shipped version; name one with ?version=';
     const { root } = await render(undefined, undefined, { server: offers.server, problems: { capabilities: noBase } });
 
     expect(section(root, 'Connection').textContent).toContain('192.168.0.0/16');
@@ -183,18 +183,18 @@ describe('GraySpacePageComponent', () => {
     expect(section(root, 'DNS and Certificates').textContent).toContain(noBase);
   });
 
-  it('sums up the connected GraySpace under the pill: its base, what it offers, capacity, and why it can’t run jobs', async () => {
-    const reason = 'The base’s SSH key (.ssh/terraform_key) is missing; deploy the base first';
+  it('sums up the connected GraySpace under the pill: its core, what it offers, capacity, and why it can’t run jobs', async () => {
+    const reason = 'The core’s SSH key (.ssh/terraform_key) is missing; deploy the core first';
     const server = {
       ...offers.server!, jobs: false, jobs_unavailable_reason: reason,
-      base: { name: 'grayspace/2026.10', scope: 'full' },
+      core: { name: 'grayspace/2026.10', scope: 'full' },
       capacity: { node: 'pve', cpus: 16, memory_free: 12 * 1024 ** 3, memory_total: 64 * 1024 ** 3 }
     };
     const { root } = await render(undefined, undefined, { ...offers, server });
 
     const spans = Array.from(root.querySelectorAll('[data-testid="server-summary"] span'));
     expect(spans.map(s => s.textContent?.trim())).toEqual([
-      'Base grayspace/2026.10 (full)', '1 image, 2 roles', expect.stringMatching(/^pve: 16 CPUs, 12(\.0)? GiB of 64(\.0)? GiB free$/)
+      'Core grayspace/2026.10 (full)', '1 image, 2 roles', expect.stringMatching(/^pve: 16 CPUs, 12(\.0)? GiB of 64(\.0)? GiB free$/)
     ]);
     expect(root.querySelector('[data-testid="jobs-reason"]')?.textContent?.trim()).toBe(`Can’t run jobs yet. ${reason}`);
     // Second line, straight under the connection, before the summary.
@@ -379,51 +379,51 @@ describe('GraySpacePageComponent', () => {
     expect(root.querySelector('.findings tr.is-error')?.textContent).toContain('hosts[0].image');
   });
 
-  it('lets an admin check a base version, deploy it once the check passes, and follow its job', async () => {
+  it('lets an admin check a core version, deploy it once the check passes, and follow its job', async () => {
     const versions = [{ name: 'grayspace/2026.10', deployed: true }, { name: 'grayspace/2026.11', deployed: false }];
     const { fixture, root, api } = await render(undefined, undefined, { ...offers, versions });
-    const base = section(root, 'Base');
-    expect(button(root, 'Deploy base').disabled).toBe(true);
+    const base = section(root, 'Core');
+    expect(button(root, 'Deploy core').disabled).toBe(true);
 
-    type(base.querySelector<HTMLSelectElement>('select[aria-label="Base version"]')!, 'grayspace/2026.11');
-    type(base.querySelector<HTMLSelectElement>('select[aria-label="Base scope"]')!, 'tier1');
+    type(base.querySelector<HTMLSelectElement>('select[aria-label="Core version"]')!, 'grayspace/2026.11');
+    type(base.querySelector<HTMLSelectElement>('select[aria-label="Core scope"]')!, 'tier1');
     button(root, 'Check').click();
     await fixture.whenStable();
 
     expect(api.getBasePreflight).toHaveBeenCalledWith('grayspace/2026.11', 'tier1');
     expect(base.textContent).toContain('Proxmox answers');
     api.followBase.mockReturnValue(of({ job: { id: 'job-b1', kind: 'deploy_base', state: 'running', stage: 'terraform' }, log: 'terraform apply\n' }));
-    button(root, 'Deploy base').click();
+    button(root, 'Deploy core').click();
     await fixture.whenStable();
 
     expect(api.baseAction).toHaveBeenCalledWith('deploy', 'grayspace/2026.11', 'tier1');
     expect(base.textContent).toContain('deploy_base job job-b1: running at terraform');
     expect(base.querySelector('.log')?.textContent).toContain('terraform apply');
-    expect(button(root, 'Configure base').disabled).toBe(true);
-    expect(button(root, 'Cancel base job').disabled).toBe(false);
+    expect(button(root, 'Configure core').disabled).toBe(true);
+    expect(button(root, 'Cancel core job').disabled).toBe(false);
   });
 
-  it('asks before destroying the base, and shows GraySpace’s refusal while instances are live', async () => {
+  it('asks before destroying the core, and shows GraySpace’s refusal while instances are live', async () => {
     const { fixture, root, api } = await render();
     const asked = vi.spyOn(window, 'confirm').mockReturnValue(true);
     api.destroyBase.mockReturnValue(throwError(() => new HttpErrorResponse({
       status: 409, error: { code: 'GRAYSPACE_REFUSED', message: 'GraySpace refused it: 2 slice instance(s) are live (harborbl, mer); destroy them first' }
     })));
 
-    button(root, 'Destroy base').click();
+    button(root, 'Destroy core').click();
     await fixture.whenStable();
 
     expect(asked).toHaveBeenCalled();
-    expect(section(root, 'Base').querySelector('.note')?.textContent).toContain('harborbl, mer');
+    expect(section(root, 'Core').querySelector('.note')?.textContent).toContain('harborbl, mer');
     asked.mockRestore();
   });
 
-  it('shows everyone the base, and leaves changing it to an admin', async () => {
+  it('shows everyone the core, and leaves changing it to an admin', async () => {
     const { root } = await render(undefined, { user: 'lee', admin: false });
-    const base = section(root, 'Base');
+    const base = section(root, 'Core');
 
     expect(base.textContent).toContain('3 of 3 running');
-    expect(base.textContent).toContain('An admin deploys, configures or destroys the base.');
+    expect(base.textContent).toContain('An admin deploys, configures or destroys the core.');
     expect(base.querySelector('button')).toBeNull();
   });
 
@@ -432,7 +432,7 @@ describe('GraySpacePageComponent', () => {
     const server = { ...offers.server!, images: [...offers.server!.images, alpine] };
     const nothing: GraySpaceOffers = {
       server, versions: [{ name: 'grayspace/2026.10', deployed: false }],
-      base: { version: null, status: 'not_deployed', routers: { expected: 0 }, bgp: {} }, problems: {}
+      core: { version: null, status: 'not_deployed', routers: { expected: 0 }, bgp: {} }, problems: {}
     };
     const ready: FollowView = {
       enclave: failedJob.enclave, instance: { id: 'cyberant', state: 'ready' },
@@ -440,7 +440,7 @@ describe('GraySpacePageComponent', () => {
     };
     const quick = (root: HTMLElement) => root.querySelector('.quick')?.textContent ?? '';
 
-    it('from nothing: checks and deploys the default base, drafts one site and host, and creates the instance', async () => {
+    it('from nothing: checks and deploys the default core, drafts one site and host, and creates the instance', async () => {
       const { root, api } = await render(undefined, undefined, nothing);
       api.getGraySpaceOffers.mockReturnValue(of({ ...offers, server }));
       api.followBase.mockReturnValue(of({ job: { id: 'job-b1', kind: 'deploy_base', state: 'succeeded', finished: '2026-11-06T21:00:00Z' } }));
@@ -458,7 +458,7 @@ describe('GraySpacePageComponent', () => {
       expect(quick(root)).toContain('instance cyberant is ready');
     });
 
-    it('with a base deployed, goes straight to the enclave and its instance', async () => {
+    it('with a core deployed, goes straight to the enclave and its instance', async () => {
       const { root, api } = await render();
       api.followEnclave.mockReturnValue(of(ready));
 
@@ -470,7 +470,7 @@ describe('GraySpacePageComponent', () => {
       expect(api.createInstance).toHaveBeenCalledWith(7, '', '');
     });
 
-    it('stops at a failed base deploy, says where, and creates nothing', async () => {
+    it('stops at a failed core deploy, says where, and creates nothing', async () => {
       const { root, api } = await render(undefined, undefined, nothing);
       api.followBase.mockReturnValue(of({
         job: { id: 'job-b1', kind: 'deploy_base', state: 'failed', stage: 'init', error: 'terraform init -input=false exited 2', finished: '2026-11-06T21:00:00Z' }
