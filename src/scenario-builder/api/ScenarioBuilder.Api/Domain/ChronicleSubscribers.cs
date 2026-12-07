@@ -9,10 +9,10 @@ namespace ScenarioBuilder.Api.Domain;
 public sealed record SubscriberDefinition(string Id, JsonObject Body);
 
 /// <summary>
-/// The downstream agents a scenario's Chronicle starts with, derived from what was published: a GHOSTS simulated user
-/// for each named persona, a Pandora newsroom for each news organization, and always the exercise control assistant.
-/// Each reads only its own view: a persona and a newsroom see what participants see plus what they're known to know
-/// (<c>knownBy</c>); the assistant sees everything exercise control does.
+/// The downstream agents a scenario's Chronicle starts with, derived from what was published: a Pandora newsroom for
+/// each news organization, and always the exercise control assistant. GHOSTS follows the records itself and assigns
+/// itself the events that are its NPCs', so no simulated user is registered for it. A newsroom sees what participants
+/// see plus what it is known to know (<c>knownBy</c>); the assistant sees everything exercise control does.
 /// </summary>
 public static partial class ChronicleSubscribers
 {
@@ -22,28 +22,7 @@ public static partial class ChronicleSubscribers
         var intent = (record["intent"] as JsonArray ?? []).OfType<JsonObject>().ToList();
         string? KnownEvent(string id) => intent.FirstOrDefault(i => (string?)i["kind"] == "plannedEvent"
             && (i["knownBy"] as JsonArray ?? []).Any(k => (string?)k == id))?["id"]?.GetValue<string>();
-        var unit = UnitName(doc);
         var subscribers = new List<SubscriberDefinition>();
-
-        foreach (var persona in world.Where(i => (string?)i["kind"] == "persona"))
-        {
-            var id = (string)persona["id"]!;
-            var slug = id.StartsWith("persona-") ? id["persona-".Length..] : id;
-            var name = (string?)persona["name"] ?? slug;
-            var role = (string?)persona["role"] ?? "a member of staff";
-            var item = new JsonObject
-            {
-                ["kind"] = "injectDelivery", ["id"] = $"ir-{slug}", ["at"] = "{{now}}",
-                ["to"] = new JsonArray(unit), ["note"] = "{{text}}", ["visibility"] = "participant"
-            };
-            if (KnownEvent(id) is { } plannedEvent)
-                item["plannedEventId"] = plannedEvent;
-            subscribers.Add(new($"ghosts-{slug}", Body("ghosts", $"GHOSTS · {name}", $"Simulated user: {role}", "participant", [id], ["world", "intent"], model,
-                "You are a GHOSTS simulated user on a cyber range. Stay fully in character as the persona described. You only know what is in your context. Never mention exercises, simulations or AI.",
-                $"Your persona and what you know:\n{{{{context}}}}\n\nYou are {name}. Write the message you send to {unit} at the start, about what you've noticed. 3 or 4 short sentences, plain, the way you'd really write it. Output only the message.",
-                200, "asRun", item, new JsonObject { ["app"] = "ghosts", ["actor"] = id, ["via"] = "agent" },
-                $"{name}'s first message, written in character from their own view.")));
-        }
 
         var newsService = world.FirstOrDefault(i => (string?)i["kind"] == "service" && (string?)i["serviceType"] == "News website");
         foreach (var org in world.Where(i => (string?)i["kind"] == "organization" && News().IsMatch((string?)i["name"] ?? "")))

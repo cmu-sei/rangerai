@@ -55,7 +55,7 @@ public sealed class ChronicleToken(IHttpClientFactory http, IOptions<ChronicleTo
             var settings = options.Value;
             var url = settings.TokenUrl
                 ?? (string.IsNullOrWhiteSpace(login.Value.Authority) ? null : login.Value.TokenUrlOrDefault)
-                ?? throw new InvalidOperationException("Set Chronicle:Token:TokenUrl, or Authorization:Authority, for Scenario Builder to sign in to Chronicle.");
+                ?? throw new InvalidOperationException("Set Chronicle:Token:TokenUrl, or Authorization:Authority, for Mission Control to sign in to Chronicle.");
             var response = await http.CreateClient(Client).PostAsync(url, new FormUrlEncodedContent(new Dictionary<string, string>
             {
                 ["grant_type"] = "client_credentials",
@@ -64,9 +64,9 @@ public sealed class ChronicleToken(IHttpClientFactory http, IOptions<ChronicleTo
             }), ct);
             if (!response.IsSuccessStatusCode)
                 throw new HttpRequestException(
-                    $"Keycloak refused Scenario Builder's sign-in to Chronicle as {settings.ClientId}: HTTP {(int)response.StatusCode} {await response.Content.ReadAsStringAsync(ct)}");
+                    $"Keycloak refused Mission Control's sign-in to Chronicle as {settings.ClientId}: HTTP {(int)response.StatusCode} {await response.Content.ReadAsStringAsync(ct)}");
             var body = await response.Content.ReadFromJsonAsync<TokenResponse>(ct)
-                ?? throw new HttpRequestException("Keycloak answered Scenario Builder's sign-in to Chronicle with no token.");
+                ?? throw new HttpRequestException("Keycloak answered Mission Control's sign-in to Chronicle with no token.");
             token = body.AccessToken;
             renew = DateTime.UtcNow.AddSeconds(Math.Max(body.ExpiresIn - 60, 0));
             return token;
