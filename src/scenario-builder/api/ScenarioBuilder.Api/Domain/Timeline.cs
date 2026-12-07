@@ -145,7 +145,6 @@ public static class Timeline
         var ordered = phases.SelectMany(p => p.Events).ToList();
         var counts = Count(ordered) with { Happened = ordered.Count(e => e.Happened == true), Remaining = ordered.Count(e => e.Happened != true) };
 
-        var visible = ChronicleRecordBuilder.ItemsOf(record).GroupBy(x => (string)x.Item["id"]!).ToDictionary(g => g.Key, g => g.Last().Item);
         var feed = history.Where(e => (string?)e["part"] == "asRun").Reverse()
             .Select(e => (Entry: e, Item: e["item"] as JsonObject ?? []))
             .Where(x => Rank((string?)x.Item["visibility"]) <= audience)

@@ -1,7 +1,8 @@
 import { ChangeDetectionStrategy, Component, DestroyRef, ElementRef, afterNextRender, computed, effect, inject, input, output, signal, untracked } from '@angular/core';
 import { TimelineEvent } from '../../../../core/models/builder.model';
 import { AssignmentView, TimelineEventView } from '../../../../core/models/execution.model';
-import { carrierName, offsetText } from '../../../../shared/execution/execution-labels';
+import { AssignmentComponent } from '../../../../shared/execution/assignment.component';
+import { offsetText } from '../../../../shared/execution/execution-labels';
 
 /** The editor's fields, as typed. */
 interface Draft {
@@ -26,6 +27,7 @@ const EMPTY: Draft = { title: '', phase: '', offset: '', channel: '', from: '', 
 @Component({
   selector: 'app-event-drawer',
   standalone: true,
+  imports: [AssignmentComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   host: { '(document:keydown.escape)': 'closed.emit()' },
   templateUrl: './event-drawer.component.html',
@@ -61,7 +63,6 @@ export class EventDrawerComponent {
   readonly confirmAssignment = output<{ event: TimelineEventView; assignment: AssignmentView }>();
 
   protected readonly draft = signal<Draft>(EMPTY);
-  protected readonly carrierName = carrierName;
   protected readonly offsetText = offsetText;
 
   protected readonly label = computed(() => {

@@ -45,27 +45,7 @@
       <section class="carry" aria-labelledby="carry-title">
         <h3 id="carry-title">Who carries it out</h3>
         @for (a of e.assignments; track a.id) {
-          <div class="assignment" [attr.data-state]="a.state">
-            <span class="sb-pill" [class.agent]="a.state !== 'confirmed'"><span class="sb-dot" [class.ok]="a.state === 'confirmed'" [class.warn]="a.state !== 'confirmed'"></span>{{ carrierName(a.by) }}</span>
-            @switch (a.state) {
-              @case ('confirmed') {
-                @if (a.by === 'excon') {
-                  <p>A person on the exercise control team delivers this event when its time comes.@if (a.how) { {{ a.how }} }</p>
-                } @else {
-                  <p>{{ carrierName(a.by) }} does this@if (a.how) { with: <strong>{{ a.how }}</strong>}, on the clock.</p>
-                }
-              }
-              @case ('proposed') {
-                <p>{{ carrierName(a.by) }} matched this event to: <strong>{{ a.how ?? a.reference ?? 'a way of its own' }}</strong>. It was matched from the event’s wording, so check it is right.</p>
-                @if (canControl() && !ended()) {
-                  <div class="end"><button class="sb-button primary" type="button" [disabled]="busy()" (click)="confirmAssignment.emit({ event: e, assignment: a })">Confirm</button></div>
-                }
-              }
-              @case ('needsApproval') {
-                <p>Nothing {{ carrierName(a.by) }} already has fits this event, so it drafted something new@if (a.how) {: <strong>{{ a.how }}</strong>}. A person approves it in {{ carrierName(a.by) }} before it can run.</p>
-              }
-            }
-          </div>
+          <app-assignment [assignment]="a" [canConfirm]="canControl() && !ended()" [busy]="busy()" [executing]="true" (confirmed)="confirmAssignment.emit({ event: e, assignment: a })" />
         } @empty {
           <p>No app has taken this event, so it waits for a person to do it by hand.</p>
         }
