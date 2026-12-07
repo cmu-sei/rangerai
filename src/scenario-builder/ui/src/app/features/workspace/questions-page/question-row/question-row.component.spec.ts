@@ -1,4 +1,5 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
+import { provideRouter } from '@angular/router';
 import { AnsweredView, AnswerValue, ScenarioTypeQuestion } from '../../../../core/models/builder.model';
 import { QuestionRowComponent } from './question-row.component';
 
@@ -140,5 +141,21 @@ describe('QuestionRowComponent', () => {
 
     expect(toggle.getAttribute('aria-expanded')).toBe('true');
     expect(el(fixture, '.why-text').textContent?.trim()).toBe('Sets vocabulary.');
+  });
+
+  it('shows the timeline with each event’s time, and hands its editing to the Timeline page', async () => {
+    TestBed.configureTestingModule({ providers: [provideRouter([{ path: 'scenarios/:id/questions', children: [] }])] });
+    const keyEvents: ScenarioTypeQuestion = { id: 'keyEvents', label: 'Key Events', text: 'What happens, and when?', why: 'The timeline.', answer: 'events', path: '/scenario/keyEvents' };
+    const { fixture, saved } = await render(keyEvents, answer({
+      id: 'keyEvents', value: [{ id: 'E1', title: 'Phishing email', offset: '00:05:00' }, 'Kickoff call']
+    }));
+
+    const items = Array.from((fixture.nativeElement as HTMLElement).querySelectorAll('.items.events li')).map(li => li.textContent?.replace(/\s+/g, ' ').trim());
+    expect(items).toEqual(['00:05Phishing email', 'Kickoff call']);
+    expect(el(fixture, 'button.edit')).toBeNull();
+    const link = el<HTMLAnchorElement>(fixture, 'a.timeline-link');
+    expect(link.textContent?.trim()).toBe('Open the timeline');
+    expect(link.getAttribute('href')).toContain('timeline');
+    expect(saved).toEqual([]);
   });
 });

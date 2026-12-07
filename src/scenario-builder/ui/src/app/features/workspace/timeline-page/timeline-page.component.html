@@ -1,0 +1,143 @@
+<section class="sheet">
+  <header class="head">
+    <div>
+      <h1>Timeline</h1>
+      <p class="sub">The events of the scenario, in order. Times count from the start of an execution. Choose an event to see or change it.</p>
+    </div>
+  </header>
+
+  @if (store.timelineError(); as e) {
+    <p class="error" role="alert">{{ e }}</p>
+  }
+  @if (store.timeline(); as timeline) {
+    @if (timeline.unavailable) {
+      <p class="note warn" role="status">Chronicle didn’t answer, so who carries out each event isn’t shown. {{ timeline.unavailable }}</p>
+    } @else if (!timeline.published && events().length) {
+      <p class="note" role="status">Apps see the events once the scenario is released. Until then nobody carries them out.</p>
+    }
+  }
+  @if (lockedWhy(); as why) {
+    <p class="note">{{ why }}</p>
+  }
+  @if (!structured() && question() && canChange()) {
+    <p class="note">This scenario’s type takes each event’s title only. A newer version of the type adds when, how and to whom.</p>
+  }
+
+  <div class="tl-tools">
+    <div class="sb-seg" role="group" aria-label="Carried out by">
+      <button type="button" [attr.aria-pressed]="by() === 'all'" (click)="by.set('all')">All<span class="c">{{ events().length }}</span></button>
+      @for (c of carriers(); track c.by) {
+        <button type="button" [attr.aria-pressed]="by() === c.by" (click)="by.set(c.by)">{{ carrierName(c.by) }}<span class="c">{{ c.count }}</span></button>
+      }
+    </div>
+    <input class="sb-field search" type="search" placeholder="Search events" aria-label="Search events" [value]="query()" (input)="query.set($any($event.target).value)" />
+    @if (canChange()) {
+      <div class="end">
+        <button class="sb-button primary" type="button" (click)="add()">
+          <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 3v10M3 8h10" /></svg>Add event
+        </button>
+      </div>
+    }
+  </div>
+
+  <div class="timeline">
+    <table aria-label="Timeline">
+      <thead>
+        <tr>
+          <th scope="col">#</th>
+          <th scope="col">When</th>
+          <th scope="col">Event</th>
+          <th scope="col" class="hide-narrow">How it arrives</th>
+          <th scope="col" class="hide-narrow">From</th>
+          <th scope="col" class="hide-narrow">To</th>
+          <th scope="col">Carried out by</th>
+          <th scope="col" class="hide-narrow">How</th>
+        </tr>
+      </thead>
+      <tbody>
+        @for (phase of phases(); track phase.number) {
+          @if (phase.rows.length) {
+            @if (phase.name || phases().length > 1) {
+              <tr class="phase">
+                <td colspan="8">
+                  <b>Phase {{ phase.number }}</b><strong>{{ phase.name ?? 'No phase' }}</strong>
+                  @if (phase.starts) { starts {{ phase.starts }} · }{{ phase.total }} event{{ phase.total === 1 ? '' : 's' }}
+                </td>
+              </tr>
+            }
+            @for (row of phase.rows; track row.event.id) {
+              <tr class="event" tabindex="0" [class.selected]="open() === row.event.id" [attr.data-id]="row.event.id"
+                (click)="choose(row.event)" (keydown)="keyed($event, row.event)">
+                <td class="num">{{ row.number }}</td>
+                <td class="when">{{ offsetText(row.event.offset) || '—' }}</td>
+                <td class="event-cell">
+                  <div class="ev-title">{{ row.event.title }}</div>
+                  <div class="ev-tags">
+                    <span class="sb-tag">{{ row.event.id }}</span>
+                    @for (o of row.event.objectiveIds; track o) { <span class="sb-tag obj">{{ o }}</span> }
+                    @if (row.event.inRecord === false && store.timeline()?.published) { <span class="sb-tag warn">Not released yet</span> }
+                  </div>
+                </td>
+                <td class="hide-narrow">{{ row.event.channel }}</td>
+                <td class="hide-narrow">{{ row.event.from }}</td>
+                <td class="hide-narrow">{{ row.event.to.join(', ') }}</td>
+                <td class="by">
+                  @for (a of row.event.assignments; track a.id) {
+                    <span class="sb-pill"><span class="sb-dot" [class.ok]="a.state === 'confirmed'" [class.warn]="a.state !== 'confirmed'"></span>{{ carrierName(a.by) }}</span>
+                  } @empty {
+                    <span class="sb-pill warn"><span class="sb-dot warn"></span>Nobody yet</span>
+                  }
+                </td>
+                <td class="hide-narrow how">
+                  @for (a of row.event.assignments; track a.id) {
+                    <div>
+                      {{ a.how ?? (a.by === 'excon' ? 'Delivered by a person' : '') }}
+                      @if (a.state === 'proposed') { <span class="sb-tag agent">Proposed, confirm it</span> }
+                      @if (a.state === 'needsApproval') { <span class="sb-tag agent">Needs approval</span> }
+                    </div>
+                  } @empty {
+                    <span class="muted">Waits for a person to do it by hand</span>
+                  }
+                </td>
+              </tr>
+            }
+          }
+        }
+        @if (!shown()) {
+          <tr class="none">
+            <td colspan="8">
+              @if (!store.timeline()) {
+                Reading the timeline…
+              } @else if (!events().length) {
+                No events yet.@if (canChange()) { Select Add event to add the first. }
+              } @else {
+                No matching events. Clear the search or choose “All”.
+              }
+            </td>
+          </tr>
+        }
+      </tbody>
+    </table>
+  </div>
+</section>
+
+@if (open()) {
+  <app-event-drawer
+    [event]="selected()"
+    [editing]="editing()"
+    [structured]="structured()"
+    [canChange]="canChange()"
+    [canAssign]="store.canEdit()"
+    [published]="!!store.timeline()?.published"
+    [busy]="busy()"
+    [phases]="phaseNames()"
+    [channels]="channels()"
+    [objectives]="store.facts()?.objectives ?? []"
+    (closed)="close()"
+    (edit)="editing.set(true)"
+    (cancelEdit)="selected() ? editing.set(false) : close()"
+    (saved)="save($event)"
+    (removed)="remove($event)"
+    (giveToExcon)="giveToExcon($event)"
+    (confirmAssignment)="confirmAssignment($event.event, $event.assignment)" />
+}

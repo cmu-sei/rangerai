@@ -1,0 +1,115 @@
+<div class="drawer-bg" (click)="backdrop($event)">
+  <aside class="drawer" role="dialog" aria-modal="true" aria-labelledby="drawer-title">
+    <header>
+      <div>
+        <span class="sb-label">{{ label() }}</span>
+        <h2 id="drawer-title">{{ editing() ? (event() ? 'Edit the event' : 'Add an event') : event()?.title }}</h2>
+      </div>
+      <button class="sb-button ghost close" type="button" aria-label="Close" (click)="closed.emit()">Close</button>
+    </header>
+
+    @if (editing()) {
+      <form class="body editor" id="event-form" (submit)="$event.preventDefault(); submit()">
+        <label class="full">Title<input class="sb-field" name="title" required maxlength="300" placeholder="For example, Phishing email reaches the billing clerk"
+          [value]="draft().title" (input)="set('title', $event)" /></label>
+        @if (structured()) {
+          <label>Phase<input class="sb-field" name="phase" list="event-phases" placeholder="For example, Break-in" [value]="draft().phase" (input)="set('phase', $event)" /></label>
+          <datalist id="event-phases">@for (p of phases(); track p) { <option [value]="p"></option> }</datalist>
+          <label>When, after the start<input class="sb-field mono" name="offset" placeholder="00:40, or 1h30m" [value]="draft().offset" (input)="set('offset', $event)" /></label>
+          <label>How it arrives<input class="sb-field" name="channel" list="event-channels" placeholder="Email, chat, phone…" [value]="draft().channel" (input)="set('channel', $event)" /></label>
+          <datalist id="event-channels">@for (c of channels(); track c) { <option [value]="c"></option> }</datalist>
+          <label>From<input class="sb-field" name="from" placeholder="Who sends it" [value]="draft().from" (input)="set('from', $event)" /></label>
+          <label class="full">To<input class="sb-field" name="to" placeholder="Who it reaches; separate several with commas" [value]="draft().to" (input)="set('to', $event)" /></label>
+          <label class="full">What happens<textarea class="sb-field" name="content" rows="3" [value]="draft().content" (input)="set('content', $event)"></textarea></label>
+          <label class="full">What we expect people to do<textarea class="sb-field" name="expectedResponse" rows="2" [value]="draft().expectedResponse" (input)="set('expectedResponse', $event)"></textarea></label>
+          @if (objectives().length) {
+            <fieldset class="full objectives">
+              <legend>Objectives it serves</legend>
+              @for (o of objectives(); track o.id) {
+                <label class="check">
+                  <input type="checkbox" [checked]="draft().objectiveIds.includes(o.id)" (change)="toggleObjective(o.id, $any($event.target).checked)" />
+                  <span class="sb-tag obj">{{ o.id }}</span> {{ o.text }}
+                </label>
+              }
+            </fieldset>
+          }
+        }
+      </form>
+    } @else if (event(); as e) {
+      <div class="body">
+        <dl>
+          <div><dt>Phase</dt><dd>{{ e.phase ?? 'None' }}</dd></div>
+          <div><dt>When</dt><dd class="mono">{{ e.offset ? offsetText(e.offset) + ' after the start' : 'Not set' }}</dd></div>
+          <div><dt>From</dt><dd>{{ e.from ?? '—' }}</dd></div>
+          <div><dt>To</dt><dd>{{ e.to.length ? e.to.join(', ') : '—' }}</dd></div>
+          <div><dt>How it arrives</dt><dd>{{ e.channel ?? '—' }}</dd></div>
+          <div>
+            <dt>Objectives</dt>
+            <dd>
+              @for (o of e.objectiveIds; track o) {
+                <div><span class="sb-tag obj">{{ o }}</span> {{ objectiveName(o) }}</div>
+              } @empty { — }
+            </dd>
+          </div>
+          <div class="full"><dt>What happens</dt><dd>{{ e.content ?? '—' }}</dd></div>
+          <div class="full"><dt>What we expect people to do</dt><dd>{{ e.expectedResponse ?? '—' }}</dd></div>
+        </dl>
+
+        <section class="carry" aria-labelledby="carry-title">
+          <h3 id="carry-title">Who carries it out</h3>
+          @for (a of e.assignments; track a.id) {
+            <div class="assignment" [attr.data-state]="a.state">
+              <span class="sb-pill" [class.agent]="a.state !== 'confirmed'"><span class="sb-dot" [class.ok]="a.state === 'confirmed'" [class.warn]="a.state !== 'confirmed'"></span>{{ carrierName(a.by) }}</span>
+              @switch (a.state) {
+                @case ('confirmed') {
+                  @if (a.by === 'excon') {
+                    <p>A person on the exercise control team delivers this event when its time comes.@if (a.how) { {{ a.how }} }</p>
+                  } @else {
+                    <p>{{ carrierName(a.by) }} will do this@if (a.how) { with: <strong>{{ a.how }}</strong>}.</p>
+                  }
+                }
+                @case ('proposed') {
+                  <p>{{ carrierName(a.by) }} matched this event to: <strong>{{ a.how ?? a.reference ?? 'a way of its own' }}</strong>. It was matched from the event’s wording, so check it is right.</p>
+                  @if (canAssign()) {
+                    <div class="end"><button class="sb-button primary" type="button" [disabled]="busy()" (click)="confirmAssignment.emit({ event: e, assignment: a })">Confirm</button></div>
+                  }
+                }
+                @case ('needsApproval') {
+                  <p>Nothing {{ carrierName(a.by) }} already has fits this event, so it drafted something new@if (a.how) {: <strong>{{ a.how }}</strong>}. A person approves it in {{ carrierName(a.by) }} before it can run.</p>
+                }
+              }
+            </div>
+          } @empty {
+            <p>No app has taken this event. If nobody does, it waits for a person to do it by hand during the execution.</p>
+          }
+          @if (canAssign() && !hasExcon()) {
+            @if (inRecord()) {
+              <div class="end">
+                <button class="sb-button" [class.primary]="!e.assignments.length" type="button" [disabled]="busy()" (click)="giveToExcon.emit(e)">Give it to exercise control</button>
+              </div>
+            } @else {
+              <p class="hint">Release the scenario first. Then apps, and exercise control, can take this event.</p>
+            }
+          }
+        </section>
+      </div>
+    }
+
+    <footer>
+      @if (editing()) {
+        @if (event(); as e) {
+          <button class="sb-button ghost remove" type="button" [disabled]="busy()" (click)="removed.emit(e)">Remove the event</button>
+        }
+        <span class="gap"></span>
+        <button class="sb-button ghost" type="button" (click)="cancelEdit.emit()">Cancel</button>
+        <button class="sb-button primary" type="submit" form="event-form" [disabled]="busy() || !draft().title.trim()">{{ event() ? 'Save' : 'Add event' }}</button>
+      } @else {
+        <span class="gap"></span>
+        <button class="sb-button ghost" type="button" (click)="closed.emit()">Close</button>
+        @if (canChange()) {
+          <button class="sb-button primary" type="button" (click)="edit.emit()">Edit event</button>
+        }
+      }
+    </footer>
+  </aside>
+</div>

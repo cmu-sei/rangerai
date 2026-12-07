@@ -219,3 +219,22 @@
     grid-column: 2 / 4;
   }
 }
+
+// The timeline: each event with its time, as its page shows it.
+.items.events {
+  flex-direction: column;
+  align-items: flex-start;
+}
+
+.items.events .when {
+  margin-right: 8px;
+  font-family: var(--sb-mono);
+  color: var(--sb-muted);
+}
+
+a.timeline-link {
+  display: inline-flex;
+  align-items: center;
+  white-space: nowrap;
+  text-decoration: none;
+}

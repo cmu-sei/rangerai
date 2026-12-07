@@ -1,0 +1,206 @@
+:host {
+  display: block;
+}
+
+// Wide, as every page but the home page is.
+.sheet {
+  max-width: 1400px;
+  margin: 20px auto 40px;
+  padding: 0 24px;
+  container-type: inline-size;
+}
+
+.head {
+  margin-bottom: 12px;
+
+  h1 {
+    font-size: var(--sb-title);
+  }
+
+  .sub {
+    margin: 4px 0 0;
+    color: var(--sb-muted);
+  }
+}
+
+.error {
+  color: var(--sb-error);
+}
+
+.note {
+  margin: 0 0 10px;
+  font-size: var(--sb-small);
+  color: var(--sb-muted);
+
+  &.warn {
+    color: var(--sb-attention);
+  }
+}
+
+.sb-button {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+
+  svg {
+    width: 14px;
+    height: 14px;
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 1.5;
+    stroke-linecap: round;
+  }
+}
+
+.tl-tools {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px 12px;
+  margin-bottom: 10px;
+
+  .search {
+    max-width: 260px;
+  }
+
+  .end {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin-left: auto;
+  }
+}
+
+.timeline {
+  border: 1px solid var(--sb-line);
+  border-radius: var(--sb-radius);
+  background: var(--sb-surface);
+  overflow: hidden;
+}
+
+table {
+  width: 100%;
+  border-collapse: collapse;
+}
+
+th {
+  padding: 8px 12px;
+  border-bottom: 1px solid var(--sb-line);
+  background: var(--sb-canvas);
+  font: 500 10px / 1.4 var(--sb-mono);
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--sb-muted);
+  text-align: left;
+  white-space: nowrap;
+}
+
+td {
+  padding: 10px 12px;
+  border-bottom: 1px solid var(--sb-line);
+  vertical-align: top;
+  font-size: var(--sb-small);
+  color: var(--sb-body);
+}
+
+tbody tr:last-child td {
+  border-bottom: 0;
+}
+
+tr.event {
+  cursor: pointer;
+
+  &:hover,
+  &.selected {
+    background: var(--sb-person-soft);
+  }
+
+  &.selected {
+    box-shadow: inset 3px 0 var(--sb-person);
+  }
+
+  &:focus-visible {
+    outline-offset: -2px;
+  }
+}
+
+td.num,
+td.when {
+  font-family: var(--sb-mono);
+  color: var(--sb-muted);
+  white-space: nowrap;
+}
+
+td.when {
+  color: var(--sb-ink);
+}
+
+td.event-cell {
+  min-width: 220px;
+}
+
+td.by {
+  .sb-pill {
+    margin: 0 4px 4px 0;
+  }
+}
+
+.how {
+  div + div {
+    margin-top: 4px;
+  }
+
+  .sb-tag {
+    margin-left: 4px;
+  }
+}
+
+.muted {
+  color: var(--sb-muted);
+}
+
+.ev-title {
+  font-size: var(--sb-text);
+  font-weight: 600;
+  color: var(--sb-person);
+}
+
+.ev-tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+  margin-top: 4px;
+}
+
+tr.phase td {
+  padding: 9px 12px;
+  background: var(--sb-raised);
+  font-size: var(--sb-text);
+  color: var(--sb-muted);
+
+  b {
+    margin-right: 10px;
+    font: 500 10px / 1 var(--sb-mono);
+    letter-spacing: 0.14em;
+    text-transform: uppercase;
+    color: var(--sb-person);
+  }
+
+  strong {
+    margin-right: 12px;
+    font-weight: 600;
+    color: var(--sb-ink);
+  }
+}
+
+tr.none td {
+  padding: 20px 12px;
+  color: var(--sb-muted);
+}
+
+// The page sits between the rail and the assistant: its own width decides which columns fit.
+@container (max-width: 860px) {
+  .hide-narrow {
+    display: none;
+  }
+}

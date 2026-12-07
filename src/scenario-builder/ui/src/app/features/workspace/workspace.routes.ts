@@ -1,6 +1,11 @@
 import { Routes } from '@angular/router';
 
 export const WORKSPACE_ROUTES: Routes = [
+  // An execution's own page, outside the scenario's workspace.
+  {
+    path: 'executions/:executionId',
+    loadComponent: () => import('../execution/execution-page.component').then(m => m.ExecutionPageComponent)
+  },
   {
     path: '',
     loadComponent: () => import('./scenario-shell/scenario-shell.component').then(m => m.ScenarioShellComponent),
@@ -13,6 +18,10 @@ export const WORKSPACE_ROUTES: Routes = [
       {
         path: 'questions',
         loadComponent: () => import('./questions-page/questions-page.component').then(m => m.QuestionsPageComponent)
+      },
+      {
+        path: 'timeline',
+        loadComponent: () => import('./timeline-page/timeline-page.component').then(m => m.TimelinePageComponent)
       },
       {
         path: 'summary',
@@ -41,6 +50,10 @@ export const WORKSPACE_ROUTES: Routes = [
       {
         path: 'members',
         loadComponent: () => import('./members-page/members-page.component').then(m => m.MembersPageComponent)
+      },
+      {
+        path: 'executions',
+        loadComponent: () => import('./executions-page/executions-page.component').then(m => m.ExecutionsPageComponent)
       },
       { path: 'json', redirectTo: 'finish' }
     ]

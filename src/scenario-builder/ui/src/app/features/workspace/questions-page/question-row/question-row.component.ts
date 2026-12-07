@@ -1,18 +1,21 @@
 import { ChangeDetectionStrategy, Component, computed, input, output, signal } from '@angular/core';
 import { DatePipe } from '@angular/common';
+import { RouterLink } from '@angular/router';
 import { AnsweredView, AnswerValue, ScenarioTypeQuestion } from '../../../../core/models/builder.model';
+import { eventsOf, itemText, offsetText } from '../../../../shared/execution/execution-labels';
 import { spaced } from '../../../../shared/labels/question-label';
 import { TermTextComponent } from '../../../../shared/help/term-text/term-text.component';
 
 /**
  * One design question as a ledger row: its short label and full text, its answer, and who gave it.
  * The mark in the margin is the provenance: filled cobalt for stated, violet for proposed by the
- * agent, a hollow ring for open. Editing opens in place, with the recommended answer one click away.
+ * agent, a hollow ring for open. Editing opens in place, with the recommended answer one click away. The timeline (an
+ * events answer) is shown here and edited on the Timeline page, so there is one place its events change.
  */
 @Component({
   selector: 'app-question-row',
   standalone: true,
-  imports: [DatePipe, TermTextComponent],
+  imports: [DatePipe, RouterLink, TermTextComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './question-row.component.html',
   styleUrls: ['./question-row.component.scss']
@@ -40,13 +43,17 @@ export class QuestionRowComponent {
 
   protected readonly shown = computed(() => {
     const value = this.answer()?.value;
-    return Array.isArray(value) ? value : value === undefined ? [] : [value];
+    return (Array.isArray(value) ? value : value === undefined ? [] : [value]).map(itemText);
   });
+
+  /** The timeline's events, each with its time: its own page edits them. */
+  protected readonly events = computed(() => this.question().answer === 'events' ? eventsOf(this.answer()?.value) : []);
+  protected readonly offsetText = offsetText;
 
   protected edit(): void {
     const value = this.answer()?.value;
     const options = this.question().options ?? [];
-    this.draft.set(Array.isArray(value) ? value.join('\n') : value ?? (this.question().answer === 'choice' ? options[0] ?? '' : ''));
+    this.draft.set(Array.isArray(value) ? value.map(itemText).join('\n') : value ?? (this.question().answer === 'choice' ? options[0] ?? '' : ''));
     this.editing.set(true);
   }
 

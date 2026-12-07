@@ -1,0 +1,57 @@
+<header class="page-head">
+  <div class="text">
+    <span class="sb-label">{{ label() }}</span>
+    <h1>{{ store.name() ?? '…' }}</h1>
+  </div>
+  <div class="end">
+    @if (underway(); as running) {
+      <a class="sb-button" [routerLink]="['/scenarios', store.scenarioId(), 'executions', running.id]">Open the running execution</a>
+    }
+    @if (store.canOwn() && store.facts(); as facts) {
+      @if (!facts.release || facts.release.changedSince) {
+        <button class="sb-button" [class.primary]="!facts.release" type="button" data-testid="release" [disabled]="releasing()" (click)="release()">
+          {{ releasing() ? 'Releasing…' : facts.release ? 'Release again' : 'Release' }}
+        </button>
+      }
+    }
+    @if (ready() && store.canDeploy()) {
+      <button class="sb-button primary" type="button" data-testid="execute" (click)="executing.set(true)">
+        <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M5 3l8 5-8 5z" /></svg>Execute
+      </button>
+    }
+  </div>
+</header>
+
+<dl class="facts-row" aria-label="About this scenario">
+  <div>
+    <dt>Status</dt>
+    <dd>
+      @if (ready()) { <span class="sb-pill info">Ready to execute</span> } @else { <span class="sb-pill">Building</span> }
+    </dd>
+  </div>
+  <div>
+    <dt>Version</dt>
+    <dd>
+      @if (store.facts()?.release; as release) {
+        {{ release.version }}, released {{ release.released | date: 'MMM d' }}@if (release.changedSince) {<span class="changed">{{ ' · changed since' }}</span>}
+      } @else {
+        Not released yet
+      }
+    </dd>
+  </div>
+  @if (owners().length) {
+    <div><dt>{{ owners().length === 1 ? 'Owner' : 'Owners' }}</dt><dd>{{ owners().join(', ') }}</dd></div>
+  }
+  <div>
+    <dt>Network</dt>
+    <dd>{{ store.scenarioType()?.topology ? 'Built for each execution' : 'None needed' }}</dd>
+  </div>
+  @if (timelineText(); as text) {
+    <div><dt>Timeline</dt><dd><a routerLink="timeline">{{ text }}</a></dd></div>
+  }
+  <div><dt>Executions</dt><dd><a routerLink="executions">{{ executionsText() }}</a></dd></div>
+</dl>
+
+@if (executing() && target(); as t) {
+  <app-execute-dialog [scenario]="t" (closed)="executing.set(false)" (created)="executed()" />
+}
