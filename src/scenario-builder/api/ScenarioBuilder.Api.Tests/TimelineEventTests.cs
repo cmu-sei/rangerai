@@ -85,6 +85,7 @@ public class TimelineEventTests
     [InlineData("""[{"title":"A","offset":"soon"}]""", "offset")]
     [InlineData("""[{"title":"A","colour":"red"}]""", "colour")]
     [InlineData("""[{"id":"E1","title":"A"},{"id":"E1","title":"B"}]""", "twice")]
+    [InlineData("""[{"id":"E_1","title":"A"},{"id":"E-1","title":"B"}]""", "differ only in punctuation")]
     [InlineData("""[{"phase":"Opening"}]""", "no title")]
     [InlineData("""[""]""", "empty")]
     [InlineData("""[{"title":"A","to":[1]}]""", "to")]
@@ -110,6 +111,7 @@ public class TimelineEventTests
     [InlineData("90m", "01:30:00")]
     [InlineData("1h30m", "01:30:00")]
     [InlineData("1.02:00:00", "1.02:00:00")]
+    [InlineData("1d 02:00", "1.02:00:00")]
     public void Offsets_are_written_as_Chronicle_writes_them(string given, string written)
     {
         Assert.Equal(written, TimelineEvents.Offset(given, out var invalid));
@@ -147,9 +149,34 @@ public class TimelineEventTests
 
         // Reordering publishes no new events: their ids, and so their planned events', are the same.
         var entries = chronicle.Entries("harbor-blackout").Count;
-        (await Put(owner, id, "keyEvents", new { value = new object[] { "The press calls", Phish } })).EnsureSuccessStatusCode();
+        (await Put(owner, id, "keyEvents", new { value = new object[] { "The press calls", Phish, new { title = "A call from the regulator", from = "The regulator", to = new[] { "Legal" } } } })).EnsureSuccessStatusCode();
         (await owner.PostAsync($"/api/scenarios/{id}/chronicle", null)).EnsureSuccessStatusCode();
-        Assert.DoesNotContain(chronicle.Entries("harbor-blackout").Skip(entries), e => (string)e["op"]! == "add" && (string)e["kind"]! == "plannedEvent");
+        Assert.DoesNotContain(chronicle.Entries("harbor-blackout").Skip(entries), e => (string)e["op"]! == "add" && (string)e["itemId"]! is "pe-e1" or "pe-e2");
+
+        // A sender and recipients alone are an inject too: who it is from and to reaches the record.
+        var regulator = chronicle.Item("harbor-blackout", "pe-e3")["inject"]!;
+        Assert.Equal(("other", "The regulator", "Legal", "A call from the regulator"),
+            ((string)regulator["channel"]!, (string)regulator["from"]!, (string)regulator["to"]![0]!, (string)regulator["content"]!));
+    }
+
+    [Fact]
+    public void Events_that_come_to_the_same_planned_event_are_numbered_in_the_timeline_as_they_are_in_the_record()
+    {
+        // A list question from before events had ids names each planned event by its text.
+        var type = ScenarioTypeOf(TabletopType);
+        var question = type.AllQuestions.First(q => q.Answer == AnswerType.Events) with { Answer = AnswerType.List, IdPrefix = null };
+        var legacy = type with { Stages = [.. type.Stages.Select(s => s with { Questions = [.. s.Questions.Select(q => q.Id == question.Id ? question : q)] })] };
+        var decision = new Decision { QuestionId = question.Id, Value = """["Status update","Status update"]""" };
+        var record = JsonNode.Parse("""
+            {"intent":[{"kind":"plannedEvent","id":"pe-status-update"},{"kind":"plannedEvent","id":"pe-status-update-2"}],
+             "asBuilt":[{"kind":"assignment","id":"as-excon-pe-status-update-2","of":"pe-status-update-2","by":"excon","state":"confirmed"}]}
+            """)!.AsObject();
+
+        var events = Timeline.ForScenario(legacy, [decision], record, 2).Phases.SelectMany(p => p.Events).ToList();
+
+        Assert.Equal(["pe-status-update", "pe-status-update-2"], events.Select(e => e.PlannedEventId));
+        Assert.Empty(events[0].Assignments);
+        Assert.Equal("excon", events[1].Assignments.Single().By);
     }
 
     [Fact]

@@ -89,9 +89,14 @@ public static class Timeline
         var legacy = question.Answer == AnswerType.List && question.IdPrefix is null;   // plain strings: the record names each by its text
         var inRecord = (record?["intent"] as JsonArray ?? []).OfType<JsonObject>().Where(i => (string?)i["kind"] == "plannedEvent").Select(i => (string)i["id"]!).ToHashSet();
         var assignments = Assignments(record, audience);
+        var named = new HashSet<string>();
         var events = TimelineEvents.Read(value, question.IdPrefix).Select(e =>
         {
-            var plannedEventId = ChronicleRecordBuilder.PlannedEventId(legacy ? e.Title : e.Id);
+            // As the record builder names them: the second event that comes to an id already used is -2, the third -3.
+            var stem = ChronicleRecordBuilder.PlannedEventId(legacy ? e.Title : e.Id);
+            var plannedEventId = stem;
+            for (var n = 2; !named.Add(plannedEventId); n++)
+                plannedEventId = $"{stem}-{n}";
             return new TimelineEventView(0, e.Id, plannedEventId, e.Title, e.Phase, e.Offset, e.Channel, e.From, e.To, e.Content, e.ExpectedResponse,
                 e.ObjectiveIds, visibility, [.. assignments[plannedEventId]]) { InRecord = inRecord.Contains(plannedEventId) };
         }).ToList();

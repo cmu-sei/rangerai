@@ -182,15 +182,15 @@ public static partial class ChronicleRecordBuilder
 
     /// <summary>
     /// A timeline event's fields as a plannedEvent's: title, phase, offset, objectiveIds (as the record's objective ids,
-    /// those it has), expectedResponse, an inject when it has a channel or content (channel "other" and the title as
-    /// content when either is missing), the planned event before it when given, and knownBy: the organizations and
+    /// those it has), expectedResponse, an inject when it has a channel, content, a sender or recipients (channel "other"
+    /// and the title as content when either is missing), the planned event before it when given, and knownBy: the organizations and
     /// personas its words name.
     /// </summary>
     public static (string Key, JsonNode? Value)[] PlannedEventFields(TimelineEvent e, string visibility, Func<string, string?> objectiveId,
         IReadOnlyList<(string Name, string Id)> knowers, string? after)
     {
         JsonObject? inject = null;
-        if (e.Channel is not null || e.Content is not null)
+        if (e.Channel is not null || e.Content is not null || e.From is not null || e.To.Count > 0)
         {
             inject = new JsonObject { ["channel"] = e.Channel ?? "other" };
             if (e.From is not null)
