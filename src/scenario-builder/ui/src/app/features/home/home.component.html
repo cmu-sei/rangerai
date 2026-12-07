@@ -71,8 +71,10 @@
                     <li><span class="sb-dot ok"></span>{{ carrierName(by, true) }}</li>
                   }
                 </ul>
-              } @else {
+              } @else if (e.progress) {
                 <p class="note">Nobody has taken an event yet. Events wait for a person to do them by hand.</p>
+              } @else {
+                <p class="note">Not known just now.</p>
               }
             </div>
           </div>

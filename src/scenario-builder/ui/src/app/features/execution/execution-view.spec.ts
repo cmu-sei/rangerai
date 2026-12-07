@@ -1,5 +1,5 @@
 import { FeedItem, TimelineEventView } from '../../core/models/execution.model';
-import { clockAt, feedSource, feedText, feedTitle, nowIndex, objectiveLabel, resultOf } from './execution-view';
+import { clockAt, feedSource, feedText, feedTime, feedTitle, nowIndex, objectiveLabel, resultOf } from './execution-view';
 
 const event = (id: string, offset: string | undefined, extra: Partial<TimelineEventView> = {}): TimelineEventView => ({
   number: 1, id, plannedEventId: id, title: id, offset, to: [], objectiveIds: [], visibility: 'excon',
@@ -54,6 +54,13 @@ describe('execution view', () => {
     expect(clockAt('2026-12-07T09:45:30Z', feed)).toBe(2130);
     expect(clockAt('2026-12-07T08:59:00Z', feed)).toBeNull();
     expect(clockAt('2026-12-07T09:10:00Z', [])).toBeNull();
+  });
+
+  it('takes a report’s time on the clock from the API, so a long feed without its start still says it', () => {
+    const report: FeedItem = { sequence: 300, at: '2026-12-07T10:40:00Z', kind: 'observation', op: 'add', itemId: 'ob-1', visibility: 'participant', clockSeconds: 1200 };
+
+    expect(feedTime(report, [])).toBe('00:20:00');
+    expect(feedTime({ ...report, clockSeconds: undefined }, [milestone('ms-start', '2026-12-07T10:30:00Z')])).toBe('00:10:00');
   });
 
   it('says what each report is and who made it', () => {

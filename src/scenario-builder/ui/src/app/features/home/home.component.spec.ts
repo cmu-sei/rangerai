@@ -181,6 +181,27 @@ describe('HomeComponent', () => {
     expect(Array.from(card.querySelectorAll('.owners li')).map(li => li.textContent?.trim())).toEqual(['GHOSTS simulated users', 'Exercise control']);
   });
 
+  it('reads the executions again while one is under way, so what others did shows, and says when progress isn’t known', async () => {
+    vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval', 'Date'] });
+    try {
+      const { fixture, api, root } = await render(admin, [{ ...december, progress: undefined }, dry]);
+      expect(Array.from(root.querySelectorAll('.run .note')).map(n => n.textContent?.trim())).toContain('Not known just now.');
+      expect(root.querySelector('.run')?.textContent).not.toContain('Nobody has taken an event yet');
+
+      // Someone else ended it meanwhile.
+      api.getAllExecutions.mockReturnValue(of([{ ...december, status: 'ended', clock: clock('ended', 4400) } as ExecutionView, dry]));
+      vi.advanceTimersByTime(16_000);
+      fixture.detectChanges();
+
+      expect(api.getAllExecutions).toHaveBeenCalledTimes(2);
+      expect(root.querySelectorAll('.run').length).toBe(0);
+      vi.advanceTimersByTime(60_000);   // nothing under way: no more reading
+      expect(api.getAllExecutions).toHaveBeenCalledTimes(2);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it('pauses a running execution from its card', async () => {
     const { api, root } = await render();
 

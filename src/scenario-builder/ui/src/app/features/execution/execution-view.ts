@@ -106,9 +106,12 @@ export function clockAt(at: string | undefined, feed: FeedItem[]): number | null
   return total / 1000;
 }
 
-/** A feed entry's time: on the clock when it can say, otherwise the time of day. */
+/**
+ * A feed entry's time: on the clock when it can say, otherwise the time of day. The API says it from every clock move
+ * in the record; the feed's own milestones are the fallback, and can't say once a long feed no longer holds the start.
+ */
 export function feedTime(item: FeedItem, feed: FeedItem[]): string {
-  const on = clockAt(item.at, feed);
+  const on = item.clockSeconds ?? clockAt(item.at, feed);
   if (on !== null) {
     return clockText(on);
   }
