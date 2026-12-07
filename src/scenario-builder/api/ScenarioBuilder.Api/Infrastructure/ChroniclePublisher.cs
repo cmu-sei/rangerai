@@ -11,7 +11,9 @@ public sealed record PublishResult(string ChronicleId, int Entries, int World, i
 /// <summary>
 /// Publishes a scenario's World and Intent to its Chronicle, whose id is the scenario's slug. The first publish
 /// creates the record with its whole history; after that only what changed is published: an add for each new item,
-/// a revise (naming the entry it replaces) for each changed one. Nothing is retracted.
+/// a revise (naming the entry it replaces) for each changed one. A planned event Mission Control published that is no
+/// longer on the timeline is retracted, with every assignment of it, so the next execution doesn't carry it out. Nothing
+/// else is retracted.
 /// </summary>
 public sealed class ChroniclePublisher(ChronicleClient chronicle)
 {
@@ -38,6 +40,12 @@ public sealed class ChroniclePublisher(ChronicleClient chronicle)
                 latest[itemId] = entryId;
 
         var published = 0;
+        var app = new JsonObject { ["app"] = ChronicleClient.App, ["via"] = "app" };
+        foreach (var retract in Removed(existing, record, latest, chronicleId, app))
+        {
+            await chronicle.Append(chronicleId, retract, ct);
+            published++;
+        }
         foreach (var built in record["history"]!.AsArray().OfType<JsonObject>())
         {
             var item = built["item"]!.AsObject();
@@ -57,6 +65,35 @@ public sealed class ChroniclePublisher(ChronicleClient chronicle)
         }
         await chronicle.SetMembers(chronicleId, Rungs(members), ct);
         return Result(await chronicle.Get(chronicleId, ct) ?? existing, published, await Register(record, doc, ct));
+    }
+
+    /// <summary>
+    /// Retracts for the planned events taken off the timeline: each one Mission Control wrote last that the new build
+    /// doesn't have, and before it each assignment of it, by whichever app or person, since an assignment of an event that
+    /// isn't there would leave the record unable to seed an execution.
+    /// </summary>
+    private static List<JsonObject> Removed(JsonObject existing, JsonObject built, Dictionary<string, string> latest, string chronicleId, JsonObject author)
+    {
+        var keep = built["history"]!.AsArray().OfType<JsonObject>().Select(e => (string?)e["itemId"]).OfType<string>().ToHashSet();
+        var wroteLast = new Dictionary<string, string?>();
+        foreach (var e in (existing["history"] as JsonArray ?? []).OfType<JsonObject>())
+            if ((string?)e["itemId"] is { } itemId)
+                wroteLast[itemId] = (string?)e["author"]?["app"];
+        var gone = (existing["intent"] as JsonArray ?? []).OfType<JsonObject>()
+            .Where(i => (string?)i["kind"] == "plannedEvent" && (string?)i["id"] is { } id && !keep.Contains(id) && wroteLast.GetValueOrDefault(id) == ChronicleClient.App)
+            .Select(i => (Id: (string)i["id"]!, Title: (string?)i["title"]))
+            .ToList();
+        var now = DateTime.UtcNow;
+        var retracts = new List<JsonObject>();
+        foreach (var (id, title) in gone)
+        {
+            foreach (var assignment in (existing["asBuilt"] as JsonArray ?? []).OfType<JsonObject>().Where(a => (string?)a["kind"] == "assignment" && (string?)a["of"] == id))
+                retracts.Add(ChronicleRecordBuilder.Retract(chronicleId, "asBuilt", "assignment", (string)assignment["id"]!, latest.GetValueOrDefault((string)assignment["id"]!), now,
+                    author.DeepClone().AsObject(), $"The event it carries out, {title ?? id}, is no longer on the timeline."));
+            retracts.Add(ChronicleRecordBuilder.Retract(chronicleId, "intent", "plannedEvent", id, latest.GetValueOrDefault(id), now, author.DeepClone().AsObject(),
+                $"Taken off the timeline: {title ?? id}."));
+        }
+        return retracts;
     }
 
     /// <summary>

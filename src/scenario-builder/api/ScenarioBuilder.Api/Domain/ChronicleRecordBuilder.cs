@@ -267,6 +267,27 @@ public static partial class ChronicleRecordBuilder
         return entry;
     }
 
+    /// <summary>An entry that withdraws an item from the record: it names the item and the entry that last wrote it, and carries no item.</summary>
+    public static JsonObject Retract(string chronicleId, string part, string kind, string itemId, string? revises, DateTime at, JsonObject author, string? reason)
+    {
+        var entry = new JsonObject
+        {
+            ["id"] = Guid.CreateVersion7(new DateTimeOffset(at.ToUniversalTime())).ToString(),
+            ["chronicleId"] = chronicleId,
+            ["recordedAt"] = at.ToUniversalTime().ToString("O"),
+            ["part"] = part,
+            ["kind"] = kind,
+            ["op"] = "retract",
+            ["itemId"] = itemId,
+            ["author"] = author
+        };
+        if (revises is not null)
+            entry["revises"] = revises;
+        if (!string.IsNullOrWhiteSpace(reason))
+            entry["reason"] = reason;
+        return entry;
+    }
+
     /// <summary>The record's items by id, with the part each is in.</summary>
     public static IEnumerable<(string Part, JsonObject Item)> ItemsOf(JsonObject record) =>
         new[] { "world", "intent", "asBuilt", "asRun", "lessons" }

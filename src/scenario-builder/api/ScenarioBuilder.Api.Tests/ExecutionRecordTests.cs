@@ -516,4 +516,33 @@ public partial class ExecutionTests
         (await Clock(client, id, execution, "pause")).EnsureSuccessStatusCode();
         Assert.Single(chronicle.Entries("harbor-blackout-x1"), e => (string)e["itemId"]! == "ms-pause-1");
     }
+    [Fact]
+    public async Task An_event_taken_off_the_timeline_leaves_the_record_with_its_assignments_at_the_next_release()
+    {
+        using var factory = new ApiFactory();
+        var chronicle = new FakeChronicle();
+        using var app = With(factory, new FakeServer(), chronicle: chronicle);
+        var (client, id) = await WithEvents(factory, app);
+        chronicle.Publish("harbor-blackout", "asBuilt", JsonNode.Parse("""
+            {"kind":"assignment","id":"as-ghosts-pe-e3","of":"pe-e3","by":"ghosts","how":"Drop a file workflow","state":"confirmed","visibility":"excon"}
+            """)!.AsObject(), "ghosts");
+        (await client.PostAsJsonAsync($"/api/scenarios/{id}/timeline/pe-e3/excon", new { })).EnsureSuccessStatusCode();
+
+        // The ransom note (E3) comes off the timeline; the others keep their ids by their titles.
+        (await Put(client, id, "keyEvents", new { value = Events.Take(2).ToArray() })).EnsureSuccessStatusCode();
+        var released = await Body(await client.PostAsync($"/api/scenarios/{id}/release", null));
+
+        Assert.Equal(2, (int)released["version"]!);
+        Assert.False(chronicle.Has("harbor-blackout", "pe-e3"));
+        Assert.False(chronicle.Has("harbor-blackout", "as-ghosts-pe-e3"));
+        Assert.False(chronicle.Has("harbor-blackout", "as-excon-pe-e3"));
+        Assert.True(chronicle.Has("harbor-blackout", "pe-e1"));
+        var retracts = chronicle.Entries("harbor-blackout").Where(e => (string)e["op"]! == "retract").ToList();
+        Assert.Equal(["as-ghosts-pe-e3", "as-excon-pe-e3", "pe-e3"], retracts.Select(e => (string)e["itemId"]!));
+        Assert.All(retracts, e => Assert.Null(e["item"]));
+        Assert.All(retracts, e => Assert.NotNull(e["revises"]));
+
+        var execution = (int)(await Execute(client, id, HttpStatusCode.Created))["id"]!;
+        Assert.Equal(["pe-e1", "pe-e2"], EventsOf(await TimelineOf(client, id, execution)).Select(e => (string)e["plannedEventId"]!).Order());
+    }
 }

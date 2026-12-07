@@ -55,6 +55,13 @@ public sealed class FakeChronicle : HttpMessageHandler
                 history.Add(body.DeepClone());
                 target[(string)body["part"]!] ??= new JsonArray();
                 var part = target[(string)body["part"]!]!.AsArray();
+                if ((string?)body["op"] == "retract")
+                {
+                    if (part.FirstOrDefault(x => (string?)x!["id"] == (string?)body["itemId"]) is not { } withdrawn)
+                        return Json("""{"code":"UNKNOWN_ITEM"}""", HttpStatusCode.UnprocessableEntity);
+                    part.Remove(withdrawn);
+                    return Json(body.ToJsonString(), HttpStatusCode.Created);
+                }
                 var item = body["item"]!.AsObject();
                 var at = part.Select((x, i) => (x, i)).FirstOrDefault(p => (string?)p.x!["id"] == (string?)item["id"]).i;
                 if (part.Any(x => (string?)x!["id"] == (string?)item["id"]))
