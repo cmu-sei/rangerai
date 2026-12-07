@@ -160,4 +160,18 @@ public partial class ExecutionTests
         Assert.DoesNotContain(feed, f => (string)f!["kind"]! == "milestone");
         Assert.All(feed, f => Assert.Equal(20 * 60, (double)f!["clockSeconds"]!));
     }
+
+    [Theory]
+    [InlineData("09:10:00", 600.0)]      // running since the start
+    [InlineData("09:35:00", 1800.0)]     // paused at 09:30: the clock stands
+    [InlineData("09:45:30", 2130.0)]     // resumed at 09:40
+    [InlineData("08:59:00", null)]       // before the start
+    public void The_time_on_the_clock_leaves_out_the_pauses(string at, double? seconds)
+    {
+        static DateTime On(string time) => DateTime.Parse($"2026-12-07T{time}Z").ToUniversalTime();
+        (string, DateTime)[] moves = [("start", On("09:00:00")), ("pause", On("09:30:00")), ("resume", On("09:40:00"))];
+
+        Assert.Equal(seconds, Timeline.ClockAt(On(at), moves));
+        Assert.Null(Timeline.ClockAt(On(at), []));
+    }
 }

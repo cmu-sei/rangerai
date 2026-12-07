@@ -1,4 +1,6 @@
 import { signal } from '@angular/core';
+import { CdkTrapFocus } from '@angular/cdk/a11y';
+import { By } from '@angular/platform-browser';
 import { MatSnackBar } from '@angular/material/snack-bar';
 import { TestBed } from '@angular/core/testing';
 import { of } from 'rxjs';
@@ -247,13 +249,14 @@ describe('TimelinePageComponent', () => {
     expect(said).toHaveBeenCalledWith(expect.stringContaining('only event'), 'Close');
   });
 
-  it('keeps Tab inside the drawer', async () => {
+  it('traps focus in the drawer, as a modal does', async () => {
     const { fixture, root } = await render();
 
     root.querySelector<HTMLElement>('tr.event[data-id="E2"]')!.click();
     await fixture.whenStable();
 
-    expect(root.querySelector('.drawer[aria-modal="true"]')!.hasAttribute('cdktrapfocus')).toBe(true);
+    const trap = fixture.debugElement.query(By.directive(CdkTrapFocus));
+    expect(trap?.nativeElement).toBe(root.querySelector('.drawer[aria-modal="true"]'));
   });
 
   it('writes titles only for a scenario type from before events', async () => {
