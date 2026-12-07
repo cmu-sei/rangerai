@@ -25,6 +25,9 @@ public sealed class ChronicleStore(string connectionString, ILogger<ChronicleSto
 
     private readonly ConcurrentDictionary<string, Slot> slots = new();
 
+    /// <summary>Who hears each new Chronicle, as <see cref="SubscribeToRecords"/> started them.</summary>
+    private readonly List<Channel<ChronicleRecord>> recordSubscribers = [];
+
     /// <summary>Creates the tables if they're missing and loads every Chronicle.</summary>
     public void Load()
     {
@@ -99,9 +102,10 @@ public sealed class ChronicleStore(string connectionString, ILogger<ChronicleSto
 
     /// <summary>
     /// Stores a new Chronicle: an empty one, or an existing record imported with its history. Returns the findings
-    /// that stopped it, or none.
+    /// that stopped it, or none. <paramref name="whenStored"/> runs once it is stored and before anyone hears of it, so
+    /// its members can be set first.
     /// </summary>
-    public async Task<IReadOnlyList<Finding>> Create(ChronicleRecord record, CancellationToken ct)
+    public async Task<IReadOnlyList<Finding>> Create(ChronicleRecord record, CancellationToken ct, Action? whenStored = null)
     {
         var errors = Validation.Check(record).Where(f => f.Severity == Severity.Error).ToList();
         if (record.History.Count == 0 && record.Items.Any())
@@ -133,7 +137,32 @@ public sealed class ChronicleStore(string connectionString, ILogger<ChronicleSto
             slots.TryRemove(record.Id, out _);
             throw;
         }
+        whenStored?.Invoke();
+        lock (recordSubscribers)
+            foreach (var subscriber in recordSubscribers)
+                subscriber.Writer.TryWrite(record);
         return [];
+    }
+
+    /// <summary>
+    /// Starts hearing new Chronicles. Returns every Chronicle as it stood when hearing began, so the caller can list
+    /// them first; a Chronicle stored meanwhile may be both listed and heard.
+    /// </summary>
+    public (IReadOnlyList<(ChronicleRecord Record, bool Archived)> Records, ChannelReader<ChronicleRecord> Reader, IDisposable Stop) SubscribeToRecords()
+    {
+        var channel = Channel.CreateUnbounded<ChronicleRecord>(new() { SingleReader = true });
+        IReadOnlyList<(ChronicleRecord, bool)> records;
+        lock (recordSubscribers)
+        {
+            recordSubscribers.Add(channel);
+            records = All();
+        }
+        return (records, channel.Reader, new Unsubscribe(() =>
+        {
+            lock (recordSubscribers)
+                recordSubscribers.Remove(channel);
+            channel.Writer.TryComplete();
+        }));
     }
 
     /// <summary>

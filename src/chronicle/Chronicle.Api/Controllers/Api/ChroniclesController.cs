@@ -1,5 +1,8 @@
 // Copyright 2017 Carnegie Mellon University. All Rights Reserved. See LICENSE.md file for terms.
 
+using System.Net.ServerSentEvents;
+using System.Runtime.CompilerServices;
+using System.Threading.Channels;
 using Chronicle.Api.Models;
 using Chronicle.Api.Services;
 using Microsoft.AspNetCore.Mvc;
@@ -60,20 +63,123 @@ public sealed class ChroniclesController(ChronicleStore store, MembershipStore m
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status400BadRequest)]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status409Conflict)]
     [ProducesResponseType<InvalidChronicle>(StatusCodes.Status422UnprocessableEntity)]
-    public async Task<ActionResult<ChronicleRecord>> Create([FromBody] ChronicleRecord record, CancellationToken ct)
+    public async Task<ActionResult<ChronicleRecord>> Create([FromBody] ChronicleRecord record, CancellationToken ct) =>
+        await Store(record, [], ct);
+
+    /// <summary>
+    /// Starts the record of one execution of a scenario: role execution, seeded from the scenario, holding the scenario
+    /// record's World and Intent items and its As Built assignments as they stand now, each with its id and its original
+    /// author. Later changes to either record don't reach the other. It takes the right to start a record, and Designer on
+    /// the scenario, since the copy holds everything the scenario's Designers see. The scenario's members are the
+    /// execution's too, and a person who starts it is its Designer.
+    /// </summary>
+    [HttpPost("{scenarioId}/executions")]
+    [Requires(Need.CreateRecords)]
+    [ProducesResponseType<ChronicleRecord>(StatusCodes.Status201Created)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status400BadRequest)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status403Forbidden)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status409Conflict)]
+    [ProducesResponseType<InvalidChronicle>(StatusCodes.Status422UnprocessableEntity)]
+    public async Task<ActionResult<ChronicleRecord>> CreateExecution(string scenarioId, [FromBody] PostExecution body, CancellationToken ct)
     {
-        var findings = await store.Create(record, ct);
+        if (store.Get(scenarioId) is not { } scenario || access.RungOf(Caller, scenarioId) is not { } rung)
+            return ChronicleNotFound(scenarioId);
+        if (rung != Audience.Designer)
+            return Problem(StatusCodes.Status403Forbidden, "NOT_ALLOWED",
+                $"Starting an execution of '{scenarioId}' takes Designer on it, and you read it as {RequiresFilter.Name(rung)}.");
+        if (scenario.Role != ChronicleRole.Scenario)
+            return Problem(StatusCodes.Status422UnprocessableEntity, "NOT_A_SCENARIO", $"'{scenarioId}' is an execution; executions are started from a scenario.");
+        if (string.IsNullOrWhiteSpace(body.Id))
+            return Problem(StatusCodes.Status400BadRequest, "BAD_ID", "An execution needs an id for its record.");
+        var name = string.IsNullOrWhiteSpace(body.Name) ? scenario.Name : body.Name.Trim();
+        var execution = ChronicleRecord.StartExecution(scenario, body.Id.Trim(), name, DateTimeOffset.UtcNow);
+        return await Store(execution, members.For(scenarioId), ct);
+    }
+
+    /// <summary>Stores a new record with <paramref name="initial"/> as its members, and the person who started it as its Designer.</summary>
+    private async Task<ActionResult<ChronicleRecord>> Store(ChronicleRecord record, IReadOnlyList<Member> initial, CancellationToken ct)
+    {
+        var caller = Caller;
+        var findings = await store.Create(record, ct, () =>
+        {
+            if (initial.Count > 0)
+                members.Replace(record.Id, initial);
+            if (!caller.Has(AppRoles.Integration) && caller.User.Length > 0)
+                members.Set(record.Id, caller.User, Audience.Designer);
+        });
         if (findings.FirstOrDefault(f => f.Code == "CHRONICLE_EXISTS") is { } exists)
             return Problem(StatusCodes.Status409Conflict, exists.Code, exists.Message);
         if (findings.Count > 0)
             return UnprocessableEntity(new InvalidChronicle("INVALID_CHRONICLE", findings));
-        var caller = Caller;
-        if (!caller.Has(AppRoles.Integration) && caller.User.Length > 0)
-            members.Set(record.Id, caller.User, Audience.Designer);
         if (access.RungOf(caller, record.Id) is { } rung)
             Response.Headers[RequiresFilter.RungHeader] = RequiresFilter.Name(rung);
         return CreatedAtAction(nameof(Get), new { id = record.Id }, store.Get(record.Id));
     }
+
+    /// <summary>
+    /// The Chronicles, as server-sent events: a <c>chronicle</c> event (the list's shape, one line of JSON) for each
+    /// Chronicle the caller holds a rung on, archived ones included and marked, then a <c>ready</c> event (its data the
+    /// number listed), then a <c>chronicle</c> event for each new Chronicle the caller may see, as it is stored. A quiet
+    /// stream sends a <c>heartbeat</c> event every 15 seconds.
+    /// </summary>
+    [HttpGet("stream")]
+    [Requires(Need.SignedIn)]
+    [Produces("text/event-stream")]
+    [ProducesResponseType(StatusCodes.Status200OK)]
+    public IResult Stream(CancellationToken ct)
+    {
+        var hearing = store.SubscribeToRecords();
+        return TypedResults.ServerSentEvents(Records(Caller, hearing.Records, hearing.Reader, hearing.Stop, ct));
+    }
+
+    private async IAsyncEnumerable<SseItem<string>> Records(Caller caller, IReadOnlyList<(ChronicleRecord Record, bool Archived)> records,
+        ChannelReader<ChronicleRecord> reader, IDisposable stop, [EnumeratorCancellation] CancellationToken ct)
+    {
+        using (stop)
+        {
+            var sent = new HashSet<string>();
+            foreach (var (record, archived) in records)
+                if (access.RungOf(caller, record.Id) is { } rung && sent.Add(record.Id))
+                    yield return Event(ChronicleSummary.From(record, archived, rung));
+            yield return new SseItem<string>(sent.Count.ToString(), "ready");
+
+            while (true)
+            {
+                bool more;
+                using (var wait = CancellationTokenSource.CreateLinkedTokenSource(ct))
+                {
+                    wait.CancelAfter(Heartbeat);
+                    try
+                    {
+                        more = await reader.WaitToReadAsync(wait.Token);
+                    }
+                    catch (OperationCanceledException) when (!ct.IsCancellationRequested)
+                    {
+                        more = true;
+                    }
+                }
+                if (!more)
+                    yield break;
+                var any = false;
+                while (reader.TryRead(out var record))
+                {
+                    any = true;
+                    // A record stored as hearing began may be listed already.
+                    if (access.RungOf(caller, record.Id) is { } rung && sent.Add(record.Id))
+                        yield return Event(ChronicleSummary.From(record, archived: false, rung));
+                }
+                if (!any)
+                    yield return new SseItem<string>("", "heartbeat");
+            }
+        }
+    }
+
+    /// <summary>How long a quiet stream goes before it sends a heartbeat.</summary>
+    private static readonly TimeSpan Heartbeat = TimeSpan.FromSeconds(15);
+
+    private static SseItem<string> Event(ChronicleSummary summary) =>
+        new(System.Text.Json.JsonSerializer.Serialize(summary, ChronicleJson.Compact), "chronicle");
 
     /// <summary>
     /// What the spec's validation finds in a stored Chronicle. A Designer gets every finding; anyone else only those about

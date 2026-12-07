@@ -62,12 +62,13 @@ await foreach (var entry in chronicle.SubscribeAsync(new Subscription
 | | |
 |---|---|
 | **Subscribe** | `SubscribeAsync` (typed entries) and `SubscribeRawAsync` (`RawEntry`: routing fields and the JSON, for kinds this library doesn't know yet) |
+| **Follow the records** | `SubscribeToChroniclesAsync`: each record the caller may see (`ChronicleSummary`, with its `Role` and `ScenarioId`), then each new one, once per call, reconnecting as a subscription does. An app that picks up executions, as GHOSTS does, follows these and subscribes to the ones it wants |
 | **Read** | `GetAsync` / `GetJsonAsync` (the record as an audience sees it), `GetEntriesAsync`, `GetEntryAsync`, `ListAsync`, `GetFindingsAsync`, `ValidateAsync` |
 | **Publish** | `AddAsync`, `ReviseAsync`, `RetractAsync` (they build the entry: id, time, author), or `PublishAsync` with an `Entry` you built |
 | **Report activity** | `ReportActivityAsync`: the live feed (an NPC browsing, an email sent). With an `Entry`, it is notable and the entry is stored too |
 | **Give a model context** | `GetContextAsync`: the subscriber's view as text a model can read, with how much it withholds |
 | **Register** | `RegisterSubscriberAsync`, `UnregisterSubscriberAsync`, `GetSubscribersAsync`, `RunSubscriberAsync` |
-| **Manage** | `CreateAsync`, `ArchiveAsync` |
+| **Manage** | `CreateAsync`, `CreateExecutionAsync` (the record of one execution of a scenario, with a copy of its World, Intent and assignments), `ArchiveAsync` |
 
 ## What It Promises, and What It Asks of You
 

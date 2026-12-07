@@ -217,6 +217,80 @@ public sealed class AccessTests : IDisposable
     }
 
     [Fact]
+    public async Task An_execution_takes_the_right_to_start_a_record_and_Designer_on_the_scenario()
+    {
+        HttpResponseMessage Start(string name, string id) =>
+            As(name).PostAsJsonAsync($"/api/chronicles/{Record}/executions", new { id, name = "Run" }).Result;
+        string NewId() => $"x-{Guid.NewGuid():N}";
+
+        // Members without a role that grants it, and a role that reads every record but starts none.
+        Assert.Equal(HttpStatusCode.Forbidden, Start("dana", NewId()).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, Start("lee", NewId()).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, Start("operator", NewId()).StatusCode);
+        // A Content Developer with no rung on the scenario can't see it; with a rung below Designer, can't copy it.
+        Assert.Equal(HttpStatusCode.NotFound, Start("author", NewId()).StatusCode);
+        var members = app.Services.GetRequiredService<MembershipStore>();
+        members.Set(Record, "author", Chronicle.Audience.Excon);
+        var low = Start("author", NewId());
+        Assert.Equal(HttpStatusCode.Forbidden, low.StatusCode);
+        Assert.Equal("NOT_ALLOWED", await Code(low));
+
+        // A Designer who may start records: the scenario's members come along, and the person is a Designer of it.
+        members.Set(Record, "author", Chronicle.Audience.Designer);
+        var mine = NewId();
+        Assert.Equal(HttpStatusCode.Created, Start("author", mine).StatusCode);
+        Assert.Equal(
+            [new Member("author", Chronicle.Audience.Designer), new Member("dana", Chronicle.Audience.Designer),
+             new Member("lee", Chronicle.Audience.Excon), new Member("pat", Chronicle.Audience.Participant)],
+            members.For(mine).OrderBy(m => m.Username));
+
+        // An app: the scenario's members, and not the app.
+        var theirs = NewId();
+        var created = Start("pandora", theirs);
+        Assert.Equal(HttpStatusCode.Created, created.StatusCode);
+        Assert.DoesNotContain(members.For(theirs), m => m.Username == "pandora");
+        Assert.Equal("designer", created.Headers.GetValues(RequiresFilter.RungHeader).Single());
+        // The copies keep their authors, whoever started the execution.
+        var execution = ChronicleJson.Deserialize<ChronicleRecord>(await created.Content.ReadAsStringAsync());
+        Assert.Equal("scenario-builder", execution.History.Single(e => e.ItemId == "pe-phish").Author.App);
+        Assert.Equal("participant", (string)JsonNode.Parse(await As("pat").GetStringAsync("/api/chronicles"))!.AsArray()
+            .Single(c => (string)c!["id"]! == theirs)!["yourRung"]!);
+    }
+
+    [Fact]
+    public async Task The_stream_of_records_sends_only_records_the_caller_has_a_rung_on()
+    {
+        using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(10));
+        async Task<(List<JsonNode> Listed, StreamReader Reader)> Open(string name)
+        {
+            var reader = new StreamReader(await As(name).GetStreamAsync("/api/chronicles/stream", cts.Token));
+            var listed = new List<JsonNode>();
+            var (type, data) = await Sse.Next(reader, cts.Token);
+            for (; type == "chronicle"; (type, data) = await Sse.Next(reader, cts.Token))
+                listed.Add(JsonNode.Parse(data)!);
+            Assert.Equal("ready", type);
+            return (listed, reader);
+        }
+
+        var (nobodyListed, nobody) = await Open("nobody");
+        Assert.Empty(nobodyListed);
+        var (patListed, pat) = await Open("pat");
+        Assert.Equal([(Record, "participant")], patListed.Select(c => ((string)c["id"]!, (string)c["yourRung"]!)));
+
+        // A record pat holds no rung on is not sent; the execution of pat's scenario is.
+        var hidden = ChronicleRecord.Start($"t-{Guid.NewGuid():N}", "Not for pat", EventKind.Training, DateTimeOffset.UtcNow);
+        Assert.Equal(HttpStatusCode.Created, (await As("pandora").PostAsync("/api/chronicles", Json(hidden))).StatusCode);
+        var execution = $"x-{Guid.NewGuid():N}";
+        Assert.Equal(HttpStatusCode.Created, (await As("pandora").PostAsJsonAsync($"/api/chronicles/{Record}/executions", new { id = execution })).StatusCode);
+        var (heard, data) = await Sse.Next(pat, cts.Token);
+        Assert.Equal(("chronicle", execution, "participant"), (heard, (string)JsonNode.Parse(data)!["id"]!, (string)JsonNode.Parse(data)!["yourRung"]!));
+
+        Assert.Equal(HttpStatusCode.Unauthorized, (await app.CreateClient().GetAsync("/api/chronicles/stream", HttpCompletionOption.ResponseHeadersRead)).StatusCode);
+        nobody.Dispose();
+        pat.Dispose();
+    }
+
+    [Fact]
     public async Task Designers_write_any_part_Excon_only_as_run_and_lessons_and_participants_nothing()
     {
         Assert.Equal(HttpStatusCode.Created, (await As("dana").PostAsync($"/api/chronicles/{Record}/entries", Json(World($"w-{Guid.NewGuid():N}")))).StatusCode);
