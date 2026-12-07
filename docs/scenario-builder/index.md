@@ -56,7 +56,7 @@ Each scenario has these pages:
 
 ### Release
 
-**Release** publishes the scenario to its record in Chronicle and gives it a version number. A released scenario is **Ready to execute**. Editing it afterwards leaves the released version in place, and the head offers **Release again**. Each execution runs the version it was made from.
+**Release** publishes the scenario to its record in Chronicle and gives it a version number. A released scenario is **Ready to execute**. Editing it afterwards leaves the released version in place, and the head offers **Release again**. An event taken off the timeline leaves the record at the next release, with whoever was to carry it out. Publishing from the Finish page after a release, when it changes the record, also releases the next version, since executions copy the record as it stands. Each execution runs the version it was made from.
 
 Once the scenario is in Chronicle, the apps that carry out events read it and say which events they will take. GHOSTS, for example, matches NPC events to its workflows. A match made from an event's wording is *proposed* (violet) until a person confirms it, and a workflow GHOSTS drafted *needs approval* in GHOSTS before it can run. An event nobody takes waits for a person; **Give it to exercise control** says the exercise control team will deliver it.
 
