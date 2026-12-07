@@ -1,0 +1,677 @@
+<!doctype html>
+<!--
+  A design mockup, not app code: the front page of Scenario Builder grown into "Mission Control" (a working
+  name). Static HTML with sample data, in the Glaze look, using Scenario Builder's own colours.
+  See ../2026-12-07-running-scenarios-design.md.
+-->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Mission Control (mockup)</title>
+<script>
+  // Follow the operating system until the person chooses; set before first paint so dark never flashes white.
+  (function () {
+    var saved = localStorage.getItem('mc-mock-theme');
+    var dark = saved ? saved === 'dark' : matchMedia('(prefers-color-scheme: dark)').matches;
+    if (location.hash === '#dark') dark = true;
+    if (location.hash === '#light') dark = false;
+    document.documentElement.dataset.theme = dark ? 'dark' : 'light';
+  })();
+</script>
+<style>
+@font-face { font-family: 'IBM Plex Sans'; font-weight: 400; src: url(fonts/ibm-plex-sans-latin-400-normal.woff2) format('woff2'); }
+@font-face { font-family: 'IBM Plex Sans'; font-weight: 500; src: url(fonts/ibm-plex-sans-latin-500-normal.woff2) format('woff2'); }
+@font-face { font-family: 'IBM Plex Sans'; font-weight: 600; src: url(fonts/ibm-plex-sans-latin-600-normal.woff2) format('woff2'); }
+@font-face { font-family: 'IBM Plex Mono'; font-weight: 400; src: url(fonts/ibm-plex-mono-latin-400-normal.woff2) format('woff2'); }
+@font-face { font-family: 'IBM Plex Mono'; font-weight: 500; src: url(fonts/ibm-plex-mono-latin-500-normal.woff2) format('woff2'); }
+
+/* ---- Glaze tokens, with Scenario Builder's accent (cobalt) and its second colour (violet, the agent) ---- */
+:root {
+  color-scheme: light;
+  --canvas: #f6f7f9; --surface: #ffffff; --raised: #fafbfc;
+  --ink: #1c2230; --body: #3b4356; --muted: #6b7385; --faint: #9aa1b0;
+  --line: #e3e6eb; --line-strong: #cfd4dc;
+  --accent: #2f5bea; --accent-hover: #2449c9; --accent-soft: #eaf0fe; --accent-line: #c5d3fa; --accent-ink: #20357f;
+  --agent: #7a4fd6;
+  --on-accent: #ffffff;
+  --invert: #1c2230; --on-invert: #ffffff;
+  --ok: #1f8a5b; --ok-soft: #e7f5ee; --ok-line: #bfe2cf;
+  --warn: #a3600a; --warn-soft: #fff3df; --warn-line: #f3dfb8;
+  --shadow: 18 22 34;
+  --font: 'IBM Plex Sans', 'Helvetica Neue', Arial, sans-serif;
+  --mono: 'IBM Plex Mono', ui-monospace, Menlo, monospace;
+}
+:root[data-theme='dark'] {
+  color-scheme: dark;
+  --canvas: #0f1318; --surface: #151b22; --raised: #1b222b;
+  --ink: #d8dee6; --body: #b8c2cf; --muted: #8a96a6; --faint: #5f6b7a;
+  --line: #2a333f; --line-strong: #36414f;
+  --accent: #4ea1ff; --accent-hover: #3d8ee6; --accent-soft: #22344a; --accent-line: #2f4a6b; --accent-ink: #9cc8f5;
+  --agent: #a371f7;
+  --on-accent: #0f1318;
+  --invert: #22344a; --on-invert: #ffffff;
+  --ok: #3fb950; --ok-soft: #10221a; --ok-line: #23462c;
+  --warn: #d29922; --warn-soft: #221b0c; --warn-line: #4a3b16;
+  --shadow: 0 0 0;
+}
+
+/* ---- Base and frame ---- */
+* { box-sizing: border-box; }
+html, body { height: 100%; }
+body {
+  margin: 0; display: flex; flex-direction: column; height: 100vh;
+  font: 400 13px/1.45 var(--font); font-variant-numeric: tabular-nums;
+  background: var(--canvas); color: var(--ink); -webkit-font-smoothing: antialiased;
+}
+h1, h2, h3, p { margin: 0; }
+h1, h2, h3 { font-weight: 600; letter-spacing: -0.01em; }
+a { color: var(--accent); }
+button { font: inherit; }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+@media (prefers-reduced-motion: reduce) { * { transition: none !important; animation: none !important; } }
+
+/* ---- Top bar ---- */
+.bar {
+  flex: none; display: flex; align-items: center; gap: 10px; height: 48px; padding: 0 16px;
+  background: var(--surface); border-bottom: 1px solid var(--line);
+}
+.switcher {
+  display: grid; place-items: center; width: 22px; height: 22px; padding: 0; border: 0; border-radius: 6px;
+  background: none; color: var(--faint); cursor: pointer;
+}
+.switcher:hover { background: var(--accent-soft); color: var(--accent); }
+.brand { display: flex; align-items: center; gap: 8px; font-weight: 600; color: var(--ink); text-decoration: none; }
+.mark { width: 14px; height: 14px; border-radius: 4px; background: linear-gradient(135deg, var(--accent) 0 50%, var(--agent) 50% 100%); }
+.gap { flex: 1; }
+.tool {
+  display: inline-flex; align-items: center; gap: 6px; height: 28px; padding: 0 10px; border: 0; border-radius: 8px;
+  background: none; font-size: 12px; font-weight: 500; color: var(--muted); text-decoration: none; cursor: pointer;
+}
+.tool:hover { background: var(--canvas); color: var(--ink); }
+.tool .q { display: grid; place-items: center; width: 16px; height: 16px; border: 1px solid var(--line-strong); border-radius: 50%; font-size: 10px; }
+.profile { position: relative; }
+.profile > button {
+  display: inline-flex; align-items: center; gap: 6px; height: 28px; padding: 0 8px 0 4px;
+  border: 1px solid var(--line-strong); border-radius: 999px; background: var(--surface);
+  font-size: 12px; font-weight: 500; color: var(--ink); cursor: pointer;
+}
+.profile > button:hover { border-color: var(--accent); }
+.avatar { display: grid; place-items: center; width: 20px; height: 20px; border-radius: 50%; background: var(--accent); color: var(--on-accent); font-size: 11px; font-weight: 600; }
+.menu {
+  position: absolute; right: 0; top: 34px; z-index: 50; min-width: 200px; padding: 6px;
+  border: 1px solid var(--line); border-radius: 8px; background: var(--surface);
+  box-shadow: 0 12px 32px -12px rgb(var(--shadow) / 0.45);
+}
+.menu[hidden] { display: none; }
+.menu .who { padding: 6px 8px; font-size: 12px; color: var(--muted); }
+.menu .sep { margin: 4px 0; border-top: 1px solid var(--line); }
+.menu button {
+  display: block; width: 100%; padding: 6px 8px; border: 0; border-radius: 6px; background: none;
+  font-weight: 500; color: var(--ink); text-align: left; cursor: pointer;
+}
+.menu button:hover, .menu button:focus-visible { background: var(--accent-soft); outline: none; }
+
+/* ---- Page ---- */
+main { flex: 1; min-height: 0; overflow: auto; }
+.sheet { max-width: 1000px; margin: 32px auto; padding: 0 24px; }
+.head { margin-bottom: 16px; }
+.head h1 { font-size: 22px; }
+.head .sub { margin-top: 4px; color: var(--muted); }
+.label { font: 500 10px/1 var(--mono); letter-spacing: 0.14em; text-transform: uppercase; color: var(--muted); }
+section { margin-bottom: 28px; }
+section > .label { display: block; margin-bottom: 8px; }
+
+/* ---- Small pieces ---- */
+.button {
+  display: inline-flex; align-items: center; gap: 6px; height: 28px; padding: 0 10px;
+  border: 1px solid var(--line-strong); border-radius: 8px; background: var(--surface);
+  font-size: 12px; font-weight: 500; line-height: 1; color: var(--ink); text-decoration: none; white-space: nowrap; cursor: pointer;
+  transition: border-color 120ms, color 120ms, background 120ms;
+}
+.button:hover { border-color: var(--accent); color: var(--accent); }
+.button.primary { border-color: var(--accent); background: var(--accent); color: var(--on-accent); }
+.button.primary:hover { border-color: var(--accent-hover); background: var(--accent-hover); color: var(--on-accent); }
+.button.ghost { border-color: transparent; background: transparent; color: var(--muted); }
+.button.ghost:hover { background: var(--canvas); color: var(--ink); }
+.button svg, .steps svg { width: 14px; height: 14px; fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; }
+.field {
+  width: 100%; padding: 6px 10px; border: 1px solid var(--line-strong); border-radius: 8px;
+  background: var(--surface); font: 400 13px/1.45 var(--font); color: var(--ink);
+}
+.field::placeholder { color: var(--faint); }
+.field:focus { outline: none; border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-soft); }
+.pill {
+  display: inline-flex; align-items: center; gap: 5px; padding: 1px 8px; border: 1px solid var(--line-strong);
+  border-radius: 999px; font-size: 11px; color: var(--muted); white-space: nowrap;
+}
+.pill.ok { color: var(--ok); border-color: var(--ok-line); background: var(--ok-soft); }
+.pill.info { color: var(--accent-ink); border-color: var(--accent-line); background: var(--accent-soft); }
+.dot { display: inline-block; flex: none; width: 8px; height: 8px; border-radius: 50%; background: var(--faint); }
+.dot.ok { background: var(--ok); }
+.dot.warn { background: var(--warn); }
+
+/* ---- How it works ---- */
+.how { padding: 16px; border: 1px solid var(--line); border-radius: 8px; background: var(--surface); }
+.how-top { display: flex; align-items: baseline; gap: 12px; margin-bottom: 14px; }
+.how-top h2 { font-size: 14px; white-space: nowrap; }
+.how-top p { color: var(--muted); }
+.how-top .button { margin-left: auto; align-self: center; }
+.steps { display: grid; grid-template-columns: repeat(4, 1fr); gap: 0; margin: 0; padding: 0; list-style: none; }
+.steps li { position: relative; padding: 0 16px; border-left: 1px solid var(--line); }
+.steps li:first-child { padding-left: 0; border-left: 0; }
+.steps .n { font: 500 11px/1 var(--mono); color: var(--faint); }
+.steps .name { display: flex; align-items: center; gap: 6px; margin: 6px 0 4px; font-size: 14px; font-weight: 600; }
+.steps .name svg { color: var(--accent); }
+.steps .what { font-size: 12px; color: var(--body); }
+
+/* ---- Running now ---- */
+.run { display: grid; grid-template-columns: 1fr auto; gap: 16px 24px; padding: 16px; border: 1px solid var(--line); border-radius: 8px; background: var(--surface); }
+.run-title { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.run-title a { font-size: 17px; font-weight: 600; color: var(--ink); text-decoration: none; }
+.run-title a:hover { color: var(--accent); }
+.run-title .kind { font-size: 12px; color: var(--muted); }
+.run-actions { display: flex; align-items: flex-start; gap: 8px; }
+.facts { grid-column: 1 / -1; display: grid; grid-template-columns: auto 1.4fr 1.6fr; gap: 24px; padding-top: 14px; border-top: 1px solid var(--line); }
+.fact .label { display: block; margin-bottom: 7px; }
+.clock { font: 500 22px/1 var(--mono); letter-spacing: -0.02em; }
+.fact .note { margin-top: 5px; font-size: 12px; color: var(--muted); }
+.progress { height: 6px; margin: 4px 0 7px; border-radius: 3px; background: var(--line); overflow: hidden; }
+.progress i { display: block; height: 100%; border-radius: 3px; background: var(--ok); }
+.fact strong { font-weight: 500; }
+.next { font-weight: 500; }
+.owners { display: flex; flex-wrap: wrap; gap: 4px 14px; margin: 0; padding: 0; list-style: none; font-size: 12px; color: var(--body); }
+.owners li { display: flex; align-items: center; gap: 6px; }
+
+/* ---- Scenarios ---- */
+.tools { display: flex; align-items: center; gap: 12px; margin-bottom: 8px; }
+.tools .search { max-width: 260px; }
+.tools .end { margin-left: auto; }
+.seg { display: inline-flex; flex: none; border: 1px solid var(--line-strong); border-radius: 6px; overflow: hidden; }
+.seg button { padding: 4px 11px; border: 0; border-right: 1px solid var(--line-strong); background: var(--surface); font-size: 12px; color: var(--muted); cursor: pointer; white-space: nowrap; }
+.seg button:last-child { border-right: 0; }
+.seg button .c { margin-left: 4px; font-family: var(--mono); font-size: 11px; opacity: 0.7; }
+.seg button[aria-pressed='true'] { background: var(--invert); color: var(--on-invert); }
+.grid { border: 1px solid var(--line); border-radius: 8px; background: var(--surface); overflow: hidden; }
+.grid table { width: 100%; border-collapse: collapse; }
+.grid th { padding: 8px 16px; border-bottom: 1px solid var(--line); background: var(--canvas); font-size: 12px; font-weight: 500; color: var(--muted); text-align: left; }
+.grid td { padding: 10px 16px; border-bottom: 1px solid var(--line); vertical-align: middle; }
+.grid tbody tr:last-child td { border-bottom: 0; }
+.grid tbody tr:hover { background: var(--accent-soft); }
+.grid tbody tr:hover .title { color: var(--accent); }
+.grid .title { font-weight: 500; color: var(--ink); text-decoration: none; }
+.grid .where { display: flex; align-items: center; gap: 6px; margin-top: 2px; font-size: 12px; color: var(--muted); }
+.grid .meta { font-size: 12px; color: var(--muted); white-space: nowrap; }
+.grid td.actions { padding: 4px 12px; text-align: right; white-space: nowrap; }
+.grid td.actions .button { min-width: 112px; justify-content: center; }
+.grid .mono { font-family: var(--mono); }
+.tools .hint { font-size: 12px; color: var(--muted); }
+.run-title .kind a { font-size: inherit; font-weight: 500; color: var(--body); }
+.grid .empty td { padding: 20px 16px; color: var(--muted); }
+
+/* ---- Dialog ---- */
+.scrim { position: fixed; inset: 0; z-index: 2000; display: grid; place-items: center; background: rgb(0 0 0 / 0.55); }
+.scrim[hidden] { display: none; }
+.dialog { width: min(540px, 94vw); padding: 16px; border: 1px solid var(--line); border-radius: 10px; background: var(--surface); }
+.dialog h3 { margin-bottom: 4px; font-size: 14px; }
+.dialog .lede { margin-bottom: 12px; color: var(--muted); }
+.dialog label { display: block; margin: 10px 0 4px; font-size: 12px; font-weight: 500; color: var(--body); }
+.checks { margin: 0 0 4px; padding: 0; list-style: none; border: 1px solid var(--line); border-radius: 8px; }
+.checks li { display: flex; align-items: baseline; gap: 8px; padding: 8px 12px; border-bottom: 1px solid var(--line); }
+.checks li:last-child { border-bottom: 0; }
+.checks .dot { position: relative; top: -1px; }
+.checks small { display: block; font-size: 12px; color: var(--muted); }
+.dialog .end { display: flex; justify-content: flex-end; gap: 8px; margin-top: 14px; }
+
+/* ---- Footer ---- */
+footer {
+  flex: none; display: flex; align-items: center; justify-content: space-between; gap: 16px; height: 24px; padding: 0 16px;
+  background: var(--surface); border-top: 1px solid var(--line); font-size: 11px; color: var(--faint); white-space: nowrap;
+}
+
+@media (max-width: 860px) {
+  .steps { grid-template-columns: repeat(2, 1fr); row-gap: 14px; }
+  .steps li:nth-child(3) { padding-left: 0; border-left: 0; }
+  .facts { grid-template-columns: 1fr; gap: 14px; }
+  .tools { flex-wrap: wrap; }
+  .grid .hide-narrow { display: none; }
+}
+/* The little drawings beside each step. They play left to right, one step after another, then start again. */
+.how .steps .art { display: block; margin-bottom: 8px; }
+.steps .art { grid-row: 1 / span 3; width: 72px; height: 56px; fill: none; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; overflow: visible; }
+.art .frame { stroke: var(--line-strong); }
+.art .ink { stroke: var(--accent); stroke-dasharray: 1; }
+.art .head .ink { stroke-dasharray: none; }
+.art .agent { stroke: var(--agent); stroke-dasharray: 1; }
+.art .badge { fill: var(--surface); stroke: var(--ok); }
+.art .tick { stroke: var(--ok); }
+.art .ok { fill: var(--ok); stroke: none; }
+.art .hole { fill: var(--surface); stroke: var(--line-strong); }
+.art .dot-on, .art .solid { fill: var(--accent); stroke: none; }
+.art .plan { stroke: var(--line-strong); stroke-dasharray: 2 2.5; }
+.art .bar { stroke: var(--accent); stroke-width: 9; stroke-linecap: butt; stroke-dasharray: 1; }
+.art .bar.short { stroke: var(--accent-line); }
+.art [data-a='pop'] { transform-box: fill-box; transform-origin: center; }
+.art [data-a='grow'] { transform-box: fill-box; transform-origin: 50% 100%; }
+.art .head { transform: translateX(64px); }
+</style>
+</head>
+<body>
+
+<header class="bar">
+  <button class="switcher" type="button" aria-label="Other apps" title="Other apps">
+    <svg width="14" height="14" viewBox="0 0 14 14" fill="currentColor" aria-hidden="true">
+      <circle cx="2" cy="2" r="1.3"/><circle cx="7" cy="2" r="1.3"/><circle cx="12" cy="2" r="1.3"/>
+      <circle cx="2" cy="7" r="1.3"/><circle cx="7" cy="7" r="1.3"/><circle cx="12" cy="7" r="1.3"/>
+      <circle cx="2" cy="12" r="1.3"/><circle cx="7" cy="12" r="1.3"/><circle cx="12" cy="12" r="1.3"/>
+    </svg>
+  </button>
+  <a class="brand" href="#"><span class="mark" aria-hidden="true"></span>Mission Control</a>
+  <span class="gap"></span>
+  <a class="tool" href="#">Admin</a>
+  <button class="tool" type="button" id="guide"><span class="q" aria-hidden="true">?</span>Guide</button>
+  <div class="profile">
+    <button type="button" id="profile" aria-haspopup="menu" aria-expanded="false">
+      <span class="avatar" aria-hidden="true">J</span>Jordan Avery
+      <svg width="10" height="10" viewBox="0 0 10 10" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M2 4l3 3 3-3"/></svg>
+    </button>
+    <div class="menu" id="profile-menu" role="menu" hidden>
+      <div class="who">Signed in as <strong>Jordan Avery</strong></div>
+      <div class="sep"></div>
+      <button type="button" role="menuitem" id="theme">Dark mode</button>
+      <button type="button" role="menuitem">Sign out</button>
+    </div>
+  </div>
+</header>
+
+<main>
+  <div class="sheet">
+    <header class="head">
+      <h1>Mission Control</h1>
+      <p class="sub">Build a scenario for a training, an exercise or an experiment. Then execute it and see how it went.</p>
+    </header>
+
+    <section class="how" id="how" aria-labelledby="how-title">
+      <div class="how-top">
+        <h2 id="how-title">How it works</h2>
+        <p>A scenario is the plan. An execution is one run of it. You can execute a scenario as many times as you like.</p>
+        <button class="button ghost" type="button" id="how-hide">Hide</button>
+      </div>
+      <ol class="steps">
+        <li>
+          <svg class="art" viewBox="0 0 72 56" aria-hidden="true">
+            <rect class="frame" x="14" y="6" width="44" height="44" rx="5"/>
+            <path class="ink" pathLength="1" data-a="draw" data-at="0.02" d="M22 18H50"/>
+            <path class="ink" pathLength="1" data-a="draw" data-at="0.07" d="M22 27H50"/>
+            <path class="agent" pathLength="1" data-a="draw" data-at="0.12" d="M22 36H40"/>
+            <g data-a="pop" data-at="0.17"><circle class="badge" cx="52" cy="43" r="8"/><path class="tick" d="M48.5 43l2.5 2.5 4.5-5"/></g>
+          </svg>
+          <span class="n">01</span>
+          <span class="name">Build</span>
+          <span class="what">Answer guided questions about what your team should practice. The assistant drafts the details with you.</span>
+        </li>
+        <li>
+          <svg class="art" viewBox="0 0 72 56" aria-hidden="true">
+            <circle class="frame" cx="36" cy="12" r="5"/>
+            <rect class="frame" x="8" y="36" width="14" height="12" rx="2"/>
+            <rect class="frame" x="29" y="36" width="14" height="12" rx="2"/>
+            <rect class="frame" x="50" y="36" width="14" height="12" rx="2"/>
+            <path class="ink" pathLength="1" data-a="draw" data-at="0.24" d="M36 17V27H15V36"/>
+            <path class="ink" pathLength="1" data-a="draw" data-at="0.28" d="M36 17V36"/>
+            <path class="ink" pathLength="1" data-a="draw" data-at="0.32" d="M36 17V27H57V36"/>
+            <circle class="ok" data-a="pop" data-at="0.29" cx="15" cy="42" r="3"/>
+            <circle class="ok" data-a="pop" data-at="0.33" cx="36" cy="42" r="3"/>
+            <circle class="ok" data-a="pop" data-at="0.37" cx="57" cy="42" r="3"/>
+          </svg>
+          <span class="n">02</span>
+          <span class="name">Get ready</span>
+          <span class="what">Release the plan. The network gets built and each planned event gets someone, or something, to carry it out.</span>
+        </li>
+        <li>
+          <svg class="art" viewBox="0 0 72 56" aria-hidden="true">
+            <path class="frame" d="M6 34H66"/>
+            <circle class="hole" cx="16" cy="34" r="4"/><circle class="hole" cx="30" cy="34" r="4"/>
+            <circle class="hole" cx="44" cy="34" r="4"/><circle class="hole" cx="58" cy="34" r="4"/>
+            <circle class="dot-on" data-a="pop" data-at="0.49" data-d="0.02" cx="16" cy="34" r="4"/>
+            <circle class="dot-on" data-a="pop" data-at="0.54" data-d="0.02" cx="30" cy="34" r="4"/>
+            <circle class="dot-on" data-a="pop" data-at="0.59" data-d="0.02" cx="44" cy="34" r="4"/>
+            <circle class="dot-on" data-a="pop" data-at="0.64" data-d="0.02" cx="58" cy="34" r="4"/>
+            <g class="head" data-a="move" data-at="0.46" data-d="0.21"><path class="ink" d="M0 14V46"/><path class="solid" d="M-4.5 8h9L0 15z"/></g>
+          </svg>
+          <span class="n">03</span>
+          <span class="name">Execute</span>
+          <span class="what">Start an execution. The clock runs and events happen on schedule. You can pause, or add an event, at any time.</span>
+        </li>
+        <li>
+          <svg class="art" viewBox="0 0 72 56" aria-hidden="true">
+            <rect class="plan" x="12" y="14" width="9" height="34"/><rect class="plan" x="25" y="22" width="9" height="26"/>
+            <rect class="plan" x="38" y="10" width="9" height="38"/><rect class="plan" x="51" y="26" width="9" height="22"/>
+            <path class="bar" pathLength="1" data-a="draw" data-at="0.70" d="M16.5 48V14"/>
+            <path class="bar" pathLength="1" data-a="draw" data-at="0.74" d="M29.5 48V22"/>
+            <path class="bar short" pathLength="1" data-a="draw" data-at="0.78" d="M42.5 48V22"/>
+            <path class="bar" pathLength="1" data-a="draw" data-at="0.82" d="M55.5 48V26"/>
+            <path class="frame" d="M8 48H64"/>
+          </svg>
+          <span class="n">04</span>
+          <span class="name">Review</span>
+          <span class="what">Compare what happened in an execution with what the scenario planned, and keep the lessons.</span>
+        </li>
+      </ol>
+    </section>
+
+    <section aria-labelledby="running-title">
+      <span class="label" id="running-title">Running now</span>
+      <div class="run">
+        <div class="run-title">
+          <span class="pill ok"><span class="dot ok"></span>Running</span>
+          <a href="mission-control-execution.html">December cohort</a>
+          <span class="kind">An execution of <a href="mission-control-scenario.html">Harbor Port Ransomware</a></span>
+        </div>
+        <div class="run-actions">
+          <button class="button" type="button">
+            <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M5.5 3.5v9M10.5 3.5v9"/></svg>Pause
+          </button>
+          <a class="button" href="mission-control-execution.html">Open execution</a>
+        </div>
+        <div class="facts">
+          <div class="fact">
+            <span class="label">Clock</span>
+            <div class="clock">01:12:40</div>
+            <p class="note">Started 09:00 by Jordan Avery</p>
+          </div>
+          <div class="fact">
+            <span class="label">Events</span>
+            <div class="progress" role="progressbar" aria-valuemin="0" aria-valuemax="10" aria-valuenow="6" aria-label="Events done"><i style="width:60%"></i></div>
+            <p><strong>6 of 10 done.</strong> <span class="next">Next at 01:40:</span> phishing email reaches the finance team.</p>
+          </div>
+          <div class="fact">
+            <span class="label">Who carries out the events</span>
+            <ul class="owners">
+              <li><span class="dot ok"></span>GHOSTS simulated users: 7</li>
+              <li><span class="dot ok"></span>Exercise control: 2</li>
+              <li><span class="dot warn"></span>Nobody yet: 1</li>
+            </ul>
+            <p class="note">One event has nobody to carry it out. <a href="#">Assign it</a></p>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section aria-labelledby="scenarios-title" data-list>
+      <span class="label" id="scenarios-title">Scenarios</span>
+      <div class="tools">
+        <div class="seg" role="group" aria-label="Show scenarios">
+          <button type="button" data-filter="all" aria-pressed="true">All<span class="c">6</span></button>
+          <button type="button" data-filter="building" aria-pressed="false">Building<span class="c">2</span></button>
+          <button type="button" data-filter="ready" aria-pressed="false">Ready to execute<span class="c">4</span></button>
+        </div>
+        <input class="field search" type="search" placeholder="Search scenarios" aria-label="Search scenarios">
+        <button class="button primary end" type="button" id="new">
+          <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 3v10M3 8h10"/></svg>New scenario
+        </button>
+      </div>
+      <div class="grid">
+        <table>
+          <thead>
+            <tr>
+              <th scope="col">Scenario</th>
+              <th scope="col" class="hide-narrow">Kind</th>
+              <th scope="col">Status</th>
+              <th scope="col" class="hide-narrow">Executions</th>
+              <th scope="col"><span style="position:absolute;clip:rect(0 0 0 0)">Next step</span></th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr data-status="ready">
+              <td><a class="title" href="mission-control-scenario.html">Harbor Port Ransomware</a>
+                <div class="where"><span class="dot ok"></span>Network built. All 10 events have someone to carry them out.</div></td>
+              <td class="meta hide-narrow">Exercise, live range</td>
+              <td><span class="pill info">Ready to execute</span></td>
+              <td class="meta hide-narrow">2, one running</td>
+              <td class="actions"><button class="button" type="button" data-run="Harbor Port Ransomware"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M5 3l8 5-8 5z"/></svg>Execute</button></td>
+            </tr>
+            <tr data-status="ready">
+              <td><a class="title" href="#">Cyber Antigen</a>
+                <div class="where"><span class="dot warn"></span>Network built. 9 of 10 events have someone to carry them out.</div></td>
+              <td class="meta hide-narrow">Experiment, live range</td>
+              <td><span class="pill info">Ready to execute</span></td>
+              <td class="meta hide-narrow">None yet</td>
+              <td class="actions"><button class="button" type="button" data-run="Cyber Antigen"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M5 3l8 5-8 5z"/></svg>Execute</button></td>
+            </tr>
+            <tr data-status="ready">
+              <td><a class="title" href="#">Harbor Tabletop</a>
+                <div class="where"><span class="dot ok"></span>No network needed. People deliver all 8 events.</div></td>
+              <td class="meta hide-narrow">Exercise, tabletop</td>
+              <td><span class="pill info">Ready to execute</span></td>
+              <td class="meta hide-narrow">1</td>
+              <td class="actions"><button class="button" type="button" data-run="Harbor Tabletop"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M5 3l8 5-8 5z"/></svg>Execute</button></td>
+            </tr>
+            <tr data-status="ready">
+              <td><a class="title" href="#">SOC Readiness, Autumn</a>
+                <div class="where"><span class="dot ok"></span>Network built. All 12 events have someone to carry them out.</div></td>
+              <td class="meta hide-narrow">Exercise, live range</td>
+              <td><span class="pill info">Ready to execute</span></td>
+              <td class="meta hide-narrow">1</td>
+              <td class="actions"><button class="button" type="button" data-run="SOC Readiness, Autumn"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M5 3l8 5-8 5z"/></svg>Execute</button></td>
+            </tr>
+            <tr data-status="building">
+              <td><a class="title" href="#">Insider Threat Drill</a>
+                <div class="where">Step 5 of 6. 4 of 12 timeline events need more detail.</div></td>
+              <td class="meta hide-narrow">Exercise, live range</td>
+              <td><span class="pill">Building</span></td>
+              <td class="meta hide-narrow">None yet</td>
+              <td class="actions"><a class="button" href="#">Keep building</a></td>
+            </tr>
+            <tr data-status="building">
+              <td><a class="title" href="#">Phishing Basics for New Analysts</a>
+                <div class="where">Step 3 of 6. 14 of 32 questions answered.</div></td>
+              <td class="meta hide-narrow">Training</td>
+              <td><span class="pill">Building</span></td>
+              <td class="meta hide-narrow">None yet</td>
+              <td class="actions"><a class="button" href="#">Keep building</a></td>
+            </tr>
+            <tr class="empty" hidden><td colspan="5">No matching scenarios. Try another search or choose “All”.</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <section aria-labelledby="executions-title" data-list>
+      <span class="label" id="executions-title">Executions</span>
+      <div class="tools">
+        <div class="seg" role="group" aria-label="Show executions">
+          <button type="button" data-filter="all" aria-pressed="true">All<span class="c">4</span></button>
+          <button type="button" data-filter="running" aria-pressed="false">Running<span class="c">1</span></button>
+          <button type="button" data-filter="finished" aria-pressed="false">Finished<span class="c">3</span></button>
+        </div>
+        <input class="field search" type="search" placeholder="Search executions" aria-label="Search executions">
+        <span class="hint end">To start one, choose Execute on a scenario above.</span>
+      </div>
+      <div class="grid">
+        <table>
+          <thead>
+            <tr>
+              <th scope="col">Execution</th>
+              <th scope="col">Status</th>
+              <th scope="col" class="hide-narrow">Started</th>
+              <th scope="col" class="hide-narrow">Clock</th>
+              <th scope="col">Events</th>
+              <th scope="col"><span style="position:absolute;clip:rect(0 0 0 0)">Next step</span></th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr data-status="running">
+              <td><a class="title" href="mission-control-execution.html">December cohort</a>
+                <div class="where">Scenario: Harbor Port Ransomware</div></td>
+              <td><span class="pill ok"><span class="dot ok"></span>Running</span></td>
+              <td class="meta hide-narrow">Today, 09:00</td>
+              <td class="meta mono hide-narrow">01:12:40</td>
+              <td class="meta">6 of 10 done</td>
+              <td class="actions"><a class="button" href="mission-control-execution.html">Open</a></td>
+            </tr>
+            <tr data-status="finished">
+              <td><a class="title" href="#">Port authority staff</a>
+                <div class="where">Scenario: Harbor Tabletop</div></td>
+              <td><span class="pill">Finished</span></td>
+              <td class="meta hide-narrow">Dec 3, 13:00</td>
+              <td class="meta mono hide-narrow">02:10:00</td>
+              <td class="meta">8 of 8 done</td>
+              <td class="actions"><a class="button" href="#">Review</a></td>
+            </tr>
+            <tr data-status="finished">
+              <td><a class="title" href="#">Dry run</a>
+                <div class="where">Scenario: Harbor Port Ransomware</div></td>
+              <td><span class="pill">Finished</span></td>
+              <td class="meta hide-narrow">Dec 1, 10:00</td>
+              <td class="meta mono hide-narrow">01:30:12</td>
+              <td class="meta">9 of 10 done</td>
+              <td class="actions"><a class="button" href="#">Review</a></td>
+            </tr>
+            <tr data-status="finished">
+              <td><a class="title" href="#">Autumn readiness check</a>
+                <div class="where">Scenario: SOC Readiness, Autumn</div></td>
+              <td><span class="pill">Finished</span></td>
+              <td class="meta hide-narrow">Nov 18, 12:07</td>
+              <td class="meta mono hide-narrow">03:05:41</td>
+              <td class="meta">11 of 12 done</td>
+              <td class="actions"><a class="button" href="#">Review</a></td>
+            </tr>
+            <tr class="empty" hidden><td colspan="6">No matching executions. Try another search or choose “All”.</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+  </div>
+</main>
+
+<footer>
+  <span>Ranger Mission Control. Design mockup with sample data.</span>
+  <span>Carnegie Mellon University</span>
+</footer>
+
+<!-- Execute: what starting means, in plain words, before the clock starts -->
+<div class="scrim" id="run-dialog" hidden>
+  <div class="dialog" role="dialog" aria-modal="true" aria-labelledby="run-h">
+    <h3 id="run-h">Execute <span id="run-name">Cyber Antigen</span>?</h3>
+    <p class="lede">This creates a new execution of the scenario and starts its clock for everyone taking part. You can pause or end it at any time.</p>
+    <label for="run-label">Name this execution</label>
+    <input class="field" id="run-label" placeholder="For example, December cohort">
+    <label>Before you start</label>
+    <ul class="checks">
+      <li><span class="dot ok"></span><div>The network is built<small>42 machines, ready since Dec 4.</small></div></li>
+      <li><span class="dot ok"></span><div>9 events have someone to carry them out<small>GHOSTS simulated users: 7. Exercise control: 2.</small></div></li>
+      <li><span class="dot warn"></span><div>1 event has nobody to carry it out<small>“Backup server goes offline” will wait for you to do it by hand. <a href="#">Assign it first</a></small></div></li>
+    </ul>
+    <div class="end">
+      <button class="button ghost" type="button" data-close>Cancel</button>
+      <button class="button primary" type="button" data-close>Start the execution</button>
+    </div>
+  </div>
+</div>
+
+<!-- New scenario -->
+<div class="scrim" id="new-dialog" hidden>
+  <div class="dialog" role="dialog" aria-modal="true" aria-labelledby="new-h">
+    <h3 id="new-h">New scenario</h3>
+    <p class="lede">Name it and choose what you are building. The kind decides which questions you’ll answer, and can’t be changed later.</p>
+    <label for="new-name">Name</label>
+    <input class="field" id="new-name" placeholder="For example, Quarterly Phishing Drill">
+    <label for="new-kind">What are you building?</label>
+    <select class="field" id="new-kind">
+      <optgroup label="Training: teach a skill">
+        <option>Small unit team exercise</option>
+      </optgroup>
+      <optgroup label="Exercise: practice as a team">
+        <option>Tabletop (discussion, no network)</option>
+        <option>Multi-team live fire (on a live range)</option>
+        <option>Purple team</option>
+      </optgroup>
+      <optgroup label="Experiment: test an idea">
+        <option>Experiment</option>
+      </optgroup>
+    </select>
+    <div class="end">
+      <button class="button ghost" type="button" data-close>Cancel</button>
+      <button class="button primary" type="button" data-close>Create and start building</button>
+    </div>
+  </div>
+</div>
+
+<script>
+  const $ = (s, el = document) => el.querySelector(s);
+  const $$ = (s, el = document) => [...el.querySelectorAll(s)];
+
+  // Profile menu and theme
+  const profile = $('#profile'), menu = $('#profile-menu'), theme = $('#theme');
+  const closeMenu = () => { menu.hidden = true; profile.setAttribute('aria-expanded', 'false'); };
+  const labelTheme = () => { theme.textContent = document.documentElement.dataset.theme === 'dark' ? 'Light mode' : 'Dark mode'; };
+  labelTheme();
+  profile.addEventListener('click', e => { e.stopPropagation(); menu.hidden = !menu.hidden; profile.setAttribute('aria-expanded', String(!menu.hidden)); });
+  document.addEventListener('click', e => { if (!menu.contains(e.target)) closeMenu(); });
+  theme.addEventListener('click', () => {
+    const next = document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark';
+    document.documentElement.dataset.theme = next;
+    localStorage.setItem('mc-mock-theme', next);
+    labelTheme(); closeMenu();
+  });
+
+  // How it works: Hide, and the Guide brings it back
+  $('#how-hide').addEventListener('click', () => { $('#how').hidden = true; });
+  $('#guide').addEventListener('click', () => { $('#how').hidden = false; $('main').scrollTop = 0; });
+
+  // Filter and search, one per list
+  $$('[data-list]').forEach(list => {
+    let filter = 'all';
+    const search = $('.search', list);
+    const apply = () => {
+      const q = search.value.trim().toLowerCase();
+      let shown = 0;
+      $$('tr[data-status]', list).forEach(row => {
+        const ok = (filter === 'all' || row.dataset.status === filter) && row.textContent.toLowerCase().includes(q);
+        row.hidden = !ok; if (ok) shown++;
+      });
+      $('.empty', list).hidden = shown > 0;
+    };
+    $$('.seg button', list).forEach(b => b.addEventListener('click', () => {
+      filter = b.dataset.filter;
+      $$('.seg button', list).forEach(x => x.setAttribute('aria-pressed', String(x === b)));
+      apply();
+    }));
+    search.addEventListener('input', apply);
+  });
+
+  // The step drawings: one 12-second loop. Each piece waits for its moment, plays, holds, and resets at the end.
+  // With reduced motion asked for, nothing plays and the drawings show their finished state.
+  if (!matchMedia('(prefers-reduced-motion: reduce)').matches) {
+    const kinds = {
+      draw: [{ strokeDashoffset: 1 }, { strokeDashoffset: 0 }],
+      pop: [{ opacity: 0, transform: 'scale(0.3)' }, { opacity: 1, transform: 'scale(1)' }],
+      grow: [{ transform: 'scaleY(0)' }, { transform: 'scaleY(1)' }],
+      move: [{ transform: 'translateX(8px)' }, { transform: 'translateX(64px)' }],
+    };
+    $$('.art [data-a]').forEach(el => {
+      const [from, to] = kinds[el.dataset.a];
+      const at = +el.dataset.at, d = +(el.dataset.d || 0.05);
+      const ease = el.dataset.a === 'move' ? 'linear' : 'ease-out';
+      const playing = el.animate([
+        { ...from, offset: 0 }, { ...from, offset: at, easing: ease }, { ...to, offset: at + d },
+        { ...to, offset: 0.95, easing: 'ease-in' }, { ...from, offset: 1 },
+      ], { duration: 12000, iterations: Infinity });
+      const frame = new URLSearchParams(location.search).get('frame');
+      if (frame) { playing.pause(); playing.currentTime = frame * 12000; }
+    });
+  }
+
+  // Dialogs
+  const open = d => { d.hidden = false; (d.querySelector('input') || d.querySelector('.primary')).focus(); };
+  const closeAll = () => $$('.scrim').forEach(d => d.hidden = true);
+  $('#new').addEventListener('click', () => open($('#new-dialog')));
+  $$('[data-run]').forEach(b => b.addEventListener('click', () => { $('#run-name').textContent = b.dataset.run; open($('#run-dialog')); }));
+  $$('[data-close]').forEach(b => b.addEventListener('click', closeAll));
+  $$('.scrim').forEach(d => d.addEventListener('click', e => { if (e.target === d) closeAll(); }));
+  document.addEventListener('keydown', e => { if (e.key === 'Escape') { closeAll(); closeMenu(); } });
+
+  if (location.search.includes('run')) open($('#run-dialog'));
+</script>
+</body>
+</html>

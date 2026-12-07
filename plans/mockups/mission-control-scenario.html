@@ -1,0 +1,239 @@
+<!doctype html>
+<!--
+  A design mockup, not app code: one scenario's page in "Mission Control" (a working name). Static HTML with sample
+  data. The layout follows the crucible-playground prototype's Scenario and Plan (MSEL) pages; the MSEL is called
+  the timeline here. See ../2026-12-07-running-scenarios-design.md.
+-->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Harbor Port Ransomware: scenario (mockup)</title>
+<script>
+  (function () {
+    var saved = localStorage.getItem('mc-mock-theme');
+    var dark = saved ? saved === 'dark' : matchMedia('(prefers-color-scheme: dark)').matches;
+    if (location.hash === '#dark') dark = true;
+    if (location.hash === '#light') dark = false;
+    document.documentElement.dataset.theme = dark ? 'dark' : 'light';
+  })();
+</script>
+<link rel="stylesheet" href="mission-control.css">
+<link rel="stylesheet" href="mission-control-pages.css">
+<style>.mono { font-family: var(--mono); }</style>
+</head>
+<body>
+
+<header class="bar">
+  <button class="switcher" type="button" aria-label="Other apps" title="Other apps">
+    <svg width="14" height="14" viewBox="0 0 14 14" fill="currentColor" aria-hidden="true">
+      <circle cx="2" cy="2" r="1.3"/><circle cx="7" cy="2" r="1.3"/><circle cx="12" cy="2" r="1.3"/>
+      <circle cx="2" cy="7" r="1.3"/><circle cx="7" cy="7" r="1.3"/><circle cx="12" cy="7" r="1.3"/>
+      <circle cx="2" cy="12" r="1.3"/><circle cx="7" cy="12" r="1.3"/><circle cx="12" cy="12" r="1.3"/>
+    </svg>
+  </button>
+  <a class="brand" href="mission-control-home-v2.html"><span class="mark" aria-hidden="true"></span>Mission Control</a>
+  <div class="crumb"><span class="slash">/</span><span>Harbor Port Ransomware</span></div>
+  <span class="gap"></span>
+  <a class="tool" href="#">Admin</a>
+  <button class="tool" type="button"><span class="q" aria-hidden="true">?</span>Guide</button>
+  <div class="profile">
+    <button type="button" id="profile" aria-haspopup="menu" aria-expanded="false">
+      <span class="avatar" aria-hidden="true">J</span>Jordan Avery
+      <svg width="10" height="10" viewBox="0 0 10 10" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M2 4l3 3 3-3"/></svg>
+    </button>
+    <div class="menu" id="profile-menu" role="menu" hidden>
+      <div class="who">Signed in as <strong>Jordan Avery</strong></div>
+      <div class="sep"></div>
+      <button type="button" role="menuitem" id="theme">Dark mode</button>
+      <button type="button" role="menuitem">Sign out</button>
+    </div>
+  </div>
+</header>
+
+<main>
+  <div class="sheet wide">
+    <header class="page-head">
+      <div class="text">
+        <span class="label">Scenario · Exercise, live range</span>
+        <h1>Harbor Port Ransomware</h1>
+        <p class="sub">An attacker phishes a billing clerk at a container port, spreads ransomware through the office network and
+          threatens the cargo systems. Staff, the press and the public react as it unfolds.</p>
+      </div>
+      <div class="end">
+        <a class="button" href="mission-control-home-v2.html">All scenarios</a>
+        <a class="button" href="mission-control-execution.html">Open the running execution</a>
+        <button class="button primary" type="button">
+          <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M5 3l8 5-8 5z"/></svg>Execute
+        </button>
+      </div>
+    </header>
+
+    <dl class="facts-row">
+      <div><dt>Status</dt><dd><span class="pill info">Ready to execute</span></dd></div>
+      <div><dt>Version</dt><dd>2, released Dec 4</dd></div>
+      <div><dt>Owner</dt><dd>Jordan Avery (you)</dd></div>
+      <div><dt>Network</dt><dd>Built, 42 machines</dd></div>
+      <div><dt>Timeline</dt><dd>10 events in 3 phases</dd></div>
+      <div><dt>Executions</dt><dd>2, one running</dd></div>
+      <div><dt>Updated</dt><dd>Dec 4, 16:20</dd></div>
+    </dl>
+
+    <div class="tabs" role="tablist">
+      <button type="button" role="tab" data-tab="questions" aria-selected="false">Questions</button>
+      <button type="button" role="tab" data-tab="objectives" aria-selected="false">Objectives<span class="count">4</span></button>
+      <button type="button" role="tab" data-tab="timeline" aria-selected="true">Timeline<span class="count">10</span></button>
+      <button type="button" role="tab" data-tab="executions" aria-selected="false">Executions<span class="count">2</span></button>
+    </div>
+
+    <!-- Questions: the guided build, as Scenario Builder has it today -->
+    <div role="tabpanel" id="tab-questions" hidden>
+      <div class="work">
+        <ol class="stages">
+          <li><span class="n">✓</span><div><div class="name">What you want to practice</div><div class="meta">4 of 4 answered</div><div class="bar"></div></div></li>
+          <li><span class="n">✓</span><div><div class="name">The world and who is in it</div><div class="meta">5 of 5 answered</div><div class="bar"></div></div></li>
+          <li class="current"><span class="n">3</span><div><div class="name">What happens, and when</div><div class="meta">3 of 3 answered · You are here</div><div class="bar"></div></div></li>
+          <li><span class="n">✓</span><div><div class="name">Names and a final check</div><div class="meta">3 of 3 answered</div><div class="bar"></div></div></li>
+        </ol>
+        <div>
+          <div class="q-head">
+            <span class="label">Step 3 of 4 · Complete</span>
+            <h2>What happens, and when</h2>
+            <p>The events that drive the exercise, the decisions they force and the rules of play.</p>
+          </div>
+          <div class="question">
+            <div class="top"><h3>What events happen, in order?</h3><span class="pill info">Answered</span></div>
+            <p>10 events in 3 phases, from 00:05 to 02:45 after the start. Each one says who it comes from, who it reaches and how.</p>
+            <div class="by">Answered by Jordan Avery · Dec 4, 15:10<button class="button" type="button" data-go="timeline">Open the timeline</button></div>
+          </div>
+          <div class="question">
+            <div class="top"><h3>Which decisions must people make?</h3><span class="pill info">Answered</span></div>
+            <p>Is this an incident (phase 1)? Cut the office network off from the cargo systems (phase 2)? Pay, negotiate or restore, and
+              what to tell the public (phase 3)?</p>
+            <div class="by">Answered by Jordan Avery · Dec 4, 15:22<button class="button ghost" type="button">Edit</button></div>
+          </div>
+          <div class="question">
+            <div class="top"><h3>How does pressure build if people stall?</h3><span class="pill info">Answered</span></div>
+            <p>If nobody isolates the office network by 01:30, the ransom doubles and a second wave of phishing reaches finance.</p>
+            <div class="by">Answered by Jordan Avery · Dec 4, 15:40<button class="button ghost" type="button">Edit</button></div>
+          </div>
+        </div>
+        <aside class="assistant">
+          <h2>Assistant</h2>
+          <p>I read this step again after your last change. I have one suggestion. I can’t change an answer you gave; you decide.</p>
+          <div class="proposal">
+            <span class="pill agent">Proposed</span>
+            <h3>Add an event: the harbor master calls leadership</h3>
+            <div class="after"><span class="label">Add</span>At 02:30, the harbor master phones leadership to ask whether ships should be held outside the port.</div>
+            <p class="why"><strong>Why:</strong> nothing in phase 3 forces the ransom decision (O-3) before the press asks about it.</p>
+            <div class="end"><button class="button primary" type="button">Add to the timeline</button><button class="button ghost" type="button">Discard</button></div>
+          </div>
+        </aside>
+      </div>
+    </div>
+
+    <!-- Objectives -->
+    <div role="tabpanel" id="tab-objectives" hidden>
+      <div class="timeline plain-table">
+        <table>
+          <thead><tr><th>Id</th><th>Objective</th><th>Standing</th><th>Who it is for</th><th>Events</th></tr></thead>
+          <tbody id="objectives"></tbody>
+        </table>
+      </div>
+    </div>
+
+    <!-- Timeline: the playground's MSEL table, called the timeline here -->
+    <div role="tabpanel" id="tab-timeline">
+      <div class="tl-tools">
+        <div class="seg" role="group" aria-label="Carried out by">
+          <button type="button" data-by="all" aria-pressed="true">All<span class="c">10</span></button>
+          <button type="button" data-by="ghosts" aria-pressed="false">GHOSTS<span class="c">7</span></button>
+          <button type="button" data-by="excon" aria-pressed="false">Exercise control<span class="c">2</span></button>
+          <button type="button" data-by="none" aria-pressed="false">Nobody yet<span class="c">1</span></button>
+        </div>
+        <input class="field search" type="search" placeholder="Search events" aria-label="Search events">
+        <span class="note">Times count from the start of an execution. Choose an event to see or change it.</span>
+        <div class="end">
+          <button class="button" type="button">Draft with the assistant</button>
+          <button class="button primary" type="button">
+            <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 3v10M3 8h10"/></svg>Add event
+          </button>
+        </div>
+      </div>
+      <div class="timeline">
+        <table>
+          <thead>
+            <tr><th>#</th><th>When</th><th>Event</th><th class="hide-narrow">How it arrives</th><th class="hide-narrow">From</th><th class="hide-narrow">To</th><th>Carried out by</th><th class="hide-narrow">How</th></tr>
+          </thead>
+          <tbody id="events"></tbody>
+        </table>
+      </div>
+    </div>
+
+    <!-- Executions of this scenario -->
+    <div role="tabpanel" id="tab-executions" hidden>
+      <div class="grid">
+        <table>
+          <thead><tr><th>Execution</th><th>Status</th><th>Started</th><th>Clock</th><th>Events</th><th></th></tr></thead>
+          <tbody>
+            <tr><td><a class="title" href="mission-control-execution.html">December cohort</a></td>
+              <td><span class="pill ok"><span class="dot ok"></span>Running</span></td><td class="meta">Today, 09:00</td>
+              <td class="meta mono">01:12:40</td><td class="meta">6 of 10 done</td>
+              <td class="actions"><a class="button" href="mission-control-execution.html">Open</a></td></tr>
+            <tr><td><a class="title" href="#">Dry run</a></td>
+              <td><span class="pill">Finished</span></td><td class="meta">Dec 1, 10:00</td>
+              <td class="meta mono">01:30:12</td><td class="meta">9 of 10 done</td>
+              <td class="actions"><a class="button" href="#">Review</a></td></tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+</main>
+
+<footer>
+  <span>Ranger Mission Control. Design mockup with sample data.</span>
+  <span>Carnegie Mellon University</span>
+</footer>
+
+<div class="drawer-bg" id="drawer" hidden>
+  <aside class="drawer" role="dialog" aria-modal="true" aria-labelledby="d-title">
+    <header>
+      <div><span class="label" id="d-label"></span><h2 id="d-title"></h2></div>
+      <button class="button ghost" type="button" id="d-close" aria-label="Close">Close</button>
+    </header>
+    <div class="body">
+      <dl id="d-fields"></dl>
+      <div class="carry" id="d-carry"></div>
+    </div>
+    <footer>
+      <button class="button ghost" type="button" data-drawer-close>Cancel</button>
+      <button class="button primary" type="button" data-drawer-close>Edit event</button>
+    </footer>
+  </aside>
+</div>
+
+<script src="mission-control-data.js"></script>
+<script>
+  wireShell();
+  drawTimeline($('#events'), null);
+  wireTimeline($('#tab-timeline'));
+
+  $('#objectives').innerHTML = OBJECTIVES.map(o => `<tr>
+    <td class="num">${o.id}</td>
+    <td><div class="ev-title" style="color:var(--ink)">${o.name}</div><div class="desc">${o.text}</div></td>
+    <td><span class="pill ${o.standing === 'Proposed' ? 'agent' : 'info'}">${o.standing}</span></td>
+    <td>${o.teams}</td>
+    <td class="num">${EVENTS.filter(e => e.obj.includes(o.id)).length}</td></tr>`).join('');
+
+  const show = name => {
+    $$('.tabs button').forEach(b => b.setAttribute('aria-selected', String(b.dataset.tab === name)));
+    $$('[role="tabpanel"]').forEach(p => { p.hidden = p.id !== 'tab-' + name; });
+  };
+  $$('.tabs button').forEach(b => b.addEventListener('click', () => show(b.dataset.tab)));
+  $$('[data-go]').forEach(b => b.addEventListener('click', () => show(b.dataset.go)));
+  const tab = new URLSearchParams(location.search).get('tab');
+  if (tab) show(tab);
+</script>
+</body>
+</html>
