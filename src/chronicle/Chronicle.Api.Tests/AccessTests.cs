@@ -219,26 +219,26 @@ public sealed class AccessTests : IDisposable
     [Fact]
     public async Task An_execution_takes_the_right_to_start_a_record_and_Designer_on_the_scenario()
     {
-        HttpResponseMessage Start(string name, string id) =>
-            As(name).PostAsJsonAsync($"/api/chronicles/{Record}/executions", new { id, name = "Run" }).Result;
+        Task<HttpResponseMessage> Start(string name, string id) =>
+            As(name).PostAsJsonAsync($"/api/chronicles/{Record}/executions", new { id, name = "Run" });
         string NewId() => $"x-{Guid.NewGuid():N}";
 
         // Members without a role that grants it, and a role that reads every record but starts none.
-        Assert.Equal(HttpStatusCode.Forbidden, Start("dana", NewId()).StatusCode);
-        Assert.Equal(HttpStatusCode.Forbidden, Start("lee", NewId()).StatusCode);
-        Assert.Equal(HttpStatusCode.Forbidden, Start("operator", NewId()).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await Start("dana", NewId())).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await Start("lee", NewId())).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await Start("operator", NewId())).StatusCode);
         // A Content Developer with no rung on the scenario can't see it; with a rung below Designer, can't copy it.
-        Assert.Equal(HttpStatusCode.NotFound, Start("author", NewId()).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await Start("author", NewId())).StatusCode);
         var members = app.Services.GetRequiredService<MembershipStore>();
         members.Set(Record, "author", Chronicle.Audience.Excon);
-        var low = Start("author", NewId());
+        var low = await Start("author", NewId());
         Assert.Equal(HttpStatusCode.Forbidden, low.StatusCode);
         Assert.Equal("NOT_ALLOWED", await Code(low));
 
         // A Designer who may start records: the scenario's members come along, and the person is a Designer of it.
         members.Set(Record, "author", Chronicle.Audience.Designer);
         var mine = NewId();
-        Assert.Equal(HttpStatusCode.Created, Start("author", mine).StatusCode);
+        Assert.Equal(HttpStatusCode.Created, (await Start("author", mine)).StatusCode);
         Assert.Equal(
             [new Member("author", Chronicle.Audience.Designer), new Member("dana", Chronicle.Audience.Designer),
              new Member("lee", Chronicle.Audience.Excon), new Member("pat", Chronicle.Audience.Participant)],
@@ -246,7 +246,7 @@ public sealed class AccessTests : IDisposable
 
         // An app: the scenario's members, and not the app.
         var theirs = NewId();
-        var created = Start("pandora", theirs);
+        var created = await Start("pandora", theirs);
         Assert.Equal(HttpStatusCode.Created, created.StatusCode);
         Assert.DoesNotContain(members.For(theirs), m => m.Username == "pandora");
         Assert.Equal("designer", created.Headers.GetValues(RequiresFilter.RungHeader).Single());
