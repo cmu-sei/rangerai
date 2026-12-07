@@ -112,6 +112,23 @@ describe('EventDetailComponent', () => {
     }
   });
 
+  it('shows an execution\'s scenario, its phases and who carries out each event', async () => {
+    const execution = (audience: Audience): ChronicleRecord => ({
+      ...record(audience), id: 'harbor-ttx-x1', name: 'Harbor, first run', role: 'execution', seededFrom: ['harbor-ttx'],
+      intent: [{ kind: 'plannedEvent', id: 'pe-phish', visibility: 'participant', title: 'Phishing email', phase: 'Initial access' }],
+      asBuilt: [{ kind: 'assignment', id: 'as-ghosts-pe-phish', visibility: 'participant', of: 'pe-phish', by: 'ghosts', how: 'Send email workflow', state: 'needsApproval' }]
+    });
+    const { root } = await render(vi.fn((_id: string, audience: Audience) => of(execution(audience))));
+
+    expect(root.querySelector('[data-execution-of] a')!.getAttribute('href')).toBe('/events/harbor-ttx');
+    expect(root.querySelector('#intent .item-eyebrow')!.textContent).toBe('initial access');
+    const assignment = root.querySelector('[data-item-id="as-ghosts-pe-phish"]')!;
+    expect(assignment.querySelector('.title')!.textContent).toBe('Phishing email');
+    expect(assignment.querySelector('.item-eyebrow')!.textContent).toBe('carried out by ghosts');
+    expect(assignment.querySelector('.state')!.textContent).toBe('needs approval');
+    expect(assignment.querySelector('.detail')!.textContent).toBe('Send email workflow');
+  });
+
   it('says when there is no such event', async () => {
     const { root } = await render(vi.fn(() => throwError(() => new HttpErrorResponse({ status: 404 }))));
     expect(root.querySelector('[role="alert"]')!.textContent).toContain('There is no such event.');

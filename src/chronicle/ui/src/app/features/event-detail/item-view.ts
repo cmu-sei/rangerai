@@ -133,6 +133,7 @@ export function viewOf(item: Item, name: Lookup): ItemView {
       break;
     }
     case 'plannedEvent': {
+      view.eyebrow = str(item['phase']);
       const inject = obj(item['inject']);
       if (inject) {
         view.route = { from: str(inject['from']) ? name(String(inject['from'])) : null, to: list(inject['to']).map(name), channel: str(inject['channel']) };
@@ -140,6 +141,16 @@ export function viewOf(item: Item, name: Lookup): ItemView {
         if (content) (content.length > LONG ? (view.preview = content) : (view.detail = content));
       }
       if (!view.detail && !view.preview) view.detail = str(item['expectedResponse']) ?? str(item['condition']);
+      break;
+    }
+    case 'assignment': {
+      const of = str(item['of']);
+      const by = str(item['by']);
+      view.eyebrow = by ? `carried out by ${by}` : null;
+      view.title = of ? name(of) : item.id;
+      view.detail = str(item['how']);
+      view.state = { proposed: 'proposed', confirmed: 'confirmed', needsApproval: 'needs approval' }[String(item['state'])] ?? str(item['state']);
+      add('reference', item['reference']);
       break;
     }
     case 'injectDelivery':
@@ -201,7 +212,7 @@ export function viewOf(item: Item, name: Lookup): ItemView {
 
 /** The apps the page knows by colour; any other app gets the neutral chip. */
 export const APPS: { key: string; label: string; color: string }[] = [
-  { key: 'scenario-builder', label: 'Scenario Builder', color: '#4f46e5' },
+  { key: 'scenario-builder', label: 'Mission Control', color: '#4f46e5' },
   { key: 'grayspace', label: 'GraySpace', color: '#0e7490' },
   { key: 'ghosts', label: 'GHOSTS', color: '#15803d' },
   { key: 'pandora', label: 'Pandora', color: '#c026d3' },

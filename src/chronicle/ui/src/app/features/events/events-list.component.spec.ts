@@ -42,6 +42,14 @@ describe('EventsListComponent', () => {
     expect(root.querySelector('tbody td:nth-child(2)')!.textContent).toBe('small-unit-team-exercise');
   });
 
+  it('marks an execution and names its scenario', async () => {
+    const run = event('harbor-ttx-x1', 'Harbor, first run', { role: 'execution', seededFrom: ['harbor-ttx'], created: '2026-12-07T09:00:00Z' });
+    const { root } = await render(() => of([harbor, run]));
+    const rows = Array.from(root.querySelectorAll('tbody tr'));
+    expect(rows[0].querySelector('.pill.role')!.textContent!.trim()).toBe('Execution of harbor-ttx');
+    expect(rows[1].querySelector('.pill.role')).toBeNull();
+  });
+
   it('opens an event when its row is clicked', async () => {
     const { fixture, root } = await render();
     const navigate = vi.spyOn(TestBed.inject(Router), 'navigate').mockResolvedValue(true);

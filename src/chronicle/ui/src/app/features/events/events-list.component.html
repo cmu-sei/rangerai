@@ -61,6 +61,11 @@
             <td class="name">
               <a class="title" [routerLink]="['/events', event.id]" (click)="$event.stopPropagation()">{{ event.name }}</a>
               <span class="id">{{ event.id }}</span>
+              @if (event.role === 'execution') {
+                <span class="pill role" [attr.title]="event.seededFrom?.length ? 'An execution of ' + event.seededFrom![0] : null">
+                  Execution{{ event.seededFrom?.length ? ' of ' + event.seededFrom![0] : '' }}
+                </span>
+              }
               @if (event.archived) {
                 <span class="pill">Archived</span>
               }

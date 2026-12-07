@@ -155,6 +155,8 @@ li.fresh { animation: arrive 0.6s cubic-bezier(.2, .8, .2, 1) both, wash 2.6s ea
   &[data-state='building'], &[data-state='planned'] { background: var(--ch-warn-fill); color: var(--ch-warn-ink); animation: breathe 1.4s ease-in-out infinite; }
   &[data-state='failed'] { background: var(--ch-bad-fill); color: var(--ch-bad-ink); }
   &[data-state='destroyed'] { background: var(--ch-line); color: var(--ch-muted); }
+  &[data-state='confirmed'] { background: var(--ch-ok-fill); color: var(--ch-ok-ink); }
+  &[data-state='proposed'], &[data-state='needs approval'] { background: var(--ch-warn-fill); color: var(--ch-warn-ink); }
 }
 @keyframes breathe { 50% { opacity: 0.55; } }
 
