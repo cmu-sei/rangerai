@@ -23,7 +23,7 @@ describe('BuilderApiService', () => {
     backend.verify();
   });
 
-  it('creates an execution, and lists every execution with progress unless asked not to', () => {
+  it('creates an execution, and lists every execution', () => {
     const { api, backend } = setup();
 
     api.createExecution(7, 'December cohort').subscribe();
@@ -31,8 +31,6 @@ describe('BuilderApiService', () => {
       .toEqual({ name: 'December cohort', coreVersion: null, coreScope: null });
     api.getAllExecutions().subscribe();
     expect(backend.expectOne(r => r.url === '/api/executions').request.params.keys()).toEqual([]);
-    api.getAllExecutions(false).subscribe();
-    expect(backend.expectOne(r => r.url === '/api/executions').request.params.get('progress')).toBe('false');
     api.moveClock(7, 3, 'pause').subscribe();
     backend.expectOne(r => r.method === 'POST' && r.url === '/api/scenarios/7/executions/3/pause');
     backend.verify();

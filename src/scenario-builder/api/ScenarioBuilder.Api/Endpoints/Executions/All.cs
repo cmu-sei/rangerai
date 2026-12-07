@@ -9,13 +9,13 @@ namespace ScenarioBuilder.Api.Endpoints.Executions;
 /// <summary>
 /// GET /executions — every execution of every scenario the caller can see (all of them for an Administrator or Range
 /// Operator), newest first, for the home page. Each whose clock has started carries its progress, read from its record:
-/// events and how many have happened, the next, and who carries the events out. <c>?progress=false</c> leaves Chronicle
-/// out; an execution whose record doesn't answer has no progress.
+/// events and how many have happened, the next, and who carries the events out. An execution whose record doesn't answer
+/// has no progress.
 /// </summary>
 public class AllEndpoint : IEndpoint
 {
     public RouteHandlerBuilder Register(RouteGroupBuilder group, string tag) =>
-        group.MapGet("/executions", async (bool? progress, HttpContext http, BuilderDb db, ChronicleClient chronicle, CancellationToken ct) =>
+        group.MapGet("/executions", async (HttpContext http, BuilderDb db, ChronicleClient chronicle, CancellationToken ct) =>
             {
                 var caller = Caller.From(http);
                 var roles = await Memberships.RolesOf(db, caller.User, ct);
@@ -27,7 +27,7 @@ public class AllEndpoint : IEndpoint
                 foreach (var run in runs)
                 {
                     var view = ExecutionView.From(run, scenarios[run.ScenarioId], connected, chronicle, now);
-                    if (progress != false && run.ChronicleId is { } chronicleId && run.Clock != ClockState.NotStarted)
+                    if (run.ChronicleId is { } chronicleId && run.Clock != ClockState.NotStarted)
                     {
                         var audience = ExecutionRules.Audience(caller, roles.TryGetValue(run.ScenarioId, out var role) ? role : null);
                         view = view with { Progress = await Progress(chronicle, chronicleId, run, audience, now, ct) };

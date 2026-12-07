@@ -301,8 +301,8 @@ export class BuilderApiService {
   }
 
   /** Every execution the person can see, newest first; with progress (read from Chronicle) for those that have started. */
-  getAllExecutions(progress = true): Observable<ExecutionView[]> {
-    return this.http.get<ExecutionView[]>(`${this.base}/executions`, { params: progress ? {} : { progress: 'false' } });
+  getAllExecutions(): Observable<ExecutionView[]> {
+    return this.http.get<ExecutionView[]>(`${this.base}/executions`);
   }
 
   /** The scenario's executions, newest first. */

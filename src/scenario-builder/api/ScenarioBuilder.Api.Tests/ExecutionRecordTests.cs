@@ -399,7 +399,6 @@ public partial class ExecutionTests
         var progress = all[1]!["progress"]!;
         Assert.Equal((3, 1, "pe-e3"), ((int)progress["events"]!, (int)progress["happened"]!, (string)progress["next"]!["plannedEventId"]!));
         Assert.Equal(["excon"], progress["carriedOutBy"]!.AsArray().Select(b => (string)b!));
-        Assert.Null((await owner.GetFromJsonAsync<JsonArray>("/api/executions?progress=false"))![1]!["progress"]);
         // sam is a member of Salt Lantern only.
         Assert.Equal([waiting], (await ApiFactory.SignedIn(app, "sam").GetFromJsonAsync<JsonArray>("/api/executions"))!.Select(e => (int)e!["id"]!));
     }
