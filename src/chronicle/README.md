@@ -44,7 +44,7 @@ var findings = Validation.Check(record);
 activity. It handles connecting, reconnecting, resuming, retrying and the spec's types; what the app does with an
 entry is the app's own code. Write an `IChronicleHandler` and register it, or `await foreach` over
 `SubscribeAsync`. See [`Chronicle.Client/README.md`](Chronicle.Client/README.md), and
-[`examples/GhostsSubscriber`](examples/GhostsSubscriber) for a working app shaped like GHOSTS. Scenario Builder
+[`examples/GhostsSubscriber`](examples/GhostsSubscriber) for a working app shaped like GHOSTS. Mission Control
 publishes through it.
 
 ```csharp
@@ -65,8 +65,10 @@ One controller per resource, in `Controllers/Api/`:
 
 | Controller | Route | What |
 |---|---|---|
-| `ChroniclesController` | `GET /api/chronicles` | Every Chronicle, archived ones marked `archived` |
+| `ChroniclesController` | `GET /api/chronicles` | Every Chronicle the caller may see, with its `role` (`scenario` or `execution`) and `seededFrom`; archived ones marked `archived` |
 | | `POST /api/chronicles` | Start one, or import one with its history (422 with findings if it breaks the rules) |
+| | `POST /api/chronicles/{scenarioId}/executions` | `{ "id", "name" }`: start the record of one execution of a scenario, with a copy of its World, Intent and assignments (ids and authors kept). Needs `CreateRecords` and Designer on the scenario; 409 `CHRONICLE_EXISTS`, 422 `NOT_A_SCENARIO` |
+| | `GET /api/chronicles/stream` | Follow the records, as server-sent events: a `chronicle` event (the list's shape) for each record the caller may see, `ready` (data: how many), then one for each new record; a `heartbeat` every 15 s when quiet |
 | | `GET /api/chronicles/{id}` | One Chronicle, as an audience sees it |
 | | `PUT /api/chronicles/{id}/archive` | `{ "archived": true }` hides it from the list; `false` brings it back. Reads and publishes are unaffected |
 | | `GET /api/chronicles/{id}/findings` | The spec's validation findings |
@@ -152,10 +154,10 @@ audience may see it:
 
 ## The UI
 
-`ui/` is a small Angular app named Chronicle: a short explanation, then a grid of events (name, kind, entries, created). Each event opens a page with its five parts, viewable as participant, exercise control or designer, and its latest entries, updated live. Its **Subscribers** page (`/events/{id}/subscribers`) shows each subscriber's view and agent output as it streams, plus the live activity feed, over the WebSocket. The page watches as exercise control by default. It runs in Aspire as
+`ui/` is a small Angular app named Chronicle: a short explanation, then a grid of events (name, kind, entries, created), each execution marked with the scenario it came from. Each event opens a page with its five parts, viewable as participant, exercise control or designer, and its latest entries, updated live. Its **Subscribers** page (`/events/{id}/subscribers`) shows each subscriber's view and agent output as it streams, plus the live activity feed, over the WebSocket. The page watches as exercise control by default. It runs in Aspire as
 `chronicle-ui` on http://localhost:4320 and proxies `/api` (WebSockets included: `"ws": true` in `proxy.conf.json`) to the API on :5285. By hand: `cd ui && npm start`.
 `npm install` can fail with `ENOTDIR` on the devcontainer's mount; install in `/tmp` and copy `node_modules` back, as the
-[Scenario Builder README](../scenario-builder/README.md) shows.
+[Mission Control README](../scenario-builder/README.md) shows.
 
 ### Signing In
 
@@ -164,13 +166,13 @@ users, with a sign-in form at `/login` and a users page at `/users`) or `Keycloa
 an API key. Each record's members (Designer, Excon, Participant) and the caller's roles decide what they read and
 write. Everything an operator sets is in [Signing In](../../docs/authentication.md).
 
-### Mock Chronicles from the Scenario Builder
+### Mock Chronicles from Mission Control
 
-`tools/mock-from-scenario-builder.py` turns each scenario in the Scenario Builder (:5280) into a Chronicle: its
+`tools/mock-from-scenario-builder.py` turns each scenario in Mission Control (:5280) into a Chronicle: its
 answers become World and Intent items, a GraySpace deployment becomes As Built, and each item gets one entry carrying
 the decision behind it (time, person or agent, proposed or stated, reason). Files go to `samples/scenario-builder/`,
 which the seeder doesn't read; `--post` imports them into the API (:5285). The mapping is a first guess, not the
-Scenario Builder's publisher.
+publisher Mission Control uses.
 
 ```bash
 python3 src/chronicle/tools/mock-from-scenario-builder.py --post

@@ -164,7 +164,7 @@ Apps__0__Id=chronicle
 Apps__0__Name=Chronicle
 Apps__0__Url=https://range.example.org/chronicle
 Apps__1__Id=scenario-builder
-Apps__1__Name=Scenario Builder
+Apps__1__Name=Mission Control
 Apps__1__Url=https://range.example.org/scenario-builder
 
 # chronicle-ui
