@@ -20,7 +20,7 @@ import { ProfileMenuComponent } from '../profile-menu/profile-menu.component';
       <app-switcher self="scenario-builder" />
       <a class="brand" routerLink="/">
         <span class="mark" aria-hidden="true"></span>
-        Scenario Builder
+        Mission Control
       </a>
       @if (crumb()) {
         <span class="sep" aria-hidden="true">/</span>

@@ -1,6 +1,6 @@
 import { Injectable, inject } from '@angular/core';
 import { HttpClient, HttpErrorResponse } from '@angular/common/http';
-import { Observable } from 'rxjs';
+import { Observable, map } from 'rxjs';
 import {
   AnsweredView, AnswerValue, DocumentView, Member, MembershipRole, ScenarioType, ScenarioTypeSummary, ScenarioTypeUpdatePlan, LogEntry, PluginView, Progress, ProposalView, ScenarioSummary, SourceView
 } from '../models/builder.model';
@@ -8,10 +8,13 @@ import {
   BaseJobView, EnclaveAnswer, EnclaveView, FollowView, GraySpaceOffers, GraySpaceStatus, GsPreflight, GsPutEnclaveResult, GsValidateResult,
   EnclaveSpec, RunDetail, RunView
 } from '../models/grayspace.model';
+import {
+  AssignmentItem, ExecutionView, ScenarioReleased, ScenarioTimeline
+} from '../models/execution.model';
 import { apiUrl } from './address';
 
 /**
- * The Scenario Builder API, called as the person at the keyboard: these calls never send X-Via,
+ * Mission Control's API, called as the person at the keyboard: these calls never send X-Via,
  * so a person's answer is always stated. The agent calls the same API through its own client.
  */
 /** POST /api/scenarios/{id}/chronicle: the Chronicle the scenario started, and what went into it. */
@@ -275,39 +278,119 @@ export class BuilderApiService {
     return this.http.post<EnclaveAnswer>(`${this.base}/scenarios/${id}/enclave/job/${action}`, null);
   }
 
-  /** The scenario's runs, newest first; removed ones stay as their record. */
-  getRuns(id: number): Observable<RunView[]> {
-    return this.http.get<RunView[]>(`${this.base}/scenarios/${id}/runs`);
+  /** Makes the scenario ready to execute: publishes it to Chronicle and records the next version. The owner or an admin. */
+  release(id: number): Observable<ScenarioReleased> {
+    return this.http.post<ScenarioReleased>(`${this.base}/scenarios/${id}/release`, null);
   }
 
-  getRun(id: number, runId: number): Observable<RunDetail> {
-    return this.http.get<RunDetail>(`${this.base}/scenarios/${id}/runs/${runId}`);
+  /** The scenario's timeline: its events grouped by phase, each with who carries it out in the scenario's record. */
+  getTimeline(id: number): Observable<ScenarioTimeline> {
+    return this.http.get<ScenarioTimeline>(`${this.base}/scenarios/${id}/timeline`);
+  }
+
+  /** Gives an event to exercise control in the scenario's record; each execution made after copies it. */
+  giveToExcon(id: number, plannedEventId: string, how?: string): Observable<AssignmentItem> {
+    return this.http.post<AssignmentItem>(`${this.base}/scenarios/${id}/timeline/${encodeURIComponent(plannedEventId)}/excon`, how ? { how } : {});
+  }
+
+  /** Confirms an app's proposed assignment in the scenario's record. */
+  confirmAssignment(id: number, assignmentId: string): Observable<AssignmentItem> {
+    return this.http.post<AssignmentItem>(`${this.base}/scenarios/${id}/assignments/${encodeURIComponent(assignmentId)}/confirm`, null);
+  }
+
+  /** Every execution the person can see, newest first; with progress (read from Chronicle) for those that have started. */
+  getAllExecutions(progress = true): Observable<ExecutionView[]> {
+    return this.http.get<ExecutionView[]>(`${this.base}/executions`, { params: progress ? {} : { progress: 'false' } });
+  }
+
+  /** The scenario's executions, newest first. */
+  getExecutions(id: number): Observable<ExecutionView[]> {
+    return this.http.get<ExecutionView[]>(`${this.base}/scenarios/${id}/executions`);
+  }
+
+  getExecution(id: number, executionId: number): Observable<ExecutionDetail> {
+    return this.http.get<ExecutionDetail>(`${this.base}/scenarios/${id}/executions/${executionId}`);
   }
 
   /**
-   * Starts a run in a GraySpace deployment of its own: the draft is saved first, then deployed there with a core.
-   * Left empty, the name is the next run number and the core is the connected deployment's.
+   * A new execution of the released scenario, with its own Chronicle record; with a network, its own GraySpace deployment
+   * too, built from here (202). Left empty, the name is "{Scenario} execution {n}" and the core is the connected deployment's.
    */
+  createExecution(id: number, name: string, coreVersion = '', coreScope = ''): Observable<ExecutionView> {
+    return this.http.post<ExecutionView>(`${this.base}/scenarios/${id}/executions`,
+      { name: name || null, coreVersion: coreVersion || null, coreScope: coreScope || null });
+  }
+
+  /** Moves an execution's clock; each move is published to its record as a milestone. */
+  moveClock(id: number, executionId: number, move: 'start' | 'pause' | 'resume' | 'end', note?: string): Observable<ExecutionView> {
+    return this.http.post<ExecutionView>(`${this.base}/scenarios/${id}/executions/${executionId}/${move}`, note ? { note } : {});
+  }
+
+  /** The scenario's executions that have a network, as the GraySpace page lists them; removed ones stay as their record. */
+  getRuns(id: number): Observable<RunView[]> {
+    return this.getExecutions(id).pipe(map(all => all.filter(e => e.network).map(asRun)));
+  }
+
+  getRun(id: number, runId: number): Observable<RunDetail> {
+    return this.getExecution(id, runId).pipe(map(d => ({ run: asRun(d.execution), job: d.job, log: d.log, instance: d.instance, unavailable: d.unavailable })));
+  }
+
+  /** Starts an execution from the GraySpace page: the same as Execute, which builds its network in a deployment of its own. */
   startRun(id: number, name: string, coreVersion: string, coreScope: string): Observable<RunView> {
-    return this.http.post<RunView>(`${this.base}/scenarios/${id}/runs`, { name: name || null, coreVersion: coreVersion || null, coreScope: coreScope || null });
+    return this.createExecution(id, name, coreVersion, coreScope).pipe(map(asRun));
   }
 
-  /** Tears the run down: its instance and core are destroyed, then its deployment removed. */
+  /** Tears the execution's network down: its instance and core are destroyed, then its deployment removed. */
   teardownRun(id: number, runId: number): Observable<RunView> {
-    return this.http.delete<RunView>(`${this.base}/scenarios/${id}/runs/${runId}`);
+    return this.http.delete<ExecutionView>(`${this.base}/scenarios/${id}/executions/${runId}`).pipe(map(asRun));
   }
 
-  /** A run halted on a failed rollout or destroy carries on from there. */
+  /** A network halted on a failed rollout or destroy carries on from there. */
   retryRun(id: number, runId: number): Observable<RunView> {
-    return this.http.post<RunView>(`${this.base}/scenarios/${id}/runs/${runId}/retry`, null);
+    return this.http.post<ExecutionView>(`${this.base}/scenarios/${id}/executions/${runId}/retry`, null).pipe(map(asRun));
   }
+}
+
+/** GET /api/scenarios/{id}/executions/{executionId}: the execution, and what its deployment says now. */
+export interface ExecutionDetail {
+  execution: ExecutionView;
+  job?: RunDetail['job'];
+  log?: string;
+  instance?: RunDetail['instance'];
+  unavailable?: string;
+}
+
+/** An execution's network in the shape the GraySpace page's list has always read. */
+export function asRun(e: ExecutionView): RunView {
+  const n = e.network;
+  return {
+    id: e.id,
+    name: e.name,
+    deployment: n?.deployment ?? '',
+    url: n?.url,
+    enclave: n?.enclave ?? '',
+    enclaveVersion: n?.enclaveVersion,
+    prefix: n?.prefix ?? '',
+    coreVersion: n?.coreVersion ?? '',
+    coreScope: n?.coreScope ?? '',
+    state: n?.state ?? 'removed',
+    jobId: n?.jobId,
+    problem: n?.problem,
+    halted: n?.halted ?? false,
+    startedBy: e.createdBy,
+    started: e.created,
+    updated: e.updated,
+    teardownBy: n?.teardownBy,
+    teardownRequested: n?.teardownRequested,
+    ended: n?.removed
+  };
 }
 
 /** The API's own message for a refusal, or a plain one when there is none. */
 export function errorMessage(error: unknown): string {
   if (error instanceof HttpErrorResponse) {
     const body = (typeof error.error === 'string' ? parsed(error.error) : error.error) as { message?: string } | null;
-    return body?.message ?? (error.status === 0 ? 'The Scenario Builder API is not reachable.' : `The API answered HTTP ${error.status}.`);
+    return body?.message ?? (error.status === 0 ? 'Mission Control’s API is not reachable.' : `The API answered HTTP ${error.status}.`);
   }
   return String(error);
 }

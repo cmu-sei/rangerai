@@ -5,7 +5,7 @@ import { HttpTestingController, provideHttpClientTesting } from '@angular/common
 import { RangerApp } from '../../../core/services/apps.service';
 import { AppSwitcherComponent } from './app-switcher.component';
 
-const builder: RangerApp = { id: 'scenario-builder', name: 'Scenario Builder', url: 'http://localhost:4310' };
+const builder: RangerApp = { id: 'scenario-builder', name: 'Mission Control', url: 'http://localhost:4310' };
 const chronicle: RangerApp = { id: 'chronicle', name: 'Chronicle', url: 'http://localhost:4320' };
 const ghosts: RangerApp = { id: 'ghosts', name: 'GHOSTS' };
 

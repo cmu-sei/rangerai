@@ -21,7 +21,7 @@ import { AdminNavComponent } from '../admin-nav/admin-nav.component';
     <section class="sheet">
       <header class="head">
         <h1>Users</h1>
-        <p class="sub">People who sign in with a username and password. Roles decide what they may do across Scenario Builder.</p>
+        <p class="sub">People who sign in with a username and password. Roles decide what they may do across Mission Control.</p>
       </header>
 
       <form class="create" (submit)="$event.preventDefault(); create()">
@@ -82,7 +82,7 @@ import { AdminNavComponent } from '../admin-nav/admin-nav.component';
     </section>`,
   styles: [`
     :host { display: block; height: 100%; overflow: auto; }
-    .sheet { max-width: 900px; margin: 32px auto; padding: 0 24px; }
+    .sheet { max-width: 1400px; margin: 32px auto; padding: 0 24px; }
     .head { margin-bottom: 16px; }
     h1 { font-size: 22px; }
     .sub { margin: 4px 0 0; color: var(--sb-muted); }

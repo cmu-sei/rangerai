@@ -71,7 +71,7 @@ describe('RunsPanelComponent', () => {
   it('starts a run with the name and core picked, and polls while it moves', async () => {
     vi.useFakeTimers();
     const { fixture, api, root } = await render([]);
-    expect(byTest(root, 'runs-empty').textContent).toContain('No runs');
+    expect(byTest(root, 'runs-empty').textContent).toContain('No executions');
 
     const name = byTest<HTMLInputElement>(root, 'run-name');
     name.value = 'Night shift';
@@ -83,7 +83,7 @@ describe('RunsPanelComponent', () => {
     fixture.detectChanges();
 
     expect(api.startRun).toHaveBeenCalledWith(7, 'Night shift', 'grayspace/2026.10', '');
-    expect(byTest(root, 'run-note').textContent).toContain('Started Night shift');
+    expect(byTest(root, 'run-note').textContent).toContain('Created Night shift');
     expect(byTest(root.querySelector('[data-testid="run-2"]')!, 'run-state').textContent).toContain('Creating its deployment');
     const calls = api.getRuns.mock.calls.length;
     vi.advanceTimersByTime(3000);

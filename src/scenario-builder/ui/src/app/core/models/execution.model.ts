@@ -1,0 +1,171 @@
+// Mission Control's executions and timelines, as the API serializes them. Null fields are left out of its JSON.
+import { RunState } from './grayspace.model';
+
+/** Where an execution's clock is. Paused time doesn't count. */
+export type ClockState = 'notStarted' | 'running' | 'paused' | 'ended';
+
+export interface ClockView {
+  state: ClockState;
+  startedAt?: string;
+  endedAt?: string;
+  /** The time on the clock when the API answered, pauses excluded. */
+  elapsedSeconds: number;
+  /** When it last started or resumed, while it runs, so a page can keep counting. */
+  runningSince?: string;
+  pauses: number;
+}
+
+/** An execution's own GraySpace deployment. */
+export interface NetworkView {
+  deployment: string;
+  url?: string;
+  enclave: string;
+  enclaveVersion?: string;
+  prefix: string;
+  coreVersion: string;
+  coreScope: string;
+  state: RunState;
+  jobId?: string;
+  problem?: string;
+  halted: boolean;
+  teardownBy?: string;
+  teardownRequested?: string;
+  removed?: string;
+}
+
+/**
+ * deploying (its network is being built), failed (the network halted before it was live), ready (to start), running,
+ * paused, ended, or removed (torn down before it ended).
+ */
+export type ExecutionStatus = 'deploying' | 'failed' | 'ready' | 'running' | 'paused' | 'ended' | 'removed';
+
+export interface ExecutionProgress {
+  events: number;
+  happened: number;
+  next?: { plannedEventId: string; title: string; offset?: string; dueAt?: string };
+  /** Who carries out the execution's events: ghosts, excon… */
+  carriedOutBy: string[];
+}
+
+/** One execution of a scenario: its own Chronicle record, the released version it was made from, its clock and its network. */
+export interface ExecutionView {
+  id: number;
+  scenarioId: number;
+  scenarioSlug: string;
+  scenarioName: string;
+  name: string;
+  /** Absent for runs made before executions had their own record. */
+  chronicleId?: string;
+  chronicleUrl?: string;
+  scenarioVersion?: number;
+  status: ExecutionStatus;
+  clock: ClockView;
+  /** Null for a scenario type with no network. */
+  network?: NetworkView | null;
+  createdBy: string;
+  created: string;
+  updated: string;
+  /** GET /api/executions only, for those whose clock has started. */
+  progress?: ExecutionProgress;
+}
+
+export type AssignmentState = 'proposed' | 'confirmed' | 'needsApproval';
+
+/** An app's or a role's statement in the record that it will carry out an event. */
+export interface AssignmentView {
+  id: string;
+  /** ghosts, excon, or another app. */
+  by: string;
+  how?: string;
+  reference?: string;
+  state: AssignmentState;
+  standing: string;
+}
+
+export interface ResultView {
+  id: string;
+  kind: string;
+  at?: string;
+  text?: string;
+  by?: string;
+}
+
+/** One event of a timeline with who carries it out. A scenario's say whether the record has it yet; an execution's whether it happened. */
+export interface TimelineEventView {
+  /** Runs across every phase, from 1. */
+  number: number;
+  /** The answer's id (E1) on a scenario's timeline; the planned event's on an execution's. */
+  id: string;
+  plannedEventId: string;
+  title: string;
+  phase?: string;
+  /** hh:mm:ss from the start of an execution. */
+  offset?: string;
+  channel?: string;
+  from?: string;
+  to: string[];
+  content?: string;
+  expectedResponse?: string;
+  objectiveIds: string[];
+  visibility: string;
+  assignments: AssignmentView[];
+  /** Scenario only: the scenario's record has the event, so apps can take it. */
+  inRecord?: boolean;
+  addedDuringExecution?: boolean;
+  happened?: boolean;
+  happenedAt?: string;
+  results?: ResultView[];
+  dueAt?: string;
+}
+
+/** A phase and its events. The events with no phase are one group, with no name. */
+export interface PhaseView {
+  name?: string | null;
+  events: TimelineEventView[];
+}
+
+export interface TimelineCounts {
+  events: number;
+  assigned: number;
+  unassigned: number;
+  proposed: number;
+  needsApproval: number;
+  happened?: number;
+  remaining?: number;
+}
+
+/** GET /api/scenarios/{id}/timeline */
+export interface ScenarioTimeline {
+  scenarioId: number;
+  chronicleId: string;
+  /** The scenario has a record in Chronicle. */
+  published: boolean;
+  /** Why the assignments are missing, when Chronicle didn't answer. */
+  unavailable?: string;
+  phases: PhaseView[];
+  counts: TimelineCounts;
+}
+
+/** POST /api/scenarios/{id}/release */
+export interface ScenarioReleased {
+  chronicleId: string;
+  entries: number;
+  parts: { world: number; intent: number };
+  subscribers: number;
+  url: string;
+  version: number;
+  released: string;
+  releasedBy: string;
+  status: 'ready';
+}
+
+/** What Chronicle holds as an assignment, as giving an event to exercise control or confirming one answers. */
+export interface AssignmentItem {
+  kind: 'assignment';
+  id: string;
+  of: string;
+  by: string;
+  how?: string;
+  state: AssignmentState;
+  visibility?: string;
+}

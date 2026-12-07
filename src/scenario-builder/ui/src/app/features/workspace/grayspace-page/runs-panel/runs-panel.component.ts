@@ -82,12 +82,12 @@ export class RunsPanelComponent {
   protected start(): void {
     this.act('start', this.api.startRun(this.scenarioId(), this.name().trim(), this.coreVersion(), this.coreScope()), run => {
       this.name.set('');
-      this.note.set(`Started ${run.name}. It makes its own deployment on GraySpace, then deploys the core and the enclave in it; this takes a while.`);
+      this.note.set(`Created ${run.name}. It makes its own deployment on GraySpace, then deploys the core and the enclave in it; this takes a while.`);
     });
   }
 
   protected teardown(run: RunView): void {
-    if (!confirm(`Tear down ${run.name}? Its instance and core are destroyed and its deployment ${run.deployment || ''} removed from GraySpace.`)) {
+    if (!confirm(`Tear down ${run.name}'s network? Its instance and core are destroyed and its deployment ${run.deployment || ''} removed from GraySpace.`)) {
       return;
     }
     this.act(`teardown-${run.id}`, this.api.teardownRun(this.scenarioId(), run.id), () => this.note.set(`Tearing down ${run.name}.`));

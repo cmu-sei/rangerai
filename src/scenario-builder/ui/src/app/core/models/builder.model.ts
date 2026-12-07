@@ -1,10 +1,30 @@
-// The Scenario Builder API's shapes, as it serializes them (camelCase, enums as strings).
+// Mission Control's API shapes (the scenario-builder API), as it serializes them (camelCase, enums as strings).
 // agent/src/core/api.ts mirrors the same ones for the agent.
 
-export type AnswerType = 'text' | 'choice' | 'list';
+/** events: a timeline, a list of TimelineEvent (a plain string still means an event with only a title). */
+export type AnswerType = 'text' | 'choice' | 'list' | 'events';
 export type Who = 'stated' | 'proposed';
 export type Via = 'person' | 'agent';
-export type AnswerValue = string | string[];
+export type AnswerValue = string | string[] | (string | TimelineEvent)[];
+
+/**
+ * One event of a scenario's timeline, as the events answer stores it. Only the title is required. The id is stable: an
+ * event sent without one keeps the id of the earlier event with the same title, or gets the next number. The offset is
+ * from the start of an execution, stored as hh:mm:ss (the API also takes 00:40, 90m, 1h30m, T+00:10).
+ */
+export interface TimelineEvent {
+  id?: string;
+  title: string;
+  phase?: string;
+  offset?: string;
+  channel?: string;
+  from?: string;
+  to?: string[];
+  content?: string;
+  expectedResponse?: string;
+  /** The scenario's objective ids, such as O1. */
+  objectiveIds?: string[];
+}
 
 export interface ScenarioTypeSummary {
   id: string;
@@ -108,7 +128,18 @@ export interface ScenarioSummary {
   archived: boolean;
   /** The caller's membership of the scenario; absent when they have none (an Administrator or Range Operator sees it anyway). */
   yourRole?: MembershipRole | null;
+  /** building until it is released; ready (to execute) after. An older API leaves it out, which means building. */
+  status?: ScenarioStatus;
+  /** The last release's version (1, 2…) and time; absent while building. */
+  releasedVersion?: number;
+  released?: string;
+  /** Edited after its last release: executions still run the released version until the next release. */
+  changedSinceRelease?: boolean;
+  /** How many executions it has had. */
+  executions?: number;
 }
+
+export type ScenarioStatus = 'building' | 'ready';
 
 /** A person's role on one scenario. */
 export type MembershipRole = 'Owner' | 'Editor' | 'Deployer' | 'Participant';

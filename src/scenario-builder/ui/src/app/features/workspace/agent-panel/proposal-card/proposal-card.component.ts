@@ -1,4 +1,5 @@
 import { ChangeDetectionStrategy, Component, input, output } from '@angular/core';
+import { answerText } from '../../../../shared/execution/execution-labels';
 import { ProposalView } from '../../../../core/models/builder.model';
 
 /** A change the agent proposed to a stated answer. Only the owner applies or discards it. */
@@ -46,6 +47,6 @@ export class ProposalCardComponent {
   readonly discard = output<void>();
 
   protected show(value: unknown): string {
-    return Array.isArray(value) ? value.join('; ') : value === null || value === undefined ? '—' : String(value);
+    return answerText(value);
   }
 }

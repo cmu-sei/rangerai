@@ -43,7 +43,7 @@ import { apiUrl } from '../../core/services/address';
           </div>
         </form>
       } @else {
-        <p class="sub">Passwords are for Local sign-in. This Scenario Builder signs people in another way.</p>
+        <p class="sub">Passwords are for Local sign-in. This Mission Control signs people in another way.</p>
         <a class="back" routerLink="/">Back to scenarios</a>
       }
     </section>`,
@@ -75,7 +75,7 @@ export class PasswordComponent {
       this.done.set(true);
     } catch (error: unknown) {
       const detail = error instanceof HttpErrorResponse ? (error.error as { detail?: string; message?: string } | null) : null;
-      this.error.set(detail?.detail ?? detail?.message ?? 'Scenario Builder couldn’t change your password just now. Try again in a moment.');
+      this.error.set(detail?.detail ?? detail?.message ?? 'Mission Control couldn’t change your password just now. Try again in a moment.');
     } finally {
       this.busy.set(false);
     }

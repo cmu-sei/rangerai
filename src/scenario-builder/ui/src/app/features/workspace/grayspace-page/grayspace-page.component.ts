@@ -79,12 +79,12 @@ export class GraySpacePageComponent {
     { id: 'dns', title: 'DNS and Certificates', decides: 'The enclave’s domains and records, and the certificates its hosts serve.', api: ['GET /capabilities'], answers: [] },
     { id: 'conditions', title: 'Network Conditions', decides: 'Latency, jitter, loss and bandwidth on the core’s links while the instance runs.', api: ['GET /map'], answers: [] },
     {
-      id: 'deploy', title: 'Deploy', decides: 'Check the enclave, plan it, and try an instance of it on the connected deployment. Exercises go under Runs.',
+      id: 'deploy', title: 'Deploy', decides: 'Check the enclave, plan it, and try an instance of it on the connected deployment. Executions go under Executions.',
       api: ['POST /enclaves/{slug}/validate', 'PUT /enclaves/{slug}', 'POST /enclaves/{slug}/plan', 'POST /instances', 'GET /instances/{id}', 'GET /jobs/{id}/log',
         'POST /jobs/{id}/cancel', 'POST /jobs/{id}/retry', 'DELETE /instances/{id}'], answers: []
     },
     {
-      id: 'runs', title: 'Runs', decides: 'Run the scenario in a GraySpace deployment of its own, with its own core, and remove it all when the run is over.',
+      id: 'runs', title: 'Executions', decides: 'Each execution of the scenario gets a GraySpace deployment of its own, with its own core. Remove it all when the execution is over.',
       api: ['POST /deployments', 'PUT /draft', 'POST /deploy', 'DELETE /base?destroy_instances=true', 'DELETE /deployments/{id}'], answers: []
     }
   ];

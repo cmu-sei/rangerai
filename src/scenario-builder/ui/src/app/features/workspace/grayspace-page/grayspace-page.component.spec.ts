@@ -147,7 +147,7 @@ describe('GraySpacePageComponent', () => {
     const { root } = await render();
 
     expect(Array.from(root.querySelectorAll('section.decision h2')).map(h => h.textContent?.trim())).toEqual([
-      'Connection', 'Core', 'Enclave', 'Sites and Segments', 'Hosts', 'Role Settings', 'DNS and Certificates', 'Network Conditions', 'Deploy', 'Runs'
+      'Connection', 'Core', 'Enclave', 'Sites and Segments', 'Hosts', 'Role Settings', 'DNS and Certificates', 'Network Conditions', 'Deploy', 'Executions'
     ]);
     const sites = section(root, 'Sites and Segments').querySelector('.answers')!;
     expect(sites.textContent).toContain('IT Network: Corporate services');

@@ -23,7 +23,7 @@ export const reload = { to: (url: string) => location.assign(url) };
     <app-top-bar />
     <section class="card">
       <h1>Sign in</h1>
-      <p class="sub">to Scenario Builder</p>
+      <p class="sub">to Mission Control</p>
       <form (submit)="$event.preventDefault(); submit()">
         <label>Username
           <input class="sb-field" name="username" autocomplete="username" required [value]="username()"
@@ -75,7 +75,7 @@ export class LoginComponent implements OnInit {
       this.error.set(
         error instanceof HttpErrorResponse && error.status === 401
           ? "That username and password didn't sign you in. After too many tries, wait a while before trying again."
-          : 'Scenario Builder couldn’t sign you in just now. Try again in a moment.'
+          : 'Mission Control couldn’t sign you in just now. Try again in a moment.'
       );
     } finally {
       this.busy.set(false);

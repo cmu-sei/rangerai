@@ -1,11 +1,12 @@
 <p class="aside">
-  Each run gets its own GraySpace deployment, with its own core and an instance of this enclave, so one run's injects
-  can't reach another's. Tearing a run down destroys both and removes the deployment.
+  Each execution gets its own GraySpace deployment, with its own core and an instance of this enclave, so one execution's
+  events can't reach another's. Tearing an execution's network down destroys both and removes the deployment. An execution
+  needs the scenario released first; Execute in the scenario's head makes one the same way.
 </p>
 
 @if (canDeploy()) {
   <div class="fields start">
-    <label>Name<input class="sb-field" data-testid="run-name" placeholder="the next run number" [value]="name()" (input)="name.set(value($event))" /></label>
+    <label>Name<input class="sb-field" data-testid="run-name" placeholder="the next execution number" [value]="name()" (input)="name.set(value($event))" /></label>
     <label>
       Core version
       <select class="sb-field" data-testid="run-core-version" (change)="coreVersion.set(value($event))">
@@ -23,7 +24,7 @@
         <option value="full">full</option>
       </select>
     </label>
-    <button class="sb-button primary end" type="button" data-testid="run-start" [disabled]="!connected() || !!busy()" (click)="start()">Start a run</button>
+    <button class="sb-button primary end" type="button" data-testid="run-start" [disabled]="!connected() || !!busy()" (click)="start()">Create an execution</button>
   </div>
 }
 
@@ -32,7 +33,7 @@
 }
 
 @if (shown().length) {
-  <ul class="runs" aria-label="Runs">
+  <ul class="runs" aria-label="Executions">
     @for (run of shown(); track run.id) {
       <li [attr.data-testid]="'run-' + run.id">
         <div class="run-head">
@@ -82,10 +83,10 @@
                 </ul>
               }
               @if (d.log) {
-                <pre class="log" aria-label="Run job log">{{ d.log }}</pre>
+                <pre class="log" aria-label="Execution job log">{{ d.log }}</pre>
               }
             } @else {
-              <p class="aside">Reading the run's deployment…</p>
+              <p class="aside">Reading the execution's deployment…</p>
             }
           </div>
         }
@@ -93,9 +94,9 @@
     }
   </ul>
 } @else {
-  <p class="aside" data-testid="runs-empty">No runs @if (removedCount()) { on GraySpace now } @else { yet }.</p>
+  <p class="aside" data-testid="runs-empty">No executions with a network @if (removedCount()) { on GraySpace now } @else { yet }.</p>
 }
 
 @if (removedCount()) {
-  <label class="show-removed"><input type="checkbox" [checked]="showRemoved()" (change)="showRemoved.set(checked($event))" /> Show {{ removedCount() }} removed run(s)</label>
+  <label class="show-removed"><input type="checkbox" [checked]="showRemoved()" (change)="showRemoved.set(checked($event))" /> Show {{ removedCount() }} removed execution(s)</label>
 }
