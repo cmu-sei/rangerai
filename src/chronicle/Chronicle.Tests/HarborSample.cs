@@ -53,7 +53,7 @@ public static class HarborSample
             record = Projection.Append(record, entry);
         }
 
-        // 01 Imagine: Scenario Builder writes the world and the intent.
+        // 01 Imagine: Mission Control writes the world and the intent.
         Add(Part.World, new Side { Id = "blue", Name = "Port Authority", Visibility = Audience.Participant,
             Relations = [new() { SideId = "red", Stance = Stance.Hostile }] }, Designer);
         Add(Part.World, new Side { Id = "red", Name = "Tidewater Crew", Description = "A ransomware affiliate.",
@@ -101,14 +101,14 @@ public static class HarborSample
         Add(Part.Intent, new Term { Id = "term-cert", Text = "national CERT", Usage = TermUsage.Fixed, Visibility = Audience.Participant }, Designer);
         Add(Part.Intent, new PlannedEvent
         {
-            Id = "pe-phish", Title = "Phishing email", Offset = TimeSpan.FromMinutes(10), ObjectiveIds = ["obj-escalate"],
+            Id = "pe-phish", Title = "Phishing email", Phase = "Initial access", Offset = TimeSpan.FromMinutes(10), ObjectiveIds = ["obj-escalate"],
             Cyber = new() { Class = CyberDem.EventClass.PhishingAttack, ActorIds = ["red"], TargetIds = ["mail"], MitreTechniqueIds = ["T1566.001"] },
             Inject = new() { Channel = "email", From = "harbor-master", To = ["office-staff"], Content = "Updated berth schedule attached." },
             ExpectedResponse = "Nobody notices yet."
         }, Designer);
         Add(Part.Intent, new PlannedEvent
         {
-            Id = "pe-news", Title = "Local news picks it up", Offset = TimeSpan.FromMinutes(45), After = ["pe-phish"],
+            Id = "pe-news", Title = "Local news picks it up", Phase = "Going public", Offset = TimeSpan.FromMinutes(45), After = ["pe-phish"],
             Influence = new() { Action = InfluenceAction.Post, ActorId = "office-staff", ServiceId = "harbor-talk",
                 Text = "Anyone else's email down at the port?" },
             Escalations = ["If nobody reacts, a reporter calls the communications lead."]
@@ -138,6 +138,12 @@ public static class HarborSample
         Add(Part.AsBuilt, new Content { Id = "article-traffic", Format = "article", Title = "Record month for Bayport",
             Body = "Container traffic rose for the fourth month running.", AttributedTo = "port-authority", ServiceId = "harbor-talk",
             Visibility = Audience.Participant }, Pandora);
+        // Who carries out each planned event: GHOSTS matched one to a workflow, and a model proposed the other.
+        Add(Part.AsBuilt, new Assignment { Id = "as-ghosts-pe-phish", Of = "pe-phish", By = "ghosts", How = "Send email workflow",
+            Reference = "send-email", State = AssignmentState.Confirmed }, Ghosts);
+        Add(Part.AsBuilt, new Assignment { Id = "as-ghosts-pe-news", Of = "pe-news", By = "ghosts", How = "Post to social media workflow",
+            Reference = "social-post", State = AssignmentState.Proposed, Standing = Standing.Proposed }, Ghosts,
+            "Matched by a model from the event's description.");
 
         // 03 Run: what happened.
         Add(Part.AsRun, new Milestone { Id = "startex", At = T0.AddDays(7), Type = MilestoneType.Start, Visibility = Audience.Participant }, Controller);

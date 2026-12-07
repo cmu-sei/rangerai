@@ -2,7 +2,7 @@
 
 namespace Chronicle;
 
-/// <summary>A scenario type, by the id and version the Scenario Builder gives it, such as crucible-tabletop 0.3.0.</summary>
+/// <summary>A scenario type, by the id and version Mission Control gives it, such as crucible-tabletop 0.3.0.</summary>
 public sealed record ScenarioTypeRef
 {
     /// <summary>The scenario type's id.</summary>
@@ -10,6 +10,19 @@ public sealed record ScenarioTypeRef
 
     /// <summary>The version of the scenario type the scenario was built from.</summary>
     public string? Version { get; init; }
+}
+
+/// <summary>What a record is the record of.</summary>
+public enum ChronicleRole
+{
+    /// <summary>A scenario: the plan for a training, an exercise or an experiment. Records are scenarios unless they say otherwise.</summary>
+    Scenario,
+
+    /// <summary>
+    /// One execution of a scenario. It starts with a copy of the scenario record's World, Intent and assignments, and
+    /// nothing it holds afterwards reaches the scenario's record or another execution's.
+    /// </summary>
+    Execution
 }
 
 /// <summary>
@@ -20,7 +33,7 @@ public sealed record ScenarioTypeRef
 public sealed record ChronicleRecord
 {
     /// <summary>The schema version this library writes and reads.</summary>
-    public const string CurrentSchemaVersion = "0.3.0";
+    public const string CurrentSchemaVersion = "0.4.0";
 
     /// <summary>The schema version the record follows, as semantic versioning: a change that alters an existing field's meaning is a major version.</summary>
     public required string SchemaVersion { get; init; }
@@ -34,7 +47,13 @@ public sealed record ChronicleRecord
     /// <summary>What kind of event it is.</summary>
     public required EventKind Kind { get; init; }
 
-    /// <summary>The scenario type the event was designed from, as the Scenario Builder names it. Absent if it had none.</summary>
+    /// <summary>
+    /// Whether the record is a scenario (the plan, absent means scenario) or one execution of a scenario. An execution's
+    /// record starts as a copy of its scenario's and is its own from then on.
+    /// </summary>
+    public ChronicleRole Role { get; init; } = ChronicleRole.Scenario;
+
+    /// <summary>The scenario type the event was designed from, as Mission Control names it. Absent if it had none.</summary>
     public ScenarioTypeRef? ScenarioType { get; init; }
 
     /// <summary>The event in a sentence or two.</summary>
@@ -43,7 +62,10 @@ public sealed record ChronicleRecord
     /// <summary>When the Chronicle was started.</summary>
     public required DateTimeOffset Created { get; init; }
 
-    /// <summary>Earlier Chronicles whose lessons seeded this one.</summary>
+    /// <summary>
+    /// The Chronicles this one was seeded from: for an execution, its scenario's record; for a scenario, earlier
+    /// Chronicles whose lessons seeded it.
+    /// </summary>
     public IReadOnlyList<string> SeededFrom { get; init; } = [];
 
     /// <summary>What the world looks like.</summary>
@@ -88,6 +110,54 @@ public sealed record ChronicleRecord
         Kind = kind,
         Created = created
     };
+
+    /// <summary>
+    /// A new execution of <paramref name="scenario"/>: a record of its own, with <see cref="Role"/> execution and
+    /// <see cref="SeededFrom"/> the scenario's id, holding the scenario's World and Intent items and its As Built
+    /// assignments as they stand now. Each copy is an add in the new record's history that keeps the item's id, and the
+    /// author and time of the entry that last wrote it. Nothing else of the scenario's comes along, and nothing later
+    /// written to either record reaches the other.
+    /// </summary>
+    /// <param name="scenario">The scenario, with its history: the copies keep their authors from it.</param>
+    /// <param name="id">The new record's id.</param>
+    /// <param name="name">The execution's name.</param>
+    /// <param name="created">When the execution was started.</param>
+    /// <exception cref="ArgumentException"><paramref name="scenario"/> is an execution itself.</exception>
+    public static ChronicleRecord StartExecution(ChronicleRecord scenario, string id, string name, DateTimeOffset created)
+    {
+        if (scenario.Role != ChronicleRole.Scenario)
+            throw new ArgumentException($"'{scenario.Id}' is an execution, not a scenario.", nameof(scenario));
+
+        // The entry that last wrote each current item: its author and its time stay with the copy.
+        var wrote = new Dictionary<string, Entry>();
+        foreach (var entry in scenario.History)
+            if (entry.Op == Operation.Retract)
+                wrote.Remove(entry.ItemId);
+            else
+                wrote[entry.ItemId] = entry;
+
+        var record = Start(id, name, scenario.Kind, created) with
+        {
+            Role = ChronicleRole.Execution,
+            ScenarioType = scenario.ScenarioType,
+            Description = scenario.Description,
+            SeededFrom = [scenario.Id]
+        };
+        var copied = scenario.World.Select(i => (Part.World, i))
+            .Concat(scenario.Intent.Select(i => (Part.Intent, i)))
+            .Concat(scenario.AsBuilt.OfType<Assignment>().Select(i => (Part.AsBuilt, (Item)i)));
+        foreach (var (part, item) in copied)
+        {
+            var from = wrote.GetValueOrDefault(item.Id);
+            var author = from?.Author ?? new Author { App = "chronicle", Via = Via.App };
+            var reason = from is null
+                ? $"Copied from scenario '{scenario.Id}'."
+                : $"Copied from scenario '{scenario.Id}', entry {from.Sequence}{(from.Reason is { } why ? $": {why}" : ".")}";
+            var copy = Entry.Add(id, part, item, author, from?.RecordedAt ?? created, reason) with { Id = Guid.CreateVersion7(created) };
+            record = Projection.Append(record, copy);
+        }
+        return record;
+    }
 }
 
 /// <summary>

@@ -39,6 +39,35 @@ public class SchemaTests
     }
 
     [Fact]
+    public void An_execution_passes_the_record_schema() =>
+        AssertValid(RecordSchema, ChronicleJson.Serialize(ChronicleRecord.StartExecution(HarborSample.Build(), "harbor-ttx-x1", "First run", DateTimeOffset.UtcNow)));
+
+    [Fact]
+    public void Schema_knows_roles_phases_and_assignments_and_refuses_an_unknown_state()
+    {
+        var record = JsonNode.Parse(ChronicleJson.Serialize(HarborSample.Build()))!;
+        Assert.Equal("scenario", (string)record["role"]!);
+
+        var badRole = record.DeepClone();
+        badRole["role"] = "rehearsal";
+        Assert.False(Evaluate(RecordSchema, badRole).IsValid);
+
+        var asBuilt = record["asBuilt"]!.AsArray();
+        var assignment = asBuilt.First(i => (string)i!["kind"]! == "assignment")!;
+        var badState = record.DeepClone();
+        badState["asBuilt"]!.AsArray().Single(i => (string)i!["id"]! == (string)assignment["id"]!)!["state"] = "maybe";
+        Assert.False(Evaluate(RecordSchema, badState).IsValid);
+
+        var noBy = record.DeepClone();
+        noBy["asBuilt"]!.AsArray().Single(i => (string)i!["id"]! == (string)assignment["id"]!)!.AsObject().Remove("by");
+        Assert.False(Evaluate(RecordSchema, noBy).IsValid);
+
+        var phase = ChronicleSchema.Record()["$defs"]!["PlannedEvent"]!["properties"]!["phase"]!;
+        Assert.StartsWith("The name of the phase", (string)phase["description"]!);
+        Assert.Equal(["proposed", "confirmed", "needsApproval"], ChronicleSchema.Record()["$defs"]!["AssignmentState"]!["enum"]!.AsArray().Select(v => (string)v!));
+    }
+
+    [Fact]
     public void Schema_refuses_an_unknown_kind_and_an_unknown_property()
     {
         var schema = RecordSchema;

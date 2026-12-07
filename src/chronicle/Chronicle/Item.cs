@@ -38,6 +38,7 @@ namespace Chronicle;
 [JsonDerivedType(typeof(Deployment), "deployment")]
 [JsonDerivedType(typeof(Realization), "realization")]
 [JsonDerivedType(typeof(Content), "content")]
+[JsonDerivedType(typeof(Assignment), "assignment")]
 // As Run
 [JsonDerivedType(typeof(Milestone), "milestone")]
 [JsonDerivedType(typeof(CyberActivity), "cyberActivity")]

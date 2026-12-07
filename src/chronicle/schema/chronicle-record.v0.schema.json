@@ -1,7 +1,7 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "urn:ranger:chronicle:record:v0",
-  "title": "Chronicle record, schema 0.3.0",
+  "title": "Chronicle record, schema 0.4.0",
   "type": "object",
   "properties": {
     "schemaVersion": {
@@ -21,8 +21,12 @@
       "description": "What kind of event it is.",
       "$ref": "#/$defs/EventKind"
     },
+    "role": {
+      "description": "Whether the record is a scenario (the plan, absent means scenario) or one execution of a scenario. An execution's record starts as a copy of its scenario's and is its own from then on.",
+      "$ref": "#/$defs/ChronicleRole"
+    },
     "scenarioType": {
-      "description": "The scenario type the event was designed from, as the Scenario Builder names it. Absent if it had none.",
+      "description": "The scenario type the event was designed from, as Mission Control names it. Absent if it had none.",
       "anyOf": [
         {
           "$ref": "#/$defs/ScenarioTypeRef"
@@ -45,7 +49,7 @@
       "format": "date-time"
     },
     "seededFrom": {
-      "description": "Earlier Chronicles whose lessons seeded this one.",
+      "description": "The Chronicles this one was seeded from: for an execution, its scenario's record; for a scenario, earlier Chronicles whose lessons seeded it.",
       "type": "array",
       "items": {
         "type": "string"
@@ -259,6 +263,74 @@
       ],
       "additionalProperties": false
     },
+    "Assignment": {
+      "description": "An app's statement that it will carry out a planned event: GHOSTS for an NPC's email, exercise control for a phone call. An event with no assignment has nobody to carry it out; more than one app may assign itself to the same event. By convention its id is as-{by}-{plannedEventId}.",
+      "properties": {
+        "kind": {
+          "const": "assignment"
+        },
+        "id": {
+          "description": "Unique in the Chronicle, across every part. Letters, digits, '.', '_', ':' and '-'; it never changes.",
+          "type": "string"
+        },
+        "visibility": {
+          "description": "The lowest audience that may see the item. Absent means excon: an item nobody marked stays with exercise control, so ground truth fails closed.",
+          "$ref": "#/$defs/Audience"
+        },
+        "of": {
+          "description": "The planned event it carries out.",
+          "type": "string"
+        },
+        "by": {
+          "description": "The app or role that will carry it out, such as ghosts or excon.",
+          "type": "string"
+        },
+        "how": {
+          "description": "How, in one plain sentence a person can read, such as \"Send email workflow\".",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "reference": {
+          "description": "The app's own handle for how it carries the event out, such as a workflow's reference.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "state": {
+          "description": "Whether it is settled, wants a person to confirm it, or wants a person to approve something new.",
+          "$ref": "#/$defs/AssignmentState"
+        },
+        "knownBy": {
+          "description": "Personas, persona pools, sides or organizations that also know this item, whatever its visibility: what a simulated bank clerk knows about their own bank, for example.",
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "standing": {
+          "description": "Stated by a person, or proposed and not yet confirmed. Absent means stated.",
+          "$ref": "#/$defs/Standing"
+        }
+      },
+      "required": [
+        "id",
+        "of",
+        "by",
+        "state"
+      ],
+      "additionalProperties": false
+    },
+    "AssignmentState": {
+      "description": "Where an assignment stands.",
+      "enum": [
+        "proposed",
+        "confirmed",
+        "needsApproval"
+      ]
+    },
     "Audience": {
       "description": "Who may see an item. The ladder is participant, then exercise control, then designer; an audience sees what is marked at or below its own rung.",
       "enum": [
@@ -292,6 +364,13 @@
         "via"
       ],
       "additionalProperties": false
+    },
+    "ChronicleRole": {
+      "description": "What a record is the record of.",
+      "enum": [
+        "scenario",
+        "execution"
+      ]
     },
     "Content": {
       "description": "A piece of content made for the event: a news article, a post, an email, a file. Content made before play is in the As Built; content made during play is in the As Run.",
@@ -1354,6 +1433,9 @@
           "$ref": "#/$defs/Content"
         },
         {
+          "$ref": "#/$defs/Assignment"
+        },
+        {
           "$ref": "#/$defs/Milestone"
         },
         {
@@ -2244,6 +2326,13 @@
           "description": "A short title.",
           "type": "string"
         },
+        "phase": {
+          "description": "The name of the phase it belongs to: a named group of consecutive events. Events with the same phase are grouped, and phases are ordered by their earliest event. Absent when the timeline has no phases.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
         "offset": {
           "description": "When it is planned, as an offset from the start of the event, such as 01:40:00.",
           "$comment": "Represents a System.TimeSpan value.",
@@ -2477,7 +2566,7 @@
       "additionalProperties": false
     },
     "ScenarioTypeRef": {
-      "description": "A scenario type, by the id and version the Scenario Builder gives it, such as crucible-tabletop 0.3.0.",
+      "description": "A scenario type, by the id and version Mission Control gives it, such as crucible-tabletop 0.3.0.",
       "type": "object",
       "properties": {
         "id": {

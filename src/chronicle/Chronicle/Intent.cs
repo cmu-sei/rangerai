@@ -90,6 +90,12 @@ public sealed record PlannedEvent : Item
     /// <summary>A short title.</summary>
     public required string Title { get; init; }
 
+    /// <summary>
+    /// The name of the phase it belongs to: a named group of consecutive events. Events with the same phase are grouped,
+    /// and phases are ordered by their earliest event. Absent when the timeline has no phases.
+    /// </summary>
+    public string? Phase { get; init; }
+
     /// <summary>When it is planned, as an offset from the start of the event, such as 01:40:00.</summary>
     public TimeSpan? Offset { get; init; }
 
@@ -121,6 +127,20 @@ public sealed record PlannedEvent : Item
     public override IEnumerable<string> References() => base.References()
         .Concat(After).Concat(ObjectiveIds)
         .Concat(Cyber?.References() ?? []).Concat(Influence?.References() ?? []);
+
+    /// <summary>
+    /// <paramref name="events"/> grouped by phase (names compared exactly), the phases ordered by their earliest event:
+    /// the smallest offset, and among phases with no offset, the first to appear. Within a phase, events keep their
+    /// order. Events with no phase form one group, whose phase is null, ordered the same way.
+    /// </summary>
+    public static IReadOnlyList<(string? Phase, IReadOnlyList<PlannedEvent> Events)> ByPhase(IEnumerable<PlannedEvent> events) =>
+        [.. events
+            .Select((e, position) => (Event: e, Position: position))
+            .GroupBy(e => e.Event.Phase)
+            .Select(g => (Phase: g.Key, Items: g.ToList()))
+            .OrderBy(g => g.Items.Min(e => e.Event.Offset) ?? TimeSpan.MaxValue)
+            .ThenBy(g => g.Items.Min(e => e.Position))
+            .Select(g => (g.Phase, (IReadOnlyList<PlannedEvent>)[.. g.Items.Select(e => e.Event)]))];
 }
 
 /// <summary>A message for people: an email, a call, a news report, a note handed over. The Cyber DEM doesn't cover these.</summary>
