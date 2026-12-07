@@ -1,9 +1,9 @@
-// The builder API as the agent and the evaluation call it. The agent's client always sends
+// Mission Control's API (the Scenario Builder API) as the agent and the evaluation call it. The agent's client always sends
 // X-Via: agent: the API's authority rules hang on it, and the model can't set headers.
 
 export type Who = "stated" | "proposed";
 export type Via = "person" | "agent";
-export type AnswerType = "text" | "choice" | "list";
+export type AnswerType = "text" | "choice" | "list" | "events";
 
 export interface QuestionView {
   id: string;
@@ -85,6 +85,88 @@ export interface DecisionBody {
   who?: Who;
   reason?: string;
   quote?: string;
+}
+
+/** Where an execution's clock is. Paused time doesn't count. */
+export interface ClockView {
+  state: "notStarted" | "running" | "paused" | "ended";
+  startedAt?: string;
+  endedAt?: string;
+  /** The time on the clock when the API answered, in seconds. */
+  elapsedSeconds: number;
+  runningSince?: string;
+  pauses: number;
+}
+
+export interface AssignmentView {
+  id: string;
+  /** ghosts, excon, or another app. */
+  by: string;
+  how?: string;
+  reference?: string;
+  state: "proposed" | "confirmed" | "needsApproval";
+  standing: string;
+}
+
+export interface ResultView {
+  id: string;
+  kind: string;
+  at?: string;
+  text?: string;
+  by?: string;
+}
+
+/** One event of an execution's timeline, from its Chronicle record. */
+export interface TimelineEventView {
+  number: number;
+  id: string;
+  plannedEventId: string;
+  title: string;
+  phase?: string;
+  /** hh:mm:ss from the start. */
+  offset?: string;
+  channel?: string;
+  from?: string;
+  to: string[];
+  content?: string;
+  expectedResponse?: string;
+  objectiveIds: string[];
+  visibility: string;
+  assignments: AssignmentView[];
+  addedDuringExecution?: boolean;
+  happened?: boolean;
+  happenedAt?: string;
+  results?: ResultView[];
+  dueAt?: string;
+}
+
+/** One thing reported in the execution's record: a milestone, a result, an observation. */
+export interface FeedItem {
+  sequence: number;
+  at?: string;
+  kind: string;
+  op: string;
+  itemId: string;
+  plannedEventId?: string;
+  eventTitle?: string;
+  text?: string;
+  app?: string;
+  actor?: string;
+  via?: string;
+  visibility: string;
+}
+
+/** GET /api/scenarios/{id}/executions/{executionId}/timeline */
+export interface ExecutionTimeline {
+  executionId: number;
+  chronicleId?: string;
+  clock: ClockView;
+  unavailable?: string;
+  phases: { name?: string | null; events: TimelineEventView[] }[];
+  next?: TimelineEventView;
+  counts: { events: number; assigned: number; unassigned: number; proposed: number; needsApproval: number; happened?: number; remaining?: number };
+  /** Newest first. */
+  feed: FeedItem[];
 }
 
 /** A refusal or failure, with the API's code and its message, which is written as an instruction. */
@@ -172,6 +254,11 @@ export class BuilderApi {
     return this.call("GET", `/scenarios/${scenarioId}`);
   }
 
+  /** An execution's timeline as its record has it now: the clock, each event and whether it happened, and the feed. Read only. */
+  executionTimeline(scenarioId: number, executionId: number): Promise<ExecutionTimeline> {
+    return this.call("GET", `/scenarios/${scenarioId}/executions/${executionId}/timeline`);
+  }
+
   private async call<T>(method: string, path: string, body?: unknown): Promise<T> {
     let response: Response;
     try {
@@ -181,7 +268,7 @@ export class BuilderApi {
         body: body === undefined ? undefined : JSON.stringify(body),
       });
     } catch (e) {
-      throw new ApiError(0, "UNREACHABLE", `Can't reach the Scenario Builder API at ${this.base}: ${(e as Error).message}`);
+      throw new ApiError(0, "UNREACHABLE", `Can't reach Mission Control's API at ${this.base}: ${(e as Error).message}`);
     }
     const text = await response.text();
     let data: any;

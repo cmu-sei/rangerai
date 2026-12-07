@@ -39,6 +39,8 @@ export interface ToolDetails {
 
 type Result = AgentToolResult<ToolDetails>;
 
+type Answer = string | string[] | { title: string; [field: string]: unknown }[];
+
 const ok = (text: string, summary: string, extra: Partial<ToolDetails> = {}): Result =>
   ({ content: [{ type: "text", text }], details: { summary, ...extra } });
 
@@ -70,6 +72,24 @@ interface ScenarioTypeQuestion {
   answer: QuestionView["answer"];
   options?: string[];
 }
+
+/** One event of a timeline (an "events" answer), as the API takes it. A plain string is an event with only a title. */
+const EventValue = Type.Object({
+  id: Type.Optional(Type.String({ description: "Keep an existing event's id, such as E2" })),
+  title: Type.String(),
+  phase: Type.Optional(Type.String()),
+  offset: Type.Optional(Type.String({ description: "From the start: 00:40 or 1h30m" })),
+  channel: Type.Optional(Type.String({ description: "How it arrives: Email, Chat, Phone…" })),
+  from: Type.Optional(Type.String()),
+  to: Type.Optional(Type.Array(Type.String())),
+  content: Type.Optional(Type.String()),
+  expectedResponse: Type.Optional(Type.String()),
+  objectiveIds: Type.Optional(Type.Array(Type.String({ description: "An objective's id, such as O1" }))),
+});
+
+/** An answer: text, one of a choice's options, a list of strings, or a list of events. */
+const AnswerValue = () => Type.Union([Type.String(), Type.Array(Type.String()), Type.Array(EventValue)],
+  { description: "Text, one of a choice's options, a list of strings, or for an events question a list of events" });
 
 export function createTools(ctx: ToolContext): AgentTool<any, ToolDetails>[] {
   let scenarioType: Promise<Map<string, { question: ScenarioTypeQuestion; stage: number }>> | undefined;
@@ -164,12 +184,12 @@ export function createTools(ctx: ToolContext): AgentTool<any, ToolDetails>[] {
     description: "Records an answer. who \"stated\": the designer said it; quote their exact words. who \"proposed\": you chose it (after \"you decide\", or from earlier answers); give a one-sentence reason.",
     parameters: Type.Object({
       questionId: Type.String(),
-      value: Type.Union([Type.String(), Type.Array(Type.String())], { description: "Text, one of a choice's options, or a list of strings" }),
+      value: AnswerValue(),
       who: Type.Union([Type.Literal("stated"), Type.Literal("proposed")]),
       reason: Type.Optional(Type.String()),
       quote: Type.Optional(Type.String({ description: "The designer's own words, for a stated answer" })),
     }),
-    execute: async (params: { questionId: string; value: string | string[]; who: "stated" | "proposed"; reason?: string; quote?: string }) => {
+    execute: async (params: { questionId: string; value: Answer; who: "stated" | "proposed"; reason?: string; quote?: string }) => {
       if (params.who === "stated" && !params.quote?.trim())
         return refuse("QUOTE_REQUIRED", "A stated answer needs the designer's own words as quote. If they didn't say it, record it as proposed with a reason.");
       if (params.who === "proposed" && !params.reason?.trim())
@@ -192,11 +212,11 @@ export function createTools(ctx: ToolContext): AgentTool<any, ToolDetails>[] {
     parameters: Type.Object({
       answers: Type.Array(Type.Object({
         questionId: Type.String(),
-        value: Type.Union([Type.String(), Type.Array(Type.String())], { description: "Text, one of a choice's options, or a list of strings" }),
+        value: AnswerValue(),
         reason: Type.String({ description: "Why, in one sentence" }),
       }), { minItems: 1 }),
     }),
-    execute: async (params: { answers: { questionId: string; value: string | string[]; reason: string }[] }) => {
+    execute: async (params: { answers: { questionId: string; value: Answer; reason: string }[] }) => {
       const reasonless = params.answers.filter(a => !a.reason?.trim()).map(a => a.questionId);
       if (reasonless.length) return refuse("REASON_REQUIRED", `Every answer needs a one-sentence reason; these have none: ${reasonless.join(", ")}.`);
       const recorded: string[] = [];
@@ -222,10 +242,10 @@ export function createTools(ctx: ToolContext): AgentTool<any, ToolDetails>[] {
     description: "Proposes a change to an answer the designer stated. One of the scenario's owners or editors applies or discards it; nothing changes until then.",
     parameters: Type.Object({
       questionId: Type.String(),
-      value: Type.Union([Type.String(), Type.Array(Type.String())]),
+      value: AnswerValue(),
       reason: Type.String({ description: "Why, in one sentence" }),
     }),
-    execute: async (params: { questionId: string; value: string | string[]; reason: string }) => {
+    execute: async (params: { questionId: string; value: Answer; reason: string }) => {
       const proposal = await ctx.api.propose(ctx.scenarioId, params);
       ctx.onProposal(proposal);
       return ok(`Proposal P-${proposal.id} is waiting for an owner or editor to apply or discard it. Don't treat it as decided.`, `proposed P-${proposal.id}`);

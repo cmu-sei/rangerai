@@ -29,6 +29,18 @@ describe("formatProgress", () => {
     expect(text).toContain("Gate: closed. 'b' is not answered.");
   });
 
+  it("says how to answer an events question, and shows decided events by time and title", () => {
+    const text = formatProgress({
+      ...base,
+      open: [{ id: "keyEvents", stage: 0, text: "What happens, and when?", why: "w", answer: "events" }],
+      answered: [{ id: "k", stage: 0, value: [{ id: "E1", title: "Phish", offset: "00:05:00" }, "Alert"], who: "stated", by: "dev", via: "person", time: "t" }],
+      draftsDue: ["executiveSummary"],
+    });
+
+    expect(text).toContain("- keyEvents [events: a list of {title, phase, offset, channel, from, to, content, expectedResponse, objectiveIds}]: What happens, and when?");
+    expect(text).toContain("  k: 00:05:00 Phish; Alert");
+  });
+
   it("names who answered what, and the drafts due", () => {
     const text = formatProgress({
       ...base,

@@ -75,4 +75,31 @@ describe("createWebAgent", () => {
     expect(web.model.id).toBe("other");
     expect(web.models.map(m => m.id)).toEqual(["fake", "other"]);
   });
+
+  it("during an execution, passes a proposed event on and notes what the person did", async () => {
+    const { faux, stream } = fauxModel();
+    const api = new FakeApi();
+    const web = await createWebAgent({ apiUrl: "http://builder/", scenarioId: 7, executionId: 3, streamFn: stream, api, models: MODELS } as any);
+    const events: WebAgentEvent[] = [];
+    web.subscribe(e => events.push(e));
+    let seen = "";
+    faux.setResponses([
+      fauxAssistantMessage([fauxToolCall("propose_event", { title: "Reporter calls", reason: "The press office is idle." })], { stopReason: "toolUse" }),
+      fauxAssistantMessage("Proposed."),
+      (context: any) => {
+        seen = JSON.stringify(context.messages.at(-1).content);
+        return fauxAssistantMessage("Thanks.");
+      },
+    ]);
+
+    await web.send("Give the press office something.");
+    web.note("[added EP-1 as pe-reporter-calls]");
+    await web.send("And now?");
+
+    expect(events.find(e => e.type === "eventProposal")).toEqual({
+      type: "eventProposal", proposal: { id: "EP-1", executionId: 3, event: { title: "Reporter calls" }, reason: "The press office is idle." },
+    });
+    expect(events.find(e => e.type === "tool")).toMatchObject({ name: "propose_event", summary: "proposed EP-1" });
+    expect(seen).toContain("[added EP-1 as pe-reporter-calls]");
+  });
 });

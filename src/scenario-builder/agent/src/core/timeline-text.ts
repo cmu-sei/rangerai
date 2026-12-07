@@ -1,0 +1,88 @@
+// What get_timeline tells the model about an execution: its clock, its events in order with who
+// carries each out and whether it happened, the next one, and the latest reports. A fixed, plain
+// format, short enough for a small model's window.
+
+import type { ExecutionTimeline, FeedItem, TimelineEventView } from "./api.ts";
+
+/** How many reports the model is shown, newest first. */
+export const FEED_SHOWN = 20;
+
+/** Seconds as 01:12:40. */
+export function clockText(seconds: number): string {
+  const s = Math.max(0, Math.floor(seconds));
+  const pad = (n: number) => String(n).padStart(2, "0");
+  return `${pad(Math.floor(s / 3600))}:${pad(Math.floor(s / 60) % 60)}:${pad(s % 60)}`;
+}
+
+/**
+ * A time from the start in seconds, in any form the API takes: 00:40 or 1:05:30 (hours and minutes, then seconds),
+ * d.hh:mm:ss, 90m, 1h30m, 45s, with or without a leading T+. Null when it isn't one.
+ */
+export function offsetSeconds(offset: string | undefined | null): number | null {
+  const text = (offset ?? "").trim().replace(/^T\+/i, "");
+  if (!text) return null;
+  const clock = /^(?:(\d+)\.)?(\d{1,3}):(\d{2})(?::(\d{2}))?$/.exec(text);
+  if (clock) {
+    const [, d, h, m, s] = clock;
+    if (Number(m) > 59 || Number(s ?? 0) > 59) return null;
+    return Number(d ?? 0) * 86400 + Number(h) * 3600 + Number(m) * 60 + Number(s ?? 0);
+  }
+  const units = /^(?:(\d+)h)?\s*(?:(\d+)m)?\s*(?:(\d+)s)?$/i.exec(text);
+  if (units && (units[1] || units[2] || units[3])) return Number(units[1] ?? 0) * 3600 + Number(units[2] ?? 0) * 60 + Number(units[3] ?? 0);
+  return null;
+}
+
+const CLOCK: Record<ExecutionTimeline["clock"]["state"], string> = {
+  notStarted: "not started",
+  running: "running",
+  paused: "paused",
+  ended: "ended",
+};
+
+const carrier = (by: string) => (by === "excon" ? "exercise control" : by === "ghosts" ? "GHOSTS" : by);
+
+function carriedBy(e: TimelineEventView): string {
+  if (!e.assignments.length) return "nobody carries it out yet";
+  return e.assignments
+    .map(a => `${carrier(a.by)}${a.state === "confirmed" ? "" : a.state === "proposed" ? " (proposed, not confirmed)" : " (needs approval)"}${a.how ? `: ${a.how}` : ""}`)
+    .join("; ");
+}
+
+function eventLine(e: TimelineEventView): string {
+  const when = e.offset ? clockText(offsetSeconds(e.offset) ?? 0) : "no time";
+  const state = e.happened ? "happened" : "to come";
+  const how = [e.channel, e.from ? `from ${e.from}` : "", e.to.length ? `to ${e.to.join(", ")}` : ""].filter(Boolean).join(", ");
+  const results = (e.results ?? []).map(r => r.text).filter(Boolean);
+  return `- ${e.plannedEventId} [${when}, ${state}${e.addedDuringExecution ? ", added during the execution" : ""}] ${e.title}` +
+    `${how ? ` | ${how}` : ""}` +
+    `${e.objectiveIds.length ? ` | objectives ${e.objectiveIds.join(", ")}` : ""}` +
+    ` | ${carriedBy(e)}` +
+    `${results.length ? ` | result: ${results.join("; ")}` : ""}`;
+}
+
+function feedLine(f: FeedItem): string {
+  const at = f.at ? f.at.slice(11, 19) : "--:--:--";
+  const who = f.actor ?? f.app ?? "someone";
+  const what = [f.eventTitle, f.text].filter(Boolean).join(": ") || f.kind;
+  return `- ${at} UTC ${what} (${f.kind}, by ${who})`;
+}
+
+export function formatTimeline(t: ExecutionTimeline): string {
+  if (t.unavailable) return `The execution's timeline can't be read now: ${t.unavailable}`;
+  const { clock, counts } = t;
+  const lines = [
+    `Clock: ${CLOCK[clock.state]}, ${clockText(clock.elapsedSeconds)} on the clock${clock.pauses ? `, paused ${clock.pauses} time${clock.pauses === 1 ? "" : "s"}` : ""}.`,
+    `Events: ${counts.events}, ${counts.happened ?? 0} happened, ${counts.remaining ?? counts.events - (counts.happened ?? 0)} to come, ${counts.unassigned} with nobody to carry them out.`,
+  ];
+  if (t.next) lines.push(`Next: ${t.next.plannedEventId} at ${t.next.offset ? clockText(offsetSeconds(t.next.offset) ?? 0) : "no time"}, ${t.next.title}.`);
+  const phases = t.phases.filter(p => p.events.length);
+  if (!phases.length) lines.push("The timeline has no events.");
+  for (const phase of phases) {
+    lines.push(phase.name ? `Phase ${phase.name}:` : phases.length > 1 ? "No phase:" : "Events:");
+    lines.push(...phase.events.map(eventLine));
+  }
+  const feed = t.feed.slice(0, FEED_SHOWN);
+  lines.push(feed.length ? `Latest reports, newest first${t.feed.length > feed.length ? ` (${feed.length} of ${t.feed.length})` : ""}:` : "Reports: none yet.");
+  lines.push(...feed.map(feedLine));
+  return lines.join("\n");
+}
