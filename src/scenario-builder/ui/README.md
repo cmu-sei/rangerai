@@ -1,4 +1,10 @@
-# Ui
+# Mission Control UI
+
+Mission Control's web pages (the folder keeps the name Scenario Builder): the home page with what is running now, a
+scenario's pages (Context, Questions, Timeline, Summary, Decision Log, Topology, Finish, Members, Executions), an
+execution's page (`/scenarios/{id}/executions/{executionId}`: its clock, network, live timeline, feed and assistant),
+and Admin. `npm start`, `npm test` and `npm run build` build the agent's browser bundle from `../agent` first. See
+[../README.md](../README.md) for running it with its API.
 
 This project was generated using [Angular CLI](https://github.com/angular/angular-cli) version 22.2.5.
 

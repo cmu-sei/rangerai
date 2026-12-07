@@ -1,7 +1,7 @@
 # Range Automation
 
 ???+ info "Next"
-    Range Automation comes after Scenario Builder and Chronicle. This page describes where it's headed. Nothing here is built yet.
+    Range Automation comes after Mission Control and Chronicle. This page describes where it's headed. Nothing here is built yet.
 
 Range Automation takes a scenario from the Chronicle and makes it happen on a range. It will:
 
@@ -13,4 +13,4 @@ Range Automation takes a scenario from the Chronicle and makes it happen on a ra
 
 ## What Exists Today
 
-Scenario Builder's Topology page can already deploy a scenario's range to a GraySpace. See [Scenario Builder](scenario-builder/index.md#topology-and-deploy). Updraft is a read-only preview and Crucible is a stub, for now. Range Automation will build on that work.
+Mission Control already executes a scenario: each execution gets its own network on GraySpace and its own record in Chronicle, Mission Control runs its clock, and GHOSTS carries out the NPC events it takes. See [Mission Control](scenario-builder/index.md#executing-a-scenario) and its [Topology](scenario-builder/index.md#topology-and-deploy). Updraft is a read-only preview and Crucible is a stub, for now. Range Automation will build on that work.

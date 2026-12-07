@@ -1,6 +1,6 @@
 # Signing In
 
-This page is for whoever deploys **Chronicle** and **Scenario Builder**. It says how people and other apps sign in,
+This page is for whoever deploys **Chronicle** and **Mission Control**. It says how people and other apps sign in,
 what to set, and what to do when it goes wrong. You don't need to know the code.
 
 Both apps work the same way, so one page covers both. Where they differ, the page says so.
@@ -28,9 +28,9 @@ come back signed in. Pick it wherever the rest of Crucible runs, so people use o
 | No Keycloak, but people who need their own accounts | `Local` |
 | The Crucible stack with Keycloak | `Keycloak` |
 
-The two apps don't have to match. Chronicle can be `Local` while Scenario Builder is `Keycloak`, for example.
-Scenario Builder then signs in to Chronicle as itself, in whatever way Chronicle's mode needs. See
-[Scenario Builder to Chronicle](#scenario-builder-to-chronicle).
+The two apps don't have to match. Chronicle can be `Local` while Mission Control is `Keycloak`, for example.
+Mission Control then signs in to Chronicle as itself, in whatever way Chronicle's mode needs. See
+[Mission Control to Chronicle](#mission-control-to-chronicle).
 
 **If you set nothing,** the apps behave as they always have: `Keycloak` when `Authorization:Authority` is set, and
 `None` when it isn't. The older `Authorization:Enabled` setting still works: `false` means `None` and `true` means
@@ -50,7 +50,7 @@ The examples use these addresses. Use your own.
 | | UI (what people open) | API |
 |---|---|---|
 | Chronicle | `https://chronicle.example.org` | the same origin, under `/api` |
-| Scenario Builder | `https://scenario-builder.example.org` | the same origin, under `/api` |
+| Mission Control | `https://scenario-builder.example.org` | the same origin, under `/api` |
 | Keycloak realm | `https://keycloak.example.org/realms/crucible` | |
 
 ### None
@@ -120,7 +120,7 @@ Builder's `scenario-builder.db`. Back that file up and you back up the users. Pa
 hashes.
 
 **Managing users.** An Administrator manages users on the users page: in Chronicle, **Users** in the profile menu
-(`/users`); in Scenario Builder, **Admin › Users**. There they add a user, give roles, disable or enable an account,
+(`/users`); in Mission Control, **Admin › Users**. There they add a user, give roles, disable or enable an account,
 and set a new password (which also unlocks a locked-out user). There's no self-registration. The app won't disable,
 demote or remove the last enabled Administrator, so somebody can always manage users.
 
@@ -161,7 +161,7 @@ Authorization__Mode=Keycloak
 Authorization__Authority=https://keycloak.example.org/realms/crucible
 ```
 
-**Scenario Builder**, the same:
+**Mission Control**, the same:
 
 ```json
 {
@@ -203,7 +203,7 @@ Authorization__RequireHttpsMetadata=true
 Authorization__SessionHours=8
 ```
 
-For Scenario Builder, the defaults are `scenario-builder.ui`, `scenario-builder.api` and `scenario-builder`.
+For Mission Control, the defaults are `scenario-builder.ui`, `scenario-builder.api` and `scenario-builder`.
 
 `RequireHttpsMetadata` is `true` by default and should stay so. Set it to `false` only for a development Keycloak
 on plain `http`.
@@ -274,7 +274,7 @@ Set these up in your realm. The Crucible development realm already has them.
 - [ ] Client scope `chronicle` with an **Audience** mapper that adds `chronicle`, as a default scope of both clients and
   of any app that calls Chronicle (such as `scenario-builder.service`). It tells Chronicle that a token is meant for it.
 
-**For Scenario Builder:**
+**For Mission Control:**
 
 - [ ] Client `scenario-builder.ui`: public, Standard flow on, PKCE `S256`.
   - Valid redirect URI: `https://scenario-builder.example.org/api/auth/callback`
@@ -284,7 +284,7 @@ Set these up in your realm. The Crucible development realm already has them.
 - [ ] Client scope `scenario-builder` with an Audience mapper that adds `scenario-builder`, as a default scope of both
   clients.
 - [ ] Client `scenario-builder.service`: confidential (has a secret), **Service accounts** on, Standard flow off, with
-  the `chronicle` client scope. Scenario Builder uses it to call Chronicle as itself. Give its service account the
+  the `chronicle` client scope. Mission Control uses it to call Chronicle as itself. Give its service account the
   `Integration` realm role.
 
 **Roles:**
@@ -303,18 +303,18 @@ The same for `/scenario-builder`. Development's `http://localhost:<port>/*` alre
 scheme, host and port), through your ingress. That is because the sign-in is a cookie, and the browser only sends it
 to the site that set it.
 
-## Scenario Builder to Chronicle
+## Mission Control to Chronicle
 
-Scenario Builder publishes scenarios to Chronicle. It does so as itself, not as the person, so it needs Chronicle's
-permission. What to set depends on **Chronicle's** mode; Scenario Builder's own mode doesn't matter here.
+Mission Control publishes scenarios to Chronicle. It does so as itself, not as the person, so it needs Chronicle's
+permission. What to set depends on **Chronicle's** mode; Mission Control's own mode doesn't matter here.
 
-| Chronicle's mode | Set in Scenario Builder | Set in Chronicle |
+| Chronicle's mode | Set in Mission Control | Set in Chronicle |
 |---|---|---|
 | `None` | Nothing | Nothing |
 | `Local` | `Chronicle:Token:ApiKey` | A matching entry in `Authorization:ApiKeys` with the `Integration` role |
 | `Keycloak` | `Chronicle:Token:ClientId` and `ClientSecret` (or `Chronicle:Token:ApiKey`, as for Local) | Nothing more (or the matching API key) |
 
-**Chronicle in Local mode.** In Scenario Builder:
+**Chronicle in Local mode.** In Mission Control:
 
 ```json
 { "Chronicle": { "Url": "https://chronicle.example.org", "Token": { "ApiKey": "sb-to-chronicle-0123456789abcdef" } } }
@@ -341,7 +341,7 @@ Authorization__ApiKeys__0__Key=sb-to-chronicle-0123456789abcdef
 Authorization__ApiKeys__0__Roles__0=Integration
 ```
 
-**Chronicle in Keycloak mode.** In Scenario Builder:
+**Chronicle in Keycloak mode.** In Mission Control:
 
 ```json
 {
@@ -363,7 +363,7 @@ Chronicle__Token__ClientSecret=the-client-secret-from-keycloak
 Chronicle__Token__TokenUrl=https://keycloak.example.org/realms/crucible/protocol/openid-connect/token
 ```
 
-`TokenUrl` may be left out when Scenario Builder's own `Authorization:Authority` is the same realm. When `ApiKey` is
+`TokenUrl` may be left out when Mission Control's own `Authorization:Authority` is the same realm. When `ApiKey` is
 set, it is used, and `ClientId` is ignored.
 
 ## Roles and Members
@@ -379,7 +379,7 @@ mode everyone is an Administrator. The profile menu (your name, top right) shows
 becomes its first member with the top membership (Owner, or Designer in Chronicle). People can be added by username
 before they ever sign in. Someone with no app-wide role can still sign in, and sees only what they're a member of.
 
-### In Scenario Builder
+### In Mission Control
 
 | Membership | Can |
 |---|---|
@@ -460,12 +460,12 @@ Each app reads its own copy of these. "Both" means both apps have the setting.
 | `Authorization:Local:LockoutMinutes` | `Authorization__Local__LockoutMinutes` | `15` | How long a lockout lasts. | Local |
 | `Authorization:Local:MinPasswordLength` | `Authorization__Local__MinPasswordLength` | `8` | Shortest new password allowed. | Local |
 | `Authorization:BackfillDesigner` (Chronicle) | `Authorization__BackfillDesigner` | unset | At startup, make this user Designer of every record that has no members. | All |
-| `Authorization:DefaultUser` (Chronicle) | `Authorization__DefaultUser` | `admin` | The name given to callers in `None` mode without `X-Forwarded-User` (Scenario Builder uses `dev`). | None |
+| `Authorization:DefaultUser` (Chronicle) | `Authorization__DefaultUser` | `admin` | The name given to callers in `None` mode without `X-Forwarded-User` (Mission Control uses `dev`). | None |
 | `Authorization:Local:RecoverAdmin` | `Authorization__Local__RecoverAdmin` | `false` | At startup, give `AdminUsername` the `AdminPassword` again, enabled, unlocked and an Administrator. Remove after use. | Local |
-| `Chronicle:Token:ApiKey` (Scenario Builder) | `Chronicle__Token__ApiKey` | unset | Chronicle API key Scenario Builder sends. Wins over `ClientId`. | Any (Chronicle `Local` or `Keycloak`) |
-| `Chronicle:Token:ClientId` (Scenario Builder) | `Chronicle__Token__ClientId` | unset | Keycloak service account for calling Chronicle. | Any (Chronicle `Keycloak`) |
-| `Chronicle:Token:ClientSecret` (Scenario Builder) | `Chronicle__Token__ClientSecret` | unset | That client's secret. | Any (Chronicle `Keycloak`) |
-| `Chronicle:Token:TokenUrl` (Scenario Builder) | `Chronicle__Token__TokenUrl` | under Scenario Builder's `Authority` | Keycloak token endpoint for that client. | Any (Chronicle `Keycloak`) |
+| `Chronicle:Token:ApiKey` (Mission Control) | `Chronicle__Token__ApiKey` | unset | Chronicle API key Mission Control sends. Wins over `ClientId`. | Any (Chronicle `Local` or `Keycloak`) |
+| `Chronicle:Token:ClientId` (Mission Control) | `Chronicle__Token__ClientId` | unset | Keycloak service account for calling Chronicle. | Any (Chronicle `Keycloak`) |
+| `Chronicle:Token:ClientSecret` (Mission Control) | `Chronicle__Token__ClientSecret` | unset | That client's secret. | Any (Chronicle `Keycloak`) |
+| `Chronicle:Token:TokenUrl` (Mission Control) | `Chronicle__Token__TokenUrl` | under Mission Control's `Authority` | Keycloak token endpoint for that client. | Any (Chronicle `Keycloak`) |
 
 ## Troubleshooting
 
@@ -493,14 +493,14 @@ clear it. Or have an Administrator set them a new password on the users page, wh
 [Getting back in](#local). Changing `AdminPassword` alone does nothing once users exist. Other users and their roles
 are kept.
 
-**Scenario Builder can't publish to Chronicle.** Check Chronicle's mode, then the
-[matching row](#scenario-builder-to-chronicle):
+**Mission Control can't publish to Chronicle.** Check Chronicle's mode, then the
+[matching row](#mission-control-to-chronicle):
 
 - `401` from Chronicle: the key or token isn't accepted. For Local, the two `Key` values must match exactly. For
   Keycloak, the `scenario-builder.service` token must carry the `chronicle` audience (add the `chronicle` client scope).
-- `Keycloak refused Scenario Builder's sign-in to Chronicle as scenario-builder.service`: the client ID or secret is
+- `Keycloak refused Mission Control's sign-in to Chronicle as scenario-builder.service`: the client ID or secret is
   wrong, or the client's service account is off.
-- `Set Chronicle:Token:TokenUrl, or Authorization:Authority, for Scenario Builder to sign in to Chronicle.`: set
+- `Set Chronicle:Token:TokenUrl, or Authorization:Authority, for Mission Control to sign in to Chronicle.`: set
   `Chronicle:Token:TokenUrl`.
 
 **Signing in answers `503 KEYCLOAK_UNAVAILABLE`.** The app can't reach Keycloak at `Authorization:Authority`. Check

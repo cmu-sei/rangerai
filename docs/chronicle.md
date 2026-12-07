@@ -53,6 +53,13 @@ the planned event, `by` the app or role (`ghosts`, `excon`), `how` in a plain se
 own, and a `state`: `proposed` (a model matched it and a person should confirm it), `confirmed`, or `needsApproval`
 (the app drafted something new that a person must approve). An event with no assignment has nobody to carry it out.
 
+During an execution, Mission Control publishes the clock into the execution's record as As Run `milestone` items
+(start, pause, resume, end), an event added during the execution as an ordinary planned event in its Intent, and an
+event a person carried out by hand as an `injectDelivery`. The app that carries out an event publishes its result
+the same way, naming the event in `plannedEventId`: `injectDelivery`, `influenceActivity`, `cyberActivity`, or an
+`observation` of what an NPC or a person did. GraySpace's deployment and hosts for the execution go into its As
+Built. Apps such as GHOSTS find new records on the records stream below, so nothing has to call them.
+
 ### Built on the Standards
 
 The spec borrows its names from SISO's standards, so a Chronicle can be exchanged with simulations that already use them:
