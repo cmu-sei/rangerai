@@ -1,8 +1,8 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "urn:ghosts:scenario-builder:exercise-document:v0",
-  "title": "Scenario Builder exercise document, version 0",
-  "description": "What GET /api/scenarios/{id} returns: the Crucible Scenario Format. Version 0.5 covers the Tabletop Exercise (TTX) and Small Unit Team Exercise scenario types, and any an admin makes; a value under scenario or network may be text, a list of text, or a list of items. network holds what the network module needs to build the scenario's range; deployments names the builder a deployment was built for.",
+  "title": "Mission Control exercise document, version 0",
+  "description": "What GET /api/scenarios/{id} returns: the Crucible Scenario Format. Version 0.6 covers the Tabletop Exercise (TTX) and Small Unit Team Exercise scenario types, and any an admin makes; a value under scenario or network may be text, a list of text, a list of items, or (keyEvents) a list of timeline events. status is building until the scenario is released, then ready; release says which version was released and when; executions counts its executions. network holds what the network module needs to build the scenario's range; deployments names the builder a deployment was built for.",
   "type": "object",
   "additionalProperties": false,
   "required": [
@@ -17,7 +17,7 @@
   ],
   "properties": {
     "schemaVersion": {
-      "const": "0.5.0"
+      "const": "0.6.0"
     },
     "scenarioType": {
       "type": "object",
@@ -54,13 +54,48 @@
       "minLength": 1
     },
     "status": {
+      "description": "building until the scenario is released to Chronicle, then ready to execute. Editing after a release leaves it ready, on the released version, until the next release.",
       "enum": [
-        "draft"
+        "building",
+        "ready"
       ]
     },
     "stage": {
       "type": "integer",
       "minimum": 0
+    },
+    "release": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "version",
+        "released",
+        "by",
+        "changedSince"
+      ],
+      "description": "The last release; absent while the scenario is building.",
+      "properties": {
+        "version": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "released": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "by": {
+          "type": "string"
+        },
+        "changedSince": {
+          "type": "boolean",
+          "description": "Whether the scenario was edited after this release."
+        }
+      }
+    },
+    "executions": {
+      "type": "integer",
+      "minimum": 0,
+      "description": "How many executions the scenario has had."
     },
     "engagement": {
       "$ref": "#/$defs/texts"
@@ -91,6 +126,12 @@
             "type": "array",
             "items": {
               "$ref": "#/$defs/item"
+            }
+          },
+          {
+            "type": "array",
+            "items": {
+              "$ref": "#/$defs/event"
             }
           }
         ]
@@ -217,7 +258,8 @@
         "visibility": {
           "enum": [
             "excon",
-            "participant"
+            "participant",
+            "designer"
           ]
         }
       }
@@ -244,6 +286,12 @@
             },
             {
               "$ref": "#/$defs/textList"
+            },
+            {
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/event"
+              }
             }
           ]
         },
@@ -297,6 +345,71 @@
           "type": "integer",
           "minimum": 0,
           "description": "The stage the finding is about."
+        }
+      }
+    },
+    "event": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "title"
+      ],
+      "description": "One timeline event (keyEvents). Its id is stable: reordering the events doesn't change it. In a decision's value it has no text or visibility.",
+      "properties": {
+        "id": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9_-]{0,39}$"
+        },
+        "title": {
+          "type": "string",
+          "minLength": 1
+        },
+        "text": {
+          "type": "string",
+          "description": "The title again, for readers of items."
+        },
+        "phase": {
+          "type": "string",
+          "description": "The phase it belongs to: a named group of consecutive events."
+        },
+        "offset": {
+          "type": "string",
+          "pattern": "^(\\d+\\.)?\\d{2}:\\d{2}:\\d{2}$",
+          "description": "When it happens, from the start of an execution, as hh:mm:ss (d.hh:mm:ss past a day)."
+        },
+        "channel": {
+          "type": "string",
+          "description": "How it arrives: email, phone, chat, news, document, in person…"
+        },
+        "from": {
+          "type": "string"
+        },
+        "to": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "content": {
+          "type": "string"
+        },
+        "expectedResponse": {
+          "type": "string"
+        },
+        "objectiveIds": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "The objectives it serves, by the ids the scenario gives them (O1)."
+        },
+        "visibility": {
+          "enum": [
+            "excon",
+            "participant",
+            "designer"
+          ]
         }
       }
     }

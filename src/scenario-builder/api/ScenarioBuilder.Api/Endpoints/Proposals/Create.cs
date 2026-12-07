@@ -25,7 +25,7 @@ public class CreateEndpoint : IEndpoint
                     return ErrorResults.Conflict("NOT_STATED", $"'{question.Id}' isn't stated. Record it with record_answer instead.");
                 if (string.IsNullOrWhiteSpace(body.Reason))
                     return ErrorResults.BadRequest("REASON_REQUIRED", $"A proposal to change '{question.Id}' needs a one-sentence reason.");
-                if (Ledger.ValidateValue(question, body.Value, out var canonical) is { } invalid)
+                if (Ledger.ValidateValue(question, body.Value, out var canonical, JsonNode.Parse(existing.Value)) is { } invalid)
                     return ErrorResults.BadRequest("VALUE_INVALID", invalid);
 
                 var caller = Caller.From(http);

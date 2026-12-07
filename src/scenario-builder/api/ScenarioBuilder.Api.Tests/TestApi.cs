@@ -41,7 +41,7 @@ public static class TestApi
     public static object ValidValue(ScenarioTypeQuestion q) => q.Answer switch
     {
         AnswerType.Choice => q.Options![0],
-        AnswerType.List => new[] { $"Item for {q.Id}" },
+        AnswerType.List or AnswerType.Events => new[] { $"Item for {q.Id}" },
         _ => $"Answer for {q.Id}"
     };
 

@@ -6,7 +6,11 @@ using System.Text.RegularExpressions;
 
 namespace ScenarioBuilder.Api.Domain;
 
-public enum AnswerType { Text, Choice, List }
+/// <summary>
+/// How a question is answered: free text, one of its options, a list of text, or a list of timeline events
+/// (<see cref="TimelineEvent"/>), where a plain string is an event with only a title.
+/// </summary>
+public enum AnswerType { Text, Choice, List, Events }
 
 /// <summary>One design question. <see cref="Path"/> is where its answer lands in the scenario document; <see cref="Label"/> names it in a list.</summary>
 public record ScenarioTypeQuestion(
@@ -267,7 +271,7 @@ public sealed partial class ScenarioTypeCatalog
                 if (draftPaths.Contains(q.Path))
                     return $"question '{q.Id}' has path '{q.Path}', where a drafted field goes.";
                 if (!Enum.IsDefined(q.Answer))
-                    return $"question '{q.Id}' has the answer type {(int)q.Answer}; use text, choice or list.";
+                    return $"question '{q.Id}' has the answer type {(int)q.Answer}; use text, choice, list or events.";
                 if (q.Answer == AnswerType.Choice && q.Options is not { Count: > 0 })
                     return $"choice question '{q.Id}' has no options.";
                 if (q.Answer == AnswerType.Choice && q.Recommended is not null && !q.Options!.Contains(q.Recommended))

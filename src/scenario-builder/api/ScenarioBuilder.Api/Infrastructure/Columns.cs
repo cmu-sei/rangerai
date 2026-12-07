@@ -1,0 +1,47 @@
+// Copyright 2017 Carnegie Mellon University. All Rights Reserved. See LICENSE.md file for terms.
+
+using Microsoft.EntityFrameworkCore;
+
+namespace ScenarioBuilder.Api.Infrastructure;
+
+/// <summary>
+/// Columns added to tables after a file was made. EnsureCreated leaves an existing file alone, so each is added at
+/// startup when it is missing, idempotently, as <see cref="LocalUsers"/> does for its own table.
+/// </summary>
+public static class Columns
+{
+    /// <summary>Adds <paramref name="column"/> to <paramref name="table"/> unless it has it. Both are names this code gives, never input.</summary>
+    public static void Add(BuilderDb db, string table, string column, string type)
+    {
+        var connection = db.Database.GetDbConnection();
+        var opened = connection.State != System.Data.ConnectionState.Open;
+        if (opened)
+            connection.Open();
+        try
+        {
+            using var count = connection.CreateCommand();
+            count.CommandText = $"SELECT COUNT(*) FROM pragma_table_info('{table}') WHERE name = '{column}'";
+            if (Convert.ToInt64(count.ExecuteScalar()) > 0)
+                return;
+            using var alter = connection.CreateCommand();
+            alter.CommandText = $"""ALTER TABLE "{table}" ADD COLUMN "{column}" {type}""";
+            alter.ExecuteNonQuery();
+        }
+        finally
+        {
+            if (opened)
+                connection.Close();
+        }
+    }
+}
+
+/// <summary>What releases added to the scenarios table.</summary>
+public static class ScenarioTable
+{
+    public static void Prepare(BuilderDb db)
+    {
+        Columns.Add(db, "Scenarios", "ReleasedVersion", "INTEGER NULL");
+        Columns.Add(db, "Scenarios", "Released", "TEXT NULL");
+        Columns.Add(db, "Scenarios", "ReleasedBy", "TEXT NULL");
+    }
+}

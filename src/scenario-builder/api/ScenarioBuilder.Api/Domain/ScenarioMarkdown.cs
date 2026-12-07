@@ -34,7 +34,13 @@ public static partial class ScenarioMarkdown
                     md.Append($"- **{label}:** _Not answered yet._\n");
                     continue;
                 }
-                if (JsonNode.Parse(decision.Value) is JsonArray list)
+                if (q.Answer == AnswerType.Events)
+                {
+                    md.Append($"- **{label}:**\n");
+                    foreach (var e in TimelineEvents.Read(JsonNode.Parse(decision.Value), q.IdPrefix))
+                        md.Append($"  - {Indent(EventLine(e), "    ")}\n");
+                }
+                else if (JsonNode.Parse(decision.Value) is JsonArray list)
                 {
                     md.Append($"- **{label}:**\n");
                     foreach (var item in list)
@@ -57,6 +63,22 @@ public static partial class ScenarioMarkdown
                 md.Append($"- Stage {f.Stage}: {f.Message}\n");
         }
         return md.ToString();
+    }
+
+    /// <summary>"**E1** Phishing email (Initial access, at 00:10:00; email from IT support to the help desk): content. Expected: …"</summary>
+    private static string EventLine(TimelineEvent e)
+    {
+        var when = new[] { e.Phase, e.Offset is null ? null : $"at {e.Offset}" }.OfType<string>().ToList();
+        var how = new[] { e.Channel, e.From is null ? null : $"from {e.From}", e.To.Count == 0 ? null : $"to {string.Join(", ", e.To)}" }.OfType<string>().ToList();
+        var about = string.Join("; ", new[] { string.Join(", ", when), string.Join(" ", how) }.Where(x => x.Length > 0));
+        var line = $"**{e.Id}** {e.Title}{(about.Length > 0 ? $" ({about})" : "")}";
+        if (e.Content is not null)
+            line += $": {e.Content}";
+        if (e.ExpectedResponse is not null)
+            line += $" Expected: {e.ExpectedResponse}";
+        if (e.ObjectiveIds.Count > 0)
+            line += $" Objectives: {string.Join(", ", e.ObjectiveIds)}.";
+        return line;
     }
 
     private static string Provenance(Decision d)

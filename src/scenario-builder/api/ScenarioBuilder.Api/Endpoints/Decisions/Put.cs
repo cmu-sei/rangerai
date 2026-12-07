@@ -43,7 +43,7 @@ public class PutEndpoint : IEndpoint
                             $"Recording '{questionId}' as proposed needs a one-sentence reason.");
                 }
 
-                if (Ledger.ValidateValue(question, body.Value, out var canonical) is { } invalid)
+                if (Ledger.ValidateValue(question, body.Value, out var canonical, existing is null ? null : JsonNode.Parse(existing.Value)) is { } invalid)
                     return ErrorResults.BadRequest("VALUE_INVALID", invalid);
 
                 var value = canonical!.ToJsonString(Ledger.Storage);

@@ -93,6 +93,7 @@ using (var scope = app.Services.CreateScope())
     db.Database.EnsureCreated();
     // EnsureCreated leaves an existing file alone, so tables added since are made here, idempotently.
     Memberships.Prepare(db);
+    ScenarioTable.Prepare(db);
     RunTable.Prepare(db);
     if (mode == AuthMode.Local)
         app.Services.GetRequiredService<LocalUsers>().Prepare();

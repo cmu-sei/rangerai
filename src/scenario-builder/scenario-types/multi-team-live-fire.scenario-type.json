@@ -324,9 +324,9 @@
         {
           "id": "keyEvents",
           "label": "Key Events",
-          "text": "What non-technical injects does the white cell push, in order: media, legal, leadership, forensics requests? One per item: when, who delivers it, what happens.",
+          "text": "What non-technical events does the white cell push, in order: media, legal, leadership, forensics requests? For each: what happens, when (time from the start), how it arrives, and who sends it to whom.",
           "why": "They make sure every task gets tested, whatever the team does.",
-          "answer": "list",
+          "answer": "events",
           "path": "/scenario/keyEvents",
           "idPrefix": "E",
           "visibility": "excon"

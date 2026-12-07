@@ -313,9 +313,9 @@
         {
           "id": "keyEvents",
           "label": "Key Events",
-          "text": "What events are injected during a run, in order? One per item: when, what happens, and whether it is the same every run.",
+          "text": "What events happen during an execution, in order? For each: what happens, when (time from the start), and whether it is the same every execution.",
           "why": "They make sure every task gets tested, whatever the team does.",
-          "answer": "list",
+          "answer": "events",
           "path": "/scenario/keyEvents",
           "idPrefix": "E",
           "visibility": "excon"

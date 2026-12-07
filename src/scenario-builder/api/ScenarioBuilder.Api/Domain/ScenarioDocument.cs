@@ -11,9 +11,16 @@ namespace ScenarioBuilder.Api.Domain;
 /// </summary>
 public static class ScenarioDocument
 {
-    public const string SchemaVersion = "0.5.0";
+    public const string SchemaVersion = "0.6.0";
 
-    public static JsonObject Build(ScenarioType scenarioType, Scenario scenario, IReadOnlyList<Decision> decisions, Enclave? enclave = null)
+    /// <summary>
+    /// "building" until the scenario is released, then "ready": a released version is in Chronicle to execute. Editing
+    /// after a release leaves it ready, on the released version, until the next release.
+    /// </summary>
+    public static string Status(Scenario scenario) => scenario.ReleasedVersion is null ? "building" : "ready";
+
+    /// <param name="executions">How many executions the scenario has had, for the document's count.</param>
+    public static JsonObject Build(ScenarioType scenarioType, Scenario scenario, IReadOnlyList<Decision> decisions, Enclave? enclave = null, int executions = 0)
     {
         var doc = new JsonObject
         {
@@ -21,9 +28,18 @@ public static class ScenarioDocument
             ["scenarioType"] = new JsonObject { ["id"] = scenarioType.Id, ["version"] = scenario.ScenarioTypeVersion, ["kind"] = scenarioType.Kind ?? ScenarioType.DefaultKind },
             ["slug"] = scenario.Slug,
             ["name"] = scenario.Name,
-            ["status"] = "draft",
+            ["status"] = Status(scenario),
             ["stage"] = scenario.Stage
         };
+        if (scenario.ReleasedVersion is { } released)
+            doc["release"] = new JsonObject
+            {
+                ["version"] = released,
+                ["released"] = scenario.Released,
+                ["by"] = scenario.ReleasedBy,
+                ["changedSince"] = scenario.Updated > scenario.Released
+            };
+        doc["executions"] = executions;
 
         var byQuestion = decisions.ToDictionary(d => d.QuestionId);
         var record = new JsonArray();
@@ -72,9 +88,21 @@ public static class ScenarioDocument
         return deployment;
     }
 
-    /// <summary>A list answer with an id prefix or a visibility becomes items; every other answer stays as it is.</summary>
+    /// <summary>
+    /// A list answer with an id prefix or a visibility becomes items; an events answer becomes events, each with its id,
+    /// its title (also as text, for readers of items) and the question's visibility; every other answer stays as it is.
+    /// </summary>
     private static JsonNode? Shape(ScenarioTypeQuestion q, JsonNode? value)
     {
+        if (q.Answer == AnswerType.Events)
+            return new JsonArray(TimelineEvents.Read(value, q.IdPrefix).Select(e =>
+            {
+                var item = TimelineEvents.ToJson(e);
+                item["text"] = e.Title;
+                if (q.Visibility is not null)
+                    item["visibility"] = q.Visibility;
+                return (JsonNode)item;
+            }).ToArray());
         if (q.Answer != AnswerType.List || value is not JsonArray list || (q.IdPrefix is null && q.Visibility is null))
             return value;
         var items = new JsonArray();

@@ -35,6 +35,13 @@ public class Scenario
 
     public DateTime Created { get; set; }
     public DateTime Updated { get; set; }
+
+    /// <summary>The last release's number (1, 2…): the version published to Chronicle to execute. None means still building.</summary>
+    public int? ReleasedVersion { get; set; }
+
+    public DateTime? Released { get; set; }
+
+    public string? ReleasedBy { get; set; }
 }
 
 /// <summary>One answered question. Open questions have no row.</summary>
