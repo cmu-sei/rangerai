@@ -1,13 +1,35 @@
-# Scenario Builder
+# Mission Control
 
 ???+ info "Experimental"
-    Scenario Builder is under active development, and its screens and data change often. The design documents are in [`src/scenario-builder/docs`](https://github.com/cmu-sei/rangerai/tree/master/src/scenario-builder/docs).
+    Mission Control is under active development, and its screens and data change often. It was called Scenario Builder, and its code still is: the folder `src/scenario-builder`, its images, its Keycloak clients and its author name in Chronicle keep that name. The design documents are in [`src/scenario-builder/docs`](https://github.com/cmu-sei/rangerai/tree/master/src/scenario-builder/docs), and the plan for building and executing scenarios is [`plans/2026-12-07-running-scenarios-design.md`](https://github.com/cmu-sei/rangerai/blob/master/plans/2026-12-07-running-scenarios-design.md).
 
-Scenario Builder walks someone who isn't an engineer through the questions that lead to a very good scenario. It keeps every decision and artifact consistent, and it works on a local model.
+Mission Control is where a person builds a scenario and executes it. It walks someone who isn't an engineer through the questions that lead to a very good scenario, with an AI assistant beside them, and it works on a local model. Once the scenario is ready, each **execution** runs it on a clock: Mission Control starts, pauses and ends it, and the apps that carry out its events follow along through Chronicle.
 
-It's a structured workspace with an AI agent in a side panel. Nobody starts at an empty prompt: the **Questions** page is the spine, and the agent asks one question at a time, with a recommended answer first.
+## Words
 
-## Key Ideas
+| Word | Meaning |
+|---|---|
+| **Scenario** | The plan for a training, an exercise or an experiment. |
+| **Execution** | One run of a scenario. A scenario can be executed many times; two executions share nothing but the scenario they came from. |
+| **Timeline** | The scenario's events in order (an exercise planner's MSEL). An **event** is one row of it. |
+| **Phase** | A named group of consecutive events. |
+| **Ready to execute** | A scenario its owner has released. Until then it is **Building**. |
+| **Carried out by** | The app or the people who will make an event happen: GHOSTS, exercise control, or another app. |
+
+## The Home Page
+
+The home page is a short sheet with four parts:
+
+- **How it works:** Build, Get ready, Execute and Review, each with a small drawing. Hide it; the Guide brings it back.
+- **Running now:** a card for each running execution, with its clock, the events done, the next event and who carries the events out.
+- **Scenarios:** each one's kind, status (Building or Ready to execute), its executions, and one button for the next step: Keep building, or Execute.
+- **Executions:** every execution, its scenario, status, start, clock and events done, with Open, or Review once it has finished.
+
+**Execute** opens a dialog that names the execution and shows what is ready and what isn't: the version it runs, the network, who carries out the events, and any event nobody carries out yet.
+
+## Building a Scenario
+
+A scenario's pages sit under its head, which shows its kind, its status, the version released, its owners, its network, its timeline and its executions, with **Release** for its owner and **Execute** once it is ready.
 
 | Idea | Meaning |
 |---|---|
@@ -15,34 +37,62 @@ It's a structured workspace with an AI agent in a side panel. Nobody starts at a
 | **Stage** | A group of questions, answered before the next group opens. |
 | **Gate** | What must be true before the next stage opens, for example "the owner approved the executive summary". |
 | **Ledger** | The record of every question: open, answered or delegated, with who decided each answer, when and why. |
-| **Stated vs. proposed** | A stated answer came from a person. A proposed answer came from the agent, after "you decide" or by inference, and is shown as such. |
+| **Stated vs. proposed** | A stated answer came from a person. A proposed answer came from the assistant, after "you decide" or by inference, and is shown as such. |
 | **Proposal** | A suggested change to a stated answer, shown as a card. The scenario's owner applies or discards it. |
 
-The model chooses the wording and the order of the questions, but nothing counts as answered until a tool records it. The agent can edit delegated items and wording directly, and every edit is logged and can be reverted. Changing anything a person stated takes a proposal.
-
-## The Workspace
+The model chooses the wording and the order of the questions, but nothing counts as answered until a tool records it. Changing anything a person stated takes a proposal.
 
 Each scenario has these pages:
 
 - **Context**: source documents and background for the scenario.
-- **Questions**: every question by stage, with the agent panel alongside.
+- **Questions**: every question by stage, with the assistant alongside.
+- **Timeline**: the events, grouped by phase. Each has a time from the start, how it arrives, from whom, to whom, what happens, what people should do, and the objectives it serves. The table shows who carries out each event; choose one to see it in a drawer, give it to exercise control, or confirm an app's proposed way of doing it. Events keep their ids when they are reordered.
 - **Summary**: the scenario as it stands.
-- **Topology** (for scenario types with a range): the network and hosts, and where to deploy them.
-- **Decision log**: every answer and edit, with who made it and why.
+- **Decision Log**: every answer and edit, with who made it and why.
+- **Topology** (for scenario types with a network): the network and hosts, and where to deploy them.
 - **Finish**: the scenario JSON, documents rendered from templates, and "send to" buttons.
+- **Members**: who may change, deploy or read the scenario.
+- **Executions**: the scenario's executions, with their status, clock and events done.
+
+### Release
+
+**Release** publishes the scenario to its record in Chronicle and gives it a version number. A released scenario is **Ready to execute**. Editing it afterwards leaves the released version in place, and the head offers **Release again**. An event taken off the timeline leaves the record at the next release, with whoever was to carry it out. Publishing from the Finish page after a release, when it changes the record, also releases the next version, since executions copy the record as it stands. Each execution runs the version it was made from.
+
+Once the scenario is in Chronicle, the apps that carry out events read it and say which events they will take. GHOSTS, for example, matches NPC events to its workflows. A match made from an event's wording is *proposed* (violet) until a person confirms it, and a workflow GHOSTS drafted *needs approval* in GHOSTS before it can run. An event nobody takes waits for a person; **Give it to exercise control** says the exercise control team will deliver it.
+
+## Executing a Scenario
+
+**Execute** makes an execution of the released scenario. Each execution gets:
+
+- **its own record in Chronicle**, `{scenario}-x{n}`, copied from the scenario's: its world, its intent and who carries out each event. What happens in it never reaches the scenario or another execution;
+- **its own network**, when the scenario type has one: Mission Control asks GraySpace for a deployment of its own, with its own core and an instance of the enclave, and follows it as it is built. A scenario type without a network, such as a tabletop, executes without GraySpace;
+- **a clock**: not started, running, paused or ended. Paused time doesn't count. The clock can start once the network is live.
+
+The execution's page shows:
+
+- **The strip:** its status, the clock (ticking while it runs), how many events are done, waiting and in need of someone, the next event, and **Add event**, **Start**, **Pause** or **Resume**, and **End execution**. Each move of the clock is published to the record as a milestone, and the apps follow it.
+- **The network,** while GraySpace builds it: its state, job, hosts and log, with **Retry** for a step that stopped and **Tear down** before the clock starts or once the execution has ended.
+- **The timeline as it happens:** the scenario's table with a **Result** for each event (done, with what was reported; up next; due now; waiting; needs someone) and a red **now** line between what is due and what is coming. Choose an event to see what happened. **Do it now** records an event a person carried out by hand.
+- **What is happening:** everything the apps and people report in the record, newest first, on the execution's clock.
+
+**Add event** adds an event to this execution only: the scenario stays as it was released.
+
+### The Assistant During an Execution
+
+On an execution's page, **Ask the assistant** starts an assistant that reads the execution's timeline and what has happened. Ask it what is coming, or for an event to fill a gap. It **proposes** an event as a violet card; a person adds it to the execution (as it is, or after editing it) or dismisses it. The assistant has no way to add an event itself, and someone who can't run the execution gets an assistant that only reads.
 
 ## Output
 
-A scenario is one document, the **full scenario JSON**, described by [`schema/exercise-document.v0.schema.json`](https://github.com/cmu-sei/rangerai/blob/master/src/scenario-builder/schema/exercise-document.v0.schema.json). Other tools pull it from `GET /api/scenarios/{id}`. Everything else is rendered from it:
+A scenario is one document, the **full scenario JSON**, described by [`schema/exercise-document.v0.schema.json`](https://github.com/cmu-sei/rangerai/blob/master/src/scenario-builder/schema/exercise-document.v0.schema.json). Other tools pull it from `GET /api/scenarios/{id}`. It carries the scenario's status (`building` or `ready`), its release and its number of executions. Everything else is rendered from it:
 
-- **Documents people read** (read-ins, facilitator packs, designer reviews) come from **template libraries**: HTML or Markdown with Liquid placeholders, managed in **Admin › Libraries**. Each template declares its audience, and the builder removes everything that audience may not see before filling it in.
-- **Send to** buttons for Blueprint, CITE, Gallery, Player, Steamfitter and GHOSTS are in place but answer "not connected yet".
+- **Documents people read** (read-ins, facilitator packs, designer reviews) come from **template libraries**: HTML or Markdown with Liquid placeholders, managed in **Admin › Libraries**. Each template declares its audience, and Mission Control removes everything that audience may not see before filling it in.
+- **Send to** buttons for Blueprint, CITE, Gallery, Player, Steamfitter and GHOSTS are in place but answer "not connected yet". GHOSTS doesn't need one: it follows the records in Chronicle.
 
 Documents can be made at any stage. While a scenario has open findings, each document carries a draft banner.
 
 ## Topology and Deploy
 
-A scenario type with a range has a Topology page. **Deploy to GraySpace** connects to a GraySpace, shows what it offers (its core, attachment points, images and roles), and builds and deploys the scenario's sites, segments and hosts. Each **run** of the scenario, such as one exercise, gets a GraySpace deployment of its own, with its own core and an instance of the enclave, so one run's injects can't reach another's; tearing the run down destroys both and removes the deployment. An Updraft screen shows a read-only preview of what Updraft offers, but isn't connected yet. Crucible is a stub. This is where [Range Automation](../range-automation.md) begins.
+A scenario type with a network has a Topology page. **Deploy to GraySpace** connects to a GraySpace, shows what it offers (its core, attachment points, images and roles), and builds and deploys the scenario's sites, segments and hosts, to try them out. Executions are made from the scenario's head, and each one builds its own GraySpace deployment, so one execution's events can't reach another's; tearing an execution's network down destroys its core and instance and removes the deployment. An Updraft screen shows a read-only preview of what Updraft offers, but isn't connected yet. Crucible is a stub. This is where [Range Automation](../range-automation.md) begins.
 
 ## Models
 
@@ -56,6 +106,6 @@ Whether gemma-4-26b can guide a designer as well as a frontier model is measured
 
 ## Run It
 
-To set up sign-in (none, Scenario Builder's own users, or Keycloak), and how it signs in to Chronicle, see [Signing In](../authentication.md).
+To set up sign-in (none, Mission Control's own users, or Keycloak), and how it signs in to Chronicle, see [Signing In](../authentication.md).
 
-See [Local Development](../development.md), or the [Scenario Builder README](https://github.com/cmu-sei/rangerai/blob/master/src/scenario-builder/README.md) for running the API, UI and tests by hand.
+See [Local Development](../development.md), or the [Mission Control README](https://github.com/cmu-sei/rangerai/blob/master/src/scenario-builder/README.md) for running the API, UI and tests by hand.

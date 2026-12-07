@@ -24,63 +24,6 @@ public class ChronicleTests
     private static HttpResponseMessage Json(string body, HttpStatusCode status = HttpStatusCode.OK) =>
         new(status) { Content = new StringContent(body, Encoding.UTF8, "application/json") };
 
-    /// <summary>Stands in for the Chronicle API: records in memory, entries applied to their part, subscribers kept.</summary>
-    private sealed class FakeChronicle : HttpMessageHandler
-    {
-        public Dictionary<string, JsonObject> Records { get; } = [];
-        public Dictionary<string, JsonObject> Subscribers { get; } = [];
-        public bool HasSubscribers { get; set; } = true;
-        public List<string> Calls { get; } = [];
-
-        /// <summary>Each record's members, as the last PUT /members named them.</summary>
-        public Dictionary<string, JsonArray> Members { get; } = [];
-
-        protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken ct)
-        {
-            var path = request.RequestUri!.AbsolutePath.Split('/', StringSplitOptions.RemoveEmptyEntries);   // api chronicles {id} ...
-            Calls.Add($"{request.Method} {request.RequestUri.AbsolutePath}");
-            var node = request.Content is null ? null : JsonNode.Parse(await request.Content.ReadAsStringAsync(ct));
-            var body = node as JsonObject;
-            switch (request.Method.Method, path.Length)
-            {
-                case ("POST", 2):
-                    var id = (string)body!["id"]!;
-                    if (Records.ContainsKey(id))
-                        return Json("""{"title":"exists"}""", HttpStatusCode.Conflict);
-                    Records[id] = body;
-                    return Json(body.ToJsonString(), HttpStatusCode.Created);
-                case ("GET", 3):
-                    return Records.TryGetValue(path[2], out var record) ? Json(record.ToJsonString()) : Json("{}", HttpStatusCode.NotFound);
-                case ("POST", 4) when path[3] == "entries":
-                    var target = Records[path[2]];
-                    var history = target["history"]!.AsArray();
-                    body!["sequence"] = history.Count + 1;
-                    history.Add(body.DeepClone());
-                    var part = target[(string)body["part"]!]!.AsArray();
-                    var item = body["item"]!.AsObject();
-                    var at = part.Select((x, i) => (x, i)).FirstOrDefault(p => (string?)p.x!["id"] == (string?)item["id"]).i;
-                    if (part.Any(x => (string?)x!["id"] == (string?)item["id"]))
-                        part[at] = item.DeepClone();
-                    else
-                        part.Add(item.DeepClone());
-                    return Json(body.ToJsonString(), HttpStatusCode.Created);
-                case ("PUT", 4) when path[3] == "members":
-                    Members[path[2]] = node!.AsArray();
-                    return new HttpResponseMessage(HttpStatusCode.NoContent);
-                case ("PUT", 5) when path[3] == "subscribers":
-                    if (!HasSubscribers)
-                        return Json("{}", HttpStatusCode.NotFound);
-                    Subscribers[path[4]] = body!;
-                    return Json(body!.ToJsonString());
-            }
-            return Json("{}", HttpStatusCode.NotFound);
-        }
-
-        public List<JsonObject> Entries(string id) => Records[id]["history"]!.AsArray().OfType<JsonObject>().ToList();
-        public JsonObject Item(string id, string itemId) =>
-            new[] { "world", "intent", "asBuilt", "asRun" }.SelectMany(p => Records[id][p]!.AsArray().OfType<JsonObject>()).Single(i => (string?)i["id"] == itemId);
-    }
-
     /// <summary>Stands in for GraySpace at http://gs.test:8000/deployments/abc: answers "METHOD /path?query" as told.</summary>
     private sealed class FakeGraySpace : HttpMessageHandler
     {
@@ -234,7 +177,7 @@ public class ChronicleTests
         Assert.Equal("http://localhost:4320/events/salt-lantern", (string)first["url"]!);
         var entries = (int)first["entries"]!;
         Assert.Equal(chronicle.Entries("salt-lantern").Count, entries);
-        Assert.Equal(3, (int)first["subscribers"]!);
+        Assert.Equal(2, (int)first["subscribers"]!);
         var record = chronicle.Records["salt-lantern"];
         Assert.Equal((int)first["parts"]!["world"]!, record["world"]!.AsArray().Count);
         var dc01 = chronicle.Item("salt-lantern", "host-dc01");
@@ -260,7 +203,7 @@ public class ChronicleTests
     }
 
     [Fact]
-    public async Task Publishing_registers_an_agent_per_persona_and_newsroom_and_the_exercise_control_assistant()
+    public async Task Publishing_registers_a_newsroom_and_the_exercise_control_assistant_but_no_GHOSTS_users()
     {
         using var factory = new ApiFactory();
         var chronicle = new FakeChronicle();
@@ -268,14 +211,8 @@ public class ChronicleTests
         var (client, id) = await SaltLantern(factory, app);
         (await client.PostAsync($"/api/scenarios/{id}/chronicle", null)).EnsureSuccessStatusCode();
 
-        Assert.Equal(["excon-assistant", "ghosts-dana-whitlock", "pandora-kessick-valley-ledger"], chronicle.Subscribers.Keys.Order());
-        var ghosts = chronicle.Subscribers["ghosts-dana-whitlock"];
-        Assert.Equal(("ghosts", "GHOSTS · Dana Whitlock", "participant"), ((string)ghosts["app"]!, (string)ghosts["name"]!, (string)ghosts["audience"]!));
-        Assert.Equal(["persona-dana-whitlock"], ghosts["viewers"]!.AsArray().Select(v => (string)v!));
-        var delivery = ghosts["agent"]!["output"]!["item"]!;
-        Assert.Equal(("injectDelivery", "pe-e1", "{{text}}"), ((string)delivery["kind"]!, (string)delivery["plannedEventId"]!, (string)delivery["note"]!));
-        Assert.Equal("Mission Element HARBOR, 41st Cyber Protection Team", (string)delivery["to"]![0]!);
-        Assert.Contains("{{context}}", (string)ghosts["agent"]!["task"]!);
+        // GHOSTS follows the records and assigns itself its NPCs' events; Mission Control registers no simulated user for it.
+        Assert.Equal(["excon-assistant", "pandora-kessick-valley-ledger"], chronicle.Subscribers.Keys.Order());
 
         var news = chronicle.Subscribers["pandora-kessick-valley-ledger"];
         Assert.Equal(["org-kessick-valley-ledger"], news["viewers"]!.AsArray().Select(v => (string)v!));

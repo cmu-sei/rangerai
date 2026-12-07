@@ -1,0 +1,79 @@
+<div class="drawer-bg" (click)="backdrop($event)">
+  <aside class="drawer" role="dialog" aria-modal="true" aria-labelledby="drawer-title">
+    <header>
+      <div>
+        <span class="sb-label">Event · {{ event().id }}@if (event().addedDuringExecution) { · added during the execution}</span>
+        <h2 id="drawer-title">{{ event().title }}</h2>
+      </div>
+      <button class="sb-button ghost close" type="button" aria-label="Close" (click)="closed.emit()">Close</button>
+    </header>
+
+    <div class="body">
+      @let e = event();
+      <dl>
+        <div><dt>Phase</dt><dd>{{ e.phase ?? 'None' }}</dd></div>
+        <div><dt>When</dt><dd class="mono">{{ e.offset ? offsetText(e.offset) + ' after the start' : 'Not set' }}</dd></div>
+        <div><dt>From</dt><dd>{{ e.from ?? '—' }}</dd></div>
+        <div><dt>To</dt><dd>{{ e.to.length ? e.to.join(', ') : '—' }}</dd></div>
+        <div><dt>How it arrives</dt><dd>{{ e.channel ?? '—' }}</dd></div>
+        <div>
+          <dt>Objectives</dt>
+          <dd>
+            @for (o of e.objectiveIds; track o) {
+              <div><span class="sb-tag obj">{{ objectiveLabel(o) }}</span> {{ objectiveName(o) }}</div>
+            } @empty { — }
+          </dd>
+        </div>
+        <div class="full"><dt>What happens</dt><dd>{{ e.content ?? '—' }}</dd></div>
+        <div class="full"><dt>What we expect people to do</dt><dd>{{ e.expectedResponse ?? '—' }}</dd></div>
+      </dl>
+
+      <section class="results" aria-labelledby="results-title">
+        <h3 id="results-title">What happened</h3>
+        @if (e.happened) {
+          <p><span class="sb-pill ok">Done</span>@if (e.happenedAt) { at {{ e.happenedAt | date: 'HH:mm:ss' }}}</p>
+          <ul data-testid="results">
+            @for (r of e.results ?? []; track r.id) {
+              <li>{{ r.text ?? r.kind }}@if (r.by) { <span class="muted">· {{ r.by }}</span>}</li>
+            }
+          </ul>
+        } @else {
+          <p class="muted">Nothing reported yet.@if (e.dueAt) { It is due at {{ e.dueAt | date: 'HH:mm:ss' }}.}</p>
+        }
+      </section>
+
+      <section class="carry" aria-labelledby="carry-title">
+        <h3 id="carry-title">Who carries it out</h3>
+        @for (a of e.assignments; track a.id) {
+          <app-assignment [assignment]="a" [canConfirm]="canControl() && !ended()" [busy]="busy()" [executing]="true" (confirmed)="confirmAssignment.emit({ event: e, assignment: a })" />
+        } @empty {
+          <p>No app has taken this event, so it waits for a person to do it by hand.</p>
+        }
+        @if (canControl() && !ended() && !hasExcon() && !e.happened) {
+          <div class="end">
+            <button class="sb-button" [class.primary]="!e.assignments.length && !canDoNow()" type="button" [disabled]="busy()" (click)="giveToExcon.emit(e)">Give it to exercise control</button>
+          </div>
+        }
+      </section>
+
+      @if (canDoNow()) {
+        <section class="now" aria-labelledby="now-title">
+          <h3 id="now-title">Do it now</h3>
+          <p>{{ byHand() ? 'When you have delivered it, record it here.' : 'If ' + carrierName(e.assignments[0].by) + ' can’t, deliver it yourself and record it here.' }}
+            It goes into the execution’s record as delivered@if (e.to.length) { to {{ e.to.join(', ') }}}.</p>
+          <label>What happened, if you want to say
+            <textarea class="sb-field" name="note" rows="2" placeholder="For example, Told the security team by phone." [value]="note()" (input)="note.set($any($event.target).value)"></textarea>
+          </label>
+        </section>
+      }
+    </div>
+
+    <footer>
+      <span class="gap"></span>
+      <button class="sb-button ghost" type="button" (click)="closed.emit()">Close</button>
+      @if (canDoNow()) {
+        <button class="sb-button" [class.primary]="byHand()" type="button" data-testid="do-it-now" [disabled]="busy()" (click)="doNow()">Do it now</button>
+      }
+    </footer>
+  </aside>
+</div>

@@ -273,6 +273,73 @@ public class ClientTests(ApiFactory api) : IClassFixture<ApiFactory>
     }
 
     [Fact]
+    public async Task An_execution_is_started_from_a_scenario_and_listed_with_its_role()
+    {
+        var client = api.Client();
+        var scenario = await NewChronicle(client);
+        await client.AddAsync(scenario, Part.Intent, new PlannedEvent { Id = "pe-1", Title = "Phish", Phase = "Initial access", Offset = TimeSpan.FromMinutes(5) });
+        await client.AddAsync(scenario, Part.AsBuilt, new Assignment { Id = "as-ghosts-pe-1", Of = "pe-1", By = "ghosts", How = "Send email workflow", State = AssignmentState.Confirmed });
+        await client.AddAsync(scenario, Part.AsRun, new Milestone { Id = "start", At = DateTimeOffset.UtcNow, Type = MilestoneType.Start });
+
+        var id = $"{scenario}-x1";
+        var execution = await client.CreateExecutionAsync(scenario, id, "First run");
+        Assert.Equal((id, "First run", ChronicleRole.Execution), (execution.Id, execution.Name, execution.Role));
+        Assert.Equal("Initial access", ((PlannedEvent)Assert.Single(execution.Intent)).Phase);
+        Assert.Equal("as-ghosts-pe-1", Assert.Single(execution.AsBuilt).Id);
+        Assert.Empty(execution.AsRun);
+
+        var listed = await client.ListAsync();
+        var summary = listed.Single(c => c.Id == id);
+        Assert.Equal((ChronicleRole.Execution, scenario), (summary.Role, summary.ScenarioId));
+        Assert.Equal([scenario], summary.SeededFrom!);
+        Assert.Equal(Audience.Designer, summary.YourRung);
+        Assert.Equal((ChronicleRole.Scenario, null), (listed.Single(c => c.Id == scenario).Role, listed.Single(c => c.Id == scenario).ScenarioId));
+
+        var e = await Assert.ThrowsAsync<ChronicleApiException>(() => client.CreateExecutionAsync(scenario, id));
+        Assert.Equal("CHRONICLE_EXISTS", e.Code);
+        Assert.True((await Assert.ThrowsAsync<ChronicleApiException>(() => client.CreateExecutionAsync("no-such-scenario", "x"))).IsNotFound);
+    }
+
+    [Fact]
+    public async Task Following_the_records_hears_those_there_are_then_each_new_one_once()
+    {
+        var client = api.Client(new DropFirstStream());
+        var before = await NewChronicle(client);
+
+        using var cts = new CancellationTokenSource(Patience);
+        var heard = new List<ChronicleSummary>();
+        var follow = Task.Run(async () =>
+        {
+            await foreach (var summary in client.SubscribeToChroniclesAsync(cts.Token))
+            {
+                lock (heard)
+                    heard.Add(summary);
+            }
+        });
+        async Task Until(Func<bool> done)
+        {
+            while (!done())
+                await Task.Delay(50, cts.Token);
+        }
+        bool Heard(string id) { lock (heard) return heard.Any(h => h.Id == id); }
+
+        await Until(() => Heard(before));
+        // The first connection drops after its first read; the second lists everything again, and nothing repeats.
+        var after = await NewChronicle(client);
+        var execution = await client.CreateExecutionAsync(before, $"{before}-x1");
+        await Until(() => Heard(after) && Heard(execution.Id));
+        await Task.Delay(200);
+        cts.Cancel();
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => follow);
+
+        lock (heard)
+        {
+            Assert.Equal(heard.Count, heard.Select(h => h.Id).Distinct().Count());
+            Assert.Equal(before, heard.Single(h => h.Id == execution.Id).ScenarioId);
+        }
+    }
+
+    [Fact]
     public async Task An_unreachable_API_throws_unavailable_after_its_retries()
     {
         var client = new ChronicleClient(new HttpClient(), new ChronicleClientOptions
@@ -292,7 +359,7 @@ public class ClientTests(ApiFactory api) : IClassFixture<ApiFactory>
         protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken ct)
         {
             var response = await base.SendAsync(request, ct);
-            if (!request.RequestUri!.AbsolutePath.EndsWith("/entries/stream") || Interlocked.Increment(ref streams) > 1)
+            if (!request.RequestUri!.AbsolutePath.EndsWith("/stream") || Interlocked.Increment(ref streams) > 1)
                 return response;
             var cut = new StreamContent(new BreaksAfterOneRead(await response.Content.ReadAsStreamAsync(ct)));
             foreach (var header in response.Content.Headers)

@@ -6,7 +6,7 @@ export const routes: Routes = [
   {
     path: '',
     canActivate: [signedInGuard],
-    loadComponent: () => import('./features/scenarios/scenarios-list/scenarios-list.component').then(m => m.ScenariosListComponent)
+    loadComponent: () => import('./features/home/home.component').then(m => m.HomeComponent)
   },
   {
     path: 'scenarios/:id',

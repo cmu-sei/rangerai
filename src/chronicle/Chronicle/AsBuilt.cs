@@ -89,3 +89,43 @@ public sealed record Content : Item
     public override IEnumerable<string> References() =>
         base.References().Concat(new[] { AttributedTo, ServiceId, PlannedEventId }.OfType<string>());
 }
+
+/// <summary>
+/// An app's statement that it will carry out a planned event: GHOSTS for an NPC's email, exercise control for a phone
+/// call. An event with no assignment has nobody to carry it out; more than one app may assign itself to the same event.
+/// By convention its id is <c>as-{by}-{plannedEventId}</c>.
+/// </summary>
+[Parts(Part.AsBuilt)]
+public sealed record Assignment : Item
+{
+    /// <summary>The planned event it carries out.</summary>
+    public required string Of { get; init; }
+
+    /// <summary>The app or role that will carry it out, such as ghosts or excon.</summary>
+    public required string By { get; init; }
+
+    /// <summary>How, in one plain sentence a person can read, such as "Send email workflow".</summary>
+    public string? How { get; init; }
+
+    /// <summary>The app's own handle for how it carries the event out, such as a workflow's reference.</summary>
+    public string? Reference { get; init; }
+
+    /// <summary>Whether it is settled, wants a person to confirm it, or wants a person to approve something new.</summary>
+    public required AssignmentState State { get; init; }
+
+    /// <inheritdoc />
+    public override IEnumerable<string> References() => base.References().Append(Of);
+}
+
+/// <summary>Where an assignment stands.</summary>
+public enum AssignmentState
+{
+    /// <summary>Matched by a model; a person should confirm it.</summary>
+    Proposed,
+
+    /// <summary>Settled: the app will carry the event out.</summary>
+    Confirmed,
+
+    /// <summary>The app drafted something new to carry it out, such as a workflow, which a person must approve first.</summary>
+    NeedsApproval
+}

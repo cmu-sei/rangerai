@@ -1,0 +1,87 @@
+<div class="tl-tools">
+  <div class="sb-seg" role="group" aria-label="Carried out by">
+    <button type="button" [attr.aria-pressed]="by() === 'all'" (click)="by.set('all')">All<span class="c">{{ events().length }}</span></button>
+    @for (c of carriers(); track c.by) {
+      <button type="button" [attr.aria-pressed]="by() === c.by" (click)="by.set(c.by)">{{ carrierName(c.by) }}<span class="c">{{ c.count }}</span></button>
+    }
+  </div>
+  <input class="sb-field search" type="search" placeholder="Search events" aria-label="Search events" [value]="query()" (input)="query.set($any($event.target).value)" />
+</div>
+
+<div class="timeline">
+  <table aria-label="Live timeline">
+    <thead>
+      <tr>
+        <th scope="col">#</th>
+        <th scope="col">When</th>
+        <th scope="col">Event</th>
+        <th scope="col" class="hide-narrow">How it arrives</th>
+        <th scope="col" class="hide-narrow">From</th>
+        <th scope="col" class="hide-narrow">To</th>
+        <th scope="col">Carried out by</th>
+        <th scope="col">Result</th>
+      </tr>
+    </thead>
+    <tbody>
+      @for (line of lines(); track line.key) {
+        @switch (line.kind) {
+          @case ('phase') {
+            <tr class="phase">
+              <td colspan="8">
+                <b>Phase {{ line.number }}</b><strong>{{ line.name ?? 'No phase' }}</strong>
+                @if (line.starts) { starts {{ line.starts }} · }{{ line.total }} event{{ line.total === 1 ? '' : 's' }}
+              </td>
+            </tr>
+          }
+          @case ('now') {
+            <tr class="now" data-testid="now-line">
+              <td colspan="8"><b>NOW · {{ nowText() }}</b>Events above are due by now. Events below are coming up.</td>
+            </tr>
+          }
+          @case ('event') {
+            <tr class="event" tabindex="0" [class.done]="line.event.happened" [class.selected]="selected() === line.event.id" [attr.data-id]="line.event.id"
+              (click)="choose.emit(line.event)" (keydown)="keyed($event, line.event)">
+              <td class="num">{{ line.number }}</td>
+              <td class="when">{{ offsetText(line.event.offset) || '—' }}</td>
+              <td class="event-cell">
+                <div class="ev-title">{{ line.event.title }}</div>
+                <div class="ev-tags">
+                  <span class="sb-tag">{{ line.event.id }}</span>
+                  @for (o of line.event.objectiveIds; track o) { <span class="sb-tag obj">{{ objectiveLabel(o) }}</span> }
+                  @if (line.event.addedDuringExecution) { <span class="sb-tag">Added during the execution</span> }
+                </div>
+              </td>
+              <td class="hide-narrow">{{ line.event.channel }}</td>
+              <td class="hide-narrow">{{ line.event.from }}</td>
+              <td class="hide-narrow">{{ line.event.to.join(', ') }}</td>
+              <td class="by">
+                @for (a of line.event.assignments; track a.id) {
+                  <span class="sb-pill"><span class="sb-dot" [class.ok]="a.state === 'confirmed'" [class.warn]="a.state !== 'confirmed'"></span>{{ carrierName(a.by) }}</span>
+                } @empty {
+                  <span class="sb-pill warn"><span class="sb-dot warn"></span>Nobody yet</span>
+                }
+              </td>
+              <td class="result">
+                <span class="sb-pill" [class]="line.result.tone">{{ line.result.label }}</span>
+                <small>{{ line.result.detail }}</small>
+              </td>
+            </tr>
+          }
+        }
+      }
+      @if (!shown()) {
+        <tr class="none">
+          <td colspan="8">
+            @if (timeline().unavailable; as why) {
+              The execution’s record can’t be read now. {{ why }}
+            } @else if (!events().length) {
+              This execution has no events yet.
+            } @else {
+              No matching events. Clear the search or choose “All”.
+            }
+          </td>
+        </tr>
+      }
+    </tbody>
+  </table>
+</div>

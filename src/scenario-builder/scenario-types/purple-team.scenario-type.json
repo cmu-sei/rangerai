@@ -235,7 +235,7 @@
           "label": "Emulation Steps",
           "text": "What does the emulation team run, in order? One per item: technique, procedure, tool, and target.",
           "why": "They make sure every task gets tested, whatever the team does.",
-          "answer": "list",
+          "answer": "events",
           "path": "/scenario/keyEvents",
           "idPrefix": "S"
         },

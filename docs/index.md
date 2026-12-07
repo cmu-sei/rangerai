@@ -16,17 +16,29 @@ AI makes this worse when it works from scraps. A model asked cold invents things
 | Part | Status | What it does |
 |---|---|---|
 | [Chronicle](chronicle.md) | Draft | One record for the whole event. Apps publish what they add and subscribe to what they need. |
-| [Scenario Builder](scenario-builder/index.md) | Experimental | A guided workspace, with an AI agent, for writing the scenario: the world and what the event must achieve. |
+| [Mission Control](scenario-builder/index.md) | Experimental | Where a person builds a scenario, with an AI assistant, and executes it: releases it, runs each execution on a clock, and follows what happens. |
 | [Range Automation](range-automation.md) | Next | Builds, runs and adapts the range from the Chronicle. |
 
-To deploy Chronicle or Scenario Builder with sign-in (none, their own users, or Keycloak), see [Signing In](authentication.md). The images to deploy, and how to run them, are on [Container Images](containers.md).
+To deploy Chronicle or Mission Control with sign-in (none, their own users, or Keycloak), see [Signing In](authentication.md). The images to deploy, and how to run them, are on [Container Images](containers.md).
 
 They fit together like this:
 
-1. **Scenario Builder** asks the designer the questions that lead to a good scenario and records every answer, along with who gave it and why. Its output is one scenario JSON document.
-2. That document is the first page of a **Chronicle**, the record of the event. The Chronicle API stores it and carries every change to the apps that subscribe.
-3. **Range Automation** and other apps (GraySpace, GHOSTS, the Crucible apps) subscribe to the parts they need, build and run the event, and write back what they built, did and saw.
-4. When the event ends, the Chronicle *is* the event, ready to seed the next one.
+1. **Mission Control** asks the designer the questions that lead to a good scenario and records every answer, along with who gave it and why. Its timeline says who does what, to whom, and when.
+2. **Releasing** the scenario publishes it to its own record in **Chronicle**: its world and its intent, with each timeline event as a planned event. The apps that carry out events read it and say which ones they will take (GHOSTS takes the NPC activity); a person gives the rest to exercise control.
+3. **Executing** it makes a separate record for that execution, copied from the scenario's. Mission Control asks **GraySpace** directly for the execution's network, so the person sees it being built, and records the result in the execution's record. Then it starts the clock, and publishes start, pause, resume and end as milestones.
+4. **GHOSTS** and other apps follow the records as they appear, carry out their events on the clock, and publish what happened. Mission Control shows it as it happens. People can add an event, or carry one out by hand.
+5. When the execution ends, its record *is* the event, ready for the review and to seed the next one.
+
+## How the Apps Connect
+
+| From | To | How | When |
+|---|---|---|---|
+| Mission Control | Chronicle | `Chronicle.Client`: the scenario's record on release; a new execution record (`POST /api/chronicles/{scenarioId}/executions`) for each execution; milestones, events added and events carried out by hand | A person releases, executes, moves the clock or adds an event |
+| Mission Control | GraySpace | A direct call: one deployment of its own for each execution with a network | A person is waiting to see the network built |
+| GHOSTS | Chronicle | It follows `GET /api/chronicles/stream` and each record's entries; it publishes assignments and results | Always: it never calls Mission Control, and Mission Control never calls it |
+| Any app | Chronicle | Publish what it adds, subscribe to what it needs | Whenever other apps need to know something happened |
+
+The rule: call an app directly when a person is waiting on the answer; use Chronicle when other apps need to know.
 
 ## Works With
 

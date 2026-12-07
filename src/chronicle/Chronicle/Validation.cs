@@ -59,8 +59,15 @@ public static partial class Validation
                 Error("DUPLICATE_ID", $"'{item.Id}' is used more than once.", item.Id);
             if (!item.Parts.Contains(part))
                 Error("KIND_NOT_IN_PART", $"A {item.Kind} belongs in {string.Join(" or ", item.Parts)}, not {part}.", item.Id);
-            CheckKind(item, Warn);
+            CheckKind(item, Error, Warn);
         }
+
+        // An assignment carries out a planned event, so the item it names must be one. Whether it exists at all is the
+        // reference check's, below; a view may not hold it.
+        var kinds = record.Items.GroupBy(i => i.Item.Id).ToDictionary(g => g.Key, g => g.First().Item.Kind);
+        foreach (var assignment in record.AsBuilt.OfType<Assignment>())
+            if (kinds.TryGetValue(assignment.Of, out var kind) && kind != Item.KindOf(typeof(PlannedEvent)))
+                Error("ASSIGNMENT_NOT_PLANNED_EVENT", $"'{assignment.Id}' assigns '{assignment.Of}', a {kind}; an assignment is of a planned event.", assignment.Id);
 
         if (!isView)
         {
@@ -92,10 +99,16 @@ public static partial class Validation
         return findings;
     }
 
-    private static void CheckKind(Item item, Action<string, string, string?> warn)
+    private static void CheckKind(Item item, Action<string, string, string?> error, Action<string, string, string?> warn)
     {
         switch (item)
         {
+            case Assignment a when string.IsNullOrWhiteSpace(a.By):
+                error("ASSIGNMENT_BY_MISSING", $"'{a.Id}' doesn't say who carries the event out.", a.Id);
+                break;
+            case Assignment a when !Enum.IsDefined(a.State):
+                error("ASSIGNMENT_STATE", $"'{a.Id}' has state {(int)a.State}; it is proposed, confirmed or needsApproval.", a.Id);
+                break;
             case PlannedEvent { Inject: null, Cyber: null, Influence: null } p:
                 warn("PLANNED_EVENT_EMPTY", $"'{p.Id}' has no inject, cyber event or influence activity.", p.Id);
                 break;

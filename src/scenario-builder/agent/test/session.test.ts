@@ -4,7 +4,7 @@ import { fauxAssistantMessage, fauxToolCall } from "@earendil-works/pi-ai";
 import { builderModel } from "../src/core/model.ts";
 import { prune } from "../src/core/prune.ts";
 import { BuilderSession } from "../src/core/session.ts";
-import { READ_ONLY_NOTE } from "../src/core/session.ts";
+import { EXECUTION_READ_ONLY_NOTE, READ_ONLY_NOTE } from "../src/core/session.ts";
 import type { SessionEvent } from "../src/core/session.ts";
 import { FakeApi } from "./fake-api.ts";
 import { fauxModel } from "./faux.ts";
@@ -161,6 +161,73 @@ describe("BuilderSession", () => {
     await s.delegated("b");
 
     expect(seen[0]).toContain("[delegated b]");
+  });
+});
+
+describe("BuilderSession during an execution", () => {
+  function executing(readOnly = false) {
+    const { faux, stream } = fauxModel();
+    const api = new FakeApi();
+    const s = new BuilderSession({
+      model: builderModel("http://builder", { id: "m", contextWindow: 32768 }),
+      api,
+      scenarioId: 7,
+      executionId: 3,
+      streamFn: stream,
+      readOnly,
+    });
+    const events: SessionEvent[] = [];
+    s.subscribe(e => events.push(e));
+    return { faux, api, s, events };
+  }
+
+  it("reads the timeline and proposes events, with none of the interview's tools, and is told so", () => {
+    const { s } = executing();
+
+    expect(s.agent.state.tools.map(t => t.name)).toEqual(["get_timeline", "propose_event", "search_sources"]);
+    expect(s.agent.state.systemPrompt).toContain("You never add an event yourself.");
+  });
+
+  it("only reads for someone who can follow the execution but not run it", () => {
+    const { s } = executing(true);
+
+    expect(s.agent.state.tools.map(t => t.name)).toEqual(["get_timeline", "search_sources"]);
+    expect(s.agent.state.systemPrompt).toContain(EXECUTION_READ_ONLY_NOTE);
+  });
+
+  it("emits a proposed event for the person to add, and adds nothing", async () => {
+    const { faux, api, s, events } = executing();
+    faux.setResponses([
+      fauxAssistantMessage([fauxToolCall("get_timeline", {})], { stopReason: "toolUse" }),
+      fauxAssistantMessage([fauxToolCall("propose_event", {
+        title: "Backup server goes offline early", offset: "01:00", channel: "Network", reason: "Nobody carries out the later one.",
+      })], { stopReason: "toolUse" }),
+      fauxAssistantMessage("I proposed EP-1; add it if you want it."),
+    ]);
+
+    await s.prompt("Anything missing?");
+
+    expect(api.timelineReads).toEqual(["7/3", "7/3"]);
+    expect(events.filter(e => e.type === "eventProposal")).toEqual([{
+      type: "eventProposal",
+      proposal: { id: "EP-1", executionId: 3, reason: "Nobody carries out the later one.", event: { title: "Backup server goes offline early", offset: "01:00:00", channel: "Network" } },
+    }]);
+    expect(api.answers.size + api.proposals.length).toBe(0);
+  });
+
+  it("tells the model what the person did with the next message, without a model call of its own", async () => {
+    const { faux, s } = executing();
+    let last = "";
+    faux.setResponses([(context: any) => {
+      last = JSON.stringify(context.messages.at(-1).content);
+      return fauxAssistantMessage("Good.");
+    }]);
+
+    s.note("[added EP-1 as pe-backup-server-goes-offline-early]");
+    expect(faux.getPendingResponseCount()).toBe(1);
+    await s.prompt("What's next?");
+
+    expect(last).toContain("[added EP-1 as pe-backup-server-goes-offline-early]\\nWhat's next?");
   });
 });
 

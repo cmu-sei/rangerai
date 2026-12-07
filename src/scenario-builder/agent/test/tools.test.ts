@@ -103,6 +103,17 @@ describe("ask_user", () => {
 });
 
 describe("record_answer", () => {
+  it("records a timeline's events with their details, and says they take events", async () => {
+    const events = [{ title: "Phishing email reaches the billing clerk", offset: "00:05", channel: "Email", to: ["Billing staff"], objectiveIds: ["O1"] }, { title: "Alert" }];
+    const tool = createTools(ctx).find(t => t.name === "record_answer")!;
+
+    const result = await run("record_answer", { questionId: "c", value: events, who: "proposed", reason: "From the plan." });
+
+    expect(result.isError).toBeFalsy();
+    expect(api.answers.get("c")?.value).toEqual(events);
+    expect(JSON.stringify(tool.parameters)).toContain("expectedResponse");
+  });
+
   it("needs a quote for a stated answer", async () => {
     const result = await run("record_answer", { questionId: "a", value: "A1", who: "stated", reason: "" });
 

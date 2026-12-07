@@ -5,15 +5,16 @@ import { filter, map } from 'rxjs';
 import { TopBarComponent } from '../../../shared/components/top-bar/top-bar.component';
 import { HelpService } from '../../../shared/help/help.service';
 import { AgentPanelComponent } from '../agent-panel/agent-panel.component';
+import { ScenarioHeadComponent } from '../scenario-head/scenario-head.component';
 import { ScenarioTypeUpdateComponent } from '../scenario-type-update/scenario-type-update.component';
 import { StageRailComponent } from '../stage-rail/stage-rail.component';
 import { WorkspaceStore } from '../workspace.store';
 
-/** A scenario's workspace: the page, the agent beside it, and the stage rail on the Questions page. */
+/** A scenario's workspace: its head, the page, the agent beside it, and the stage rail on the Questions page. */
 @Component({
   selector: 'app-scenario-shell',
   standalone: true,
-  imports: [RouterOutlet, RouterLink, RouterLinkActive, TopBarComponent, StageRailComponent, AgentPanelComponent, ScenarioTypeUpdateComponent],
+  imports: [RouterOutlet, RouterLink, RouterLinkActive, TopBarComponent, StageRailComponent, AgentPanelComponent, ScenarioTypeUpdateComponent, ScenarioHeadComponent],
   providers: [WorkspaceStore],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './scenario-shell.component.html',
@@ -34,11 +35,13 @@ export class ScenarioShellComponent implements OnInit {
   protected readonly pages = computed(() => [
     { path: 'context', label: 'Context' },
     { path: 'questions', label: 'Questions' },
+    { path: 'timeline', label: 'Timeline' },
     { path: 'summary', label: 'Summary' },
     { path: 'log', label: 'Decision Log' },
     ...(this.store.scenarioType()?.topology ? [{ path: 'topology', label: 'Topology' }] : []),
     { path: 'finish', label: 'Finish' },
-    { path: 'members', label: 'Members' }
+    { path: 'members', label: 'Members' },
+    { path: 'executions', label: 'Executions' }
   ]);
 
   constructor() {

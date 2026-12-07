@@ -1,0 +1,38 @@
+:host {
+  display: block;
+}
+
+// Wide, as every page but the home page is.
+.sheet {
+  max-width: 1400px;
+  margin: 20px auto 40px;
+  padding: 0 24px;
+  container-type: inline-size;
+}
+
+.head {
+  margin-bottom: 12px;
+
+  h1 {
+    font-size: var(--sb-title);
+  }
+
+  .sub {
+    margin: 4px 0 0;
+    color: var(--sb-muted);
+  }
+}
+
+.error {
+  color: var(--sb-error);
+}
+
+.note {
+  margin: 0 0 10px;
+  font-size: var(--sb-small);
+  color: var(--sb-muted);
+
+  &.warn {
+    color: var(--sb-attention);
+  }
+}

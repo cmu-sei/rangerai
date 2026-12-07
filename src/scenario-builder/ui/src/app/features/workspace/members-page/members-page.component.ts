@@ -67,7 +67,7 @@ const ROLE_HINTS: Record<MembershipRole, string> = {
       </ul>
     </section>`,
   styles: [`
-    .sheet { max-width: 820px; margin: 20px auto 40px; padding: 0 24px; }
+    .sheet { max-width: 1400px; margin: 20px auto 40px; padding: 0 24px; }
     .head { margin-bottom: 12px; }
     h1 { font-size: var(--sb-title); }
     .sub { margin: 4px 0 0; color: var(--sb-muted); }

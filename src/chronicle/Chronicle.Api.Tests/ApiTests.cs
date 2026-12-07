@@ -241,7 +241,7 @@ public class ApiTests(ApiFactory factory) : IClassFixture<ApiFactory>
     {
         var apps = JsonNode.Parse(await http.GetStringAsync("/api/apps"))!.AsArray();
         Assert.Equal(["scenario-builder", "grayspace", "chronicle", "ghosts"], apps.Select(a => (string)a!["id"]!));
-        Assert.Equal(["Scenario Builder", "GraySpace", "Chronicle", "GHOSTS"], apps.Select(a => (string)a!["name"]!));
+        Assert.Equal(["Mission Control", "GraySpace", "Chronicle", "GHOSTS"], apps.Select(a => (string)a!["name"]!));
         Assert.Equal("http://localhost:4320", (string)apps[2]!["url"]!);
         Assert.Equal("http://localhost:8080/", (string)apps[1]!["url"]!);
         Assert.Null(apps[3]!["url"]);

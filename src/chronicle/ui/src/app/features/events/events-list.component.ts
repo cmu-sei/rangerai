@@ -20,7 +20,7 @@ export class EventsListComponent implements OnInit {
   private readonly router = inject(Router);
 
   protected readonly stages = [
-    { n: '01', name: 'Imagine', adds: 'World, Intent', by: 'Scenario Builder' },
+    { n: '01', name: 'Imagine', adds: 'World, Intent', by: 'Mission Control' },
     { n: '02', name: 'Build', adds: 'As Built', by: 'GraySpace, GHOSTS, Pandora' },
     { n: '03', name: 'Run', adds: 'As Run', by: 'GHOSTS, exercise apps' },
     { n: '04', name: 'Remember', adds: 'Lessons', by: 'After-action review' }

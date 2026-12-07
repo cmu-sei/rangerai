@@ -54,7 +54,7 @@ export function writeReport(
   const v = verdict(results, local, frontier);
   writeFileSync(json, JSON.stringify({ local, frontier, verdict: v, results, metrics }, null, 2));
 
-  const lines = [`# Scenario Builder evaluation, ${new Date().toISOString().slice(0, 16).replace("T", " ")} UTC`, ""];
+  const lines = [`# Mission Control assistant evaluation, ${new Date().toISOString().slice(0, 16).replace("T", " ")} UTC`, ""];
   lines.push(`**Verdict: ${v.pass ? "PASS" : "FAIL"}** (${local} against ${frontier})`, "");
   for (const reason of v.reasons) lines.push(`- ${reason}`);
   if (v.reasons.length) lines.push("");

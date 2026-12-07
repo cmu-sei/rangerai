@@ -6,7 +6,9 @@ import type { AgentEvent, StreamFn } from "@earendil-works/pi-agent-core";
 import type { Model } from "@earendil-works/pi-ai";
 import { streamSimple } from "@earendil-works/pi-ai/api/openai-completions";
 import type { ProposalView } from "./api.ts";
-import { systemPrompt } from "./prompt.ts";
+import { createExecutionTools } from "./execution-tools.ts";
+import type { EventProposal, ExecutionToolApi } from "./execution-tools.ts";
+import { executionPrompt, systemPrompt } from "./prompt.ts";
 import { prune } from "./prune.ts";
 import { createTools } from "./tools.ts";
 import type { QuestionCard, ToolApi } from "./tools.ts";
@@ -15,13 +17,20 @@ export type SessionEvent =
   | { type: "agent"; event: AgentEvent }
   | { type: "question"; card: QuestionCard }
   | { type: "proposal"; proposal: ProposalView }
+  /** During an execution: a new event the assistant proposes. A person adds it through the API, or dismisses it. */
+  | { type: "eventProposal"; proposal: EventProposal }
   /** A prompt hit the turn limit: the model kept calling tools without saving, asking or finishing. */
   | { type: "limit"; turns: number };
 
 export interface SessionOptions {
   model: Model<"openai-completions">;
-  api: ToolApi;
+  api: ToolApi & ExecutionToolApi;
   scenarioId: number;
+  /**
+   * An execution of the scenario: the assistant reads its timeline and what has happened, and proposes events, instead
+   * of building the scenario. It gets no tool that changes anything.
+   */
+  executionId?: number;
   systemPrompt?: string;
   /** Model calls in a row, within one prompt, that save nothing; default 12. Nothing in an interview step needs more. */
   maxTurnsPerPrompt?: number;
@@ -39,19 +48,26 @@ export const READ_ONLY_NOTE =
   "The person you work for can read this scenario but not change it: only its owners and editors do. " +
   "Explain the scenario and answer their questions from it and its sources. Don't ask interview questions, and don't try to record, propose, draft or advance anything.";
 
+/** What the assistant is told during an execution when the person can follow it but not run it. */
+export const EXECUTION_READ_ONLY_NOTE =
+  "The person you work for can follow this execution but not run it: only its owners, deployers and range operators do. " +
+  "Answer their questions from the timeline and what has happened. Don't propose events.";
+
 /** The tools that save something: a call to one of them is progress, not a loop. */
-const SAVES = new Set(["record_answer", "record_answers", "propose_change", "draft", "advance_stage"]);
+const SAVES = new Set(["record_answer", "record_answers", "propose_change", "draft", "advance_stage", "propose_event"]);
 
 export class BuilderSession {
   readonly agent: Agent;
   private readonly listeners = new Set<(event: SessionEvent) => void>();
   private readonly turn = { asked: false };
   private readonly said: string[] = [];
+  /** What happened outside the conversation since the last prompt, told with the next one. */
+  private readonly notes: string[] = [];
   private turns = 0;
 
   constructor(options: SessionOptions) {
     const maxTurns = options.maxTurnsPerPrompt ?? 12;
-    const all = createTools({
+    const building = createTools({
       api: options.api,
       scenarioId: options.scenarioId,
       turn: this.turn,
@@ -59,11 +75,24 @@ export class BuilderSession {
       onQuestion: card => this.emit({ type: "question", card }),
       onProposal: proposal => this.emit({ type: "proposal", proposal }),
     });
+    const executing = options.executionId !== undefined;
+    // During an execution: its timeline, proposing events, and the scenario's sources; nothing of the interview.
+    const all = executing
+      ? [
+          ...createExecutionTools({
+            api: options.api,
+            scenarioId: options.scenarioId,
+            executionId: options.executionId!,
+            onEventProposal: proposal => this.emit({ type: "eventProposal", proposal }),
+          }),
+          ...building.filter(t => t.name === "search_sources"),
+        ]
+      : building;
     const tools = options.readOnly ? all.filter(t => !SAVES.has(t.name) && t.name !== "ask_user") : all;
-    const prompt = options.systemPrompt ?? systemPrompt();
+    const prompt = options.systemPrompt ?? (executing ? executionPrompt() : systemPrompt());
     this.agent = new Agent({
       initialState: {
-        systemPrompt: options.readOnly ? `${prompt}\n\n${READ_ONLY_NOTE}` : prompt,
+        systemPrompt: options.readOnly ? `${prompt}\n\n${executing ? EXECUTION_READ_ONLY_NOTE : READ_ONLY_NOTE}` : prompt,
         model: options.model,
         tools,
         thinkingLevel: "off",
@@ -105,7 +134,16 @@ export class BuilderSession {
     this.turn.asked = false;
     this.turns = 0;
     this.said.push(text);
-    await this.agent.prompt(text);
+    const notes = this.notes.splice(0);
+    await this.agent.prompt(notes.length ? `${notes.join("\n")}\n${text}` : text);
+  }
+
+  /**
+   * Something the person did outside the conversation, such as adding a proposed event: told to the model with the
+   * next message, so noting it costs no model call.
+   */
+  note(text: string): void {
+    this.notes.push(text);
   }
 
   /** The designer answered a card; the UI has already recorded it. */

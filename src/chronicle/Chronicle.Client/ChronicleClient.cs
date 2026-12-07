@@ -30,8 +30,13 @@ public sealed class ChronicleClient
     public const string HttpClientName = "chronicle";
 
     // The spec's own types (records, entries) are read strictly, as the spec says. The API's other answers are read
-    // leniently, so a newer API that adds a field doesn't break an older app.
-    private static readonly JsonSerializerOptions Lenient = new(ChronicleJson.Compact) { UnmappedMemberHandling = JsonUnmappedMemberHandling.Skip };
+    // leniently, so a newer API that adds a field doesn't break an older app, and a field the API leaves out (as it does
+    // an absent scenario type, or an empty list) reads as its default.
+    private static readonly JsonSerializerOptions Lenient = new(ChronicleJson.Compact)
+    {
+        UnmappedMemberHandling = JsonUnmappedMemberHandling.Skip,
+        RespectRequiredConstructorParameters = false
+    };
 
     private readonly HttpClient http;
     private readonly ChronicleClientOptions options;
@@ -82,6 +87,23 @@ public sealed class ChronicleClient
     /// <summary>Starts a Chronicle from JSON, or imports one with its history. Returns it as stored.</summary>
     public async Task<JsonObject?> CreateJsonAsync(JsonObject record, CancellationToken ct = default) =>
         Json(await Send(HttpMethod.Post, "api/chronicles", record.ToJsonString(), ct));
+
+    /// <summary>
+    /// Starts the record of one execution of <paramref name="scenarioId"/>: role execution, seeded from the scenario,
+    /// with a copy of the scenario's World and Intent items and its assignments as they stand now, each keeping its id
+    /// and its author. Returns it as stored. <paramref name="name"/> defaults to the scenario's name.
+    /// </summary>
+    /// <exception cref="ChronicleApiException">
+    /// 404 for no such scenario, 403 without Designer on it, 409 CHRONICLE_EXISTS for an id in use, 422 NOT_A_SCENARIO
+    /// when <paramref name="scenarioId"/> is an execution, or 422 with the spec's findings.
+    /// </exception>
+    public async Task<ChronicleRecord> CreateExecutionAsync(string scenarioId, string id, string? name = null, CancellationToken ct = default)
+    {
+        var body = new JsonObject { ["id"] = id };
+        if (name is not null)
+            body["name"] = name;
+        return Read<ChronicleRecord>(await Send(HttpMethod.Post, $"{Path(scenarioId)}/executions", body.ToJsonString(), ct), ChronicleJson.Options)!;
+    }
 
     /// <summary>Archives a Chronicle (hides it from the list) or brings it back.</summary>
     public async Task ArchiveAsync(string chronicleId, bool archived = true, CancellationToken ct = default) =>
@@ -140,6 +162,43 @@ public sealed class ChronicleClient
     public async IAsyncEnumerable<RawEntry> SubscribeRawAsync(Subscription subscription, [EnumeratorCancellation] CancellationToken ct = default)
     {
         var after = subscription.AfterSequence;
+        var path = (long from) => $"{Path(subscription.ChronicleId)}/entries/stream{Query(subscription with { AfterSequence = from })}";
+        await foreach (var e in Stream(c => OpenStream(path(after), c), $"Chronicle {subscription.ChronicleId}", ct))
+        {
+            if (e.EventType != "entry")
+                continue;
+            var raw = RawEntry.Parse(e.Data);
+            if (raw.Sequence <= after)
+                continue;
+            after = raw.Sequence;
+            yield return raw;
+        }
+    }
+
+    /// <summary>
+    /// Follows the Chronicles this caller may see: each one there is now, then each new one as it is stored, until
+    /// <paramref name="ct"/> is cancelled. It reconnects whenever the connection drops, and delivers each Chronicle
+    /// once per call, so one stored while it was away arrives when it is back. An app that picks up executions, as
+    /// GHOSTS does, reads these and subscribes to the entries of the ones it wants.
+    /// </summary>
+    /// <exception cref="ChronicleApiException">The API refused the stream, such as 401 for no sign-in.</exception>
+    public async IAsyncEnumerable<ChronicleSummary> SubscribeToChroniclesAsync([EnumeratorCancellation] CancellationToken ct = default)
+    {
+        var seen = new HashSet<string>();
+        await foreach (var e in Stream(c => OpenStream("api/chronicles/stream", c), "The Chronicles", ct))
+        {
+            if (e.EventType != "chronicle")
+                continue;
+            var summary = JsonSerializer.Deserialize<ChronicleSummary>(e.Data, Lenient);
+            if (summary is not null && seen.Add(summary.Id))
+                yield return summary;
+        }
+    }
+
+    /// <summary>A server-sent event stream that reconnects, with backoff, whenever it drops or goes quiet for too long.</summary>
+    private async IAsyncEnumerable<SseItem<string>> Stream(Func<CancellationToken, Task<HttpResponseMessage>> open, string what,
+        [EnumeratorCancellation] CancellationToken ct)
+    {
         var failures = 0;
         while (true)
         {
@@ -147,11 +206,11 @@ public sealed class ChronicleClient
             HttpResponseMessage? response = null;
             try
             {
-                response = await OpenStream(subscription, after, ct);
+                response = await open(ct);
             }
             catch (ChronicleApiException e) when (e.IsUnavailable)
             {
-                log.LogWarning("Chronicle {Chronicle}: can't subscribe yet ({Message}); trying again.", subscription.ChronicleId, e.Message);
+                log.LogWarning("{What}: can't subscribe yet ({Message}); trying again.", what, e.Message);
             }
 
             if (response is not null)
@@ -174,25 +233,19 @@ public sealed class ChronicleClient
                             }
                             catch (OperationCanceledException) when (!ct.IsCancellationRequested)
                             {
-                                log.LogInformation("Chronicle {Chronicle}: nothing heard for {Idle}; reconnecting.", subscription.ChronicleId, options.StreamIdleTimeout);
+                                log.LogInformation("{What}: nothing heard for {Idle}; reconnecting.", what, options.StreamIdleTimeout);
                                 break;
                             }
                             catch (Exception e) when (e is IOException or HttpRequestException)
                             {
-                                log.LogWarning("Chronicle {Chronicle}: the subscription dropped ({Message}); reconnecting.", subscription.ChronicleId, e.Message);
+                                log.LogWarning("{What}: the subscription dropped ({Message}); reconnecting.", what, e.Message);
                                 break;
                             }
                             idle.CancelAfter(Timeout.InfiniteTimeSpan);
                             if (!more)
                                 break;
                             failures = 0;
-                            if (events.Current.EventType != "entry")
-                                continue;
-                            var raw = RawEntry.Parse(events.Current.Data);
-                            if (raw.Sequence <= after)
-                                continue;
-                            after = raw.Sequence;
-                            yield return raw;
+                            yield return events.Current;
                         }
                     }
                     finally
@@ -205,9 +258,9 @@ public sealed class ChronicleClient
         }
     }
 
-    private async Task<HttpResponseMessage> OpenStream(Subscription subscription, long after, CancellationToken ct)
+    private async Task<HttpResponseMessage> OpenStream(string path, CancellationToken ct)
     {
-        using var request = await Request(HttpMethod.Get, $"{Path(subscription.ChronicleId)}/entries/stream{Query(subscription with { AfterSequence = after })}", null, ct);
+        using var request = await Request(HttpMethod.Get, path, null, ct);
         request.Headers.Accept.Add(new MediaTypeWithQualityHeaderValue("text/event-stream"));
         HttpResponseMessage response;
         try

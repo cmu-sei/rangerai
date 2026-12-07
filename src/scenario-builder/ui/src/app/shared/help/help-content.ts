@@ -1,7 +1,7 @@
-// Every word of the builder's help: what each page is for, how the builder works, the glossary, the tour and the
+// Every word of Mission Control's help: what each page is for, how it works, the glossary, the tour and the
 // welcome. Static on purpose: help works with no model and no network.
 
-export type PageId = 'scenarios' | 'context' | 'questions' | 'summary' | 'log' | 'topology' | 'grayspace' | 'updraft' | 'finish' | 'admin';
+export type PageId = 'scenarios' | 'context' | 'questions' | 'timeline' | 'summary' | 'log' | 'topology' | 'grayspace' | 'updraft' | 'finish' | 'executions' | 'execution' | 'admin';
 
 export interface PageHelp {
   name: string;
@@ -28,7 +28,7 @@ export interface Term {
   id: string;
   term: string;
   definition: string;
-  /** Where in the builder you meet it. */
+  /** Where in Mission Control you meet it. */
   where: string;
   /** Words that mark the term where it appears in a stage title or question. Tool words that appear everywhere have none. */
   match?: string[];
@@ -43,15 +43,19 @@ export interface TourStop {
 
 export const PAGES: Record<PageId, PageHelp> = {
   scenarios: {
-    name: 'Scenarios',
-    lead: 'Create a scenario or reopen one from the list.',
+    name: 'Mission Control',
+    lead: 'Build a scenario, execute it, and follow the executions that are running.',
     steps: [
-      'For a new scenario, enter a name and choose a scenario type.',
-      'Select Create to open the Context page.',
-      'To resume a scenario, select its name. The Stage column shows your progress.'
+      'For a new scenario, select New scenario, name it and choose what you are building.',
+      'To keep building a scenario, select Keep building. A scenario is Building until its owner releases it.',
+      'To run a scenario that is ready, select Execute. Name the execution and check what is ready before you create it.',
+      'Follow a running execution under Running now, or open any execution from the Executions list.'
     ],
     done: 'New scenarios open on the Context page. Existing scenarios open on Questions.',
-    notes: ['You can update a scenario to a newer version of its type. You can’t switch it to a different type.']
+    notes: [
+      'A scenario is the plan. An execution is one run of it. You can execute a scenario as many times as you like.',
+      'You can update a scenario to a newer version of its type. You can’t switch it to a different type.'
+    ]
   },
   context: {
     name: 'Context',
@@ -62,7 +66,7 @@ export const PAGES: Record<PageId, PageHelp> = {
       'Select Start the questions. You can add sources later.'
     ],
     done: 'You can start the questions with or without sources.',
-    notes: ['The builder keeps the text of each source. When the agent uses a source, it names it in the recommendation.'],
+    notes: ['Mission Control keeps the text of each source. When the agent uses a source, it names it in the recommendation.'],
     next: 'questions'
   },
   questions: {
@@ -74,7 +78,25 @@ export const PAGES: Record<PageId, PageHelp> = {
       'Answer every question and save any required draft. Then select Open the next stage.'
     ],
     done: 'The last stage shows Complete.',
-    notes: ['You can change answers in the current stage or any closed stage. The Decision Log keeps the previous answers.'],
+    notes: [
+      'You can change answers in the current stage or any closed stage. The Decision Log keeps the previous answers.',
+      'The question about what happens, and when, is answered on the Timeline page.'
+    ],
+    next: 'timeline'
+  },
+  timeline: {
+    name: 'Timeline',
+    lead: 'The scenario’s events in order, grouped by phase, with who carries out each one.',
+    steps: [
+      'Select Add event to add one. Only its title is required; give it a phase, a time from the start, how it arrives, from whom and to whom when you can.',
+      'Choose an event to see its details. From there you can edit it, give it to exercise control or confirm what an app proposed.',
+      'Use the Carried out by filter to find the events nobody carries out yet.'
+    ],
+    done: 'Every event has someone, or something, to carry it out.',
+    notes: [
+      'Apps such as GHOSTS read the events once the scenario is released, then say which ones they will carry out.',
+      'An event nobody carries out waits for a person to do it by hand during the execution.'
+    ],
     next: 'summary'
   },
   summary: {
@@ -114,7 +136,7 @@ export const PAGES: Record<PageId, PageHelp> = {
       'An admin connects GraySpace using its deployment URL and API token.',
       'Select Deploy everything to use the current settings, or review the settings individually.',
       'For a manual deployment, validate and save the enclave, review the plan, then create an instance.',
-      'To run an exercise, start a run under Runs. Each run gets its own GraySpace deployment, and tearing it down removes everything in it.'
+      'Each execution gets its own GraySpace deployment. Its page follows the network as it is built, and tears it down when the execution is over.'
     ],
     done: 'An instance is running and its job has finished.',
     notes: ['Settings based on your answers list those answers under From Your Answers.'],
@@ -137,7 +159,28 @@ export const PAGES: Record<PageId, PageHelp> = {
       'Select Publish to Chronicle to add the scenario’s World and Intent to the event record.'
     ],
     done: 'After publishing, select Open in Chronicle to view the record.',
-    notes: ['You can export with open findings. The builder marks those files as drafts.']
+    notes: ['You can export with open findings. Mission Control marks those files as drafts.']
+  },
+  executions: {
+    name: 'Executions',
+    lead: 'The executions of this scenario, newest first.',
+    steps: [
+      'Select Execute in the scenario’s head to create one. The scenario must be ready to execute.',
+      'Open an execution to follow its clock and its events. Review one that has finished.'
+    ]
+  },
+  execution: {
+    name: 'Execution',
+    lead: 'One execution of the scenario, as it happens.',
+    steps: [
+      'When its network is live (or it needs none), select Start. The clock runs, and the apps carry out their events on it.',
+      'The timeline shows each event’s result. The red line is now: events above it are due, events below are coming up.',
+      'Choose an event to see what happened. Select Do it now to record an event a person carried out by hand.',
+      'Select Add event to add one to this execution only. The scenario stays as it was released.',
+      'Ask the assistant what has happened, or for an event to fill a gap. It proposes; you add it or dismiss it.',
+      'Pause stops the clock, and End finishes the execution. Tear its network down once it has ended.'
+    ],
+    done: 'The execution has ended. Its record in Chronicle keeps what happened, for the review.'
   },
   admin: {
     name: 'Admin',
@@ -154,6 +197,7 @@ export const PAGES: Record<PageId, PageHelp> = {
 export const JOURNEY: { page: PageId; title: string; line: string }[] = [
   { page: 'context', title: 'Context', line: 'Add notes, links or documents.' },
   { page: 'questions', title: 'Questions', line: 'Record decisions for each stage.' },
+  { page: 'timeline', title: 'Timeline', line: 'Order the events and see who carries them out.' },
   { page: 'summary', title: 'Summary', line: 'Edit the executive summary.' },
   { page: 'log', title: 'Decision Log', line: 'Review changes and their authors.' },
   { page: 'topology', title: 'Topology', line: 'Build the range.' },
@@ -168,6 +212,25 @@ export const MARKS: { mark: 'stated' | 'proposed' | 'open'; name: string; line: 
 ];
 
 export const CONCEPTS: Concept[] = [
+  {
+    id: 'executions',
+    title: 'Scenarios and Executions',
+    body: [
+      'A scenario is the plan for a training, an exercise or an experiment. An execution is one run of it.',
+      'A scenario is Building until its owner releases it. Then it is Ready to execute, and each execution runs the version released.',
+      'Editing after it is released leaves that version in place until its owner releases it again.',
+      'Two executions share nothing but the scenario they came from.'
+    ]
+  },
+  {
+    id: 'timeline',
+    title: 'The Timeline',
+    body: [
+      'The timeline is the scenario’s ordered events. A phase is a named group of consecutive events.',
+      'Each event is carried out by an app, such as GHOSTS, or by exercise control. An app’s match that was made from the event’s wording is marked for a person to confirm.',
+      'An event with nobody to carry it out waits for a person to do it by hand.'
+    ]
+  },
   {
     id: 'provenance',
     title: 'Stated, Proposed and Open',
@@ -204,7 +267,7 @@ export const CONCEPTS: Concept[] = [
     id: 'sources',
     title: 'Sources',
     body: [
-      'On the Context page, add notes, links or documents. The builder stores their text.',
+      'On the Context page, add notes, links or documents. Mission Control stores their text.',
       'The agent cites the sources it uses in a recommendation.'
     ]
   },
@@ -221,7 +284,7 @@ export const CONCEPTS: Concept[] = [
     title: 'Findings',
     body: [
       'A finding identifies an issue such as an unanswered question or a missing draft.',
-      'You can export with open findings. The builder marks those documents as drafts.'
+      'You can export with open findings. Mission Control marks those documents as drafts.'
     ]
   },
   {
@@ -256,6 +319,11 @@ export const CONCEPTS: Concept[] = [
 ];
 
 export const GLOSSARY: Term[] = [
+  { id: 'execution', term: 'Execution', definition: 'One run of a scenario, with its own clock and its own record in Chronicle.', where: 'The home page; a scenario’s Executions page.' },
+  { id: 'timeline-term', term: 'Timeline', definition: 'The scenario’s ordered events, also called the master scenario events list (MSEL).', where: 'The Timeline page.', match: ['MSEL'] },
+  { id: 'phase', term: 'Phase', definition: 'A named group of consecutive events on the timeline.', where: 'The Timeline page.' },
+  { id: 'ready', term: 'Ready to execute', definition: 'A scenario its owner has released. Executions run the version released.', where: 'The home page; the scenario’s head.' },
+  { id: 'carried-out-by', term: 'Carried out by', definition: 'The app or the people who make an event happen during an execution.', where: 'The Timeline page.' },
   { id: 'aar', term: 'After-Action Review', definition: 'The discussion after play about what happened, why, and what to change.', where: 'Questions about endings and outputs.', match: ['after-action review', 'AAR'] },
   { id: 'adjudication', term: 'Adjudication', definition: 'The process an assigned controller uses to decide the outcome of a participant’s action.', where: 'A question in the rules of play.', match: ['adjudication'] },
   { id: 'agent', term: 'Agent', definition: 'The assistant in the right-hand panel. It asks the questions, recommends answers, and can decide for you when asked.', where: 'The panel on the right of every scenario page.' },
@@ -311,9 +379,10 @@ export const TOUR: TourStop[] = [
   { target: 'guide', title: 'Guide', body: 'Open the Guide here or press ? for page instructions and the glossary.' }
 ];
 
+/** The home page's "How it works": the four steps from a plan to its lessons. */
 export const WELCOME_STEPS: { title: string; body: string }[] = [
-  { title: 'Add sources', body: 'Give the agent notes, links or documents to consult.' },
-  { title: 'Answer questions', body: 'Work through the questions in each stage.' },
-  { title: 'Review the scenario', body: 'Edit the summary and check the Decision Log.' },
-  { title: 'Export the scenario', body: 'Download files or publish to Chronicle.' }
+  { title: 'Build', body: 'Answer guided questions about what your team should practice. The assistant drafts the details with you.' },
+  { title: 'Get ready', body: 'Release the plan. The network gets built and each planned event gets someone, or something, to carry it out.' },
+  { title: 'Execute', body: 'Start an execution. The clock runs and events happen on schedule. You can pause, or add an event, at any time.' },
+  { title: 'Review', body: 'Compare what happened in an execution with what the scenario planned, and keep the lessons.' }
 ];

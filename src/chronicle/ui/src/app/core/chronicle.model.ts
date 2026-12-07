@@ -1,8 +1,10 @@
 export type EventKind = 'training' | 'exercise' | 'experiment';
 export type Audience = 'participant' | 'excon' | 'designer';
 export type PartKey = 'world' | 'intent' | 'asBuilt' | 'asRun' | 'lessons';
+/** A scenario's record, or the record of one execution of a scenario. */
+export type ChronicleRole = 'scenario' | 'execution';
 
-/** The Scenario Builder's scenario type an event was designed from. */
+/** Mission Control's scenario type an event was designed from. */
 export interface ScenarioTypeRef {
   id: string;
   version?: string;
@@ -13,6 +15,10 @@ export interface ChronicleSummary {
   id: string;
   name: string;
   kind: EventKind;
+  /** Absent from an older API: a scenario. */
+  role?: ChronicleRole;
+  /** For an execution, its scenario's id. */
+  seededFrom?: string[];
   scenarioType?: ScenarioTypeRef;
   created: string;
   entries: number;
@@ -80,6 +86,7 @@ export interface ChronicleRecord {
   id: string;
   name: string;
   kind: EventKind;
+  role?: ChronicleRole;
   scenarioType?: ScenarioTypeRef;
   description?: string;
   created: string;

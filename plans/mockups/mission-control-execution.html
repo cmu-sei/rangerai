@@ -1,0 +1,152 @@
+<!doctype html>
+<!--
+  A design mockup, not app code: one execution's page in "Mission Control" (a working name). Static HTML with sample
+  data. The live timeline follows the crucible-playground prototype's Plan and Run pages, with its "now" line.
+  See ../2026-12-07-running-scenarios-design.md.
+-->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>December cohort: execution (mockup)</title>
+<script>
+  (function () {
+    var saved = localStorage.getItem('mc-mock-theme');
+    var dark = saved ? saved === 'dark' : matchMedia('(prefers-color-scheme: dark)').matches;
+    if (location.hash === '#dark') dark = true;
+    if (location.hash === '#light') dark = false;
+    document.documentElement.dataset.theme = dark ? 'dark' : 'light';
+  })();
+</script>
+<link rel="stylesheet" href="mission-control.css">
+<link rel="stylesheet" href="mission-control-pages.css">
+<style>.mono { font-family: var(--mono); }</style>
+</head>
+<body>
+
+<header class="bar">
+  <button class="switcher" type="button" aria-label="Other apps" title="Other apps">
+    <svg width="14" height="14" viewBox="0 0 14 14" fill="currentColor" aria-hidden="true">
+      <circle cx="2" cy="2" r="1.3"/><circle cx="7" cy="2" r="1.3"/><circle cx="12" cy="2" r="1.3"/>
+      <circle cx="2" cy="7" r="1.3"/><circle cx="7" cy="7" r="1.3"/><circle cx="12" cy="7" r="1.3"/>
+      <circle cx="2" cy="12" r="1.3"/><circle cx="7" cy="12" r="1.3"/><circle cx="12" cy="12" r="1.3"/>
+    </svg>
+  </button>
+  <a class="brand" href="mission-control-home-v2.html"><span class="mark" aria-hidden="true"></span>Mission Control</a>
+  <div class="crumb"><span class="slash">/</span><span>Harbor Port Ransomware</span><span class="slash">/</span><span>December cohort</span></div>
+  <span class="gap"></span>
+  <a class="tool" href="#">Admin</a>
+  <button class="tool" type="button"><span class="q" aria-hidden="true">?</span>Guide</button>
+  <div class="profile">
+    <button type="button" id="profile" aria-haspopup="menu" aria-expanded="false">
+      <span class="avatar" aria-hidden="true">J</span>Jordan Avery
+      <svg width="10" height="10" viewBox="0 0 10 10" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M2 4l3 3 3-3"/></svg>
+    </button>
+    <div class="menu" id="profile-menu" role="menu" hidden>
+      <div class="who">Signed in as <strong>Jordan Avery</strong></div>
+      <div class="sep"></div>
+      <button type="button" role="menuitem" id="theme">Dark mode</button>
+      <button type="button" role="menuitem">Sign out</button>
+    </div>
+  </div>
+</header>
+
+<main>
+  <div class="sheet wide">
+    <header class="page-head">
+      <div class="text">
+        <span class="label">Execution · of <a href="mission-control-scenario.html">Harbor Port Ransomware</a>, version 2</span>
+        <h1>December cohort</h1>
+        <p class="sub">This is one run of the scenario. Events happen on the clock. You can pause, add an event, or do an event by hand.</p>
+      </div>
+      <div class="end">
+        <a class="button" href="mission-control-home-v2.html">All executions</a>
+        <a class="button" href="mission-control-scenario.html">Open the scenario</a>
+      </div>
+    </header>
+
+    <div class="run-strip">
+      <span class="pill ok"><span class="dot ok"></span>Running</span>
+      <span class="clock">01:12:40</span>
+      <span class="chips">
+        <span class="pill ok">6 done</span><span class="pill">3 waiting</span><span class="pill warn">1 needs someone</span>
+      </span>
+      <span class="next"><strong>Next at 01:40:</strong> phishing email reaches the finance team.</span>
+      <span class="end">
+        <button class="button" type="button"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 3v10M3 8h10"/></svg>Add event</button>
+        <button class="button" type="button"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M5.5 3.5v9M10.5 3.5v9"/></svg>Pause</button>
+        <button class="button" type="button">End execution</button>
+      </span>
+    </div>
+
+    <div class="live">
+      <section id="tl" style="margin:0" aria-label="Live timeline">
+        <div class="tl-tools">
+          <div class="seg" role="group" aria-label="Carried out by">
+            <button type="button" data-by="all" aria-pressed="true">All<span class="c">10</span></button>
+            <button type="button" data-by="ghosts" aria-pressed="false">GHOSTS<span class="c">7</span></button>
+            <button type="button" data-by="excon" aria-pressed="false">Exercise control<span class="c">2</span></button>
+            <button type="button" data-by="none" aria-pressed="false">Nobody yet<span class="c">1</span></button>
+          </div>
+          <input class="field search" type="search" placeholder="Search events" aria-label="Search events">
+        </div>
+        <div class="timeline">
+          <table>
+            <thead>
+              <tr><th>#</th><th>When</th><th>Event</th><th class="hide-narrow">How it arrives</th><th class="hide-narrow">From</th><th class="hide-narrow">To</th><th>Carried out by</th><th>Result</th></tr>
+            </thead>
+            <tbody id="events"></tbody>
+          </table>
+        </div>
+      </section>
+
+      <aside class="feed" aria-labelledby="feed-title">
+        <h2 id="feed-title">What is happening</h2>
+        <p class="sub">Everything the apps and people report, newest first.</p>
+        <ol>
+          <li><time>01:12:31</time><div><strong>Leadership</strong> was told about the ransom note.<span class="src">Recorded by Priya Raman, exercise control</span></div></li>
+          <li><time>01:10:02</time><div><strong>Ransom note</strong> placed on 3 shared drives.<span class="src">GHOSTS · event E-06</span></div></li>
+          <li><time>01:04:47</time><div><strong>IT operations</strong> isolated the office network.<span class="src">Recorded by Sam Whitfield, exercise control</span></div></li>
+          <li><time>01:00:10</time><div><strong>Help desk calls</strong> delivered to IT operations.<span class="src">Priya Raman · event E-05</span></div></li>
+          <li><time>00:57:22</time><div><strong>Luis Ortega, cargo clerk</strong> wrote in chat: “Same here, nothing opens.”<span class="src">GHOSTS · event E-04</span></div></li>
+          <li><time>00:50:05</time><div><strong>Office staff</strong> started reporting locked files. 14 of 20 posted.<span class="src">GHOSTS · event E-04</span></div></li>
+          <li><time>00:41:18</time><div><strong>Security team</strong> declared an incident.<span class="src">Recorded by Sam Whitfield, exercise control</span></div></li>
+          <li><time>00:20:09</time><div><strong>Dana Reyes, billing clerk</strong> opened the attachment on BILL-02.<span class="src">GHOSTS · event E-02</span></div></li>
+          <li><time>00:05:01</time><div><strong>Phishing email</strong> delivered to 4 of 4 mailboxes.<span class="src">GHOSTS · event E-01</span></div></li>
+          <li><time>00:00:00</time><div><strong>Execution started</strong> by Jordan Avery.<span class="src">Mission Control</span></div></li>
+        </ol>
+      </aside>
+    </div>
+  </div>
+</main>
+
+<footer>
+  <span>Ranger Mission Control. Design mockup with sample data.</span>
+  <span>Carnegie Mellon University</span>
+</footer>
+
+<div class="drawer-bg" id="drawer" hidden>
+  <aside class="drawer" role="dialog" aria-modal="true" aria-labelledby="d-title">
+    <header>
+      <div><span class="label" id="d-label"></span><h2 id="d-title"></h2></div>
+      <button class="button ghost" type="button" id="d-close" aria-label="Close">Close</button>
+    </header>
+    <div class="body">
+      <dl id="d-fields"></dl>
+      <div class="carry" id="d-carry"></div>
+    </div>
+    <footer>
+      <button class="button ghost" type="button" data-drawer-close>Close</button>
+      <button class="button" type="button" data-drawer-close>Do it now</button>
+    </footer>
+  </aside>
+</div>
+
+<script src="mission-control-data.js"></script>
+<script>
+  wireShell();
+  drawTimeline($('#events'), { done: 6, now: '01:12:40' });
+  wireTimeline($('#tl'));
+</script>
+</body>
+</html>

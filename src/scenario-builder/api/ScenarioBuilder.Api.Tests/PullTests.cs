@@ -16,7 +16,7 @@ public class PullTests
         Path.GetFullPath(Path.Combine(ApiFactory.ScenarioTypesDirectory, "../schema/exercise-document.v0.schema.json"));
 
     /// <summary>Built once: JsonSchema.Net registers a schema's $id globally and refuses a second registration.</summary>
-    private static readonly JsonSchema Schema = JsonSchema.FromText(File.ReadAllText(SchemaPath));
+    internal static readonly JsonSchema Schema = JsonSchema.FromText(File.ReadAllText(SchemaPath));
 
     private static async Task<JsonObject> Pull(HttpClient client, int id) =>
         (await client.GetFromJsonAsync<JsonObject>($"/api/scenarios/{id}"))!;
@@ -33,10 +33,12 @@ public class PullTests
 
         var doc = await Pull(owner, id);
 
-        Assert.Equal("0.5.0", (string)doc["schemaVersion"]!);
+        Assert.Equal("0.6.0", (string)doc["schemaVersion"]!);
         Assert.Equal("crucible-tabletop", (string)doc["scenarioType"]!["id"]!);
         Assert.Equal("harbor-blackout", (string)doc["slug"]!);
-        Assert.Equal("draft", (string)doc["status"]!);
+        Assert.Equal("building", (string)doc["status"]!);   // until it is released
+        Assert.Equal(0, (int)doc["executions"]!);
+        Assert.Null(doc["release"]);
         Assert.Equal(1, (int)doc["stage"]!);
         Assert.Equal("Yes", (string)doc["engagement"]!["plainEnglish"]!);
         Assert.Equal("Answer for participants", (string)doc["engagement"]!["participants"]!);

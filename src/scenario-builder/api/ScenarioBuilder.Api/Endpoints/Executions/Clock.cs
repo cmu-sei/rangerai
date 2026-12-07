@@ -1,0 +1,112 @@
+// Copyright 2017 Carnegie Mellon University. All Rights Reserved. See LICENSE.md file for terms.
+
+using ScenarioBuilder.Api.Domain;
+using ScenarioBuilder.Api.Infrastructure;
+
+namespace ScenarioBuilder.Api.Endpoints.Executions;
+
+/// <summary>
+/// The execution's clock, moved by Start, Pause, Resume and End. Each publishes its milestone to the execution's record
+/// first (ms-start, ms-pause-{n}, ms-resume-{n}, ms-end), so the record and the clock never disagree: a Chronicle that
+/// doesn't answer leaves the clock where it was. Time paused doesn't count.
+/// </summary>
+public static class ExecutionClock
+{
+    public enum Move { Start, Pause, Resume, End }
+
+    public static RouteHandlerBuilder Map(RouteGroupBuilder group, string tag, Move move) =>
+        group.MapPost($"/scenarios/{{id:int}}/executions/{{executionId:int}}/{move.ToString().ToLowerInvariant()}",
+                async (int id, int executionId, ClockAction? body, HttpContext http, BuilderDb db, TimelineActions actions, ChronicleClient chronicle, CancellationToken ct) =>
+                {
+                    if (await ExecutionRules.Find(db, id, executionId, ct) is not { } run)
+                        return ExecutionRules.Missing(id, executionId);
+                    if (run.ChronicleId is not { } chronicleId)
+                        return ExecutionRules.NoRecord(run);
+                    if (Refusal(run, move) is { } refused)
+                        return refused;
+
+                    var now = DateTime.UtcNow;
+                    var caller = Caller.From(http);
+                    var (type, milestone) = move switch
+                    {
+                        Move.Start => ("start", "ms-start"),
+                        Move.Pause => ("pause", $"ms-pause-{run.Pauses + 1}"),
+                        Move.Resume => ("resume", $"ms-resume-{run.Pauses}"),
+                        _ => ("end", "ms-end")
+                    };
+                    await actions.Milestone(chronicleId, type, milestone, body?.Note, now, new Actor(caller.User, caller.IsAgent), ct);
+
+                    switch (move)
+                    {
+                        case Move.Start:
+                            run.Clock = ClockState.Running;
+                            run.ClockStarted = now;
+                            run.ClockSince = now;
+                            run.ClockElapsedMs = 0;
+                            break;
+                        case Move.Pause:
+                            run.ClockElapsedMs = (long)run.Elapsed(now).TotalMilliseconds;
+                            run.Clock = ClockState.Paused;
+                            run.ClockSince = null;
+                            run.Pauses++;
+                            break;
+                        case Move.Resume:
+                            run.Clock = ClockState.Running;
+                            run.ClockSince = now;
+                            break;
+                        case Move.End:
+                            run.ClockElapsedMs = (long)run.Elapsed(now).TotalMilliseconds;
+                            run.Clock = ClockState.Ended;
+                            run.ClockSince = null;
+                            run.ClockEnded = now;
+                            break;
+                    }
+                    run.Updated = now;
+                    await db.SaveChangesAsync(ct);
+                    return Results.Ok(await ExecutionRules.View(db, chronicle, run, ct));
+                })
+            .Requires(Need.DeployScenario).ChangesExecution().WithTags(tag);
+
+    /// <summary>Why the clock can't make <paramref name="move"/> now; null when it can.</summary>
+    private static IResult? Refusal(Run run, Move move) => (move, run.Clock) switch
+    {
+        (_, ClockState.Ended) => ErrorResults.Conflict("CLOCK_ENDED", $"{run.Name} has ended."),
+        (Move.Start, ClockState.NotStarted) when run.Network && (run.State != RunState.Live || run.Halted || run.TeardownRequested is not null) =>
+            ErrorResults.Conflict("NETWORK_NOT_LIVE", $"{run.Name}'s network isn't live yet ({StateName(run)}); the clock starts once it is."),
+        (Move.Start, ClockState.NotStarted) => null,
+        (Move.Start, _) => ErrorResults.Conflict("CLOCK_STARTED", $"{run.Name} has started already."),
+        (Move.Pause, ClockState.Running) => null,
+        (Move.Pause, _) => ErrorResults.Conflict("CLOCK_NOT_RUNNING", $"{run.Name} isn't running, so it can't be paused."),
+        (Move.Resume, ClockState.Paused) => null,
+        (Move.Resume, _) => ErrorResults.Conflict("CLOCK_NOT_PAUSED", $"{run.Name} isn't paused, so there is nothing to resume."),
+        (Move.End, ClockState.Running or ClockState.Paused) => null,
+        _ => ErrorResults.Conflict("CLOCK_NOT_STARTED", $"{run.Name} hasn't started, so it can't end.")
+    };
+
+    private static string StateName(Run run) =>
+        run.Halted ? "it stopped on a failure" : run.TeardownRequested is not null ? "it is being torn down" : $"it is {run.State.ToString().ToLowerInvariant()}";
+}
+
+/// <summary>POST /scenarios/{id}/executions/{executionId}/start — starts the clock, publishing the start milestone. With a network, only once it is live. Body: an optional note.</summary>
+public class StartEndpoint : IEndpoint
+{
+    public RouteHandlerBuilder Register(RouteGroupBuilder group, string tag) => ExecutionClock.Map(group, tag, ExecutionClock.Move.Start);
+}
+
+/// <summary>POST /scenarios/{id}/executions/{executionId}/pause — pauses a running clock, publishing a pause milestone with the note, such as why.</summary>
+public class PauseEndpoint : IEndpoint
+{
+    public RouteHandlerBuilder Register(RouteGroupBuilder group, string tag) => ExecutionClock.Map(group, tag, ExecutionClock.Move.Pause);
+}
+
+/// <summary>POST /scenarios/{id}/executions/{executionId}/resume — resumes a paused clock, publishing a resume milestone.</summary>
+public class ResumeEndpoint : IEndpoint
+{
+    public RouteHandlerBuilder Register(RouteGroupBuilder group, string tag) => ExecutionClock.Map(group, tag, ExecutionClock.Move.Resume);
+}
+
+/// <summary>POST /scenarios/{id}/executions/{executionId}/end — ends a running or paused clock for good, publishing the end milestone.</summary>
+public class EndEndpoint : IEndpoint
+{
+    public RouteHandlerBuilder Register(RouteGroupBuilder group, string tag) => ExecutionClock.Map(group, tag, ExecutionClock.Move.End);
+}

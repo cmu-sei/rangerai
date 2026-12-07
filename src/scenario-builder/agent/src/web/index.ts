@@ -8,12 +8,14 @@
 import type { StreamFn } from "@earendil-works/pi-agent-core";
 import { BuilderApi } from "../core/api.ts";
 import type { ProposalView as CoreProposalView } from "../core/api.ts";
+import type { EventProposal as CoreEventProposal } from "../core/execution-tools.ts";
 import { builderModel, listModels } from "../core/model.ts";
 import type { ModelInfo as CoreModelInfo } from "../core/model.ts";
 import { BuilderSession } from "../core/session.ts";
 import type { SessionEvent } from "../core/session.ts";
 import type { QuestionCard as CoreQuestionCard, ToolApi } from "../core/tools.ts";
-import type { CreateWebAgent, ModelInfo, ProposalView, QuestionCard, WebAgent, WebAgentEvent, WebAgentOptions } from "./types.ts";
+import type { ExecutionToolApi } from "../core/execution-tools.ts";
+import type { CreateWebAgent, EventProposal, ModelInfo, ProposalView, QuestionCard, WebAgent, WebAgentEvent, WebAgentOptions } from "./types.ts";
 
 export type * from "./types.ts";
 
@@ -23,11 +25,13 @@ const fits = <T>(_: T) => undefined;
 fits<QuestionCard>(undefined as unknown as CoreQuestionCard);
 fits<ProposalView>(undefined as unknown as CoreProposalView);
 fits<ModelInfo>(undefined as unknown as CoreModelInfo);
+fits<EventProposal>(undefined as unknown as CoreEventProposal);
+fits<CoreEventProposal>(undefined as unknown as EventProposal);
 
 /** What tests pass besides the public options: a fake model call, API and model list. */
 interface TestOptions {
   streamFn?: StreamFn;
-  api?: ToolApi;
+  api?: ToolApi & ExecutionToolApi;
   models?: ModelInfo[];
 }
 
@@ -35,13 +39,14 @@ export const createWebAgent: CreateWebAgent = async (options: WebAgentOptions & 
   // Under the page's <base href> unless told otherwise, so the agent follows the app under a path.
   const base = (options.apiUrl ?? new URL(".", document.baseURI).href).replace(/\/+$/, "");
   const models = options.models ?? (await listModels(base));
-  if (!models.length) throw new Error("The Scenario Builder API offers no models. Check ModelServers in its settings.");
+  if (!models.length) throw new Error("Mission Control’s API offers no models. Check ModelServers in its settings.");
   let model = models.find(m => m.id === options.model) ?? models[0];
 
   const session = new BuilderSession({
     model: builderModel(base, model),
     api: options.api ?? new BuilderApi(base, { via: "agent" }),
     scenarioId: options.scenarioId,
+    executionId: options.executionId,
     streamFn: options.streamFn,
     readOnly: options.readOnly,
   });
@@ -66,6 +71,7 @@ export const createWebAgent: CreateWebAgent = async (options: WebAgentOptions & 
     send: text => session.prompt(text),
     answered: (questionId, value) => session.answered(questionId, value),
     delegated: questionId => session.delegated(questionId),
+    note: text => session.note(text),
     abort: () => session.abort(),
     subscribe(listener) {
       listeners.add(listener);
@@ -83,6 +89,7 @@ function translate(
 ): void {
   if (event.type === "question") return emit({ type: "question", card: event.card });
   if (event.type === "proposal") return emit({ type: "proposal", proposal: event.proposal });
+  if (event.type === "eventProposal") return emit({ type: "eventProposal", proposal: event.proposal });
   if (event.type === "limit")
     return emit({ type: "error", message: `The agent stopped after ${event.turns} model calls in a row without saving or asking anything. Send a message to carry on.` });
 

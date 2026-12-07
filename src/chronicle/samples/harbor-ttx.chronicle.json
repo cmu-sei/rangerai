@@ -1,8 +1,9 @@
 {
-  "schemaVersion": "0.3.0",
+  "schemaVersion": "0.4.0",
   "id": "harbor-ttx",
   "name": "Harbor Ransomware Tabletop",
   "kind": "exercise",
+  "role": "scenario",
   "scenarioType": {
     "id": "crucible-tabletop",
     "version": "0.3.0"
@@ -225,6 +226,7 @@
       "id": "pe-phish",
       "visibility": "excon",
       "title": "Phishing email",
+      "phase": "Initial access",
       "offset": "00:10:00",
       "objectiveIds": [
         "obj-escalate"
@@ -257,6 +259,7 @@
       "id": "pe-news",
       "visibility": "excon",
       "title": "Local news picks it up",
+      "phase": "Going public",
       "offset": "00:45:00",
       "after": [
         "pe-phish"
@@ -346,6 +349,28 @@
       "attributedTo": "port-authority",
       "serviceId": "harbor-talk",
       "standing": "stated"
+    },
+    {
+      "kind": "assignment",
+      "id": "as-ghosts-pe-phish",
+      "visibility": "excon",
+      "of": "pe-phish",
+      "by": "ghosts",
+      "how": "Send email workflow",
+      "reference": "send-email",
+      "state": "confirmed",
+      "standing": "stated"
+    },
+    {
+      "kind": "assignment",
+      "id": "as-ghosts-pe-news",
+      "visibility": "excon",
+      "of": "pe-news",
+      "by": "ghosts",
+      "how": "Post to social media workflow",
+      "reference": "social-post",
+      "state": "proposed",
+      "standing": "proposed"
     }
   ],
   "asRun": [
@@ -935,6 +960,7 @@
         "id": "pe-phish",
         "visibility": "excon",
         "title": "Phishing email",
+        "phase": "Initial access",
         "offset": "00:10:00",
         "objectiveIds": [
           "obj-escalate"
@@ -982,6 +1008,7 @@
         "id": "pe-news",
         "visibility": "excon",
         "title": "Local news picks it up",
+        "phase": "Going public",
         "offset": "00:45:00",
         "after": [
           "pe-phish"
@@ -1204,6 +1231,57 @@
       "chronicleId": "harbor-ttx",
       "sequence": 28,
       "recordedAt": "2026-11-02T14:27:00+00:00",
+      "part": "asBuilt",
+      "kind": "assignment",
+      "op": "add",
+      "itemId": "as-ghosts-pe-phish",
+      "item": {
+        "kind": "assignment",
+        "id": "as-ghosts-pe-phish",
+        "visibility": "excon",
+        "of": "pe-phish",
+        "by": "ghosts",
+        "how": "Send email workflow",
+        "reference": "send-email",
+        "state": "confirmed",
+        "standing": "stated"
+      },
+      "author": {
+        "app": "ghosts",
+        "via": "app"
+      }
+    },
+    {
+      "id": "0195f000-0000-7000-8000-000000000029",
+      "chronicleId": "harbor-ttx",
+      "sequence": 29,
+      "recordedAt": "2026-11-02T14:28:00+00:00",
+      "part": "asBuilt",
+      "kind": "assignment",
+      "op": "add",
+      "itemId": "as-ghosts-pe-news",
+      "item": {
+        "kind": "assignment",
+        "id": "as-ghosts-pe-news",
+        "visibility": "excon",
+        "of": "pe-news",
+        "by": "ghosts",
+        "how": "Post to social media workflow",
+        "reference": "social-post",
+        "state": "proposed",
+        "standing": "proposed"
+      },
+      "author": {
+        "app": "ghosts",
+        "via": "app"
+      },
+      "reason": "Matched by a model from the event's description."
+    },
+    {
+      "id": "0195f000-0000-7000-8000-000000000030",
+      "chronicleId": "harbor-ttx",
+      "sequence": 30,
+      "recordedAt": "2026-11-02T14:29:00+00:00",
       "part": "asRun",
       "kind": "milestone",
       "op": "add",
@@ -1223,10 +1301,10 @@
       }
     },
     {
-      "id": "0195f000-0000-7000-8000-000000000029",
+      "id": "0195f000-0000-7000-8000-000000000031",
       "chronicleId": "harbor-ttx",
-      "sequence": 29,
-      "recordedAt": "2026-11-02T14:28:00+00:00",
+      "sequence": 31,
+      "recordedAt": "2026-11-02T14:30:00+00:00",
       "part": "asRun",
       "kind": "cyberActivity",
       "op": "add",
@@ -1256,10 +1334,10 @@
       }
     },
     {
-      "id": "0195f000-0000-7000-8000-000000000030",
+      "id": "0195f000-0000-7000-8000-000000000032",
       "chronicleId": "harbor-ttx",
-      "sequence": 30,
-      "recordedAt": "2026-11-02T14:29:00+00:00",
+      "sequence": 32,
+      "recordedAt": "2026-11-02T14:31:00+00:00",
       "part": "asRun",
       "kind": "injectDelivery",
       "op": "add",
@@ -1282,10 +1360,10 @@
       }
     },
     {
-      "id": "0195f000-0000-7000-8000-000000000031",
+      "id": "0195f000-0000-7000-8000-000000000033",
       "chronicleId": "harbor-ttx",
-      "sequence": 31,
-      "recordedAt": "2026-11-02T14:30:00+00:00",
+      "sequence": 33,
+      "recordedAt": "2026-11-02T14:32:00+00:00",
       "part": "asRun",
       "kind": "participantAction",
       "op": "add",
@@ -1309,10 +1387,10 @@
       }
     },
     {
-      "id": "0195f000-0000-7000-8000-000000000032",
+      "id": "0195f000-0000-7000-8000-000000000034",
       "chronicleId": "harbor-ttx",
-      "sequence": 32,
-      "recordedAt": "2026-11-02T14:31:00+00:00",
+      "sequence": 34,
+      "recordedAt": "2026-11-02T14:33:00+00:00",
       "part": "asRun",
       "kind": "observation",
       "op": "add",
@@ -1336,10 +1414,10 @@
       }
     },
     {
-      "id": "0195f000-0000-7000-8000-000000000033",
+      "id": "0195f000-0000-7000-8000-000000000035",
       "chronicleId": "harbor-ttx",
-      "sequence": 33,
-      "recordedAt": "2026-11-02T14:32:00+00:00",
+      "sequence": 35,
+      "recordedAt": "2026-11-02T14:34:00+00:00",
       "part": "lessons",
       "kind": "assessment",
       "op": "add",
@@ -1364,10 +1442,10 @@
       }
     },
     {
-      "id": "0195f000-0000-7000-8000-000000000034",
+      "id": "0195f000-0000-7000-8000-000000000036",
       "chronicleId": "harbor-ttx",
-      "sequence": 34,
-      "recordedAt": "2026-11-02T14:33:00+00:00",
+      "sequence": 36,
+      "recordedAt": "2026-11-02T14:35:00+00:00",
       "part": "lessons",
       "kind": "lesson",
       "op": "add",
@@ -1392,6 +1470,8 @@
     }
   ],
   "items": [
+    {},
+    {},
     {},
     {},
     {},

@@ -3,7 +3,7 @@
 // one authority rule the tools depend on: the agent can't overwrite a stated answer.
 
 import { ApiError } from "../src/core/api.ts";
-import type { AnsweredView, Finding, PassageView, Progress, ProposalView, QuestionView } from "../src/core/api.ts";
+import type { AnsweredView, ExecutionTimeline, Finding, PassageView, Progress, ProposalView, QuestionView, TimelineEventView } from "../src/core/api.ts";
 import type { ToolApi } from "../src/core/tools.ts";
 
 const QUESTIONS: QuestionView[] = [
@@ -23,6 +23,44 @@ export const SMALL_KIND = {
   drafts: [],
 };
 
+const event = (id: string, title: string, extra: Partial<TimelineEventView> = {}): TimelineEventView => ({
+  number: 1, id, plannedEventId: id, title, to: [], objectiveIds: [], visibility: "excon", assignments: [], ...extra,
+});
+
+/** An execution 40 minutes in: two events done, the third next, the fourth with nobody to carry it out. */
+export function sampleTimeline(): ExecutionTimeline {
+  const phish = event("pe-e1", "Phishing email reaches the billing clerk", {
+    number: 1, phase: "Break-in", offset: "00:05:00", channel: "Email", from: "Attacker", to: ["Billing staff"], objectiveIds: ["obj-o1"],
+    assignments: [{ id: "as-ghosts-pe-e1", by: "ghosts", how: "Send email workflow", state: "confirmed", standing: "stated" }],
+    happened: true, happenedAt: "2026-12-07T09:05:01Z", results: [{ id: "r1", kind: "injectDelivery", text: "Delivered to 4 of 4 mailboxes" }],
+  });
+  const alert = event("pe-e2", "Security alert on BILL-02", {
+    number: 2, phase: "Break-in", offset: "00:35:00", channel: "Report", from: "Exercise control", to: ["Security team"],
+    assignments: [{ id: "as-excon-pe-e2", by: "excon", state: "confirmed", standing: "stated" }],
+    happened: true, results: [{ id: "delivery-pe-e2", kind: "injectDelivery", text: "Delivered to Security team" }],
+  });
+  const chat = event("pe-e3", "Staff report locked files in chat", {
+    number: 3, phase: "Spread", offset: "00:50:00", channel: "Chat",
+    assignments: [{ id: "as-ghosts-pe-e3", by: "ghosts", how: "Chat message workflow", state: "proposed", standing: "proposed" }],
+    happened: false, dueAt: "2026-12-07T09:50:00Z",
+  });
+  const backup = event("pe-e4", "Backup server goes offline", { number: 4, phase: "Spread", offset: "01:55:00", channel: "Network", happened: false });
+  return {
+    executionId: 3, chronicleId: "harbor-x3",
+    clock: { state: "running", startedAt: "2026-12-07T09:00:00Z", elapsedSeconds: 2400, runningSince: "2026-12-07T09:00:00Z", pauses: 0 },
+    phases: [{ name: "Break-in", events: [phish, alert] }, { name: "Spread", events: [chat, backup] }],
+    next: chat,
+    counts: { events: 4, assigned: 3, unassigned: 1, proposed: 1, needsApproval: 0, happened: 2, remaining: 2 },
+    feed: [
+      { sequence: 9, at: "2026-12-07T09:35:10Z", kind: "injectDelivery", op: "add", itemId: "delivery-pe-e2", plannedEventId: "pe-e2",
+        eventTitle: "Security alert on BILL-02", text: "Delivered to Security team", app: "scenario-builder", actor: "priya", via: "person", visibility: "excon" },
+      { sequence: 7, at: "2026-12-07T09:05:01Z", kind: "injectDelivery", op: "add", itemId: "r1", plannedEventId: "pe-e1",
+        eventTitle: "Phishing email reaches the billing clerk", text: "Delivered to 4 of 4 mailboxes", app: "ghosts", via: "app", visibility: "excon" },
+      { sequence: 5, at: "2026-12-07T09:00:00Z", kind: "milestone", op: "add", itemId: "ms-start", text: "Started", app: "scenario-builder", actor: "jordan", via: "person", visibility: "participant" },
+    ],
+  };
+}
+
 export class FakeApi implements ToolApi {
   stage = 0;
   delegated = false;
@@ -33,6 +71,12 @@ export class FakeApi implements ToolApi {
   readonly sources: { id: number; name: string; text: string }[] = [];
   /** The next call throws this, once. */
   fail?: ApiError;
+  /** The execution's timeline, as GET .../executions/{executionId}/timeline answers. */
+  timeline: ExecutionTimeline = sampleTimeline();
+  /** Each timeline read, as scenarioId/executionId. */
+  readonly timelineReads: string[] = [];
+  /** The scenario's objectives in its pull document. */
+  objectives = [{ id: "O1", text: "Detect and triage" }, { id: "O2", text: "Contain the spread" }];
 
   private check(): void {
     const fail = this.fail;
@@ -108,6 +152,17 @@ export class FakeApi implements ToolApi {
   async putDraft(_scenarioId: number, field: string, text: string): Promise<void> {
     this.check();
     this.drafts.set(field, text);
+  }
+
+  async executionTimeline(scenarioId: number, executionId: number): Promise<ExecutionTimeline> {
+    this.check();
+    this.timelineReads.push(`${scenarioId}/${executionId}`);
+    return this.timeline;
+  }
+
+  async pull(_scenarioId: number): Promise<Record<string, any>> {
+    this.check();
+    return { schemaVersion: "0.6.0", objectives: this.objectives };
   }
 
   async advance(_scenarioId: number): Promise<{ stage: number }> {

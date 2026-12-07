@@ -1,14 +1,14 @@
 # Container Images
 
-Chronicle and Scenario Builder each ship as two images: an API and a UI. GitHub Actions builds them and publishes
+Chronicle and Mission Control each ship as two images: an API and a UI. Mission Control’s images keep the name `scenario-builder`. GitHub Actions builds them and publishes
 them to Docker Hub.
 
 | Image | What it is | Port | Health check |
 |---|---|---|---|
 | `dustinupdyke/chronicle-api` | Chronicle's API | 8080 | `/health` |
 | `dustinupdyke/chronicle-ui` | Chronicle's web pages | 8080 | `/` |
-| `dustinupdyke/scenario-builder-api` | Scenario Builder's API | 8080 | `/api/version` |
-| `dustinupdyke/scenario-builder-ui` | Scenario Builder's web pages, with its agent | 8080 | `/` |
+| `dustinupdyke/scenario-builder-api` | Mission Control's API | 8080 | `/api/version` |
+| `dustinupdyke/scenario-builder-ui` | Mission Control's web pages, with its agent | 8080 | `/` |
 
 ## Which tag do I pull?
 
@@ -34,7 +34,7 @@ shared [docker-build workflow](https://github.com/cmu-sei/Crucible-Github-Action
 | A push to `master` that changes the app | The same check, then the images are published as `master`. |
 | A published release | The images are built with the release's version and published as `1.2.3`, `1.2` and `1`. |
 
-Scenario Builder's images are rebuilt when Chronicle's shared libraries change, because Scenario Builder includes
+Mission Control's images are rebuilt when Chronicle's shared libraries change, because Mission Control includes
 them.
 
 **What the repository needs.**
@@ -84,7 +84,7 @@ spec:
               service: { name: chronicle-ui, port: { number: 8080 } }
 ```
 
-**Example: environment for Scenario Builder's API,** with Keycloak, publishing to Chronicle:
+**Example: environment for Mission Control's API,** with Keycloak, publishing to Chronicle:
 
 ```bash
 Authorization__Mode=Keycloak
@@ -119,8 +119,8 @@ Rules of thumb:
 - **The ingress keeps the prefix.** It passes `/chronicle/api/me` to the API as `/chronicle/api/me`, not as
   `/api/me`. Don't use a rewrite or "strip prefix" rule. This is how Crucible's Helm charts route the other apps.
 - **Addresses in settings include the path.** The app switcher's entries (`Apps:0:Url`, `Apps:1:Url`, ...) and
-  Scenario Builder's link to Chronicle (`Chronicle:UiUrl`) are written in settings, so write them with the path:
-  `https://range.example.org/chronicle`. Scenario Builder's `Chronicle:Url` (how its API reaches Chronicle's API)
+  Mission Control's link to Chronicle (`Chronicle:UiUrl`) are written in settings, so write them with the path:
+  `https://range.example.org/chronicle`. Mission Control's `Chronicle:Url` (how its API reaches Chronicle's API)
   includes the path too: `http://chronicle-api:8080/chronicle`.
 - **Keycloak's redirect URIs include the path:** `https://range.example.org/chronicle/api/auth/callback`. See
   [Signing In](authentication.md#keycloak-checklist).
@@ -164,7 +164,7 @@ Apps__0__Id=chronicle
 Apps__0__Name=Chronicle
 Apps__0__Url=https://range.example.org/chronicle
 Apps__1__Id=scenario-builder
-Apps__1__Name=Scenario Builder
+Apps__1__Name=Mission Control
 Apps__1__Url=https://range.example.org/scenario-builder
 
 # chronicle-ui
@@ -185,7 +185,7 @@ don't need the path.
 
 **Trying it on your machine.** Each UI's dev server takes a path too: start the API with `PathBase=/chronicle`, then
 `CHRONICLE_BASE_PATH=/chronicle npm start` in `src/chronicle/ui` and open `http://localhost:4320/chronicle/`. For
-Scenario Builder it's `SCENARIO_BUILDER_BASE_PATH=/scenario-builder`. If the API isn't on its usual port, set
+Mission Control it's `SCENARIO_BUILDER_BASE_PATH=/scenario-builder`. If the API isn't on its usual port, set
 `CHRONICLE_API_URL` or `SCENARIO_BUILDER_API_URL` to where it is.
 
 ## Settings the images set for you

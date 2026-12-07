@@ -51,7 +51,19 @@ public class ScenarioTypeUpdateApplyEndpoint : IEndpoint
                         db.Decisions.Remove(decision);
                     }
                     else
+                    {
                         decision.Stage = plan.Carried.Single(c => c.Id == decision.QuestionId).ToStage;
+                        // An answer that carries over is stored as the new question takes it: a list of strings becomes
+                        // events, each keeping the id it had (E1 for the first).
+                        var question = latest.Find(decision.QuestionId)!.Value.Question;
+                        var stored = JsonNode.Parse(decision.Value);
+                        if (question.Answer == AnswerType.Events && Ledger.ValidateValue(question, stored, out var canonical, stored) is null
+                            && canonical!.ToJsonString(Ledger.Storage) is var value && value != decision.Value)
+                        {
+                            Log(decision.QuestionId, decision.Value, value);
+                            decision.Value = value;
+                        }
+                    }
                 }
                 var stillAsked = latest.AllQuestions.Select(q => q.Id).ToHashSet();
                 foreach (var proposal in await db.Proposals.Where(p => p.ScenarioId == id && p.Status == ProposalStatus.Pending).ToListAsync(ct))

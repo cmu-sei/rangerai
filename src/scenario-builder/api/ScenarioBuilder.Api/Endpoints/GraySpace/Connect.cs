@@ -41,8 +41,8 @@ public class ConnectEndpoint : IEndpoint
                 await grayspace.Check(url, token, ct);
 
                 var connection = await db.GraySpaceConnections.FirstOrDefaultAsync(ct);
-                if (connection is not null && !SameServer(connection.Url, url) && await Runs.RunRules.Active(db, ct) is { Count: > 0 } active)
-                    return Runs.RunRules.ActiveRuns(active, "move GraySpace to another server");
+                if (connection is not null && !SameServer(connection.Url, url) && await Executions.ExecutionRules.Active(db, ct) is { Count: > 0 } active)
+                    return Executions.ExecutionRules.ActiveRuns(active, "move GraySpace to another server");
                 if (connection is null)
                     db.GraySpaceConnections.Add(connection = new GraySpaceConnection());
                 connection.Url = url;

@@ -46,9 +46,9 @@ describe('GuideComponent', () => {
     help.show();
     await settle(fixture);
 
-    expect(text(root, '.display')).toBe('Scenarios');
+    expect(text(root, '.display')).toBe('Mission Control');
     expect(text(root, '.eyebrow:not(#guide-title)')).toBe('Start Here');
-    expect(root.querySelectorAll('.steps li').length).toBe(3);
+    expect(root.querySelectorAll('.steps li').length).toBe(4);
     expect(text(root, '.done')).toContain('Context page');
     expect(root.querySelector('.next')).toBeNull();
   });
@@ -69,12 +69,12 @@ describe('GuideComponent', () => {
     help.show();
     await settle(fixture);
 
-    expect(text(root, '.eyebrow:not(#guide-title)')).toBe('Step 2 of 5 · Stage 1');
+    expect(text(root, '.eyebrow:not(#guide-title)')).toBe('Step 2 of 6 · Stage 1');
     expect(text(root, '.stage-title')).toBe('Premise, Ground Truth and Escalation Ceiling');
     expect(root.querySelectorAll('.stage-title .sb-term').length).toBe(2);
     expect(text(root, '.stage-purpose')).toBe('Settles what really happens.');
     expect(text(root, '.stage-state')).toBe('Open now');
-    expect(root.querySelector('.next')?.getAttribute('href')).toBe('/scenarios/4/summary');
+    expect(root.querySelector('.next')?.getAttribute('href')).toBe('/scenarios/4/timeline');
   });
 
   it('says when a stage shown is still locked', async () => {
@@ -103,7 +103,7 @@ describe('GuideComponent', () => {
     await settle(fixture);
 
     const steps = Array.from(root.querySelectorAll('.journey > li .j-title')).map(e => e.textContent?.trim());
-    expect(steps).toEqual(['Context', 'Questions', 'Summary', 'Decision Log', 'Finish']);
+    expect(steps).toEqual(['Context', 'Questions', 'Timeline', 'Summary', 'Decision Log', 'Finish']);
     expect(text(root, '.journey > li.here .j-title')).toBe('Decision Log');
     expect(root.querySelectorAll('.j-stages li').length).toBe(3);
   });
@@ -168,10 +168,10 @@ describe('GuideComponent', () => {
     await settle(fixture);
     const labels = () => Array.from(root.querySelectorAll('.foot button')).map(b => b.textContent?.trim());
 
-    expect(labels()).toEqual(['Show the welcome again']);
+    expect(labels()).toEqual(['Show How it works again']);
 
     help.scenario.set({ id: 4, scenarioType, stage: 0, openStage: 0 });
     await settle(fixture);
-    expect(labels()).toEqual(['Take the tour', 'Show the welcome again']);
+    expect(labels()).toEqual(['Take the tour', 'Show How it works again']);
   });
 });

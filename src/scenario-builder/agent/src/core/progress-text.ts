@@ -16,7 +16,8 @@ export function formatProgress(p: Progress): string {
   if (p.open.length) {
     lines.push("Open questions, in order:");
     for (const q of p.open) {
-      const type = q.answer === "choice" && q.options ? `choice: ${q.options.join(", ")}` : q.answer;
+      const type = q.answer === "choice" && q.options ? `choice: ${q.options.join(", ")}`
+        : q.answer === "events" ? "events: a list of {title, phase, offset, channel, from, to, content, expectedResponse, objectiveIds}" : q.answer;
       lines.push(`- ${q.id} [${type}]: ${q.text} | why: ${q.why}${q.recommended ? ` | recommended: ${q.recommended}` : ""}`);
     }
   } else {
@@ -28,7 +29,7 @@ export function formatProgress(p: Progress): string {
   if (p.draftsDue.length) {
     lines.push(`Drafts due: ${p.draftsDue.join(", ")}`);
     // A draft may use only what was decided, so it gets the values; other turns stay short.
-    lines.push("Decided so far:", ...p.answered.map(a => `  ${a.id}: ${Array.isArray(a.value) ? a.value.join("; ") : String(a.value)}`));
+    lines.push("Decided so far:", ...p.answered.map(a => `  ${a.id}: ${valueText(a.value)}`));
   }
 
   lines.push(gateLine(p));
@@ -38,4 +39,16 @@ export function formatProgress(p: Progress): string {
 function gateLine(p: Progress): string {
   if (p.gate.passes) return p.lastStage ? "Gate: passes. This is the last stage; the work is done." : "Gate: passes. Call advance_stage.";
   return `Gate: closed. ${p.gate.findings.map(f => f.message).join(" ")}`;
+}
+
+/** An answer as one line: a list joined, an event by its time and title. */
+function valueText(value: unknown): string {
+  const item = (v: unknown): string => {
+    if (v && typeof v === "object" && typeof (v as { title?: unknown }).title === "string") {
+      const e = v as { title: string; offset?: string };
+      return e.offset ? `${e.offset} ${e.title}` : e.title;
+    }
+    return String(v);
+  };
+  return Array.isArray(value) ? value.map(item).join("; ") : item(value);
 }

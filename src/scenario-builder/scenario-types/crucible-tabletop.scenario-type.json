@@ -424,9 +424,9 @@
         {
           "id": "keyEvents",
           "label": "Key Events",
-          "text": "What events (injects) does exercise control push, in order? One per item: when, who delivers it, what happens, and the response you expect (exercise control only).",
+          "text": "What events does exercise control push, in order? For each: what happens, when (time from the start), how it arrives, who sends it to whom, what it says, and the response you expect (exercise control only).",
           "why": "They make sure every objective gets tested, whatever the participants do.",
-          "answer": "list",
+          "answer": "events",
           "path": "/scenario/keyEvents",
           "idPrefix": "E",
           "visibility": "excon"

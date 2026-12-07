@@ -493,7 +493,7 @@ public static class Login
             && context.Request.Headers["Sec-Fetch-Site"].ToString() is { Length: > 0 } site
             && site is not ("same-origin" or "none"))
         {
-            await Results.Json(new ApiError("CROSS_SITE", "Changes come from Scenario Builder's own pages."), statusCode: StatusCodes.Status403Forbidden)
+            await Results.Json(new ApiError("CROSS_SITE", "Changes come from Mission Control's own pages."), statusCode: StatusCodes.Status403Forbidden)
                 .ExecuteAsync(context);
             return;
         }

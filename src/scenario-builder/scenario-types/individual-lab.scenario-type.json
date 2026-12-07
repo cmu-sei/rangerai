@@ -248,7 +248,7 @@
           "label": "Key Events",
           "text": "What events does the lab trigger, in order? One per item: when or on what, and what happens.",
           "why": "They make sure every task gets tested, whatever the team does.",
-          "answer": "list",
+          "answer": "events",
           "path": "/scenario/keyEvents",
           "idPrefix": "E",
           "visibility": "designer"

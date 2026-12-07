@@ -1,0 +1,79 @@
+<section class="assistant" aria-labelledby="assistant-title">
+  <header class="head">
+    <h2 id="assistant-title"><span class="mark" aria-hidden="true"></span>Assistant</h2>
+    @if (assistant.models().length > 1) {
+      <select class="model" aria-label="Model" [value]="assistant.model()" [disabled]="assistant.busy()" (change)="picked($event)">
+        @for (m of assistant.models(); track m.id) {
+          <option [value]="m.id" [selected]="m.id === assistant.model()">{{ m.id }}</option>
+        }
+      </select>
+    }
+  </header>
+
+  @if (!assistant.started()) {
+    <p class="intro">The assistant reads this execution’s timeline and what has happened. Ask it what is coming, or for an event to fill a gap.@if (canControl()) { You add what it proposes; it never adds an event itself.}</p>
+    <button class="sb-button" type="button" data-testid="assistant-start" (click)="start()">Ask the assistant</button>
+  } @else {
+    <div class="log" #log aria-live="polite">
+      @if (!assistant.items().length && !assistant.error()) {
+        <div class="suggestions">
+          <button class="sb-button ghost" type="button" [disabled]="assistant.busy() || !assistant.models().length" (click)="ask('What has happened so far, and what comes next?')">What has happened, and what’s next?</button>
+          @if (canControl() && !ended()) {
+            <button class="sb-button ghost" type="button" [disabled]="assistant.busy() || !assistant.models().length" (click)="ask('Is anything missing? Propose an event if one would help.')">Propose an event</button>
+          }
+        </div>
+      }
+      @for (item of assistant.items(); track $index) {
+        @switch (item.kind) {
+          @case ('user') { <div class="user">{{ item.text }}</div> }
+          @case ('assistant') { <div class="said">{{ item.text }}</div> }
+          @case ('tool') {
+            <div class="tool" [class.refused]="!!item.error">{{ item.name }}: {{ item.summary }}@if (item.error) {<span>. {{ item.error }}</span>}</div>
+          }
+          @case ('eventProposal') {
+            <div class="proposal" [attr.data-status]="item.status" data-testid="event-proposal">
+              <span class="sb-label">{{ item.proposal.id }} · proposed by the assistant</span>
+              <h3>{{ item.proposal.event.title }}</h3>
+              <p class="facts">
+                @if (item.proposal.event.offset) { <span class="mono">{{ offsetText(item.proposal.event.offset) }}</span> }
+                @if (item.proposal.event.channel) { <span>{{ item.proposal.event.channel }}</span> }
+                @if (item.proposal.event.from) { <span>from {{ item.proposal.event.from }}</span> }
+                @if (item.proposal.event.to?.length) { <span>to {{ item.proposal.event.to!.join(', ') }}</span> }
+                @for (o of item.proposal.event.objectiveIds ?? []; track o) { <span class="sb-tag obj">{{ objectiveLabel(o) }}</span> }
+              </p>
+              @if (item.proposal.event.content) { <p>{{ item.proposal.event.content }}</p> }
+              <p class="why">{{ item.proposal.reason }}</p>
+              @switch (item.status) {
+                @case ('pending') {
+                  @if (canControl() && !ended()) {
+                    <div class="end">
+                      <button class="sb-button primary" type="button" data-testid="proposal-add" [disabled]="!!assistant.adding()" (click)="add(item.proposal)">Add to the execution</button>
+                      <button class="sb-button" type="button" [disabled]="!!assistant.adding()" (click)="edit.emit(item.proposal)">Edit first</button>
+                      <button class="sb-button ghost" type="button" [disabled]="!!assistant.adding()" (click)="assistant.dismiss(item.proposal)">Dismiss</button>
+                    </div>
+                  } @else {
+                    <p class="why">Someone who runs the execution can add it.</p>
+                  }
+                }
+                @case ('added') { <p class="status">Added to the execution@if (item.added) { as {{ item.added.plannedEventId }}}.</p> }
+                @case ('dismissed') { <p class="status">Dismissed.</p> }
+              }
+            </div>
+          }
+          @case ('error') { <div class="error">{{ item.text }}</div> }
+        }
+      }
+      @if (assistant.busy()) {
+        <div class="working"><span class="pulse" aria-hidden="true"></span>Thinking<button class="sb-button ghost" type="button" (click)="assistant.stop()">Stop</button></div>
+      }
+    </div>
+    @if (assistant.error(); as error) {
+      <p class="error" role="alert">{{ error }} You can still add events by hand.</p>
+    }
+    <footer class="input">
+      <textarea class="sb-field" rows="2" placeholder="Ask the assistant" aria-label="Ask the assistant" [value]="draft()" [disabled]="assistant.busy() || !!assistant.error()"
+        (input)="draft.set($any($event.target).value)" (keydown.enter)="enter($event)"></textarea>
+      <button class="sb-button primary" type="button" [disabled]="assistant.busy() || !draft().trim() || !!assistant.error()" (click)="send()">Send</button>
+    </footer>
+  }
+</section>

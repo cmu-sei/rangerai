@@ -1,6 +1,6 @@
-# The Chronicle Schema, Version 0.2
+# The Chronicle Schema, Version 0.4
 
-2026-11-10. Proposed; nothing here is settled until the architecture team agrees on it. Built from the
+2026-11-10, revised 2026-12-07 for executions (see [What 0.4 Adds](#what-04-adds)). Proposed; nothing here is settled until the architecture team agrees on it. Built from the
 [Chronicle concept brief](../../chronicle.html), the OIEX standards mapping and the GHOSTS persona brief
 (`reference/standards/`).
 
@@ -21,7 +21,8 @@ committed schema is out of date.
 
 ```text
 ChronicleRecord
-  schemaVersion, id, name, kind (training | exercise | experiment), scenarioType (id, version; optional), created, seededFrom
+  schemaVersion, id, name, kind (training | exercise | experiment), role (scenario | execution),
+  scenarioType (id, version; optional), created, seededFrom
   world     [Item]   what the world looks like
   intent    [Item]   what the event must achieve, and how it is planned to unfold
   asBuilt   [Item]   what was built
@@ -44,7 +45,7 @@ a record whose parts don't match. Every reader and store applies the same rules:
 - A retract withdraws the item. It stays in the history.
 - An item never changes part or kind while it is current.
 
-**Apps keep their own ids.** Scenario Builder numbers a list's items by position (`O1`, `O2`, `O3`). When the first
+**Apps keep their own ids.** Mission Control numbers a list's items by position (`O1`, `O2`, `O3`). When the first
 is deleted it revises `O1` and `O2` and retracts `O3`, and a later objective is added as `O3` again. The Chronicle
 takes that as it comes. The cost is that a reference follows the id, not the meaning, so validation tracks it with
 two warnings: `REFERENCE_CHANGED` when an item names one that was revised, or added again, after the item itself was
@@ -64,10 +65,11 @@ person, or proposed by an agent or app). Each kind belongs to fixed parts; a `fa
 | | `personaPool` | The GHOSTS persona brief: "40 office staff on this segment" |
 | | `vulnerability`, `defense` | Ranger: the Cyber DEM has neither as an object |
 | | `fact` | Ranger: background, situation, information environment; ground truth is a fact at excon |
-| Intent | `objective`, `teachingPoint`, `rule`, `term` | Scenario Builder's exercise document |
-| | `summary` | The event in a few paragraphs, such as Scenario Builder's executive summary; one per audience it is written for |
-| | `plannedEvent` | The master scenario events list. It carries an `inject` for people, a `cyber` event in Cyber DEM terms, an `influence` activity, or several |
+| Intent | `objective`, `teachingPoint`, `rule`, `term` | Mission Control's exercise document |
+| | `summary` | The event in a few paragraphs, such as Mission Control's executive summary; one per audience it is written for |
+| | `plannedEvent` | The master scenario events list. It carries an `inject` for people, a `cyber` event in Cyber DEM terms, an `influence` activity, or several, and an optional `phase` |
 | As Built | `deployment`, `realization` | What a builder made, and what each planned item became (vm id, hostname, address) |
+| | `assignment` | An app's statement that it will carry out a planned event |
 | | cyber objects, `persona`, `content` | What builders add: a jump box, generated NPCs, Pandora's articles |
 | As Run | `milestone`, `cyberActivity`, `influenceActivity`, `injectDelivery`, `participantAction`, `observation` | What happened, each with `at` and the `plannedEventId` it carried out |
 | Lessons | `assessment`, `lesson` | Each objective's rating with evidence; what to do next time |
@@ -103,13 +105,13 @@ The GHOSTS persona brief's nine needs:
 
 ## Who Sees What
 
-Visibility is an ordered ladder: `participant`, `excon` and `designer`, the same three rungs Scenario Builder uses.
+Visibility is an ordered ladder: `participant`, `excon` and `designer`, the same three rungs Mission Control uses.
 An audience sees what is marked at or below its rung, plus any item whose `knownBy` names one of its viewers. A
 simulated bank clerk subscribes as `participant`, with viewers set to its persona, pool and organization; it sees
 what participants see and what its bank knows, and never the ground truth.
 
 **An item nobody marked is excon.** It fails closed: forgetting a marking hides an item from participants, and
-can't leak the twist to them. Scenario Builder's own items default to participant; whatever writes its items into a
+can't leak the twist to them. Mission Control's own items default to participant; whatever writes its items into a
 Chronicle should set every visibility explicitly.
 
 `AudienceView.For` applies the rule to a record. A carrier applies the same rule to each entry, using the version
@@ -126,6 +128,54 @@ The Chronicle API (`Chronicle.Api`) is the first carrier: `POST /api/chronicles/
 `GET /api/chronicles/{id}/entries/stream` subscribes as server-sent events, with the subscription's fields as query
 parameters. See the [README](../../README.md#the-api).
 
+## What 0.4 Adds
+
+Version 0.4 lets a scenario be executed many times, each execution with a record of its own. Every addition is
+optional or a new kind, so a 0.3 record reads as 0.4 unchanged.
+
+**A record has a role.** `role` is `scenario`, the default, or `execution`. An execution's `seededFrom` is its
+scenario record's id. The record list, `GET /api/chronicles`, returns both, and so does the stream of records.
+
+**An execution starts as a copy.** `POST /api/chronicles/{scenarioId}/executions` with `{ "id": "…", "name": "…" }`
+starts a record with `role: execution` and `seededFrom: [scenarioId]`. It holds the scenario record's World and
+Intent items and its As Built `assignment` items as they stand at that moment. Each copy is an `add` in the new
+record's own history that keeps the item's id, and the author and `recordedAt` of the entry that last wrote it; its
+`reason` names the scenario entry it came from. Nothing else comes along: no deployments, realizations, as-run or
+lessons. Later entries to either record don't reach the other, and an execution is never started from an execution
+(422 `NOT_A_SCENARIO`). In the library this is `ChronicleRecord.StartExecution`.
+
+It takes the right to start a record (Content Developer, Integration or Administrator) and Designer on the scenario,
+because the copy holds everything the scenario's Designers see. The scenario's members become the execution's, and
+a person who starts it is also its Designer. `name` defaults to the scenario's name.
+
+**A stream of records.** `GET /api/chronicles/stream` is server-sent events: a `chronicle` event for each record the
+reader holds a rung on (the list's shape, with `yourRung`, archived ones marked), then a `ready` event whose data is
+how many were sent, then a `chronicle` event for each new record the reader may see, as it is stored. A quiet stream
+sends a `heartbeat` event every 15 seconds. It carries new records only; an app follows a record's entries on that
+record's own stream.
+
+**A phase on a planned event.** `plannedEvent.phase` is an optional string, the phase's name. Events with the same
+phase are grouped, and phases are ordered by their earliest event: the smallest offset, and among phases with no
+offset, the first to appear. `PlannedEvent.ByPhase` does the grouping.
+
+**Assignments.** An `assignment`, in the As Built, is an app's statement that it will carry out a planned event:
+
+| Field | What |
+|---|---|
+| `id` | By convention `as-{by}-{plannedEventId}` |
+| `of` | The planned event's id. Required; validation fails it when it names nothing (`UNRESOLVED_REFERENCE`) or something other than a planned event (`ASSIGNMENT_NOT_PLANNED_EVENT`) |
+| `by` | The app or role that will carry it out, such as `ghosts` or `excon`. Required and not blank (`ASSIGNMENT_BY_MISSING`) |
+| `how` | One plain sentence a person can read, such as "Send email workflow" |
+| `reference` | The app's own handle, such as a workflow's reference. Optional |
+| `state` | `proposed` (matched by a model; a person should confirm it), `confirmed`, or `needsApproval` (the app drafted something new that a person must approve) |
+
+An event with no assignment has nobody to carry it out. More than one app may assign itself to the same event.
+Confirming a proposed assignment is a revise of it with `state: confirmed`.
+
+**What executions publish** uses what was there: start, pause, resume and end are As Run `milestone`s; results are
+`injectDelivery`, `influenceActivity`, `cyberActivity` and `observation`, each with its `plannedEventId`; an event
+added during an execution is an ordinary `add` of a `plannedEvent` to the execution's Intent.
+
 ## Versioning
 
 `schemaVersion` is semantic: adding an optional field or a kind is a minor version; renaming a field or changing
@@ -140,7 +190,7 @@ yet in the schema travels as an `extension`.
    loses the "nothing is overwritten" guarantee.
 2. **Revise replaces the item in full.** It is simple to check and to read. A patch form would make entries
    smaller, and would make concurrency checks per field instead of per item.
-3. **Visibility fails closed to excon.** Scenario Builder defaults to participant. One of the two should change so
+3. **Visibility fails closed to excon.** Mission Control defaults to participant. One of the two should change so
    that the same unmarked item means the same thing everywhere.
 4. **`knownBy` per item, or a per-persona knowledge list?** Per item travels with the data, and is what this draft
    does. A per-persona list is easier to review for one persona.

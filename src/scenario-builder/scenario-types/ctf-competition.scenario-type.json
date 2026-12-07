@@ -280,7 +280,7 @@
           "label": "Release Schedule",
           "text": "When are challenges released, in order? One per item: when, which challenges, and any announcement.",
           "why": "They make sure every task gets tested, whatever the team does.",
-          "answer": "list",
+          "answer": "events",
           "path": "/scenario/keyEvents",
           "idPrefix": "E",
           "visibility": "excon"

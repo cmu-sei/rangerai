@@ -12,8 +12,11 @@ public static class Ledger
     /// <summary>How answers are stored: readable text, not \u escapes.</summary>
     public static readonly JsonSerializerOptions Storage = new() { Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping };
 
-    /// <summary>Null when <paramref name="value"/> fits the question; otherwise what it takes, worded for the agent.</summary>
-    public static string? ValidateValue(ScenarioTypeQuestion q, JsonNode? value, out JsonNode? canonical)
+    /// <summary>
+    /// Null when <paramref name="value"/> fits the question; otherwise what it takes, worded for the agent. For an events
+    /// question, <paramref name="previous"/> is the answer it replaces, whose ids events without one keep.
+    /// </summary>
+    public static string? ValidateValue(ScenarioTypeQuestion q, JsonNode? value, out JsonNode? canonical, JsonNode? previous = null)
     {
         canonical = null;
         switch (q.Answer)
@@ -38,6 +41,11 @@ public static class Ledger
                     return $"'{q.Id}' takes a list of strings, like [\"{ListExample(q)}\"].";
                 canonical = new JsonArray(items.Select(i => (JsonNode?)JsonValue.Create(i)).ToArray());
                 return null;
+
+            case AnswerType.Events:
+                var problem = TimelineEvents.Validate(q.Id, value, previous, q.IdPrefix, out var events);
+                canonical = events;
+                return problem;
 
             default:
                 throw new ArgumentOutOfRangeException(nameof(q), q.Answer, null);

@@ -7,7 +7,7 @@ using System.Text.RegularExpressions;
 namespace ScenarioBuilder.Api.Domain;
 
 /// <summary>
-/// A scenario's World and Intent as a Chronicle record (src/chronicle, schema 0.3.0), built from the pull document
+/// A scenario's World and Intent as a Chronicle record (src/chronicle, schema 0.4.0), built from the pull document
 /// (<see cref="ScenarioDocument"/>). Each item carries the decision that set it: its time, who made it, person or
 /// agent, whether it is still proposed, and the reason. Devices, services and personas come from the Hosts, Services
 /// and Named Simulated Users answers (<see cref="WorldParser"/>).
@@ -18,7 +18,7 @@ namespace ScenarioBuilder.Api.Domain;
 /// </remarks>
 public static partial class ChronicleRecordBuilder
 {
-    public const string SchemaVersion = "0.3.0";
+    public const string SchemaVersion = "0.4.0";
 
     private sealed record Pending(string Part, JsonObject Item, JsonObject? Decision);
 
@@ -113,9 +113,14 @@ public static partial class ChronicleRecordBuilder
         // ---- Intent ----
         var measures = Texts(sc["standards"]).ToList();
         var objectives = (doc["objectives"] as JsonArray ?? []).OfType<JsonObject>().ToList();
+        // An event names an objective by the id the scenario gives it (O1); the record by the objective item's.
+        var objectiveIds = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
         for (var i = 0; i < objectives.Count; i++)
-            Add("intent", "objective", $"obj-{WorldParser.SlugOf((string?)objectives[i]["id"] ?? (i + 1).ToString())}", "tasks",
+        {
+            var given = (string?)objectives[i]["id"] ?? (i + 1).ToString();
+            objectiveIds[given] = Add("intent", "objective", $"obj-{WorldParser.SlugOf(given)}", "tasks",
                 ("text", (string?)objectives[i]["text"]), ("measures", measures.Count == objectives.Count ? new JsonArray(measures[i]) : null));
+        }
         foreach (var e in Items(doc["teachingPoints"]))
             Add("intent", "teachingPoint", $"tp-{WorldParser.SlugOf(e.Text, 30)}", "teachingPoints", ("text", e.Text), ("visibility", e.Visibility));
         foreach (var (field, category) in new[] { ("rulesOfEngagement", "conduct"), ("escalationCeiling", "scope"), ("deadline", "timing") })
@@ -126,11 +131,11 @@ public static partial class ChronicleRecordBuilder
                 Add("intent", "term", $"term-{WorldParser.SlugOf(term, 30)}", question, ("text", term), ("usage", usage));
         var knowers = orgs.Select(o => (Name: o.Key, Id: o.Value)).Concat(personas.Select(p => (p.Name, p.Id))).ToList();
         string? previous = null;
-        foreach (var e in Items(sc["keyEvents"]))
+        foreach (var (e, visibility) in Events(sc["keyEvents"]))
         {
-            var knownBy = new JsonArray(knowers.Where(k => e.Text.Contains(k.Name, StringComparison.OrdinalIgnoreCase)).Select(k => (JsonNode)k.Id).ToArray());
-            previous = Add("intent", "plannedEvent", $"pe-{WorldParser.SlugOf(e.Id ?? e.Text)}", "keyEvents", ("title", e.Text), ("visibility", e.Visibility),
-                ("after", previous is null ? null : new JsonArray(previous)), ("knownBy", knownBy));
+            var fields = PlannedEventFields(e, visibility, given => objectiveIds.GetValueOrDefault(given), knowers,
+                e.Offset is null ? previous : null);
+            previous = Add("intent", "plannedEvent", PlannedEventId(e.Id), "keyEvents", fields);
         }
         var steps = Items(sc["escalationSteps"]).ToList();
         for (var i = 0; i < steps.Count; i++)
@@ -172,6 +177,71 @@ public static partial class ChronicleRecordBuilder
         return record;
     }
 
+    /// <summary>The planned event an answer's event becomes: pe- and its id, which never changes, so neither does this.</summary>
+    public static string PlannedEventId(string eventId) => $"pe-{WorldParser.SlugOf(eventId)}";
+
+    /// <summary>
+    /// A timeline event's fields as a plannedEvent's: title, phase, offset, objectiveIds (as the record's objective ids,
+    /// those it has), expectedResponse, an inject when it has a channel or content (channel "other" and the title as
+    /// content when either is missing), the planned event before it when given, and knownBy: the organizations and
+    /// personas its words name.
+    /// </summary>
+    public static (string Key, JsonNode? Value)[] PlannedEventFields(TimelineEvent e, string visibility, Func<string, string?> objectiveId,
+        IReadOnlyList<(string Name, string Id)> knowers, string? after)
+    {
+        JsonObject? inject = null;
+        if (e.Channel is not null || e.Content is not null)
+        {
+            inject = new JsonObject { ["channel"] = e.Channel ?? "other" };
+            if (e.From is not null)
+                inject["from"] = e.From;
+            if (e.To.Count > 0)
+                inject["to"] = new JsonArray(e.To.Select(t => (JsonNode)t).ToArray());
+            inject["content"] = e.Content ?? e.Title;
+        }
+        var words = string.Join("\n", new[] { e.Title, e.Content, e.From }.Concat(e.To).OfType<string>());
+        var knownBy = new JsonArray(knowers.Where(k => words.Contains(k.Name, StringComparison.OrdinalIgnoreCase)).Select(k => (JsonNode)k.Id).Distinct().ToArray());
+        var objectives = e.ObjectiveIds.Select(objectiveId).OfType<string>().Distinct().Select(o => (JsonNode)o).ToArray();
+        return
+        [
+            ("title", e.Title), ("phase", e.Phase), ("offset", e.Offset), ("visibility", visibility),
+            ("after", after is null ? null : new JsonArray(after)),
+            ("objectiveIds", new JsonArray(objectives)), ("inject", inject), ("expectedResponse", e.ExpectedResponse), ("knownBy", knownBy)
+        ];
+    }
+
+    /// <summary>The fields as an item, leaving out those that are empty.</summary>
+    public static JsonObject ItemOf(string kind, string id, IEnumerable<(string Key, JsonNode? Value)> fields)
+    {
+        var item = new JsonObject { ["kind"] = kind, ["id"] = id };
+        foreach (var (key, value) in fields)
+            if (!Empty(value))
+                item[key] = value;
+        return item;
+    }
+
+    /// <summary>The organizations and personas in a record's World, by name, for <see cref="PlannedEventFields"/>' knownBy.</summary>
+    public static List<(string Name, string Id)> Knowers(JsonObject record) =>
+        (record["world"] as JsonArray ?? []).OfType<JsonObject>()
+            .Where(i => (string?)i["kind"] is "organization" or "persona" && (string?)i["name"] is { Length: > 0 })
+            .Select(i => ((string)i["name"]!, (string)i["id"]!)).ToList();
+
+    /// <summary>
+    /// The timeline events in the document, with their visibility: events, items with text, or plain strings. A plain
+    /// string (a list question with no id prefix) is identified by its text, as before events had ids.
+    /// </summary>
+    private static IEnumerable<(TimelineEvent Event, string Visibility)> Events(JsonNode? node)
+    {
+        var list = node is JsonArray a ? a.ToList() : node is null ? [] : [node];
+        foreach (var element in list)
+        {
+            if (element is JsonValue v && v.TryGetValue(out string? text) && !string.IsNullOrWhiteSpace(text))
+                yield return (new TimelineEvent(text, text), "participant");
+            else if (element is JsonObject o && TimelineEvents.Read(new JsonArray(o.DeepClone())).FirstOrDefault() is { } e)
+                yield return (o["id"] is null ? e with { Id = e.Title } : e, (string?)o["visibility"] ?? "participant");
+        }
+    }
+
     /// <summary>One entry adding <paramref name="item"/>; with no sequence, as an app publishes it.</summary>
     public static JsonObject Entry(string chronicleId, string part, JsonObject item, DateTime at, long? sequence, JsonObject author, string? reason,
         string op = "add", string? revises = null)
@@ -190,6 +260,27 @@ public static partial class ChronicleRecordBuilder
         };
         if (sequence is { } s)
             entry["sequence"] = s;
+        if (revises is not null)
+            entry["revises"] = revises;
+        if (!string.IsNullOrWhiteSpace(reason))
+            entry["reason"] = reason;
+        return entry;
+    }
+
+    /// <summary>An entry that withdraws an item from the record: it names the item and the entry that last wrote it, and carries no item.</summary>
+    public static JsonObject Retract(string chronicleId, string part, string kind, string itemId, string? revises, DateTime at, JsonObject author, string? reason)
+    {
+        var entry = new JsonObject
+        {
+            ["id"] = Guid.CreateVersion7(new DateTimeOffset(at.ToUniversalTime())).ToString(),
+            ["chronicleId"] = chronicleId,
+            ["recordedAt"] = at.ToUniversalTime().ToString("O"),
+            ["part"] = part,
+            ["kind"] = kind,
+            ["op"] = "retract",
+            ["itemId"] = itemId,
+            ["author"] = author
+        };
         if (revises is not null)
             entry["revises"] = revises;
         if (!string.IsNullOrWhiteSpace(reason))

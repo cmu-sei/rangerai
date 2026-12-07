@@ -30,15 +30,35 @@ A Chronicle has five parts, filled in the order the event fills them:
 
 | Part | What it holds | Written by |
 |---|---|---|
-| **World** | Sides, organizations, networks, devices, services, personas and pools, vulnerabilities, facts | Scenario Builder |
-| **Intent** | Objectives, teaching points, rules of play, vocabulary, summaries, the planned events | Scenario Builder |
-| **As Built** | Deployments, what each planned item became, generated personas and content | GraySpace, GHOSTS, Pandora |
+| **World** | Sides, organizations, networks, devices, services, personas and pools, vulnerabilities, facts | Mission Control |
+| **Intent** | Objectives, teaching points, rules of play, vocabulary, summaries, the planned events | Mission Control |
+| **As Built** | Deployments, what each planned item became, generated personas and content, and who carries out each planned event | GraySpace, GHOSTS, Pandora |
 | **As Run** | Milestones, cyber and influence activity, injects delivered, participant actions, observations | GHOSTS, the exercise apps, exercise control |
 | **Lessons** | Assessments against the objectives, lessons for the next event | After-action review |
 
 Apps don't edit the record. They publish **entries**: each one adds, revises or retracts one item, and records who made the change, when and why. The parts are rebuilt from the entries, so the record is also its own history. A revise names the version it replaces, so two apps can't silently overwrite each other.
 
 Every item is marked **participant**, **excon** (exercise control) or **designer**. An item nobody marked stays with exercise control, so a forgotten marking can't leak the ground truth. An item can also name the personas, pools or organizations that know it: a simulated bank clerk knows their own bank, but not the twist.
+
+### Scenarios and Executions
+
+A scenario can be executed many times, and each execution gets a record of its own. A record's `role` says which it is:
+`scenario` (the default) or `execution`. An execution's record starts as a copy of its scenario's World, Intent and
+assignments, keeping each item's id and original author, and names its scenario in `seededFrom`. From then on the two
+records are separate: what happens in one execution never reaches the scenario or another execution.
+
+Planned events can be grouped into **phases** (`phase` on a planned event: a name; phases are ordered by their
+earliest event). An app says it will carry out a planned event by publishing an **assignment** to the As Built: `of`
+the planned event, `by` the app or role (`ghosts`, `excon`), `how` in a plain sentence, an optional `reference` of its
+own, and a `state`: `proposed` (a model matched it and a person should confirm it), `confirmed`, or `needsApproval`
+(the app drafted something new that a person must approve). An event with no assignment has nobody to carry it out.
+
+During an execution, Mission Control publishes the clock into the execution's record as As Run `milestone` items
+(start, pause, resume, end), an event added during the execution as an ordinary planned event in its Intent, and an
+event a person carried out by hand as an `injectDelivery`. The app that carries out an event publishes its result
+the same way, naming the event in `plannedEventId`: `injectDelivery`, `influenceActivity`, `cyberActivity`, or an
+`observation` of what an NPC or a person did. GraySpace's deployment and hosts for the execution go into its As
+Built. Apps such as GHOSTS find new records on the records stream below, so nothing has to call them.
 
 ### Built on the Standards
 
@@ -65,7 +85,9 @@ The Chronicle API stores Chronicles and carries their entries. Locally it runs i
 
 | Resource | Routes |
 |---|---|
-| Chronicles | `GET /api/chronicles`, `POST /api/chronicles`, `GET /api/chronicles/{id}`, `GET /api/chronicles/{id}/findings`, `POST /api/chronicles/validate` |
+| Chronicles | `GET /api/chronicles` (each with its `role` and `seededFrom`), `POST /api/chronicles`, `GET /api/chronicles/{id}`, `GET /api/chronicles/{id}/findings`, `POST /api/chronicles/validate` |
+| Executions | `POST /api/chronicles/{scenarioId}/executions` with `{ "id", "name" }`: the record of one execution, copied from the scenario's. It takes the right to start a record and Designer on the scenario |
+| Records stream | `GET /api/chronicles/stream`: server-sent events, a `chronicle` event for each record the reader may see, a `ready` event, then one for each new record, with a heartbeat every 15 seconds |
 | Entries | `GET /api/chronicles/{id}/entries`, `GET /api/chronicles/{id}/entries/{sequence}`, `POST /api/chronicles/{id}/entries` |
 | Subscription | `GET /api/chronicles/{id}/entries/stream`: server-sent events, the history first, a `ready` event, then each new entry, with a heartbeat every 15 seconds |
 | Live | `GET /api/chronicles/{id}/live`: a WebSocket with the subscribers, activity, new entries and agents' words as they're written |
@@ -119,7 +141,7 @@ public sealed class NpcHandler(ChronicleClient chronicle) : IChronicleHandler
 }
 ```
 
-Scenario Builder publishes through it. [`src/chronicle/examples/GhostsSubscriber`](https://github.com/cmu-sei/rangerai/tree/master/src/chronicle/examples/GhostsSubscriber) is a working app shaped like GHOSTS: it subscribes as the simulated office staff, and when an inject reaches them, it reports what the NPCs did and records an observation. Apps in other languages use the API above and the JSON Schemas.
+Mission Control publishes through it. [`src/chronicle/examples/GhostsSubscriber`](https://github.com/cmu-sei/rangerai/tree/master/src/chronicle/examples/GhostsSubscriber) is a working app shaped like GHOSTS: it subscribes as the simulated office staff, and when an inject reaches them, it reports what the NPCs did and records an observation. Apps in other languages use the API above and the JSON Schemas.
 
 There are two kinds of subscriber. An app that does its own work, as GHOSTS does, connects with the library. A subscriber registered with an agent is run by the Chronicle itself, which publishes the model's output for it; that needs no code in any app.
 
@@ -129,7 +151,7 @@ A language model doesn't know your exercise. Give it the Chronicle and it stops 
 
 | AI at work | Reads from the Chronicle | Never sees |
 |---|---|---|
-| Scenario agent (Scenario Builder) | The designer's sources and the scenario so far | Nothing held back: it works for the designer |
+| Scenario agent (Mission Control) | The designer's sources and the scenario so far | Nothing held back: it works for the designer |
 | Simulated users (GHOSTS) | Their persona and organization, their platforms, events as they happen | The ground truth and the plan |
 | Content generation | The world, the information environment, the planned events | Designer-only notes |
 | Exercise control assistant *(next)* | The intent, the ground truth, the escalation steps, what has happened | Nothing held back: it works for exercise control |
@@ -137,5 +159,5 @@ A language model doesn't know your exercise. Give it the Chronicle and it stops 
 
 ## Where It Stands
 
-- **Today:** Scenario Builder writes the world and intent. GraySpace builds a range from them. GHOSTS runs the simulated users. The Chronicle spec is drafted, and the Chronicle API stores Chronicles, takes entries and streams them to subscribers. Apps connect through the `Chronicle.Client` library.
+- **Today:** Mission Control writes the world and intent. GraySpace builds a range from them. GHOSTS runs the simulated users. The Chronicle spec is drafted, and the Chronicle API stores Chronicles, takes entries and streams them to subscribers. Apps connect through the `Chronicle.Client` library.
 - **Next:** agreeing the spec's open decisions, authentication for the API, and every app publishing what it built, did and saw through `Chronicle.Client`: GHOSTS subscribing first.

@@ -442,7 +442,12 @@
             }
           }
           @case ('runs') {
-            <app-runs-panel [scenarioId]="store.scenarioId()" [connected]="connected()" [canDeploy]="store.canDeploy()" [versions]="offers()?.versions ?? []" />
+            <p class="aside" data-testid="executions-moved">
+              Each execution gets its own GraySpace deployment, with its own core and an instance of this enclave, so one execution's
+              events can't reach another's. Execute the scenario from its head once it is released; each execution's page shows its
+              network being built, and tears it down when the execution is over.
+            </p>
+            <a class="sb-button" data-testid="executions-link" [routerLink]="['/scenarios', store.scenarioId(), 'executions']">Open the executions</a>
           }
           @case ('deploy') {
             <ol class="steps">

@@ -1,20 +1,52 @@
-# Scenario Builder (experimental)
+# Mission Control (experimental)
 
-A standalone, guided scenario builder: a .NET API that owns the question ledger, an Angular
-workspace, and a Pi agent in a side panel that walks a designer through a scenario type's questions on a
-local or frontier model. It is separate from GHOSTS; GHOSTS and others pull the finished JSON.
+Mission Control is where a person builds a scenario and executes it. It was called Scenario Builder, and its code
+still is: this folder, the `ScenarioBuilder.*` projects, the images, the Keycloak clients and the `scenario-builder`
+author name in Chronicle keep that name. People only ever read "Mission Control".
+
+- **Build:** a .NET API owns the question ledger; an Angular workspace and a Pi agent in a side panel walk a designer
+  through a scenario type's questions on a local or frontier model. The timeline (the `keyEvents` answer) is a list of
+  structured events: a title, a phase, a time from the start, how it arrives, from whom, to whom, what happens, what
+  people should do, and the objectives it serves.
+- **Release:** publishes the scenario to its own record in Chronicle and records a version. A released scenario is
+  ready to execute. The apps that carry out events (GHOSTS for NPC activity) read the record and publish which events
+  they will take; a person can give the rest to exercise control.
+- **Execute:** each execution gets its own Chronicle record (`{slug}-x{n}`, copied from the scenario's), its own
+  GraySpace deployment when the scenario type has a network, and a clock that Mission Control starts, pauses, resumes
+  and ends, publishing each as a milestone. Its page shows the timeline as it happens, what has been reported, and an
+  assistant that reads the execution and proposes events for a person to add.
+- **Pull:** other tools take the scenario JSON from `GET /api/scenarios/{id}` (schema `schema/exercise-document.v0.schema.json`).
 
 - Design: [docs/specs/2026-10-29-scenario-builder-design.md](docs/specs/2026-10-29-scenario-builder-design.md)
 - Plan for this first piece: [docs/plans/2026-10-29-first-piece.md](docs/plans/2026-10-29-first-piece.md)
+- Building and executing scenarios: [../../plans/2026-12-07-running-scenarios-design.md](../../plans/2026-12-07-running-scenarios-design.md)
 
 | Folder | What |
 |---|---|
-| `api/` | .NET 10 minimal API: scenario types, ledger, gates, proposals, log, pull API, model pass-through |
-| `agent/` | TypeScript agent (Pi SDK 1.4): core, browser bundle, evaluation |
-| `ui/` | Angular 22 workspace with the agent panel |
+| `api/` | .NET 10 minimal API: scenario types, ledger, gates, proposals, log, timeline, release, executions and their clocks, pull API, model pass-through |
+| `agent/` | TypeScript agent (Pi SDK 1.4): core, browser bundle, evaluation. It builds scenarios, and during an execution reads its timeline and proposes events |
+| `ui/` | Angular 22 app: the home page, a scenario's pages, an execution's page, the assistant panels |
 | `scenario-types/` | Scenario type files that seed a fresh database; after that, scenario types are made and published in Admin › Scenario Types |
 | `schema/` | JSON Schema of what `GET /api/scenarios/{id}` returns |
 | `tools/` | LiteLLM config for Sonnet on Bedrock |
+
+### The API, for executions
+
+| Route | What |
+|---|---|
+| `POST /api/scenarios/{id}/release` | Publish to the scenario's record and record the next version |
+| `GET /api/scenarios/{id}/timeline` | The scenario's events by phase, with who carries out each, from its record |
+| `GET /api/executions` | Every execution the caller can see, with progress for those that have started |
+| `GET`/`POST /api/scenarios/{id}/executions` | A scenario's executions; make one (202 while its network is built, 201 without one) |
+| `GET`/`DELETE /api/scenarios/{id}/executions/{executionId}` | One execution, with its network's job, log and hosts; tear its network down |
+| `POST …/executions/{executionId}/start`, `pause`, `resume`, `end`, `retry` | Move the clock, published as milestones; retry a halted network |
+| `GET …/executions/{executionId}/timeline` | The execution's events with their results, the next event, counts and the feed |
+| `POST …/executions/{executionId}/events` | Add an event to this execution only |
+| `POST …/executions/{executionId}/events/{plannedEventId}/carried-out` | A person carried the event out by hand |
+| `POST …/events/{plannedEventId}/excon`, `POST …/assignments/{assignmentId}/confirm` | Give an event to exercise control, or confirm an app's assignment (on the scenario's routes too) |
+
+The assistant may read executions and timelines but not change them: every route that changes one refuses a call with
+`X-Via: agent`.
 
 ## Run it
 
@@ -27,7 +59,8 @@ cd ui && npm start
 ```
 
 Open http://localhost:4310, create a scenario, and press **Start with the agent**, or answer on
-the Questions page by hand.
+the Questions page by hand. Release it from its head, then Execute. Chronicle's API must be running (on :5285 by
+default, `Chronicle:Url`) to release and execute; GraySpace only for scenario types with a network.
 
 **Installing packages:** `npm install` can fail with `ENOTDIR` on this devcontainer's mount.
 Install in a container-local folder and copy `node_modules` back:
@@ -40,9 +73,9 @@ mkdir -p /tmp/sb-agent && cp agent/package*.json /tmp/sb-agent && (cd /tmp/sb-ag
 
 Without settings, nobody signs in and everyone is an Administrator; the auth proxy's `X-Forwarded-User` (or `dev`) only
 names the user, so a scenario's owner is still whoever created it. `Authorization:Mode` turns on sign-in: `Local`
-(Scenario Builder's own users, with a sign-in form at `/login` and a users page in Admin) or `Keycloak`. Then roles
+(Mission Control's own users, with a sign-in form at `/login` and a users page in Admin) or `Keycloak`. Then roles
 (Administrator, Content Developer, Range Operator) and each scenario's members (Owner, Editor, Deployer, Participant)
-decide who may do what. Everything an operator sets, including how Scenario Builder signs in to Chronicle, is in
+decide who may do what. Everything an operator sets, including how Mission Control signs in to Chronicle, is in
 [Signing In](../../docs/authentication.md).
 
 ## Models
@@ -75,8 +108,8 @@ keys stay on the server.
 
 ```bash
 dotnet test api/ScenarioBuilder.slnx                  # API rules
-cd agent && npx tsc --noEmit && npx vitest run         # agent, tools, checks, harness
-cd ui && npx ng test --watch=false && npm run build   # UI
+cd agent && npx tsc --noEmit && npx vitest run         # agent, its building and execution tools, checks, harness
+cd ui && npm test && npm run build                     # UI (npm test builds the agent bundle first)
 node ui/e2e/smoke.mjs                                  # pages + panel in headless Chromium (API, fake model, ng serve up)
 ```
 

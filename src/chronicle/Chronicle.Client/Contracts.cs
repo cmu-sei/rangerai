@@ -23,8 +23,23 @@ public sealed record ChronicleView(Audience Audience, IReadOnlyList<string>? Vie
     public static ChronicleView Designer { get; } = new(Audience.Designer);
 }
 
-/// <summary>One Chronicle, as the API lists it.</summary>
-public sealed record ChronicleSummary(string Id, string Name, EventKind Kind, ScenarioTypeRef? ScenarioType, DateTimeOffset Created, long Entries, bool Archived);
+/// <summary>One Chronicle, as the API lists it and streams it.</summary>
+/// <param name="Id">The Chronicle's id.</param>
+/// <param name="Name">The event's name.</param>
+/// <param name="Kind">Training, exercise or experiment.</param>
+/// <param name="ScenarioType">The scenario type it was designed from, if any.</param>
+/// <param name="Created">When it was started.</param>
+/// <param name="Entries">How many entries its history holds.</param>
+/// <param name="Archived">Hidden from the list unless archived ones are shown.</param>
+/// <param name="Role">A scenario, or one execution of a scenario.</param>
+/// <param name="SeededFrom">The Chronicles it was seeded from: for an execution, its scenario. Null when none.</param>
+/// <param name="YourRung">This caller's rung on it: the highest audience it may read.</param>
+public sealed record ChronicleSummary(string Id, string Name, EventKind Kind, ScenarioTypeRef? ScenarioType, DateTimeOffset Created, long Entries, bool Archived,
+    ChronicleRole Role = ChronicleRole.Scenario, IReadOnlyList<string>? SeededFrom = null, Audience? YourRung = null)
+{
+    /// <summary>For an execution, the id of its scenario's record; null for a scenario.</summary>
+    public string? ScenarioId => Role == ChronicleRole.Execution ? SeededFrom?.FirstOrDefault() : null;
+}
 
 /// <summary>An entry as the API stored it, and whether this publish stored it (false: it was stored before, by this id).</summary>
 public sealed record Published(Entry Entry, bool Created)

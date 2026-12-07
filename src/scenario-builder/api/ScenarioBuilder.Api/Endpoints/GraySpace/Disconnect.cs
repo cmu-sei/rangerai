@@ -11,8 +11,8 @@ public class DisconnectEndpoint : IEndpoint
     public RouteHandlerBuilder Register(RouteGroupBuilder group, string tag) =>
         group.MapDelete("/grayspace", async (BuilderDb db, CancellationToken ct) =>
             {
-                if (await Runs.RunRules.Active(db, ct) is { Count: > 0 } active)
-                    return Runs.RunRules.ActiveRuns(active, "disconnect GraySpace");
+                if (await Executions.ExecutionRules.Active(db, ct) is { Count: > 0 } active)
+                    return Executions.ExecutionRules.ActiveRuns(active, "disconnect GraySpace");
                 if (await db.GraySpaceConnections.FirstOrDefaultAsync(ct) is { } connection)
                 {
                     db.GraySpaceConnections.Remove(connection);

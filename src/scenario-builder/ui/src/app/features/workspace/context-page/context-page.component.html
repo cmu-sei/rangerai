@@ -31,7 +31,7 @@
       <input class="sb-field" type="url" placeholder="https://…" aria-label="Link" [value]="url()" (input)="field(url, $event)" />
       <input class="sb-field" placeholder="Name (optional)" aria-label="Link name" [value]="urlName()" (input)="field(urlName, $event)" />
       <div class="end">
-        <span class="hint">{{ fetching() ? 'Fetching…' : 'The builder reads the page once and uses its title if you leave the name blank.' }}</span>
+        <span class="hint">{{ fetching() ? 'Fetching…' : 'Mission Control reads the page once and uses its title if you leave the name blank.' }}</span>
         <button class="sb-button" type="submit" [disabled]="!url().trim() || fetching()">Add link</button>
       </div>
     </form>

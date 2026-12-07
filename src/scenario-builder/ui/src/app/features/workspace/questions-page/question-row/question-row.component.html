@@ -20,7 +20,13 @@
   <div class="answer">
     @if (!editing()) {
       @if (answer(); as a) {
-        @if (question().answer === 'list') {
+        @if (question().answer === 'events') {
+          <ul class="items events">
+            @for (e of events(); track $index) {
+              <li>@if (e.offset) { <span class="when">{{ offsetText(e.offset) }}</span> }{{ e.title }}</li>
+            }
+          </ul>
+        } @else if (question().answer === 'list') {
           <ul class="items">
             @for (item of shown(); track $index) {
               <li>{{ item }}</li>
@@ -77,7 +83,9 @@
   </div>
 
   <div class="act">
-    @if (editable() && !editing()) {
+    @if (question().answer === 'events') {
+      <a class="sb-button edit timeline-link" routerLink="../timeline">{{ editable() ? 'Open the timeline' : 'See the timeline' }}</a>
+    } @else if (editable() && !editing()) {
       <button class="sb-button edit" type="button" [class.on-hover]="!!answer()" (click)="edit()">{{ answer() ? 'Change' : 'Answer' }}</button>
     }
   </div>

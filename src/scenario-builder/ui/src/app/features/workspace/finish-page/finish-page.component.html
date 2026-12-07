@@ -82,6 +82,9 @@
         @if (published(); as p) {
           <p class="chronicle-result" role="status" data-testid="chronicle-result">
             <span class="ok">Published · {{ p.entries }} entries</span>
+            @if (p.releasedVersion) {
+              <span class="count" data-testid="chronicle-version">Ready to execute as version <strong>{{ p.releasedVersion }}</strong></span>
+            }
             <span class="count"><strong>{{ p.parts.world }}</strong> World</span>
             <span class="count"><strong>{{ p.parts.intent }}</strong> Intent</span>
             @if (p.subscribers) {

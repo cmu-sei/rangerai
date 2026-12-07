@@ -1,4 +1,4 @@
-// Scenario Builder: a ledger of decisions moving through gated stages. Colour carries provenance
+// Mission Control (the scenario-builder app): a ledger of decisions moving through gated stages. Colour carries provenance
 // everywhere: cobalt is what a person stated, violet is what the agent proposed, a hollow ring
 // is still open. Green appears only for a gate that has passed.
 @use '@angular/material' as mat;
@@ -247,6 +247,138 @@ a {
 textarea.sb-field {
   resize: vertical;
   min-height: 60px;
+}
+
+// ---- The kit Mission Control's lists, timelines and dialogs share ----
+
+// A small uppercase label over a section or a fact.
+.sb-label {
+  font: 500 10px / 1 var(--sb-mono);
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--sb-muted);
+}
+
+// A status. Green, amber and red are for status only; cobalt for what a person can act on; violet only for what the
+// assistant (or an app's model) proposed or drafted.
+.sb-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 1px 8px;
+  border: 1px solid var(--sb-line-strong);
+  border-radius: 999px;
+  font-size: 11px;
+  line-height: 1.5;
+  color: var(--sb-muted);
+  white-space: nowrap;
+
+  &.ok { color: var(--sb-pass); border-color: var(--sb-pass-line); background: var(--sb-pass-soft); }
+  &.info { color: var(--sb-person-ink); border-color: color-mix(in srgb, var(--sb-person) 30%, transparent); background: var(--sb-person-soft); }
+  &.warn { color: var(--sb-attention); border-color: var(--sb-attention-line); background: var(--sb-attention-soft); }
+  &.bad { color: var(--sb-error); border-color: var(--sb-error-line); background: var(--sb-error-soft); }
+  &.agent { color: var(--sb-agent-ink); border-color: var(--sb-agent-line); background: var(--sb-agent-soft); }
+}
+
+.sb-dot {
+  display: inline-block;
+  flex: none;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--sb-faint);
+
+  &.ok { background: var(--sb-pass); }
+  &.warn { background: var(--sb-attention); }
+  &.bad { background: var(--sb-error); }
+}
+
+// An id or an objective beside an event's title.
+.sb-tag {
+  padding: 1px 6px;
+  border: 1px solid var(--sb-line);
+  border-radius: 4px;
+  background: var(--sb-canvas);
+  font: 500 11px / 1.4 var(--sb-mono);
+  color: var(--sb-muted);
+  white-space: nowrap;
+
+  &.obj { border-color: color-mix(in srgb, var(--sb-person) 30%, transparent); background: var(--sb-person-soft); color: var(--sb-person-ink); }
+  &.agent { border-color: var(--sb-agent-line); background: var(--sb-agent-soft); color: var(--sb-agent-ink); font-family: var(--sb-font); }
+  &.warn { border-color: var(--sb-attention-line); background: var(--sb-attention-soft); color: var(--sb-attention); font-family: var(--sb-font); }
+}
+
+// A row of filters, one pressed.
+.sb-seg {
+  display: inline-flex;
+  flex: none;
+  border: 1px solid var(--sb-line-strong);
+  border-radius: 6px;
+  overflow: hidden;
+
+  button {
+    padding: 4px 11px;
+    border: 0;
+    border-right: 1px solid var(--sb-line-strong);
+    background: var(--sb-surface);
+    font: 400 var(--sb-small) / 1.45 var(--sb-font);
+    color: var(--sb-muted);
+    white-space: nowrap;
+    cursor: pointer;
+
+    &:last-child { border-right: 0; }
+    &:hover { color: var(--sb-ink); }
+    &[aria-pressed='true'] { background: var(--sb-ink); color: var(--sb-surface); }
+  }
+
+  .c { margin-left: 4px; font-family: var(--sb-mono); font-size: 11px; opacity: 0.7; }
+}
+
+:root[data-theme='dark'] .sb-seg button[aria-pressed='true'] {
+  background: var(--sb-person-soft);
+  color: #ffffff;
+}
+
+// A dialog over a dimmed page.
+.sb-scrim {
+  position: fixed;
+  inset: 0;
+  z-index: 2000;
+  display: grid;
+  place-items: center;
+  background: rgb(0 0 0 / 0.55);
+}
+
+.sb-dialog {
+  box-sizing: border-box;
+  width: min(540px, 94vw);
+  max-height: 90vh;
+  overflow: auto;
+  padding: 16px;
+  border: 1px solid var(--sb-line);
+  border-radius: 10px;
+  background: var(--sb-surface);
+  box-shadow: 0 24px 48px -16px rgb(var(--sb-shadow) / 0.5);
+
+  h2 { margin-bottom: 4px; font-size: 14px; }
+  .lede { margin: 0 0 12px; color: var(--sb-muted); }
+  label, .field-label { display: block; margin: 10px 0 4px; font-size: var(--sb-small); font-weight: 500; color: var(--sb-body); }
+  .end { display: flex; justify-content: flex-end; gap: 8px; margin-top: 14px; }
+  .error { margin: 10px 0 0; color: var(--sb-error); }
+}
+
+// A short list of what is ready and what isn't, each with a status dot.
+.sb-checks {
+  margin: 0 0 4px;
+  padding: 0;
+  list-style: none;
+  border: 1px solid var(--sb-line);
+  border-radius: var(--sb-radius);
+
+  li { display: flex; align-items: baseline; gap: 8px; padding: 8px 12px; border-bottom: 1px solid var(--sb-line); }
+  li:last-child { border-bottom: 0; }
+  .sb-dot { position: relative; top: -1px; }
+  small { display: block; font-size: var(--sb-small); color: var(--sb-muted); }
 }
 
 // The routed page fills the window above the footer.
