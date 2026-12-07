@@ -187,6 +187,8 @@ public class TimelineEventTests
         var id = await CreateScenario(owner, "Old Drill", "old-tabletop");
         SetStage(factory, id, EventsStage);
         (await Put(owner, id, "keyEvents", new { value = new[] { "Alpha", "Bravo" } })).EnsureSuccessStatusCode();
+        var timeline = (await owner.GetFromJsonAsync<JsonObject>($"/api/scenarios/{id}/timeline"))!;
+        Assert.Equal(["pe-e1", "pe-e2"], timeline["phases"]![0]!["events"]!.AsArray().Select(e => (string)e!["plannedEventId"]!));
 
         // Version 0.2.0 asks for events: the preview carries the strings over, and the update stores them as events with the same ids.
         (await owner.PutAsJsonAsync("/api/admin/scenario-types/old-tabletop", JsonSerializer.SerializeToNode(tabletop with { Id = "old-tabletop", Version = "0.0.0", Name = "Old Tabletop" }, ScenarioTypeCatalog.Json))).EnsureSuccessStatusCode();

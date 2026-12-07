@@ -24,7 +24,7 @@ public sealed class ChronicleException(int status, string message) : Exception(m
 }
 
 /// <summary>
-/// The Chronicle API, as Scenario Builder publishes to it: records whole, entries one at a time. A thin layer over the
+/// The Chronicle API, as Mission Control publishes to it: records whole, entries one at a time. A thin layer over the
 /// Chronicle.Client library, which does the calling and retrying; this keeps Scenario Builder's JSON-shaped use of it
 /// and its errors in Scenario Builder's terms.
 /// </summary>
@@ -43,6 +43,24 @@ public sealed class ChronicleClient(global::Chronicle.Client.ChronicleClient api
         Call(() => api.GetJsonAsync(chronicleId, global::Chronicle.Client.ChronicleView.Designer, ct));
 
     public Task Create(JsonObject record, CancellationToken ct) => Call(() => api.CreateJsonAsync(record, ct));
+
+    /// <summary>
+    /// Starts an execution's record, seeded from the scenario's: Chronicle copies its World, Intent and assignments.
+    /// 409 when <paramref name="id"/> is taken; 404 when the scenario has no record.
+    /// </summary>
+    public Task CreateExecution(string scenarioId, string id, string name, CancellationToken ct) =>
+        Call(async () =>
+        {
+            try
+            {
+                await api.CreateExecutionAsync(scenarioId, id, name, ct);
+            }
+            catch (System.Text.Json.JsonException)
+            {
+                // Made; only its answer is something this version of the library can't read, and nothing here needs it.
+            }
+            return true;
+        });
 
     /// <summary>Appends one entry; returns it as stored, with its sequence.</summary>
     public Task<JsonObject?> Append(string chronicleId, JsonObject entry, CancellationToken ct) =>
@@ -74,7 +92,7 @@ public sealed class ChronicleClient(global::Chronicle.Client.ChronicleClient api
 
     public bool PublishOnCreate => options.Value.PublishOnCreate;
 
-    /// <summary>Makes the call, turning the library's errors into Scenario Builder's: 502 when the Chronicle API is down or failed.</summary>
+    /// <summary>Makes the call, turning the library's errors into Mission Control's: 502 when the Chronicle API is down or failed.</summary>
     private async Task<T> Call<T>(Func<Task<T>> call)
     {
         try

@@ -9,13 +9,31 @@ namespace ScenarioBuilder.Api.Endpoints.Scenarios;
 
 public record CreateScenario(string? Name, string? ScenarioTypeId);
 
+/// <summary>
+/// A scenario in a list. <see cref="Status"/> is building until it is released, then ready (to execute);
+/// <see cref="ReleasedVersion"/> and <see cref="Released"/> are the last release's, <see cref="ChangedSinceRelease"/> whether
+/// it was edited after it, and <see cref="Executions"/> how many executions it has had.
+/// </summary>
 public record ScenarioSummary(
     int Id, string Slug, string Name, string ScenarioTypeId, string ScenarioTypeVersion, string Owner, int Stage, DateTime Created, DateTime Updated, bool Archived,
     string? YourRole = null)
 {
-    /// <summary>The scenario, and the caller's membership of it (Owner, Editor, Deployer or Participant), if any.</summary>
-    public static ScenarioSummary From(Scenario s, MembershipRole? yourRole = null) =>
-        new(s.Id, s.Slug, s.Name, s.ScenarioTypeId, s.ScenarioTypeVersion, s.Owner, s.Stage, s.Created, s.Updated, s.Archived, yourRole?.ToString());
+    public string Status { get; init; } = "building";
+    public int? ReleasedVersion { get; init; }
+    public DateTime? Released { get; init; }
+    public bool ChangedSinceRelease { get; init; }
+    public int Executions { get; init; }
+
+    /// <summary>The scenario, the caller's membership of it (Owner, Editor, Deployer or Participant), if any, and its executions' count.</summary>
+    public static ScenarioSummary From(Scenario s, MembershipRole? yourRole = null, int executions = 0) =>
+        new(s.Id, s.Slug, s.Name, s.ScenarioTypeId, s.ScenarioTypeVersion, s.Owner, s.Stage, s.Created, s.Updated, s.Archived, yourRole?.ToString())
+        {
+            Status = ScenarioDocument.Status(s),
+            ReleasedVersion = s.ReleasedVersion,
+            Released = s.Released,
+            ChangedSinceRelease = s.Released is { } at && s.Updated > at,
+            Executions = executions
+        };
 }
 
 /// <summary>

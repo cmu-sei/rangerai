@@ -1,5 +1,6 @@
 // Copyright 2017 Carnegie Mellon University. All Rights Reserved. See LICENSE.md file for terms.
 
+using Microsoft.EntityFrameworkCore;
 using ScenarioBuilder.Api.Infrastructure;
 
 namespace ScenarioBuilder.Api.Endpoints.Scenarios;
@@ -19,7 +20,7 @@ public class ArchiveEndpoint : IEndpoint
                     return ErrorResults.Forbidden("AGENT_CANNOT_DECIDE", "Only the owner archives a scenario.");
                 scenario.Archived = body.Archived;
                 await db.SaveChangesAsync(ct);
-                return Results.Ok(ScenarioSummary.From(scenario));
+                return Results.Ok(ScenarioSummary.From(scenario, null, await db.Runs.CountAsync(r => r.ScenarioId == scenario.Id, ct)));
             })
             .Requires(Need.OwnScenario).WithTags(tag);
 }

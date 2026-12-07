@@ -46,7 +46,25 @@ public static class RunTable
                 "ended" TEXT NULL);
             """);
         db.Database.ExecuteSqlRaw("""CREATE INDEX IF NOT EXISTS "IX_runs_scenario_id" ON "runs" ("scenario_id");""");
+        // What executions added to runs, in a table made before them; a fresh one gets them here too.
+        foreach (var (column, type) in ExecutionColumns)
+            Columns.Add(db, "runs", column, type);
     }
+
+    /// <summary>The columns an execution added to a run, with their SQLite types and defaults.</summary>
+    private static readonly (string Column, string Type)[] ExecutionColumns =
+    [
+        ("chronicle_id", "TEXT NULL"),
+        ("scenario_version", "INTEGER NULL"),
+        ("network", "INTEGER NOT NULL DEFAULT 1"),
+        ("clock", "TEXT NOT NULL DEFAULT 'NotStarted'"),
+        ("clock_started", "TEXT NULL"),
+        ("clock_since", "TEXT NULL"),
+        ("clock_elapsed_ms", "INTEGER NOT NULL DEFAULT 0"),
+        ("clock_ended", "TEXT NULL"),
+        ("pauses", "INTEGER NOT NULL DEFAULT 0"),
+        ("relayed", "TEXT NULL")
+    ];
 
     public static void Map(ModelBuilder modelBuilder) => modelBuilder.Entity<Run>(r =>
     {
@@ -73,6 +91,16 @@ public static class RunTable
         r.Property(x => x.TeardownBy).HasColumnName("teardown_by");
         r.Property(x => x.TeardownRequested).HasColumnName("teardown_requested");
         r.Property(x => x.Ended).HasColumnName("ended");
+        r.Property(x => x.ChronicleId).HasColumnName("chronicle_id");
+        r.Property(x => x.ScenarioVersion).HasColumnName("scenario_version");
+        r.Property(x => x.Network).HasColumnName("network");
+        r.Property(x => x.Clock).HasColumnName("clock").HasConversion<string>();
+        r.Property(x => x.ClockStarted).HasColumnName("clock_started");
+        r.Property(x => x.ClockSince).HasColumnName("clock_since");
+        r.Property(x => x.ClockElapsedMs).HasColumnName("clock_elapsed_ms");
+        r.Property(x => x.ClockEnded).HasColumnName("clock_ended");
+        r.Property(x => x.Pauses).HasColumnName("pauses");
+        r.Property(x => x.Relayed).HasColumnName("relayed");
     });
 }
 
@@ -84,7 +112,7 @@ public static class RunTable
 /// new deployment's worker still starting, another job running) is kept as the run's problem and tried again; a failed
 /// rollout or destroy halts the run until someone retries it or tears it down.
 /// </summary>
-public sealed class RunSteps(BuilderDb db, GraySpaceClient grayspace, ILogger<RunSteps> log)
+public sealed class RunSteps(BuilderDb db, GraySpaceClient grayspace, AsBuiltRelay relay, ILogger<RunSteps> log)
 {
     /// <summary>How many deployment IDs Creating tries in one step before it reports them taken.</summary>
     public const int IdAttempts = 5;
@@ -97,14 +125,14 @@ public sealed class RunSteps(BuilderDb db, GraySpaceClient grayspace, ILogger<Ru
     /// <summary>Every run still on GraySpace that isn't halted, as far as each can go now.</summary>
     public async Task AdvanceAll(CancellationToken ct)
     {
-        var ids = await db.Runs.AsNoTracking().Where(r => r.State != RunState.Removed && !r.Halted).Select(r => r.Id).ToListAsync(ct);
+        var ids = await db.Runs.AsNoTracking().Where(r => r.Network && r.State != RunState.Removed && !r.Halted).Select(r => r.Id).ToListAsync(ct);
         foreach (var id in ids)
             await Advance(id, ct);
     }
 
     public async Task Advance(int id, CancellationToken ct)
     {
-        if (await db.Runs.FindAsync([id], ct) is not { } run)
+        if (await db.Runs.FindAsync([id], ct) is not { } run || !run.Network)
             return;
         for (var i = 0; i < StepsPerAdvance && !run.Halted && run.State != RunState.Removed; i++)
         {
@@ -123,6 +151,41 @@ public sealed class RunSteps(BuilderDb db, GraySpaceClient grayspace, ILogger<Ru
             if ((run.State, run.JobId, run.Halted) == before)
                 break;
         }
+        await Relay(run, ct);
+    }
+
+    /// <summary>
+    /// What the execution's record should say of its network now: building while it rolls out, ready once live, failed
+    /// when the rollout halted, destroyed once removed; nothing while it is being made or torn down.
+    /// </summary>
+    public static string? RelayState(Run run) => run switch
+    {
+        { State: RunState.Removed } => run.Relayed is null ? null : "destroyed",
+        { Halted: true, State: < RunState.Live } => "failed",
+        { State: RunState.Deploying } => "building",
+        { State: RunState.Live } => "ready",
+        _ => null
+    };
+
+    /// <summary>
+    /// Relays the network's state to the execution's record when it has moved on since the last relay. A Chronicle or
+    /// GraySpace that doesn't answer leaves it to the next step; the run moves on either way.
+    /// </summary>
+    private async Task Relay(Run run, CancellationToken ct)
+    {
+        if (run.ChronicleId is null || RelayState(run) is not { } state || state == run.Relayed)
+            return;
+        try
+        {
+            var instance = state == "ready" ? await grayspace.In(run.Deployment, HttpMethod.Get, $"instances/{Uri.EscapeDataString(run.Prefix)}", null, ct) : null;
+            await relay.Execution(run, state, instance, ct);
+            run.Relayed = state;
+            await db.SaveChangesAsync(ct);
+        }
+        catch (Exception e) when (e is ChronicleException or GraySpaceException)
+        {
+            log.LogWarning("Execution {Run}'s network ({State}) not relayed to Chronicle {Chronicle} yet: {Message}", run.Id, state, run.ChronicleId, e.Message);
+        }
     }
 
     private Task Step(Run run, CancellationToken ct)
@@ -140,8 +203,11 @@ public sealed class RunSteps(BuilderDb db, GraySpaceClient grayspace, ILogger<Ru
         };
     }
 
-    /// <summary>The description that marks a deployment as this run's, so a create whose answer was lost is recognized.</summary>
-    public static string Marker(Run run) => $"Scenario Builder run {run.Id}";
+    /// <summary>The description that marks a deployment as this execution's, so a create whose answer was lost is recognized.</summary>
+    public static string Marker(Run run) => $"Mission Control execution {run.Id}";
+
+    /// <summary>The description runs were marked with before Mission Control: a run made then is still recognized.</summary>
+    public static string LegacyMarker(Run run) => $"Scenario Builder run {run.Id}";
 
     private async Task Create(Run run, CancellationToken ct)
     {
@@ -162,7 +228,7 @@ public sealed class RunSteps(BuilderDb db, GraySpaceClient grayspace, ILogger<Ru
             catch (GraySpaceException e) when (e.Upstream == StatusCodes.Status409Conflict)
             {
                 var existing = await grayspace.AtServer(HttpMethod.Get, $"deployments/{Uri.EscapeDataString(run.Deployment)}", null, ct);
-                if ((string?)existing?["description"] == Marker(run))
+                if ((string?)existing?["description"] is { } description && (description == Marker(run) || description == LegacyMarker(run)))
                 {
                     Moved(run, RunState.Preparing);
                     return;

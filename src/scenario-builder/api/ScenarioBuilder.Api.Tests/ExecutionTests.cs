@@ -15,7 +15,8 @@ using static ScenarioBuilder.Api.Tests.TestApi;
 
 namespace ScenarioBuilder.Api.Tests;
 
-public partial class RunTests
+/// <summary>Executions: their GraySpace networks, their records in Chronicle, their clocks and their timelines.</summary>
+public partial class ExecutionTests
 {
     private const string Server = "http://gs.test:8000";
     private const string Token = "t0k-secret";
@@ -155,6 +156,9 @@ public partial class RunTests
         /// </summary>
         public string CoreRoutes { get; set; } = "base";
 
+        /// <summary>The hosts a live instance's manifest lists, as JSON.</summary>
+        public string Hosts { get; set; } = """[{"hostname":"ws-1"}]""";
+
         /// <summary>New deployments' workers answer 503 until the test says they've started.</summary>
         public bool StartSlowly { get; set; }
 
@@ -188,7 +192,7 @@ public partial class RunTests
                 return Json("""{"version":"sha256:aa","created":true,"findings":[]}""");
             }
             if (method == "GET" && rest.StartsWith("instances/") && d.Instances.Contains(rest["instances/".Length..]))
-                return Json($$"""{"id":"{{rest["instances/".Length..]}}","hosts":[{"hostname":"ws-1"}]}""");
+                return Json($$"""{"id":"{{rest["instances/".Length..]}}","hosts":{{Hosts}}}""");
             if (JobRoute().Match(rest) is { Success: true } j && Jobs.TryGetValue(j.Groups[1].Value, out var job) && job.Deployment == id)
             {
                 switch (method, j.Groups[2].Value)
@@ -235,19 +239,26 @@ public partial class RunTests
     private static HttpResponseMessage Json(string body, HttpStatusCode status = HttpStatusCode.OK) =>
         new(status) { Content = new StringContent(body, Encoding.UTF8, "application/json") };
 
-    private static WebApplicationFactory<Program> With(ApiFactory factory, FakeServer grayspace, Action<IWebHostBuilder>? more = null) =>
+    private static WebApplicationFactory<Program> With(ApiFactory factory, FakeServer grayspace, Action<IWebHostBuilder>? more = null, FakeChronicle? chronicle = null) =>
         factory.WithWebHostBuilder(b =>
         {
             more?.Invoke(b);
-            b.ConfigureTestServices(s => s.AddHttpClient("grayspace").ConfigurePrimaryHttpMessageHandler(() => grayspace));
+            b.ConfigureTestServices(s =>
+            {
+                s.AddHttpClient("grayspace").ConfigurePrimaryHttpMessageHandler(() => grayspace);
+                s.AddHttpClient("chronicle").ConfigurePrimaryHttpMessageHandler(() => chronicle ?? new FakeChronicle());
+            });
         });
 
-    /// <summary>GraySpace connected at deployment abc, and a scenario whose enclave is harbor-blackout, prefix harborbl.</summary>
-    private static async Task<(HttpClient Client, int Scenario)> Ready(WebApplicationFactory<Program> app, string user = "dev")
+    /// <summary>GraySpace connected at deployment abc, and a released scenario whose enclave is harbor-blackout, prefix harborbl.</summary>
+    private static async Task<(HttpClient Client, int Scenario)> Ready(WebApplicationFactory<Program> app, string user = "dev", string scenarioTypeId = SmallUnitType,
+        string name = "Harbor Blackout")
     {
         var client = ApiFactory.SignedIn(app, user);
         (await client.PutAsJsonAsync("/api/grayspace", new { url = $"{Server}/deployments/abc", token = Token })).EnsureSuccessStatusCode();
-        return (client, await CreateScenario(client, scenarioTypeId: SmallUnitType));
+        var id = await CreateScenario(client, name, scenarioTypeId);
+        (await client.PostAsync($"/api/scenarios/{id}/release", null)).EnsureSuccessStatusCode();
+        return (client, id);
     }
 
     private static async Task Step(WebApplicationFactory<Program> app)
@@ -256,18 +267,20 @@ public partial class RunTests
         await scope.ServiceProvider.GetRequiredService<RunSteps>().AdvanceAll(CancellationToken.None);
     }
 
+    /// <summary>Makes an execution of a scenario with a network: 202, as its network is built.</summary>
     private static async Task<JsonObject> Start(HttpClient client, int scenario, object? body = null)
     {
-        var response = await client.PostAsJsonAsync($"/api/scenarios/{scenario}/runs", body ?? new { });
+        var response = await client.PostAsJsonAsync($"/api/scenarios/{scenario}/executions", body ?? new { });
         Assert.Equal(HttpStatusCode.Accepted, response.StatusCode);
         return await Body(response);
     }
 
     private static async Task<JsonObject> Run(HttpClient client, int scenario, int run) =>
-        (await client.GetFromJsonAsync<JsonObject>($"/api/scenarios/{scenario}/runs/{run}"))!;
+        (await client.GetFromJsonAsync<JsonObject>($"/api/scenarios/{scenario}/executions/{run}"))!;
 
+    /// <summary>The state of the execution's network.</summary>
     private static async Task<string> StateOf(HttpClient client, int scenario, int run) =>
-        (string)(await Run(client, scenario, run))["run"]!["state"]!;
+        (string)(await Run(client, scenario, run))["execution"]!["network"]!["state"]!;
 
     [Fact]
     public async Task Each_run_gets_a_deployment_of_its_own_and_teardown_removes_it()
@@ -279,18 +292,18 @@ public partial class RunTests
 
         var first = await Start(client, id);
         var second = await Start(client, id, new { name = "Night shift" });
-        Assert.Equal(("Harbor Blackout run 1", "Night shift"), ((string)first["name"]!, (string)second["name"]!));
-        Assert.Equal("creating", (string)first["state"]!);
+        Assert.Equal(("Harbor Blackout execution 1", "Night shift"), ((string)first["name"]!, (string)second["name"]!));
+        Assert.Equal("creating", (string)first["network"]!["state"]!);
         await Step(app);
 
         var deployments = grayspace.Deployments.Keys.ToList();
         Assert.Equal(2, deployments.Count);
         Assert.All(deployments, d => Assert.Matches("^r[a-z0-9]{3}$", d));
-        var runs = (await client.GetFromJsonAsync<JsonArray>($"/api/scenarios/{id}/runs"))!;
+        var runs = (await client.GetFromJsonAsync<JsonArray>($"/api/scenarios/{id}/executions"))!;
         Assert.Equal([(int)second["id"]!, (int)first["id"]!], runs.Select(r => (int)r!["id"]!));
-        var mine = (string)runs[1]!["deployment"]!;
-        Assert.Equal($"{Server}/deployments/{mine}", (string)runs[1]!["url"]!);
-        Assert.Equal($"Scenario Builder run {(int)first["id"]!}", grayspace.Deployments[mine].Description);
+        var mine = (string)runs[1]!["network"]!["deployment"]!;
+        Assert.Equal($"{Server}/deployments/{mine}", (string)runs[1]!["network"]!["url"]!);
+        Assert.Equal($"Mission Control execution {(int)first["id"]!}", grayspace.Deployments[mine].Description);
 
         // The enclave went into the run's deployment, and its draft is the connected deployment's core and one instance.
         Assert.Equal("harbor-blackout", grayspace.Deployments[mine].Enclave);
@@ -300,18 +313,18 @@ public partial class RunTests
             ((string)draft["enclaves"]![0]!["slug"]!, (string)draft["enclaves"]![0]!["prefix"]!, (string)draft["enclaves"]![0]!["version"]!));
         Assert.Equal("deploying", await StateOf(client, id, (int)first["id"]!));
 
-        var rollout = (string)runs[1]!["jobId"]!;
+        var rollout = (string)runs[1]!["network"]!["jobId"]!;
         grayspace.Finish(rollout);
         await Step(app);
         var live = await Run(client, id, (int)first["id"]!);
-        Assert.Equal("live", (string)live["run"]!["state"]!);
+        Assert.Equal("live", (string)live["execution"]!["network"]!["state"]!);
         Assert.Equal("harborbl", (string)live["instance"]!["id"]!);
         Assert.Equal($"log of {rollout}", (string)live["log"]!);
         Assert.Equal("deploying", await StateOf(client, id, (int)second["id"]!));   // the other run is its own
 
-        var teardown = await client.DeleteAsync($"/api/scenarios/{id}/runs/{(int)first["id"]!}");
+        var teardown = await client.DeleteAsync($"/api/scenarios/{id}/executions/{(int)first["id"]!}");
         Assert.Equal(HttpStatusCode.Accepted, teardown.StatusCode);
-        Assert.Equal("dev", (string)(await Body(teardown))["teardownBy"]!);
+        Assert.Equal("dev", (string)(await Body(teardown))["network"]!["teardownBy"]!);
         await Step(app);
         Assert.Equal("tearingDown", await StateOf(client, id, (int)first["id"]!));
         Assert.Contains(grayspace.Calls, c => c.Route == $"DELETE /deployments/{mine}/api/v1/base?destroy_instances=true");
@@ -319,8 +332,8 @@ public partial class RunTests
         await Step(app);
 
         var removed = await Run(client, id, (int)first["id"]!);
-        Assert.Equal("removed", (string)removed["run"]!["state"]!);
-        Assert.NotNull(removed["run"]!["ended"]);
+        Assert.Equal("removed", (string)removed["execution"]!["network"]!["state"]!);
+        Assert.NotNull(removed["execution"]!["network"]!["removed"]);
         Assert.DoesNotContain(mine, grayspace.Deployments.Keys);
         Assert.Single(grayspace.Deployments);
         // The connected deployment is where the enclave is built; nothing is deployed there.
@@ -346,7 +359,7 @@ public partial class RunTests
         grayspace.Finish(grayspace.LastJob("rollout"));
         await Step(app);
         Assert.Equal("live", await StateOf(client, id, run));
-        Assert.Equal(HttpStatusCode.Accepted, (await client.DeleteAsync($"/api/scenarios/{id}/runs/{run}")).StatusCode);
+        Assert.Equal(HttpStatusCode.Accepted, (await client.DeleteAsync($"/api/scenarios/{id}/executions/{run}")).StatusCode);
         await Step(app);
         Assert.Contains(grayspace.Calls, c => c.Route == $"DELETE /deployments/{mine}/api/v1/core?destroy_instances=true");
         grayspace.Finish(grayspace.LastJob("destroy_base"));
@@ -374,7 +387,7 @@ public partial class RunTests
 
         var mine = grayspace.Deployments.Keys.Single();
         grayspace.Deployments.Remove(mine);   // removed at GraySpace, behind the builder's back
-        Assert.Equal(HttpStatusCode.Accepted, (await client.DeleteAsync($"/api/scenarios/{id}/runs/{run}")).StatusCode);
+        Assert.Equal(HttpStatusCode.Accepted, (await client.DeleteAsync($"/api/scenarios/{id}/executions/{run}")).StatusCode);
         await Step(app);
         await Step(app);
 
@@ -393,7 +406,7 @@ public partial class RunTests
 
         var run = (int)(await Start(client, id))["id"]!;
         await Step(app);
-        var taken = (await Run(client, id, run))["run"]!;
+        var taken = (await Run(client, id, run))["execution"]!["network"]!;
         Assert.Equal("creating", (string)taken["state"]!);
         Assert.Contains($"{RunSteps.IdAttempts} deployment IDs taken", (string)taken["problem"]!);
         Assert.Empty(grayspace.Deployments);
@@ -405,14 +418,14 @@ public partial class RunTests
         Assert.Equal(RunSteps.IdAttempts + 3, grayspace.Calls.Count(c => c.Route == "POST /api/v1/deployments"));
 
         await Step(app);
-        var waiting = (await Run(client, id, run))["run"]!;
+        var waiting = (await Run(client, id, run))["execution"]!["network"]!;
         Assert.Equal("preparing", (string)waiting["state"]!);
         Assert.Contains("isn't running (starting)", (string)waiting["problem"]!);
         Assert.False((bool)waiting["halted"]!);
 
         grayspace.Deployments[made].Starting = false;
         await Step(app);
-        var deploying = (await Run(client, id, run))["run"]!;
+        var deploying = (await Run(client, id, run))["execution"]!["network"]!;
         Assert.Equal("deploying", (string)deploying["state"]!);
         Assert.Null(deploying["problem"]);
     }
@@ -442,7 +455,7 @@ public partial class RunTests
 
         Assert.Single(grayspace.Deployments);
         Assert.Single(grayspace.Jobs.Values, j => j.Kind == "rollout");
-        var after = (await Run(client, id, run))["run"]!;
+        var after = (await Run(client, id, run))["execution"]!["network"]!;
         Assert.Equal(("deploying", deployment, rollout), ((string)after["state"]!, (string)after["deployment"]!, (string)after["jobId"]!));
     }
 
@@ -454,18 +467,18 @@ public partial class RunTests
         using var app = With(factory, grayspace);
         var (client, id) = await Ready(app);
         var run = (int)(await Start(client, id))["id"]!;
-        Assert.Equal("NOT_HALTED", await Code(await client.PostAsync($"/api/scenarios/{id}/runs/{run}/retry", null)));
+        Assert.Equal("NOT_HALTED", await Code(await client.PostAsync($"/api/scenarios/{id}/executions/{run}/retry", null)));
         await Step(app);
         grayspace.Finish(grayspace.LastJob("rollout"), "failed", "terraform apply failed");
         await Step(app);
 
-        var halted = (await Run(client, id, run))["run"]!;
+        var halted = (await Run(client, id, run))["execution"]!["network"]!;
         Assert.True((bool)halted["halted"]!);
         Assert.Equal("The rollout failed at apply: terraform apply failed", (string)halted["problem"]!);
         await Step(app);   // halted: nothing happens
         Assert.Single(grayspace.Jobs.Values, j => j.Kind == "rollout");
 
-        var retried = await Body(await client.PostAsync($"/api/scenarios/{id}/runs/{run}/retry", null));
+        var retried = (await Body(await client.PostAsync($"/api/scenarios/{id}/executions/{run}/retry", null)))["network"]!;
         Assert.False((bool)retried["halted"]!);
         Assert.Equal(grayspace.LastJob("rollout"), (string)retried["jobId"]!);
         grayspace.Finish(grayspace.LastJob("rollout"), "failed", "again");
@@ -473,7 +486,7 @@ public partial class RunTests
 
         // Torn down from halted: the core it half-built is destroyed, then the deployment goes.
         grayspace.Deployments.Values.Single().Core = "degraded";
-        (await client.DeleteAsync($"/api/scenarios/{id}/runs/{run}")).EnsureSuccessStatusCode();
+        (await client.DeleteAsync($"/api/scenarios/{id}/executions/{run}")).EnsureSuccessStatusCode();
         await Step(app);
         grayspace.Finish(grayspace.LastJob("destroy_base"));
         await Step(app);
@@ -493,16 +506,16 @@ public partial class RunTests
         var rollout = grayspace.LastJob("rollout");
         grayspace.Deployments.Values.Single().Core = "degraded";
 
-        (await client.DeleteAsync($"/api/scenarios/{id}/runs/{run}")).EnsureSuccessStatusCode();
+        (await client.DeleteAsync($"/api/scenarios/{id}/executions/{run}")).EnsureSuccessStatusCode();
         await Step(app);
         Assert.Equal("cancelled", grayspace.Jobs[rollout].State);
         grayspace.Finish(grayspace.LastJob("destroy_base"), "failed", "Proxmox said no");
         await Step(app);
-        var halted = (await Run(client, id, run))["run"]!;
+        var halted = (await Run(client, id, run))["execution"]!["network"]!;
         Assert.Equal(("tearingDown", true), ((string)halted["state"]!, (bool)halted["halted"]!));
         Assert.Equal("Destroying the core failed at apply: Proxmox said no", (string)halted["problem"]!);
 
-        (await client.DeleteAsync($"/api/scenarios/{id}/runs/{run}")).EnsureSuccessStatusCode();
+        (await client.DeleteAsync($"/api/scenarios/{id}/executions/{run}")).EnsureSuccessStatusCode();
         await Step(app);
         Assert.Equal(2, grayspace.Jobs.Values.Count(j => j.Kind == "destroy_base"));
         grayspace.Finish(grayspace.LastJob("destroy_base"));
@@ -519,7 +532,7 @@ public partial class RunTests
         var (client, id) = await Ready(app);
         var run = (int)(await Start(client, id))["id"]!;
 
-        (await client.DeleteAsync($"/api/scenarios/{id}/runs/{run}")).EnsureSuccessStatusCode();
+        (await client.DeleteAsync($"/api/scenarios/{id}/executions/{run}")).EnsureSuccessStatusCode();
         await Step(app);
 
         Assert.Equal("removed", await StateOf(client, id, run));
@@ -536,10 +549,10 @@ public partial class RunTests
 
         var shipped = await Start(client, id);
         var asked = await Start(client, id, new { coreVersion = "grayspace/2026.10", coreScope = "full" });
-        var wrong = await client.PostAsJsonAsync($"/api/scenarios/{id}/runs", new { coreScope = "huge" });
+        var wrong = await client.PostAsJsonAsync($"/api/scenarios/{id}/executions", new { coreScope = "huge" });
 
-        Assert.Equal(("grayspace/2026.11", "tier1"), ((string)shipped["coreVersion"]!, (string)shipped["coreScope"]!));
-        Assert.Equal(("grayspace/2026.10", "full"), ((string)asked["coreVersion"]!, (string)asked["coreScope"]!));
+        Assert.Equal(("grayspace/2026.11", "tier1"), ((string)shipped["network"]!["coreVersion"]!, (string)shipped["network"]!["coreScope"]!));
+        Assert.Equal(("grayspace/2026.10", "full"), ((string)asked["network"]!["coreVersion"]!, (string)asked["network"]!["coreScope"]!));
         Assert.Equal("SCOPE_INVALID", await Code(wrong));
     }
 
@@ -559,7 +572,7 @@ public partial class RunTests
         var refused = await Body(disconnect);
         Assert.Equal(("RUNS_ON_GRAYSPACE", "RUNS_ON_GRAYSPACE"), ((string)refused["code"]!, await Code(move)));
         Assert.Contains(grayspace.Deployments.Keys.Single(), (string)refused["message"]!);
-        (await client.DeleteAsync($"/api/scenarios/{id}/runs/{run}")).EnsureSuccessStatusCode();
+        (await client.DeleteAsync($"/api/scenarios/{id}/executions/{run}")).EnsureSuccessStatusCode();
         await Step(app);   // the rollout is cancelled before it built anything, so there is nothing to destroy
         Assert.Equal("removed", await StateOf(client, id, run));
         Assert.DoesNotContain(grayspace.Jobs.Values, j => j.Kind == "destroy_base");
@@ -567,7 +580,7 @@ public partial class RunTests
     }
 
     [Fact]
-    public async Task Only_a_deployer_starts_or_tears_down_a_run_and_the_agent_never_does()
+    public async Task Only_a_deployer_makes_or_tears_down_an_execution_and_the_agent_never_does()
     {
         using var factory = new ApiFactory { Local = true };
         var grayspace = new FakeServer();
@@ -578,11 +591,11 @@ public partial class RunTests
         var lee = ApiFactory.SignedIn(app, "lee");
         var agent = ApiFactory.SignedIn(app, "dev", agent: true);
 
-        Assert.Equal(HttpStatusCode.OK, (await lee.GetAsync($"/api/scenarios/{id}/runs")).StatusCode);
-        Assert.Equal("NOT_A_DEPLOYER", await Code(await lee.PostAsJsonAsync($"/api/scenarios/{id}/runs", new { })));
-        Assert.Equal("NOT_A_DEPLOYER", await Code(await lee.DeleteAsync($"/api/scenarios/{id}/runs/{run}")));
-        Assert.Equal("AGENT_CANNOT_DEPLOY", await Code(await agent.PostAsJsonAsync($"/api/scenarios/{id}/runs", new { })));
-        Assert.Equal("RUN_UNKNOWN", await Code(await owner.GetAsync($"/api/scenarios/{id}/runs/{run + 1}")));
+        Assert.Equal(HttpStatusCode.OK, (await lee.GetAsync($"/api/scenarios/{id}/executions")).StatusCode);
+        Assert.Equal("NOT_A_DEPLOYER", await Code(await lee.PostAsJsonAsync($"/api/scenarios/{id}/executions", new { })));
+        Assert.Equal("NOT_A_DEPLOYER", await Code(await lee.DeleteAsync($"/api/scenarios/{id}/executions/{run}")));
+        Assert.Equal("AGENT_CANNOT_EXECUTE", await Code(await agent.PostAsJsonAsync($"/api/scenarios/{id}/executions", new { })));
+        Assert.Equal("EXECUTION_UNKNOWN", await Code(await owner.GetAsync($"/api/scenarios/{id}/executions/{run + 1}")));
     }
 
     [Fact]
@@ -590,8 +603,9 @@ public partial class RunTests
     {
         var database = Path.Combine(Path.GetTempPath(), $"sb-runs-{Guid.NewGuid():N}.db");
         void On(IWebHostBuilder b) => b.UseSetting("ConnectionStrings:Builder", $"Data Source={database};Pooling=false");
+        var chronicle = new FakeChronicle();
         using (var factory = new ApiFactory())
-        using (var first = With(factory, new FakeServer(), On))
+        using (var first = With(factory, new FakeServer(), On, chronicle))
             await Ready(first);
         using (var db = new SqliteConnection($"Data Source={database};Pooling=false"))
         {
@@ -601,7 +615,7 @@ public partial class RunTests
             drop.ExecuteNonQuery();
         }
         using (var factory = new ApiFactory())
-        using (var second = With(factory, new FakeServer(), On))
+        using (var second = With(factory, new FakeServer(), On, chronicle))
         {
             var client = ApiFactory.SignedIn(second);
             var run = await Start(client, 1);

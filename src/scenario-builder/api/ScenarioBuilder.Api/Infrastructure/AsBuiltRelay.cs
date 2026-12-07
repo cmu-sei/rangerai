@@ -7,7 +7,8 @@ using ScenarioBuilder.Api.Domain;
 namespace ScenarioBuilder.Api.Infrastructure;
 
 /// <summary>
-/// Relays what GraySpace builds to the scenario's Chronicle, until GraySpace publishes it itself: a deployment when an
+/// Relays what GraySpace builds to Chronicle, until GraySpace publishes it itself. An execution's network goes to the
+/// execution's own record (<see cref="Execution"/>). The Topology page's instance goes to the scenario's: a deployment when an
 /// instance is asked for (building), then, once the instance job has succeeded, one realization per manifest host
 /// (what it became: hostname, addresses, name) and the deployment revised to ready. Each item is published once, so
 /// following the job again changes nothing. A scenario that hasn't been published to a Chronicle is skipped, and a
@@ -76,6 +77,58 @@ public sealed partial class AsBuiltRelay(ChronicleClient chronicle, ILogger<AsBu
         catch (ChronicleException e)
         {
             log.LogWarning("As Built not relayed to Chronicle {Chronicle}: {Message}", chronicleId, e.Message);
+        }
+    }
+
+    /// <summary>An execution's GraySpace deployment in its record: named for the deployment, which no other execution has.</summary>
+    public static string ExecutionDeploymentId(Run run) => $"dep-grayspace-{run.Deployment}";
+
+    /// <summary>
+    /// Relays an execution's network to its own record: the deployment at <paramref name="state"/> (building, ready, failed
+    /// or destroyed), and once it is ready one realization per manifest host in <paramref name="instance"/>, each id
+    /// carrying the GraySpace deployment's, so two executions' never meet. Each is published once; a state already
+    /// relayed publishes nothing. A record that isn't there is nothing to relay to. Throws a ChronicleException the
+    /// caller decides about.
+    /// </summary>
+    public async Task Execution(Run run, string state, JsonNode? instance, CancellationToken ct)
+    {
+        if (run.ChronicleId is not { } chronicleId || await chronicle.Get(chronicleId, ct) is not { } record)
+            return;
+        var items = Items(record);
+        var latest = Latest(record);
+        var depId = ExecutionDeploymentId(run);
+        var spec = JsonNode.Parse(run.Spec) as JsonObject ?? [];
+        var builds = new List<string>();
+        var hosts = (instance?["hosts"] as JsonArray ?? []).OfType<JsonObject>().ToList();
+        if (state == "ready")
+            foreach (var host in hosts)
+            {
+                if (Realization(host, spec, depId) is not { } realization)
+                    continue;
+                realization["id"] = $"rz-{run.Deployment}-{WorldParser.SlugOf((string)host["name"]!, 50)}";
+                if (!builds.Contains((string)realization["of"]!))
+                    builds.Add((string)realization["of"]!);
+                if (!items.ContainsKey((string)realization["id"]!))
+                    await chronicle.Append(chronicleId, ChronicleRecordBuilder.Entry(chronicleId, "asBuilt", realization, DateTime.UtcNow, null, Author.DeepClone().AsObject(), null), ct);
+            }
+        var deployment = Deployment(run.Enclave, run.EnclaveVersion, state, builds);
+        deployment["id"] = depId;
+        deployment["at"] = DateTime.UtcNow.ToString("O");
+        var reason = state switch
+        {
+            "building" => $"GraySpace is building the execution's network in deployment {run.Deployment}.",
+            "ready" => $"The execution's network is live in deployment {run.Deployment}: {hosts.Count} hosts running.",
+            "failed" => $"Building the execution's network failed: {run.Problem}",
+            _ => $"The execution's network was torn down, and deployment {run.Deployment} removed."
+        };
+        if (!items.TryGetValue(depId, out var current))
+            await chronicle.Append(chronicleId, ChronicleRecordBuilder.Entry(chronicleId, "asBuilt", deployment, DateTime.UtcNow, null, Author.DeepClone().AsObject(), reason), ct);
+        else if ((string?)current["state"] != state)
+        {
+            if (builds.Count == 0 && current["builds"] is JsonArray kept)
+                deployment["builds"] = kept.DeepClone();   // destroyed: what it had built stays said
+            await chronicle.Append(chronicleId, ChronicleRecordBuilder.Entry(chronicleId, "asBuilt", deployment, DateTime.UtcNow, null, Author.DeepClone().AsObject(), reason,
+                "revise", latest.GetValueOrDefault(depId)), ct);
         }
     }
 

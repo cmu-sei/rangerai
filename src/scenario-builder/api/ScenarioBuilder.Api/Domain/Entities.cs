@@ -255,6 +255,9 @@ public enum RunState
     Removed
 }
 
+/// <summary>An execution's clock. Time paused doesn't count; an ended clock stays where it stopped.</summary>
+public enum ClockState { NotStarted, Running, Paused, Ended }
+
 /// <summary>
 /// One run of a scenario: its own GraySpace deployment, with its own core and an instance of the scenario's enclave, so
 /// nothing one run does reaches another, and tearing it down removes the deployment and everything in it.
@@ -300,4 +303,38 @@ public class Run
     public DateTime? TeardownRequested { get; set; }
 
     public DateTime? Ended { get; set; }
+
+    // ---- The execution: its record, the scenario version, and its clock ----
+
+    /// <summary>The execution's own Chronicle record, seeded from the scenario's; none for a run made before executions had one.</summary>
+    public string? ChronicleId { get; set; }
+
+    /// <summary>The scenario's released version it was made from.</summary>
+    public int? ScenarioVersion { get; set; }
+
+    /// <summary>Whether it has a network on GraySpace. A scenario type without a topology executes without one.</summary>
+    public bool Network { get; set; } = true;
+
+    public ClockState Clock { get; set; }
+
+    /// <summary>When the clock first started, by the wall clock.</summary>
+    public DateTime? ClockStarted { get; set; }
+
+    /// <summary>When it last started or resumed, while it runs.</summary>
+    public DateTime? ClockSince { get; set; }
+
+    /// <summary>The time run before <see cref="ClockSince"/>, in milliseconds: pauses excluded.</summary>
+    public long ClockElapsedMs { get; set; }
+
+    public DateTime? ClockEnded { get; set; }
+
+    /// <summary>How many times it has been paused, which numbers the pause and resume milestones.</summary>
+    public int Pauses { get; set; }
+
+    /// <summary>The GraySpace deployment state last relayed to the execution's record: building, ready, failed or destroyed.</summary>
+    public string? Relayed { get; set; }
+
+    /// <summary>The time on the clock at <paramref name="now"/>.</summary>
+    public TimeSpan Elapsed(DateTime now) =>
+        TimeSpan.FromMilliseconds(ClockElapsedMs) + (Clock == ClockState.Running && ClockSince is { } since && now > since ? now - since : TimeSpan.Zero);
 }

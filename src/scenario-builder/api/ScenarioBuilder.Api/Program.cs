@@ -34,7 +34,7 @@ builder.Services.AddHttpClient(SourceText.WebClient, client => client.Timeout = 
 
 builder.Services.AddHttpClient(GraySpaceClient.Client, client => client.Timeout = TimeSpan.FromSeconds(30));
 builder.Services.AddScoped<GraySpaceClient>();
-// Each run of a scenario is its own GraySpace deployment; the reconciler steps them through deploy and teardown.
+// Each execution of a scenario with a network is its own GraySpace deployment; the reconciler steps them through deploy and teardown.
 builder.Services.Configure<RunOptions>(builder.Configuration.GetSection(RunOptions.Section));
 builder.Services.AddScoped<RunSteps>();
 builder.Services.AddSingleton<RunReconciler>();
@@ -59,6 +59,7 @@ if (builder.Configuration.GetSection(ChronicleTokenOptions.Section).Get<Chronicl
 builder.Services.AddScoped<ChronicleClient>();
 builder.Services.AddScoped<ChroniclePublisher>();
 builder.Services.AddScoped<AsBuiltRelay>();
+builder.Services.AddScoped<TimelineActions>();
 builder.Services.Configure<EnclaveDraftOptions>(builder.Configuration.GetSection(EnclaveDraftOptions.Section));
 
 // Sign-in, as Authorization:Mode: None, Local (Scenario Builder's own users, in the same SQLite) or Keycloak.
@@ -112,8 +113,8 @@ if (app.Environment.IsDevelopment())
     app.MapOpenApi();
     app.UseSwaggerUI(options =>
     {
-        options.SwaggerEndpoint($"{Login.PathBaseOf(app.Configuration)}/openapi/v1.json", "Scenario Builder API v1");
-        options.DocumentTitle = "Scenario Builder API";
+        options.SwaggerEndpoint($"{Login.PathBaseOf(app.Configuration)}/openapi/v1.json", "Mission Control API v1");
+        options.DocumentTitle = "Mission Control API";
         if (mode == AuthMode.Keycloak)
             options.UseKeycloakLogin(loginOptions);
     });

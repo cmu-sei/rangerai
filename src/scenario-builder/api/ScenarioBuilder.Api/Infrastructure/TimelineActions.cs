@@ -1,0 +1,162 @@
+// Copyright 2017 Carnegie Mellon University. All Rights Reserved. See LICENSE.md file for terms.
+
+using System.Text.Json.Nodes;
+using ScenarioBuilder.Api.Domain;
+
+namespace ScenarioBuilder.Api.Infrastructure;
+
+/// <summary>An action on a timeline that can't be done as asked: its HTTP status, code and message.</summary>
+public sealed class TimelineException(int status, string code, string message) : Exception(message)
+{
+    public int Status { get; } = status;
+    public string Code { get; } = code;
+}
+
+/// <summary>Who did something, as the record's entries name them: Mission Control's app, and the person (or the agent for them).</summary>
+public sealed record Actor(string User, bool Agent)
+{
+    public JsonObject Author() => new() { ["app"] = ChronicleClient.App, ["actor"] = User, ["via"] = Agent ? "agent" : "person" };
+}
+
+/// <summary>
+/// What people do to a timeline, published to a Chronicle record (a scenario's or an execution's): give an event to
+/// exercise control, confirm an app's proposed assignment, add an event, carry one out by hand, and mark the clock's
+/// milestones. Each reads the record first, so it publishes only what changes and revises the entry it replaces.
+/// </summary>
+public sealed class TimelineActions(ChronicleClient chronicle)
+{
+    /// <summary>Who exercise control is, as an assignment's <c>by</c>.</summary>
+    public const string Excon = "excon";
+
+    public const string ExconHow = "Exercise control carries it out by hand.";
+
+    /// <summary>
+    /// Gives a planned event to exercise control: an assignment <c>as-excon-{event}</c>, confirmed. Already given and
+    /// confirmed, it publishes nothing; given but not confirmed, it revises it to confirmed.
+    /// </summary>
+    public async Task<JsonObject> GiveToExcon(string chronicleId, string plannedEventId, string? how, Actor actor, CancellationToken ct)
+    {
+        var record = await Record(chronicleId, ct);
+        var items = Items(record);
+        if (!items.TryGetValue(plannedEventId, out var planned) || (string?)planned["kind"] != "plannedEvent")
+            throw new TimelineException(StatusCodes.Status404NotFound, "EVENT_UNKNOWN",
+                $"The record {chronicleId} has no event {plannedEventId}. Release (or publish) the scenario first if the event is new.");
+        var id = $"as-{Excon}-{plannedEventId}";
+        var assignment = new JsonObject
+        {
+            ["kind"] = "assignment", ["id"] = id, ["of"] = plannedEventId, ["by"] = Excon,
+            ["how"] = string.IsNullOrWhiteSpace(how) ? ExconHow : how.Trim(), ["state"] = "confirmed", ["visibility"] = "excon"
+        };
+        if (items.TryGetValue(id, out var current))
+        {
+            if ((string?)current["state"] == "confirmed" && (string?)current["how"] == (string?)assignment["how"])
+                return current;
+            await chronicle.Append(chronicleId, ChronicleRecordBuilder.Entry(chronicleId, "asBuilt", assignment, DateTime.UtcNow, null, actor.Author(),
+                "Given to exercise control.", "revise", Latest(record).GetValueOrDefault(id)), ct);
+        }
+        else
+            await chronicle.Append(chronicleId, ChronicleRecordBuilder.Entry(chronicleId, "asBuilt", assignment, DateTime.UtcNow, null, actor.Author(),
+                $"Given to exercise control: {(string?)planned["title"]}."), ct);
+        return assignment;
+    }
+
+    /// <summary>Confirms an app's assignment (proposed, or needing approval): revises its state to confirmed, stated. One confirmed already is left alone.</summary>
+    public async Task<JsonObject> Confirm(string chronicleId, string assignmentId, Actor actor, CancellationToken ct)
+    {
+        var record = await Record(chronicleId, ct);
+        if (!Items(record).TryGetValue(assignmentId, out var current) || (string?)current["kind"] != "assignment")
+            throw new TimelineException(StatusCodes.Status404NotFound, "ASSIGNMENT_UNKNOWN", $"The record {chronicleId} has no assignment {assignmentId}.");
+        if ((string?)current["state"] == "confirmed" && (string?)current["standing"] is null or "stated")
+            return current;
+        var confirmed = (JsonObject)current.DeepClone();
+        confirmed["state"] = "confirmed";
+        confirmed.Remove("standing");
+        await chronicle.Append(chronicleId, ChronicleRecordBuilder.Entry(chronicleId, "asBuilt", confirmed, DateTime.UtcNow, null, actor.Author(),
+            $"Confirmed: {(string?)current["by"]} carries out {(string?)current["of"]}.", "revise", Latest(record).GetValueOrDefault(assignmentId)), ct);
+        return confirmed;
+    }
+
+    /// <summary>
+    /// Adds an event to the record's Intent: a planned event, its id <c>pe-</c> and the event's id (or its title's words),
+    /// numbered when taken. Its objectives are the record's objective ids, or the scenario's (O1), which it maps.
+    /// </summary>
+    public async Task<JsonObject> AddEvent(string chronicleId, TimelineEvent e, string visibility, Actor actor, CancellationToken ct)
+    {
+        var record = await Record(chronicleId, ct);
+        var items = Items(record);
+        var objectives = items.Values.Where(i => (string?)i["kind"] == "objective").Select(i => (string)i["id"]!).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        string? Objective(string given) =>
+            objectives.Contains(given) ? objectives.First(o => string.Equals(o, given, StringComparison.OrdinalIgnoreCase))
+            : objectives.Contains($"obj-{WorldParser.SlugOf(given)}") ? $"obj-{WorldParser.SlugOf(given)}" : null;
+        if (e.ObjectiveIds.FirstOrDefault(o => Objective(o) is null) is { } unknown)
+            throw new TimelineException(StatusCodes.Status400BadRequest, "OBJECTIVE_UNKNOWN",
+                $"The record has no objective {unknown}. Objectives: {string.Join(", ", objectives.Order())}.");
+        var stem = string.IsNullOrWhiteSpace(e.Id) ? $"pe-{WorldParser.SlugOf(e.Title, 30)}" : ChronicleRecordBuilder.PlannedEventId(e.Id);
+        var id = stem;
+        for (var n = 2; items.ContainsKey(id); n++)
+            id = $"{stem}-{n}";
+        var item = ChronicleRecordBuilder.ItemOf("plannedEvent", id,
+            ChronicleRecordBuilder.PlannedEventFields(e, visibility, Objective, ChronicleRecordBuilder.Knowers(record), null));
+        await chronicle.Append(chronicleId, ChronicleRecordBuilder.Entry(chronicleId, "intent", item, DateTime.UtcNow, null, actor.Author(),
+            "Added during the execution."), ct);
+        return item;
+    }
+
+    /// <summary>
+    /// Says a person carried an event out by hand: an injectDelivery naming it, to whom it reached (the event's
+    /// recipients unless given) and how it went.
+    /// </summary>
+    public async Task<JsonObject> CarryOut(string chronicleId, string plannedEventId, string? note, IReadOnlyList<string>? to, Actor actor, DateTime at, CancellationToken ct)
+    {
+        var record = await Record(chronicleId, ct);
+        var items = Items(record);
+        if (!items.TryGetValue(plannedEventId, out var planned) || (string?)planned["kind"] != "plannedEvent")
+            throw new TimelineException(StatusCodes.Status404NotFound, "EVENT_UNKNOWN", $"The record {chronicleId} has no event {plannedEventId}.");
+        var stem = $"delivery-{plannedEventId}";
+        var id = stem;
+        for (var n = 2; items.ContainsKey(id); n++)
+            id = $"{stem}-{n}";
+        var recipients = to is { Count: > 0 } ? to : (planned["inject"]?["to"] as JsonArray ?? []).Select(t => (string?)t).OfType<string>().ToList();
+        var delivery = new JsonObject
+        {
+            ["kind"] = "injectDelivery", ["id"] = id, ["at"] = at.ToUniversalTime().ToString("O"), ["plannedEventId"] = plannedEventId,
+            ["visibility"] = (string?)planned["visibility"] ?? "excon"
+        };
+        if (recipients.Count > 0)
+            delivery["to"] = new JsonArray(recipients.Select(r => (JsonNode)r).ToArray());
+        if (!string.IsNullOrWhiteSpace(note))
+            delivery["note"] = note.Trim();
+        await chronicle.Append(chronicleId, ChronicleRecordBuilder.Entry(chronicleId, "asRun", delivery, DateTime.UtcNow, null, actor.Author(),
+            $"Carried out by hand: {(string?)planned["title"]}."), ct);
+        return delivery;
+    }
+
+    /// <summary>A milestone of the execution's clock (start, pause, resume, end), as Mission Control controls it; everyone sees it.</summary>
+    public async Task Milestone(string chronicleId, string type, string id, string? note, DateTime at, Actor actor, CancellationToken ct)
+    {
+        var milestone = new JsonObject
+        {
+            ["kind"] = "milestone", ["id"] = id, ["at"] = at.ToUniversalTime().ToString("O"), ["type"] = type, ["visibility"] = "participant"
+        };
+        if (!string.IsNullOrWhiteSpace(note))
+            milestone["note"] = note.Trim();
+        await chronicle.Append(chronicleId, ChronicleRecordBuilder.Entry(chronicleId, "asRun", milestone, at, null, actor.Author(),
+            $"The execution {(type switch { "start" => "started", "pause" => "paused", "resume" => "resumed", _ => "ended" })}."), ct);
+    }
+
+    private async Task<JsonObject> Record(string chronicleId, CancellationToken ct) =>
+        await chronicle.Get(chronicleId, ct)
+        ?? throw new TimelineException(StatusCodes.Status409Conflict, "RECORD_MISSING", $"Chronicle has no record {chronicleId}.");
+
+    private static Dictionary<string, JsonObject> Items(JsonObject record) =>
+        ChronicleRecordBuilder.ItemsOf(record).GroupBy(x => (string)x.Item["id"]!).ToDictionary(g => g.Key, g => g.Last().Item);
+
+    private static Dictionary<string, string> Latest(JsonObject record)
+    {
+        var latest = new Dictionary<string, string>();
+        foreach (var e in (record["history"] as JsonArray ?? []).OfType<JsonObject>())
+            if ((string?)e["itemId"] is { } itemId && (string?)e["id"] is { } entryId)
+                latest[itemId] = entryId;
+        return latest;
+    }
+}
