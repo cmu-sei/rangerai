@@ -109,7 +109,7 @@ public class GiveToExconEndpoint : IEndpoint
 
 /// <summary>
 /// POST /scenarios/{id}/executions/{executionId}/assignments/{assignmentId}/confirm — confirms an app's assignment in this
-/// execution's record (proposed, or needing approval): its state becomes confirmed. 200, with the assignment.
+/// execution's record (a proposed one): its state becomes confirmed. One that needs approval is refused, 409 NEEDS_APPROVAL: it is approved in its app. 200, with the assignment.
 /// </summary>
 public class ConfirmAssignmentEndpoint : IEndpoint
 {

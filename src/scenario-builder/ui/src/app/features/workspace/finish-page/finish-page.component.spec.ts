@@ -161,6 +161,18 @@ describe('FinishPageComponent', () => {
     expect(admin.root.querySelector('[data-testid="chronicle-publish"]')).not.toBeNull();
   });
 
+  it('says which version is ready to execute when a publish changes a released scenario', async () => {
+    const { fixture, root, api } = await render();
+    (api as Record<string, unknown>)['publishChronicle'] = vi.fn(() => of({
+      chronicleId: 'harbor-blackout', entries: 12, parts: { world: 4, intent: 3 }, url: 'http://chronicle/events/harbor-blackout', releasedVersion: 3
+    }));
+
+    root.querySelector<HTMLButtonElement>('[data-testid="chronicle-publish"]')!.click();
+    await fixture.whenStable();
+
+    expect(root.querySelector('[data-testid="chronicle-version"]')!.textContent).toContain('version 3');
+  });
+
   it('offers + only to admins', async () => {
     const { root } = await render([readIn], { user: 'lee', admin: false });
 

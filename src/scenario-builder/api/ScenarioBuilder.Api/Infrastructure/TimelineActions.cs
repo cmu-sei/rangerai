@@ -60,7 +60,11 @@ public sealed class TimelineActions(ChronicleClient chronicle)
         return assignment;
     }
 
-    /// <summary>Confirms an app's assignment (proposed, or needing approval): revises its state to confirmed, stated. One confirmed already is left alone.</summary>
+    /// <summary>
+    /// Confirms an app's proposed assignment: revises its state to confirmed, stated. One confirmed already is left alone.
+    /// One that needs approval is refused: what the app drafted is approved in that app (GHOSTS keeps a drafted workflow
+    /// out of n8n until then), and confirming it here would have the app carry out something nobody approved.
+    /// </summary>
     public async Task<JsonObject> Confirm(string chronicleId, string assignmentId, Actor actor, CancellationToken ct)
     {
         var record = await Record(chronicleId, ct);
@@ -68,6 +72,9 @@ public sealed class TimelineActions(ChronicleClient chronicle)
             throw new TimelineException(StatusCodes.Status404NotFound, "ASSIGNMENT_UNKNOWN", $"The record {chronicleId} has no assignment {assignmentId}.");
         if ((string?)current["state"] == "confirmed" && (string?)current["standing"] is null or "stated")
             return current;
+        if ((string?)current["state"] == "needsApproval")
+            throw new TimelineException(StatusCodes.Status409Conflict, "NEEDS_APPROVAL",
+                $"{(string?)current["by"]} drafted something new to carry out {(string?)current["of"]}. A person approves the draft in {(string?)current["by"]}, which then confirms it; it can't be confirmed here.");
         var confirmed = (JsonObject)current.DeepClone();
         confirmed["state"] = "confirmed";
         confirmed.Remove("standing");
@@ -131,9 +138,15 @@ public sealed class TimelineActions(ChronicleClient chronicle)
         return delivery;
     }
 
-    /// <summary>A milestone of the execution's clock (start, pause, resume, end), as Mission Control controls it; everyone sees it.</summary>
+    /// <summary>
+    /// A milestone of the execution's clock (start, pause, resume, end), as Mission Control controls it; everyone sees it.
+    /// One already in the record with this id and type (published by a move whose answer was lost, or that couldn't save
+    /// the clock afterwards) publishes nothing more, so the move can be asked again instead of being refused for good.
+    /// </summary>
     public async Task Milestone(string chronicleId, string type, string id, string? note, DateTime at, Actor actor, CancellationToken ct)
     {
+        if (Items(await Record(chronicleId, ct)).TryGetValue(id, out var existing) && (string?)existing["kind"] == "milestone" && (string?)existing["type"] == type)
+            return;
         var milestone = new JsonObject
         {
             ["kind"] = "milestone", ["id"] = id, ["at"] = at.ToUniversalTime().ToString("O"), ["type"] = type, ["visibility"] = "participant"

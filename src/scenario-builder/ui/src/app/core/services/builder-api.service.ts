@@ -25,6 +25,8 @@ export interface ChroniclePublished {
   /** Downstream agents registered on the Chronicle; absent or 0 when its API has none yet. */
   subscribers?: number;
   url: string;
+  /** The scenario's released version after the publish; a publish that changes a released scenario's record releases the next version. */
+  releasedVersion?: number;
 }
 
 @Injectable({ providedIn: 'root' })

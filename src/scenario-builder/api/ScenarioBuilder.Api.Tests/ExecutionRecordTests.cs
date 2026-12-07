@@ -452,4 +452,68 @@ public partial class ExecutionTests
         }
         File.Delete(database);
     }
+    [Fact]
+    public async Task A_publish_that_changes_a_released_scenarios_record_releases_the_next_version_so_executions_say_what_they_copied()
+    {
+        using var factory = new ApiFactory();
+        var chronicle = new FakeChronicle();
+        using var app = With(factory, new FakeServer(), chronicle: chronicle);
+        var (client, id) = await WithEvents(factory, app);
+
+        // Nothing changed since the release: the publish adds nothing and the version stays.
+        var unchanged = await Body(await client.PostAsync($"/api/scenarios/{id}/chronicle", null));
+        Assert.Equal(1, (int)unchanged["releasedVersion"]!);
+
+        // A new event, published from the Finish page, is in the record executions copy: that is version 2.
+        (await Put(client, id, "keyEvents", new { value = Events.Append(new { title = "Systems restored", phase = "Response", offset = "01:00" }).ToArray() })).EnsureSuccessStatusCode();
+        var changed = await Body(await client.PostAsync($"/api/scenarios/{id}/chronicle", null));
+        Assert.Equal(2, (int)changed["releasedVersion"]!);
+        var execution = await Execute(client, id, HttpStatusCode.Created);
+        Assert.Equal(2, (int)execution["scenarioVersion"]!);
+        Assert.True(chronicle.Has("harbor-blackout-x1", "pe-e4"));
+        var listed = (await client.GetFromJsonAsync<JsonArray>("/api/scenarios"))![0]!;
+        Assert.Equal((2, false), ((int)listed["releasedVersion"]!, (bool)listed["changedSinceRelease"]!));
+    }
+
+    [Fact]
+    public async Task An_assignment_that_needs_approval_is_approved_in_its_app_not_confirmed_here()
+    {
+        using var factory = new ApiFactory();
+        var chronicle = new FakeChronicle();
+        using var app = With(factory, new FakeServer(), chronicle: chronicle);
+        var (client, id) = await WithEvents(factory, app);
+        chronicle.Publish("harbor-blackout", "asBuilt", JsonNode.Parse("""
+            {"kind":"assignment","id":"as-ghosts-pe-e3","of":"pe-e3","by":"ghosts","how":"Draft workflow \"Drop a ransom note\"","reference":"draft-1","state":"needsApproval","visibility":"excon"}
+            """)!.AsObject(), "ghosts");
+        var execution = (int)(await Execute(client, id, HttpStatusCode.Created))["id"]!;
+        var entries = chronicle.Entries("harbor-blackout").Count;
+
+        var refused = await client.PostAsync($"/api/scenarios/{id}/assignments/as-ghosts-pe-e3/confirm", null);
+        Assert.Equal((HttpStatusCode.Conflict, "NEEDS_APPROVAL"), (refused.StatusCode, await Code(refused)));
+        Assert.Equal("NEEDS_APPROVAL", await Code(await client.PostAsync($"/api/scenarios/{id}/executions/{execution}/assignments/as-ghosts-pe-e3/confirm", null)));
+
+        Assert.Equal(entries, chronicle.Entries("harbor-blackout").Count);
+        Assert.Equal("needsApproval", (string)chronicle.Item("harbor-blackout-x1", "as-ghosts-pe-e3")["state"]!);
+    }
+
+    [Fact]
+    public async Task A_clock_move_whose_milestone_reached_the_record_but_not_the_clock_can_be_asked_again()
+    {
+        using var factory = new ApiFactory();
+        var chronicle = new FakeChronicle();
+        using var app = With(factory, new FakeServer(), chronicle: chronicle);
+        var (client, id) = await WithEvents(factory, app);
+        var execution = (int)(await Execute(client, id, HttpStatusCode.Created))["id"]!;
+        // An earlier Start published its milestone, then failed before the clock was saved.
+        chronicle.Publish("harbor-blackout-x1", "asRun", JsonNode.Parse("""
+            {"kind":"milestone","id":"ms-start","at":"2026-12-07T10:00:00Z","type":"start","visibility":"participant"}
+            """)!.AsObject(), "scenario-builder");
+
+        var started = await Body(await Clock(client, id, execution, "start"));
+
+        Assert.Equal("running", (string)started["clock"]!["state"]!);
+        Assert.Single(chronicle.Entries("harbor-blackout-x1"), e => (string)e["itemId"]! == "ms-start");
+        (await Clock(client, id, execution, "pause")).EnsureSuccessStatusCode();
+        Assert.Single(chronicle.Entries("harbor-blackout-x1"), e => (string)e["itemId"]! == "ms-pause-1");
+    }
 }
