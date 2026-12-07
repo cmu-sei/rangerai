@@ -147,11 +147,12 @@ public sealed class TimelineActions(ChronicleClient chronicle)
     /// A milestone of the execution's clock (start, pause, resume, end), as Mission Control controls it; everyone sees it.
     /// One already in the record with this id and type (published by a move whose answer was lost, or that couldn't save
     /// the clock afterwards) publishes nothing more, so the move can be asked again instead of being refused for good.
+    /// Answers when the milestone happened: the time the record already holds for it, otherwise <paramref name="at"/>.
     /// </summary>
-    public async Task Milestone(string chronicleId, string type, string id, string? note, DateTime at, Actor actor, CancellationToken ct)
+    public async Task<DateTime> Milestone(string chronicleId, string type, string id, string? note, DateTime at, Actor actor, CancellationToken ct)
     {
         if (Items(await Record(chronicleId, ct)).TryGetValue(id, out var existing) && (string?)existing["kind"] == "milestone" && (string?)existing["type"] == type)
-            return;
+            return DateTime.TryParse((string?)existing["at"], null, System.Globalization.DateTimeStyles.RoundtripKind, out var recorded) ? recorded.ToUniversalTime() : at;
         var milestone = new JsonObject
         {
             ["kind"] = "milestone", ["id"] = id, ["at"] = at.ToUniversalTime().ToString("O"), ["type"] = type, ["visibility"] = "participant"
@@ -160,6 +161,7 @@ public sealed class TimelineActions(ChronicleClient chronicle)
             milestone["note"] = note.Trim();
         await chronicle.Append(chronicleId, ChronicleRecordBuilder.Entry(chronicleId, "asRun", milestone, at, null, actor.Author(),
             $"The execution {(type switch { "start" => "started", "pause" => "paused", "resume" => "resumed", _ => "ended" })}."), ct);
+        return at;
     }
 
     /// <summary>Whether the item is above what the caller's audience sees.</summary>

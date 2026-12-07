@@ -177,7 +177,8 @@ public partial class ExecutionTests
         var (client, id) = await WithEvents(factory, app);
         chronicle.Records["harbor-blackout-x1"] = new JsonObject { ["id"] = "harbor-blackout-x1", ["history"] = new JsonArray() };
 
-        Assert.Equal("harbor-blackout-x2", (string)(await Execute(client, id, HttpStatusCode.Created))["chronicleId"]!);
+        var execution = await Execute(client, id, HttpStatusCode.Created);
+        Assert.Equal(("harbor-blackout-x2", "Harbor Blackout execution 2"), ((string)execution["chronicleId"]!, (string)execution["name"]!));   // the name's number is the record's
 
         chronicle.Records.Remove("harbor-blackout");
         Assert.Equal("SCENARIO_NOT_IN_CHRONICLE", await Code(await client.PostAsJsonAsync($"/api/scenarios/{id}/executions", new { })));
@@ -547,6 +548,7 @@ public partial class ExecutionTests
         var started = await Body(await Clock(client, id, execution, "start"));
 
         Assert.Equal("running", (string)started["clock"]!["state"]!);
+        Assert.Equal(DateTime.Parse("2026-12-07T10:00:00Z").ToUniversalTime(), ((DateTime)started["clock"]!["startedAt"]!).ToUniversalTime());   // when the record says it started
         Assert.Single(chronicle.Entries("harbor-blackout-x1"), e => (string)e["itemId"]! == "ms-start");
         (await Clock(client, id, execution, "pause")).EnsureSuccessStatusCode();
         Assert.Single(chronicle.Entries("harbor-blackout-x1"), e => (string)e["itemId"]! == "ms-pause-1");

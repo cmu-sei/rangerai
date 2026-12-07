@@ -127,15 +127,12 @@ public sealed class ChroniclesController(ChronicleStore store, MembershipStore m
     [Requires(Need.SignedIn)]
     [Produces("text/event-stream")]
     [ProducesResponseType(StatusCodes.Status200OK)]
-    public IResult Stream(CancellationToken ct)
-    {
-        var hearing = store.SubscribeToRecords();
-        return TypedResults.ServerSentEvents(Records(Caller, hearing.Records, hearing.Reader, hearing.Stop, ct));
-    }
+    public IResult Stream(CancellationToken ct) => TypedResults.ServerSentEvents(Records(Caller, ct));
 
-    private async IAsyncEnumerable<SseItem<string>> Records(Caller caller, IReadOnlyList<(ChronicleRecord Record, bool Archived)> records,
-        ChannelReader<ChronicleRecord> reader, IDisposable stop, [EnumeratorCancellation] CancellationToken ct)
+    /// <summary>Hearing starts when the stream is first read, so a request that ends before then leaves nothing subscribed.</summary>
+    private async IAsyncEnumerable<SseItem<string>> Records(Caller caller, [EnumeratorCancellation] CancellationToken ct)
     {
+        var (records, reader, stop) = store.SubscribeToRecords();
         using (stop)
         {
             var sent = new HashSet<string>();

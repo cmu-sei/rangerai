@@ -198,16 +198,22 @@ public class AccessTests
     }
 
     [Fact]
-    public async Task The_model_proxy_is_for_people_who_write_scenarios()
+    public async Task The_model_proxy_is_for_people_who_write_scenarios_or_control_their_executions()
     {
         using var factory = Factory();
         var id = await CreateScenario(factory.Client("lee"));
         var ask = new { model = "fake", messages = new[] { new { role = "user", content = "hi" } } };
 
-        await Refused(await factory.Client("ro").PostAsJsonAsync("/api/model/chat/completions", ask), "CANNOT_USE_MODEL");
         await Refused(await factory.Client("pat").PostAsJsonAsync("/api/model/chat/completions", ask), "CANNOT_USE_MODEL");
+        await Refused(await factory.Client("eve").PostAsJsonAsync("/api/model/chat/completions", ask), "CANNOT_USE_MODEL");
         await Member(factory.Client("lee"), id, "pat", "Editor");
         await Allowed(await factory.Client("pat").PostAsJsonAsync("/api/model/chat/completions", ask));
+        await Member(factory.Client("lee"), id, "eve", "Participant");
+        await Refused(await factory.Client("eve").PostAsJsonAsync("/api/model/chat/completions", ask), "CANNOT_USE_MODEL");
+        // Whoever controls executions has the execution's assistant: a Deployer, and a Range Operator anywhere.
+        await Member(factory.Client("lee"), id, "eve", "Deployer");
+        await Allowed(await factory.Client("eve").PostAsJsonAsync("/api/model/chat/completions", ask));
+        await Allowed(await factory.Client("ro").PostAsJsonAsync("/api/model/chat/completions", ask));
         await Allowed(await factory.Client("lee").PostAsJsonAsync("/api/model/chat/completions", ask));
     }
 

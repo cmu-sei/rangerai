@@ -44,7 +44,11 @@ public sealed record TimelineCounts(int Events, int Assigned, int Unassigned, in
 
 /// <summary>One thing reported in an execution's record, newest first: a milestone, a result, an observation.</summary>
 public sealed record FeedItem(long Sequence, DateTime? At, string Kind, string Op, string ItemId, string? PlannedEventId, string? EventTitle, string? Text,
-    string? App, string? Actor, string? Via, string Visibility);
+    string? App, string? Actor, string? Via, string Visibility)
+{
+    /// <summary>The time on the execution's clock when it happened, in seconds, pauses left out; none before the start.</summary>
+    public double? ClockSeconds { get; init; }
+}
 
 /// <summary>
 /// The timelines the UI shows, read from Chronicle records: planned events (an execution's own, or a scenario's answer),
@@ -150,6 +154,12 @@ public static class Timeline
         var ordered = phases.SelectMany(p => p.Events).ToList();
         var counts = Count(ordered) with { Happened = ordered.Count(e => e.Happened == true), Remaining = ordered.Count(e => e.Happened != true) };
 
+        // Every clock move in the record, so an entry's time on the clock doesn't depend on how much of the feed is sent.
+        var moves = (record["asRun"] as JsonArray ?? []).OfType<JsonObject>()
+            .Where(i => (string?)i["kind"] == "milestone" && (string?)i["type"] is "start" or "pause" or "resume" or "end" && Date(i["at"]) is not null)
+            .Select(i => (Type: (string)i["type"]!, At: Date(i["at"])!.Value))
+            .OrderBy(m => m.At).ToList();
+
         var feed = history.Where(e => (string?)e["part"] == "asRun").Reverse()
             .Select(e => (Entry: e, Item: e["item"] as JsonObject ?? []))
             .Where(x => Rank((string?)x.Item["visibility"]) <= audience)
@@ -157,11 +167,40 @@ public static class Timeline
             .Select(x =>
             {
                 var plannedEventId = (string?)x.Item["plannedEventId"];
-                return new FeedItem((long?)x.Entry["sequence"] ?? 0, Date(x.Item["at"]) ?? Date(x.Entry["recordedAt"]), (string?)x.Entry["kind"] ?? "", (string?)x.Entry["op"] ?? "add",
+                var at = Date(x.Item["at"]) ?? Date(x.Entry["recordedAt"]);
+                return new FeedItem((long?)x.Entry["sequence"] ?? 0, at, (string?)x.Entry["kind"] ?? "", (string?)x.Entry["op"] ?? "add",
                     (string?)x.Entry["itemId"] ?? "", plannedEventId, plannedEventId is null ? null : titles.GetValueOrDefault(plannedEventId), TextOf(x.Item),
-                    (string?)x.Entry["author"]?["app"], (string?)x.Entry["author"]?["actor"], (string?)x.Entry["author"]?["via"], (string?)x.Item["visibility"] ?? "excon");
+                    (string?)x.Entry["author"]?["app"], (string?)x.Entry["author"]?["actor"], (string?)x.Entry["author"]?["via"], (string?)x.Item["visibility"] ?? "excon")
+                {
+                    ClockSeconds = at is { } when ? ClockAt(when, moves) : null
+                };
             }).ToList();
         return (phases, ordered.FirstOrDefault(e => e.Happened != true), counts, feed);
+    }
+
+    /// <summary>
+    /// The time on the clock at <paramref name="at"/>, from the clock's <paramref name="moves"/> in order: what ran from
+    /// the start, pauses left out. Null before the start, or with no start.
+    /// </summary>
+    public static double? ClockAt(DateTime at, IReadOnlyList<(string Type, DateTime At)> moves)
+    {
+        if (moves.FirstOrDefault(m => m.Type == "start") is not { Type: not null } start || at < start.At)
+            return null;
+        var total = TimeSpan.Zero;
+        DateTime? since = null;
+        foreach (var move in moves.TakeWhile(m => m.At <= at))
+        {
+            if (move.Type is "start" or "resume")
+                since ??= move.At;
+            else if (since is { } from)
+            {
+                total += move.At - from;
+                since = null;
+            }
+        }
+        if (since is { } running)
+            total += at - running;
+        return total.TotalSeconds;
     }
 
     /// <summary>

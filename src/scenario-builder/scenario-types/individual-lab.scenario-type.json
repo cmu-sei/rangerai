@@ -1,6 +1,6 @@
 {
   "id": "individual-lab",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "name": "Individual Training Lab",
   "kind": "training",
   "description": "One learner works through tasks on the range at their own pace, checked automatically, with no control cell.",

@@ -1,6 +1,6 @@
 {
   "id": "purple-team",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "name": "Purple Team Detection Exercise",
   "kind": "exercise",
   "description": "An emulation team runs an adversary's techniques one by one alongside the defenders, and each is recorded as blocked, alerted, logged or missed.",

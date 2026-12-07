@@ -44,7 +44,7 @@ public class ScenarioTests
         Assert.Equal("harbor-blackout", (string)created["slug"]!);
         Assert.Equal("dev", (string)created["owner"]!);
         Assert.Equal(0, (int)created["stage"]!);
-        Assert.Equal("0.3.0", (string)created["scenarioTypeVersion"]!);
+        Assert.Equal("0.4.0", (string)created["scenarioTypeVersion"]!);
 
         var list = await client.GetFromJsonAsync<JsonArray>("/api/scenarios");
         Assert.Equal("Harbor Blackout", (string)list![0]!["name"]!);

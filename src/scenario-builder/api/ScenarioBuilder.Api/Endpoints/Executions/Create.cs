@@ -14,10 +14,12 @@ public record CreateExecution(string? Name, string? CoreVersion, string? CoreSco
 /// <summary>
 /// POST /scenarios/{id}/executions — makes an execution of the scenario's released version. Chronicle first starts the
 /// execution's own record, <c>{slug}-x{n}</c>, seeded from the scenario's. With a network (a scenario type with a
-/// topology), the enclave draft is saved to the connected deployment (so GraySpace checks it, and the execution has a
-/// version), and the execution steps carry on: a deployment of its own, the enclave stored in it, and a rollout of a
+/// topology), the enclave as it stood at the release is saved to the connected deployment (so GraySpace checks it, and
+/// the execution has a version), and the execution steps carry on: a deployment of its own, the enclave stored in it, and a rollout of a
 /// core and one instance, at the connected deployment's version and scope (or its first shipped version at tier1 when it
-/// has none deployed); 202. Without a network it is ready to start at once; 201. 409 NOT_RELEASED before a release.
+/// has none deployed); 202. Without a network it is ready to start at once; 201. 409 NOT_RELEASED before a release,
+/// and RELEASE_INCOMPLETE while one is unfinished. It takes its turn with the scenario's releases, so the record it
+/// copies is the version it names.
 /// </summary>
 public class CreateEndpoint : IEndpoint
 {
@@ -28,14 +30,18 @@ public class CreateEndpoint : IEndpoint
 
     public RouteHandlerBuilder Register(RouteGroupBuilder group, string tag) =>
         group.MapPost("/scenarios/{id:int}/executions", async (int id, CreateExecution? body, HttpContext http, ScenarioTypeCatalog scenarioTypes, BuilderDb db,
-                GraySpaceClient grayspace, ChronicleClient chronicle, RunReconciler reconciler, CancellationToken ct) =>
+                GraySpaceClient grayspace, ChronicleClient chronicle, RunReconciler reconciler, KeyedLocks locks, CancellationToken ct) =>
             {
+                using var turn = await locks.Hold(KeyedLocks.Scenario(id), ct);
                 if (await ScenarioState.Load(db, scenarioTypes, id, ct) is not { } state)
                     return ScenarioState.Missing(id);
                 var scenario = state.Scenario;
                 if (scenario.ReleasedVersion is null)
                     return ErrorResults.Conflict("NOT_RELEASED",
                         $"{scenario.Name} isn't released yet. Release it first: an execution runs a released version, from its record in Chronicle.");
+                if (scenario.ReleasePending)
+                    return ErrorResults.Conflict("RELEASE_INCOMPLETE",
+                        $"The last release of {scenario.Name} didn't finish, so its record in Chronicle may hold only part of it. Release it again, then make the execution.");
                 var network = state.ScenarioType.Topology;
                 var scope = body?.CoreScope?.Trim() is { Length: > 0 } s ? s : null;
                 if (scope is not (null or "full" or "tier1"))
@@ -43,11 +49,11 @@ public class CreateEndpoint : IEndpoint
 
                 var now = DateTime.UtcNow;
                 var number = await db.Runs.CountAsync(r => r.ScenarioId == id, ct) + 1;
-                var name = body?.Name?.Trim() is { Length: > 0 } n ? n : $"{scenario.Name} execution {number}";
+                var given = body?.Name?.Trim() is { Length: > 0 } n ? n : null;
                 var run = new Run
                 {
                     ScenarioId = id,
-                    Name = name.Length > NameLength ? name[..NameLength] : name,
+                    Name = Named(given ?? $"{scenario.Name} execution {number}"),
                     ScenarioVersion = scenario.ReleasedVersion,
                     Network = network,
                     State = network ? RunState.Creating : RunState.Removed,
@@ -58,8 +64,10 @@ public class CreateEndpoint : IEndpoint
 
                 if (network)
                 {
-                    if (await EnclaveRules.Find(db, id, ct) is not { } enclave)
+                    if (await EnclaveRules.Find(db, id, ct) is not { } draft)
                         return ScenarioState.Missing(id);
+                    // The network is the released one. A release from before releases kept the enclave has only the draft.
+                    var enclave = scenario.ReleasedEnclave is { } kept && kept != draft.Spec ? new Enclave { ScenarioId = id, Spec = kept } : draft;
                     if (EnclaveRules.Slug(enclave) is not { } slug)
                         return EnclaveRules.Unnamed();
                     var prefix = (string?)EnclaveRules.Spec(enclave)["prefix"] is { } p && p.Trim().Length > 0 ? p.Trim() : null;
@@ -67,8 +75,11 @@ public class CreateEndpoint : IEndpoint
                         return ErrorResults.BadRequest("PREFIX_REQUIRED", "Give the enclave a hostname prefix under Enclave first; the execution's network takes it.");
 
                     await EnclaveRules.Save(grayspace, enclave, slug, ct);
-                    EnclaveRules.Touch(db, enclave, http);
-                    await db.SaveChangesAsync(ct);
+                    if (ReferenceEquals(enclave, draft))
+                    {
+                        EnclaveRules.Touch(db, draft, http);
+                        await db.SaveChangesAsync(ct);
+                    }
 
                     var (deployedVersion, deployedScope) = await Core(grayspace, ct);
                     var version = body?.CoreVersion?.Trim() is { Length: > 0 } v ? v : deployedVersion;
@@ -86,10 +97,13 @@ public class CreateEndpoint : IEndpoint
                 for (var attempt = 0; run.ChronicleId is null; attempt++)
                 {
                     var recordId = $"{scenario.Slug}-x{number + attempt}";
+                    // A name left out carries the record's number, so the two agree and no two executions share one.
+                    var name = Named(given ?? $"{scenario.Name} execution {number + attempt}");
                     try
                     {
-                        await chronicle.CreateExecution(scenario.Slug, recordId, run.Name, ct);
+                        await chronicle.CreateExecution(scenario.Slug, recordId, name, ct);
                         run.ChronicleId = recordId;
+                        run.Name = name;
                     }
                     catch (ChronicleException e) when (e.Status == StatusCodes.Status409Conflict && attempt + 1 < RecordAttempts)
                     {
@@ -110,6 +124,8 @@ public class CreateEndpoint : IEndpoint
                     statusCode: network ? StatusCodes.Status202Accepted : StatusCodes.Status201Created);
             })
             .Requires(Need.DeployScenario).ChangesExecution().WithTags(tag);
+
+    private static string Named(string name) => name.Length > NameLength ? name[..NameLength] : name;
 
     /// <summary>The connected deployment's core version and scope; with none deployed, the version it ships first (the deployed one, if marked).</summary>
     private static async Task<(string? Version, string? Scope)> Core(GraySpaceClient grayspace, CancellationToken ct)

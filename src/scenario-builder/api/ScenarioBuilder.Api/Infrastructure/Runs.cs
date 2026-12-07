@@ -122,12 +122,20 @@ public sealed class RunSteps(BuilderDb db, GraySpaceClient grayspace, AsBuiltRel
 
     private const string IdLetters = "abcdefghijklmnopqrstuvwxyz0123456789";
 
-    /// <summary>Every run still on GraySpace that isn't halted, as far as each can go now.</summary>
+    /// <summary>
+    /// Every run still on GraySpace that isn't halted, as far as each can go now; then the halted and removed ones whose
+    /// last state the record hasn't heard (Chronicle didn't answer then), which no step would come back to.
+    /// </summary>
     public async Task AdvanceAll(CancellationToken ct)
     {
         var ids = await db.Runs.AsNoTracking().Where(r => r.Network && r.State != RunState.Removed && !r.Halted).Select(r => r.Id).ToListAsync(ct);
         foreach (var id in ids)
             await Advance(id, ct);
+
+        var unheard = await db.Runs.Where(r => r.Network && r.ChronicleId != null
+            && ((r.Halted && r.Relayed != "failed") || (r.State == RunState.Removed && r.Relayed != null && r.Relayed != "destroyed"))).ToListAsync(ct);
+        foreach (var run in unheard)
+            await Relay(run, ct);
     }
 
     public async Task Advance(int id, CancellationToken ct)

@@ -43,5 +43,7 @@ public static class ScenarioTable
         Columns.Add(db, "Scenarios", "ReleasedVersion", "INTEGER NULL");
         Columns.Add(db, "Scenarios", "Released", "TEXT NULL");
         Columns.Add(db, "Scenarios", "ReleasedBy", "TEXT NULL");
+        Columns.Add(db, "Scenarios", "ReleasePending", "INTEGER NOT NULL DEFAULT 0");
+        Columns.Add(db, "Scenarios", "ReleasedEnclave", "TEXT NULL");
     }
 }

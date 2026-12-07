@@ -1,6 +1,6 @@
 {
   "id": "multi-team-live-fire",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "name": "Multi-Team Live-Fire Exercise",
   "kind": "exercise",
   "description": "Several blue teams defend their own copy of a range against a live red team, run by a white cell and scored.",

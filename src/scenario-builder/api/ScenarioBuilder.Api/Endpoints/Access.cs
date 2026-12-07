@@ -81,17 +81,18 @@ public static class Access
                 Need.Administrator => caller.IsAdmin ? null : NotAdmin(caller),
                 Need.CreateScenarios => caller.CanCreateScenarios ? null
                     : ErrorResults.Forbidden("CANNOT_CREATE", $"{caller.User} can't create scenarios: that takes the Content Developer role."),
-                Need.UseModel => caller.CanCreateScenarios || await Writes(http, caller) ? null
-                    : ErrorResults.Forbidden("CANNOT_USE_MODEL", $"{caller.User} doesn't write any scenario, so has no use for the model."),
+                Need.UseModel => caller.CanCreateScenarios || caller.Has(AppRoles.RangeOperator) || await WritesOrDeploys(http, caller) ? null
+                    : ErrorResults.Forbidden("CANNOT_USE_MODEL", $"{caller.User} doesn't write or deploy any scenario, so has no use for the model."),
                 _ => await Scenario(http, caller)
             };
             return refusal ?? await next(context);
         }
 
-        private static async Task<bool> Writes(HttpContext http, Caller caller)
+        /// <summary>Whether the caller builds a scenario or controls its executions: both have an assistant.</summary>
+        private static async Task<bool> WritesOrDeploys(HttpContext http, Caller caller)
         {
             var roles = await Memberships.RolesOf(http.RequestServices.GetRequiredService<BuilderDb>(), caller.User, http.RequestAborted);
-            return roles.Values.Any(r => r is MembershipRole.Owner or MembershipRole.Editor);
+            return roles.Values.Any(r => r is MembershipRole.Owner or MembershipRole.Editor or MembershipRole.Deployer);
         }
 
         private async Task<IResult?> Scenario(HttpContext http, Caller caller)

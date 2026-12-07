@@ -16,7 +16,7 @@ public class ScenarioTypeCatalogTests
     {
         var scenarioType = new ScenarioTypeCatalog(ApiFactory.ScenarioTypesDirectory).Find("crucible-tabletop")!;
 
-        Assert.Equal("0.3.0", scenarioType.Version);
+        Assert.Equal("0.4.0", scenarioType.Version);
         Assert.Equal([0, 1, 2, 3, 4], scenarioType.Stages.Select(s => s.Number));
         Assert.Equal("Events, Decisions and Rules of Play", scenarioType.Stages[3].Title);
         var groundTruth = scenarioType.Find("groundTruth")!.Value;
@@ -143,7 +143,7 @@ public class ScenarioTypeCatalogTests
 
         Assert.Equal((2, "/network/notional"), (tabletop.Find("notionalNetwork")!.Value.Stage, tabletop.Find("notionalNetwork")!.Value.Question.Path));
         Assert.Equal("/network/liveRange", tabletop.Find("liveRange")!.Value.Question.Path);
-        Assert.Equal(("0.4.0", "0.3.0"), (smallUnit.Version, tabletop.Version));
+        Assert.Equal(("0.5.0", "0.4.0"), (smallUnit.Version, tabletop.Version));
     }
 
     [Fact]

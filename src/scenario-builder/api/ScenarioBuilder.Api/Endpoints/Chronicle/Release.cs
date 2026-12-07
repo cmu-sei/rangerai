@@ -2,6 +2,7 @@
 
 using Microsoft.EntityFrameworkCore;
 using ScenarioBuilder.Api.Domain;
+using ScenarioBuilder.Api.Endpoints.Enclaves;
 using ScenarioBuilder.Api.Infrastructure;
 
 namespace ScenarioBuilder.Api.Endpoints.Chronicle;
@@ -14,14 +15,17 @@ public record ScenarioReleased(string ChronicleId, int Entries, ChroniclePartCou
 /// POST /scenarios/{id}/release — makes the scenario ready to execute: publishes its World and Intent to its Chronicle
 /// (as the Finish page's publish does), then records the next version number (1, 2…) and the time on the scenario.
 /// Editing afterwards leaves that version in place until the next release; executions are made from the record as
-/// released. A Chronicle that fails records nothing. The owner or an admin, never the agent.
+/// released, with the enclave as it stood then for their network. A Chronicle that fails part-way leaves the old version
+/// number but marks the release unfinished, so nothing executes the half-written record until a release succeeds.
+/// Releases and the executions made from them take turns. The owner or an admin, never the agent.
 /// </summary>
 public class ReleaseEndpoint : IEndpoint
 {
     public RouteHandlerBuilder Register(RouteGroupBuilder group, string tag) =>
         group.MapPost("/scenarios/{id:int}/release", async (int id, HttpContext http, ScenarioTypeCatalog scenarioTypes, BuilderDb db,
-                ChroniclePublisher publisher, CancellationToken ct) =>
+                ChroniclePublisher publisher, KeyedLocks locks, CancellationToken ct) =>
             {
+                using var turn = await locks.Hold(KeyedLocks.Scenario(id), ct);
                 var state = await ScenarioState.Load(db, scenarioTypes, id, ct);
                 if (state is null)
                     return ScenarioState.Missing(id);
@@ -30,7 +34,10 @@ public class ReleaseEndpoint : IEndpoint
                     return ErrorResults.Forbidden("AGENT_CANNOT_RELEASE", "Only a person releases the scenario to execute.");
 
                 var scenario = state.Scenario;
-                var doc = ScenarioDocument.Build(state.ScenarioType, scenario, state.Decisions, await db.Enclaves.FirstOrDefaultAsync(e => e.ScenarioId == id, ct));
+                var enclave = await db.Enclaves.FirstOrDefaultAsync(e => e.ScenarioId == id, ct);
+                var doc = ScenarioDocument.Build(state.ScenarioType, scenario, state.Decisions, enclave);
+                scenario.ReleasePending = true;
+                await db.SaveChangesAsync(ct);
                 PublishResult result;
                 try
                 {
@@ -44,6 +51,8 @@ public class ReleaseEndpoint : IEndpoint
                 scenario.ReleasedVersion = (scenario.ReleasedVersion ?? 0) + 1;
                 scenario.Released = now;
                 scenario.ReleasedBy = caller.User;
+                scenario.ReleasePending = false;
+                scenario.ReleasedEnclave = state.ScenarioType.Topology ? (enclave ?? await EnclaveRules.Find(db, id, ct))?.Spec : null;
                 // Released after its last change: the release is up to date. Updated isn't moved, so the list's order stays.
                 await db.SaveChangesAsync(ct);
                 return Results.Ok(new ScenarioReleased(result.ChronicleId, result.Entries, new ChroniclePartCounts(result.World, result.Intent), result.Subscribers,
