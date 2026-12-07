@@ -21,7 +21,9 @@ public sealed record Actor(string User, bool Agent)
 /// <summary>
 /// What people do to a timeline, published to a Chronicle record (a scenario's or an execution's): give an event to
 /// exercise control, confirm an app's proposed assignment, add an event, carry one out by hand, and mark the clock's
-/// milestones. Each reads the record first, so it publishes only what changes and revises the entry it replaces.
+/// milestones. Each reads the record first, so it publishes only what changes and revises the entry it replaces. An
+/// action on an event or assignment takes the caller's audience (<see cref="Timeline.Rank"/>): an item above it is
+/// answered as one that isn't there, so nobody acts on, or learns of, what they can't see.
 /// </summary>
 public sealed class TimelineActions(ChronicleClient chronicle)
 {
@@ -34,11 +36,11 @@ public sealed class TimelineActions(ChronicleClient chronicle)
     /// Gives a planned event to exercise control: an assignment <c>as-excon-{event}</c>, confirmed. Already given and
     /// confirmed, it publishes nothing; given but not confirmed, it revises it to confirmed.
     /// </summary>
-    public async Task<JsonObject> GiveToExcon(string chronicleId, string plannedEventId, string? how, Actor actor, CancellationToken ct)
+    public async Task<JsonObject> GiveToExcon(string chronicleId, string plannedEventId, string? how, Actor actor, int audience, CancellationToken ct)
     {
         var record = await Record(chronicleId, ct);
         var items = Items(record);
-        if (!items.TryGetValue(plannedEventId, out var planned) || (string?)planned["kind"] != "plannedEvent")
+        if (!items.TryGetValue(plannedEventId, out var planned) || (string?)planned["kind"] != "plannedEvent" || Hidden(planned, audience))
             throw new TimelineException(StatusCodes.Status404NotFound, "EVENT_UNKNOWN",
                 $"The record {chronicleId} has no event {plannedEventId}. Release (or publish) the scenario first if the event is new.");
         var id = $"as-{Excon}-{plannedEventId}";
@@ -49,6 +51,9 @@ public sealed class TimelineActions(ChronicleClient chronicle)
         };
         if (items.TryGetValue(id, out var current))
         {
+            if (Hidden(current, audience))
+                throw new TimelineException(StatusCodes.Status404NotFound, "EVENT_UNKNOWN",
+                    $"The record {chronicleId} has no event {plannedEventId}. Release (or publish) the scenario first if the event is new.");
             if ((string?)current["state"] == "confirmed" && (string?)current["how"] == (string?)assignment["how"])
                 return current;
             await chronicle.Append(chronicleId, ChronicleRecordBuilder.Entry(chronicleId, "asBuilt", assignment, DateTime.UtcNow, null, actor.Author(),
@@ -65,10 +70,10 @@ public sealed class TimelineActions(ChronicleClient chronicle)
     /// One that needs approval is refused: what the app drafted is approved in that app (GHOSTS keeps a drafted workflow
     /// out of n8n until then), and confirming it here would have the app carry out something nobody approved.
     /// </summary>
-    public async Task<JsonObject> Confirm(string chronicleId, string assignmentId, Actor actor, CancellationToken ct)
+    public async Task<JsonObject> Confirm(string chronicleId, string assignmentId, Actor actor, int audience, CancellationToken ct)
     {
         var record = await Record(chronicleId, ct);
-        if (!Items(record).TryGetValue(assignmentId, out var current) || (string?)current["kind"] != "assignment")
+        if (!Items(record).TryGetValue(assignmentId, out var current) || (string?)current["kind"] != "assignment" || Hidden(current, audience))
             throw new TimelineException(StatusCodes.Status404NotFound, "ASSIGNMENT_UNKNOWN", $"The record {chronicleId} has no assignment {assignmentId}.");
         if ((string?)current["state"] == "confirmed" && (string?)current["standing"] is null or "stated")
             return current;
@@ -113,11 +118,11 @@ public sealed class TimelineActions(ChronicleClient chronicle)
     /// Says a person carried an event out by hand: an injectDelivery naming it, to whom it reached (the event's
     /// recipients unless given) and how it went.
     /// </summary>
-    public async Task<JsonObject> CarryOut(string chronicleId, string plannedEventId, string? note, IReadOnlyList<string>? to, Actor actor, DateTime at, CancellationToken ct)
+    public async Task<JsonObject> CarryOut(string chronicleId, string plannedEventId, string? note, IReadOnlyList<string>? to, Actor actor, int audience, DateTime at, CancellationToken ct)
     {
         var record = await Record(chronicleId, ct);
         var items = Items(record);
-        if (!items.TryGetValue(plannedEventId, out var planned) || (string?)planned["kind"] != "plannedEvent")
+        if (!items.TryGetValue(plannedEventId, out var planned) || (string?)planned["kind"] != "plannedEvent" || Hidden(planned, audience))
             throw new TimelineException(StatusCodes.Status404NotFound, "EVENT_UNKNOWN", $"The record {chronicleId} has no event {plannedEventId}.");
         var stem = $"delivery-{plannedEventId}";
         var id = stem;
@@ -156,6 +161,9 @@ public sealed class TimelineActions(ChronicleClient chronicle)
         await chronicle.Append(chronicleId, ChronicleRecordBuilder.Entry(chronicleId, "asRun", milestone, at, null, actor.Author(),
             $"The execution {(type switch { "start" => "started", "pause" => "paused", "resume" => "resumed", _ => "ended" })}."), ct);
     }
+
+    /// <summary>Whether the item is above what the caller's audience sees.</summary>
+    private static bool Hidden(JsonObject item, int audience) => Timeline.Rank((string?)item["visibility"]) > audience;
 
     private async Task<JsonObject> Record(string chronicleId, CancellationToken ct) =>
         await chronicle.Get(chronicleId, ct)

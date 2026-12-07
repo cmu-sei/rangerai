@@ -101,18 +101,21 @@ public static class ExecutionRules
         ExecutionView.From(run, (await db.Scenarios.AsNoTracking().FirstAsync(s => s.Id == run.ScenarioId, ct)), await Connected(db, ct), chronicle, DateTime.UtcNow);
 
     /// <summary>
-    /// The audience the caller reads a timeline as: designers (an Owner, an Editor, an Administrator or a Range Operator)
-    /// see everything, a Deployer what exercise control sees, a Participant what participants see.
+    /// The audience the caller reads a timeline as, the highest their role and membership give: designers (an Owner, an
+    /// Editor or an Administrator) see everything, a Deployer or a Range Operator what exercise control sees, a
+    /// Participant what participants see. Chronicle gives each the same rung.
     /// </summary>
     public static int Audience(HttpContext http) => Audience(Caller.From(http), Access.RoleOn(http));
 
     public static int Audience(Caller caller, MembershipRole? role) =>
-        caller.SeesAll ? 2 : role switch
-        {
-            MembershipRole.Owner or MembershipRole.Editor => 2,
-            MembershipRole.Deployer => 1,
-            _ => 0
-        };
+        Math.Max(
+            caller.Has(AppRoles.Administrator) ? 2 : caller.Has(AppRoles.RangeOperator) ? 1 : 0,
+            role switch
+            {
+                MembershipRole.Owner or MembershipRole.Editor => 2,
+                MembershipRole.Deployer => 1,
+                _ => 0
+            });
 
     /// <summary>An execution made before executions had their own record can't be run on a clock or have events: there is nowhere to say so.</summary>
     public static IResult NoRecord(Run run) =>

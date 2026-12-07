@@ -39,7 +39,8 @@ public static class ExecutionEvents
 /// POST /scenarios/{id}/executions/{executionId}/events — adds an event to the execution, in its record's Intent only
 /// (the scenario stays as released). The body is one event as the timeline answer takes it: a title, and any of phase,
 /// offset, channel, from, to, content, expectedResponse and objectiveIds (the scenario's O1 or the record's obj-o1), plus
-/// an optional visibility (excon when left out). Until the execution ends. 201, with the event as the timeline shows it.
+/// an optional visibility (excon when left out; never above what the caller sees). Until the execution ends. 201, with
+/// the event as the timeline shows it.
 /// </summary>
 public class AddEventEndpoint : IEndpoint
 {
@@ -53,6 +54,9 @@ public class AddEventEndpoint : IEndpoint
                 var visibility = (string?)(body["visibility"] as JsonValue) ?? "excon";
                 if (!ScenarioType.Visibilities.Contains(visibility))
                     return ErrorResults.BadRequest("VISIBILITY_INVALID", $"An event's visibility is one of {string.Join(", ", ScenarioType.Visibilities)}.");
+                var audience = ExecutionRules.Audience(http);
+                if (Timeline.Rank(visibility) > audience)
+                    return ErrorResults.BadRequest("VISIBILITY_INVALID", $"You can't add an event only {visibility}s see: you couldn't see it yourself.");
                 var given = (JsonObject)body.DeepClone();
                 given.Remove("visibility");
                 if (TimelineEvents.Validate("event", new JsonArray(given), null, "added-", out var events) is { } invalid)
@@ -61,7 +65,7 @@ public class AddEventEndpoint : IEndpoint
                 if (body["id"] is null)
                     e = e with { Id = "" };
                 var item = await actions.AddEvent(chronicleId!, e, visibility, ExecutionEvents.ActorOf(http), ct);
-                var view = Timeline.ForExecution(new JsonObject { ["intent"] = new JsonArray(item.DeepClone()) }, 2, TimeSpan.Zero, false, DateTime.UtcNow)
+                var view = Timeline.ForExecution(new JsonObject { ["intent"] = new JsonArray(item.DeepClone()) }, audience, TimeSpan.Zero, false, DateTime.UtcNow)
                     .Phases.Single().Events.Single() with { AddedDuringExecution = true };
                 return Results.Json(view, statusCode: StatusCodes.Status201Created);
             })
@@ -83,7 +87,7 @@ public class CarryOutEndpoint : IEndpoint
                 if (refusal is not null)
                     return refusal;
                 var to = body?.To?.Where(t => !string.IsNullOrWhiteSpace(t)).Select(t => t.Trim()).ToList();
-                var item = await actions.CarryOut(chronicleId!, plannedEventId, body?.Note, to, ExecutionEvents.ActorOf(http), DateTime.UtcNow, ct);
+                var item = await actions.CarryOut(chronicleId!, plannedEventId, body?.Note, to, ExecutionEvents.ActorOf(http), ExecutionRules.Audience(http), DateTime.UtcNow, ct);
                 return Results.Json(item, statusCode: StatusCodes.Status201Created);
             })
             .Requires(Need.DeployScenario).ChangesExecution().WithTags(tag);
@@ -102,7 +106,7 @@ public class GiveToExconEndpoint : IEndpoint
                 var (_, chronicleId, refusal) = await ExecutionEvents.Open(db, id, executionId, false, ct);
                 if (refusal is not null)
                     return refusal;
-                return Results.Ok(await actions.GiveToExcon(chronicleId!, plannedEventId, body?.How, ExecutionEvents.ActorOf(http), ct));
+                return Results.Ok(await actions.GiveToExcon(chronicleId!, plannedEventId, body?.How, ExecutionEvents.ActorOf(http), ExecutionRules.Audience(http), ct));
             })
             .Requires(Need.DeployScenario).ChangesExecution().WithTags(tag);
 }
@@ -120,7 +124,7 @@ public class ConfirmAssignmentEndpoint : IEndpoint
                 var (_, chronicleId, refusal) = await ExecutionEvents.Open(db, id, executionId, false, ct);
                 if (refusal is not null)
                     return refusal;
-                return Results.Ok(await actions.Confirm(chronicleId!, assignmentId, ExecutionEvents.ActorOf(http), ct));
+                return Results.Ok(await actions.Confirm(chronicleId!, assignmentId, ExecutionEvents.ActorOf(http), ExecutionRules.Audience(http), ct));
             })
             .Requires(Need.DeployScenario).ChangesExecution().WithTags(tag);
 }
