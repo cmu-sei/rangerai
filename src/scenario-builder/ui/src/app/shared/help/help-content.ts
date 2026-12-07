@@ -1,7 +1,7 @@
 // Every word of Mission Control's help: what each page is for, how it works, the glossary, the tour and the
 // welcome. Static on purpose: help works with no model and no network.
 
-export type PageId = 'scenarios' | 'context' | 'questions' | 'timeline' | 'summary' | 'log' | 'topology' | 'grayspace' | 'updraft' | 'finish' | 'executions' | 'admin';
+export type PageId = 'scenarios' | 'context' | 'questions' | 'timeline' | 'summary' | 'log' | 'topology' | 'grayspace' | 'updraft' | 'finish' | 'executions' | 'execution' | 'admin';
 
 export interface PageHelp {
   name: string;
@@ -136,7 +136,7 @@ export const PAGES: Record<PageId, PageHelp> = {
       'An admin connects GraySpace using its deployment URL and API token.',
       'Select Deploy everything to use the current settings, or review the settings individually.',
       'For a manual deployment, validate and save the enclave, review the plan, then create an instance.',
-      'Each execution gets its own GraySpace deployment, listed under Executions. Tearing its network down removes everything in it.'
+      'Each execution gets its own GraySpace deployment. Its page follows the network as it is built, and tears it down when the execution is over.'
     ],
     done: 'An instance is running and its job has finished.',
     notes: ['Settings based on your answers list those answers under From Your Answers.'],
@@ -166,8 +166,21 @@ export const PAGES: Record<PageId, PageHelp> = {
     lead: 'The executions of this scenario, newest first.',
     steps: [
       'Select Execute in the scenario’s head to create one. The scenario must be ready to execute.',
-      'Open an execution to follow its clock and its events.'
+      'Open an execution to follow its clock and its events. Review one that has finished.'
     ]
+  },
+  execution: {
+    name: 'Execution',
+    lead: 'One execution of the scenario, as it happens.',
+    steps: [
+      'When its network is live (or it needs none), select Start. The clock runs, and the apps carry out their events on it.',
+      'The timeline shows each event’s result. The red line is now: events above it are due, events below are coming up.',
+      'Choose an event to see what happened. Select Do it now to record an event a person carried out by hand.',
+      'Select Add event to add one to this execution only. The scenario stays as it was released.',
+      'Ask the assistant what has happened, or for an event to fill a gap. It proposes; you add it or dismiss it.',
+      'Pause stops the clock, and End finishes the execution. Tear its network down once it has ended.'
+    ],
+    done: 'The execution has ended. Its record in Chronicle keeps what happened, for the review.'
   },
   admin: {
     name: 'Admin',

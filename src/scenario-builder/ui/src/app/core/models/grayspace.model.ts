@@ -291,41 +291,5 @@ export interface FollowView {
   log?: string;
 }
 
-/** Where a run is: making its deployment, preparing and deploying it, live, then torn down and removed. */
+/** Where an execution's network is: making its deployment, preparing and deploying it, live, then torn down and removed. */
 export type RunState = 'creating' | 'preparing' | 'deploying' | 'live' | 'tearingDown' | 'removing' | 'removed';
-
-/** GET /api/scenarios/{id}/runs: one run of the scenario, in a GraySpace deployment of its own. */
-export interface RunView {
-  id: number;
-  name: string;
-  /** The run's GraySpace deployment ID; empty until the run has picked one. */
-  deployment: string;
-  /** The deployment's base URL, what GHOSTS and others take as their GraySpace address. */
-  url?: string;
-  enclave: string;
-  enclaveVersion?: string;
-  prefix: string;
-  coreVersion: string;
-  coreScope: string;
-  state: RunState;
-  jobId?: string;
-  /** Why the run hasn't moved on: something it tries again, or, when halted, a failure it waits on. */
-  problem?: string;
-  halted: boolean;
-  startedBy: string;
-  started: string;
-  updated: string;
-  teardownBy?: string;
-  teardownRequested?: string;
-  ended?: string;
-}
-
-/** GET /api/scenarios/{id}/runs/{runId}: the run, and what its deployment says now. */
-export interface RunDetail {
-  run: RunView;
-  job?: GsJob;
-  log?: string;
-  instance?: GsInstance;
-  /** Why the deployment couldn't be asked just now. */
-  unavailable?: string;
-}

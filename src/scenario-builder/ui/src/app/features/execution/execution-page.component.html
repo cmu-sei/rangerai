@@ -1,0 +1,68 @@
+<app-top-bar [crumb]="execution() ? execution()!.scenarioName + ' / ' + execution()!.name : null" />
+<div class="scroll">
+  <div class="sheet">
+    @if (error(); as e) { <p class="error" role="alert">{{ e }}</p> }
+    @if (execution(); as e) {
+      <header class="page-head">
+        <div class="text">
+          <span class="sb-label">Execution · of <a [routerLink]="['/scenarios', e.scenarioId, 'timeline']">{{ e.scenarioName }}</a>@if (e.scenarioVersion) {, version {{ e.scenarioVersion }}}</span>
+          <h1>{{ e.name }}</h1>
+          <p class="sub">
+            @switch (e.status) {
+              @case ('ended') { This execution has ended. What happened stays in its record for the review. }
+              @case ('removed') { This execution’s network was torn down before it ended. }
+              @default { This is one run of the scenario. Events happen on the clock. You can pause, add an event, or do an event by hand. }
+            }
+          </p>
+        </div>
+        <div class="end">
+          <a class="sb-button" [routerLink]="['/scenarios', e.scenarioId, 'executions']">All its executions</a>
+          <a class="sb-button" [routerLink]="['/scenarios', e.scenarioId, 'timeline']">Open the scenario</a>
+          @if (e.chronicleUrl) { <a class="sb-button" [href]="e.chronicleUrl" target="_blank" rel="noopener">Its record in Chronicle</a> }
+        </div>
+      </header>
+
+      <app-execution-strip [execution]="e" [timeline]="timeline()" [elapsed]="elapsed()" [canControl]="canControl()" [busy]="busy()"
+        (move)="move($event)" (addEvent)="addEvent()" />
+
+      @if (detail(); as d) {
+        <app-execution-network [detail]="d" [canControl]="canControl()" [busy]="busy()" (retry)="retry()" (teardown)="teardown()" />
+      }
+
+      @if (!e.chronicleId) {
+        <p class="note" role="status">This execution was made before executions had their own record in Chronicle, so it has no timeline here.</p>
+      }
+
+      <div class="live">
+        <section aria-label="Live timeline">
+          @if (timeline(); as t) {
+            @if (t.unavailable && e.chronicleId) { <p class="note warn" role="status">{{ t.unavailable }}</p> }
+            <app-execution-timeline [timeline]="t" [elapsed]="elapsed()" [selected]="open()" (choose)="choose($event)" />
+          } @else {
+            <p class="note" role="status">Reading the timeline…</p>
+          }
+        </section>
+        <aside class="side">
+          <app-execution-feed [feed]="timeline()?.feed ?? []" />
+          @if (e.chronicleId) {
+            <app-execution-assistant [scenarioId]="scenarioId()" [executionId]="executionId()" [canControl]="canControl()" [ended]="ended()"
+              (added)="proposalAdded($event)" (edit)="editProposal($event)" />
+          }
+        </aside>
+      </div>
+
+      @if (selected(); as s) {
+        <app-execution-drawer [event]="s" [clock]="e.clock.state" [canControl]="canControl()" [busy]="busy()" [objectives]="objectives()"
+          (closed)="open.set(null)" (carriedOut)="carryOut($event)" (giveToExcon)="giveToExcon($event)"
+          (confirmAssignment)="confirmAssignment($event.event, $event.assignment)" />
+      }
+      @if (adding()) {
+        <app-event-drawer [event]="null" [editing]="true" [structured]="true" [canChange]="true" [busy]="busy()" [phases]="phaseNames()"
+          [channels]="channels()" [objectives]="objectives()" [initial]="initial()" addLabel="Add to the execution"
+          (closed)="adding.set(null)" (cancelEdit)="adding.set(null)" (saved)="saveEvent($event)" />
+      }
+    } @else if (!error()) {
+      <p class="note" role="status">Reading the execution…</p>
+    }
+  </div>
+</div>

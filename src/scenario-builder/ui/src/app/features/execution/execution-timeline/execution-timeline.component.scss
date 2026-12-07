@@ -1,0 +1,35 @@
+:host {
+  display: block;
+  container-type: inline-size;
+}
+
+tr.event.done .ev-title {
+  color: var(--sb-body);
+}
+
+tr.now td {
+  padding: 4px 12px;
+  border-top: 2px solid var(--sb-error);
+  border-bottom: 1px solid var(--sb-error-line);
+  background: var(--sb-error-soft);
+  font-size: var(--sb-small);
+  color: var(--sb-error);
+
+  b {
+    margin-right: 10px;
+    font: 500 11px / 1 var(--sb-mono);
+    letter-spacing: 0.1em;
+  }
+}
+
+td.result {
+  white-space: nowrap;
+
+  small {
+    display: block;
+    margin-top: 3px;
+    font-size: var(--sb-small);
+    color: var(--sb-muted);
+    white-space: normal;
+  }
+}

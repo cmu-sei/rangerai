@@ -84,12 +84,7 @@ async function render(
     baseAction: vi.fn(() => of({ job: { id: 'job-b1' } })),
     destroyBase: vi.fn(() => of([])),
     followBase: vi.fn((): Observable<BaseJobView> => of({})),
-    baseJobAction: vi.fn(() => of({})),
-    getRuns: vi.fn(() => of([])),
-    getRun: vi.fn(),
-    startRun: vi.fn(),
-    teardownRun: vi.fn(),
-    retryRun: vi.fn()
+    baseJobAction: vi.fn(() => of({}))
   };
   TestBed.configureTestingModule({
     providers: [
@@ -153,6 +148,15 @@ describe('GraySpacePageComponent', () => {
     expect(sites.textContent).toContain('IT Network: Corporate services');
     expect(sites.textContent).toContain('No answer yet');
     expect(section(root, 'Connection').querySelector('.answers')).toBeNull();
+  });
+
+  it('sends executions to the scenario’s Executions page, the one place they are managed', async () => {
+    const { root } = await render();
+
+    const executions = section(root, 'Executions');
+    expect(executions.querySelector('[data-testid="executions-moved"]')?.textContent).toContain('its own GraySpace deployment');
+    expect(executions.querySelector('[data-testid="executions-link"]')?.getAttribute('href')).toBe('/scenarios/7/executions');
+    expect(executions.querySelector('[data-testid="run-start"]')).toBeNull();
   });
 
   it('shows what the connected GraySpace offers, and why a part is missing', async () => {

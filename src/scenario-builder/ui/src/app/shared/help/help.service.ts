@@ -38,6 +38,9 @@ export function pageOf(url: string): PageId {
   if (rest.startsWith('topology/updraft')) {
     return 'updraft';
   }
+  if (/^executions\/[^/]+/.test(rest)) {
+    return 'execution';
+  }
   const first = rest.split('/')[0];
   return first === 'json' ? 'finish' : SCENARIO_PAGES.find(p => p === first) ?? 'questions';
 }

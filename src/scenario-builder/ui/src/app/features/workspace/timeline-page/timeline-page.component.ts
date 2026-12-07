@@ -36,7 +36,7 @@ interface PhaseRow {
   imports: [MatSnackBarModule, EventDrawerComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './timeline-page.component.html',
-  styleUrls: ['./timeline-page.component.scss']
+  styleUrls: ['../../../shared/execution/timeline-table.scss', './timeline-page.component.scss']
 })
 export class TimelinePageComponent {
   protected readonly store = inject(WorkspaceStore);

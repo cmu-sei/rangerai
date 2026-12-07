@@ -26,6 +26,7 @@ describe('pageOf', () => {
     expect(pageOf('/scenarios/3/json')).toBe('finish');
     expect(pageOf('/scenarios/3/timeline')).toBe('timeline');
     expect(pageOf('/scenarios/3/executions')).toBe('executions');
+    expect(pageOf('/scenarios/3/executions/5')).toBe('execution');
     expect(pageOf('/admin/scenario-types')).toBe('admin');
   });
 });

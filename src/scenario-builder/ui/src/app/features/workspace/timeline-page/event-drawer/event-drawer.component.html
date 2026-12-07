@@ -102,7 +102,7 @@
         }
         <span class="gap"></span>
         <button class="sb-button ghost" type="button" (click)="cancelEdit.emit()">Cancel</button>
-        <button class="sb-button primary" type="submit" form="event-form" [disabled]="busy() || !draft().title.trim()">{{ event() ? 'Save' : 'Add event' }}</button>
+        <button class="sb-button primary" type="submit" form="event-form" [disabled]="busy() || !draft().title.trim()">{{ event() ? 'Save' : addLabel() }}</button>
       } @else {
         <span class="gap"></span>
         <button class="sb-button ghost" type="button" (click)="closed.emit()">Close</button>

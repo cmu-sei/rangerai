@@ -1,13 +1,7 @@
 import { TestBed } from '@angular/core/testing';
 import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
-import { ExecutionView } from '../models/execution.model';
 import { BuilderApiService } from './builder-api.service';
-
-const execution = (id: number, network: ExecutionView['network']): ExecutionView => ({
-  id, scenarioId: 7, scenarioSlug: 'harbor', scenarioName: 'Harbor', name: `Harbor execution ${id}`, status: 'deploying',
-  clock: { state: 'notStarted', elapsedSeconds: 0, pauses: 0 }, network, createdBy: 'lee', created: '2026-12-07T09:00:00Z', updated: '2026-12-07T09:05:00Z'
-});
 
 function setup() {
   TestBed.configureTestingModule({ providers: [provideHttpClient(), provideHttpClientTesting()] });
@@ -44,35 +38,34 @@ describe('BuilderApiService', () => {
     backend.verify();
   });
 
-  it('lists the executions with a network as the GraySpace page reads them', () => {
+  it('reads an execution and its timeline, and tears down and retries its network', () => {
     const { api, backend } = setup();
-    let runs: unknown;
 
-    api.getRuns(7).subscribe(r => (runs = r));
-    backend.expectOne('/api/scenarios/7/executions').flush([
-      execution(2, {
-        deployment: 'r7kq', url: 'http://gs.test/deployments/r7kq', enclave: 'harbor', prefix: 'harb', coreVersion: '2026.10', coreScope: 'tier1',
-        state: 'deploying', halted: false
-      }),
-      execution(1, null)
-    ]);
-
-    expect(runs).toEqual([{
-      id: 2, name: 'Harbor execution 2', deployment: 'r7kq', url: 'http://gs.test/deployments/r7kq', enclave: 'harbor', enclaveVersion: undefined,
-      prefix: 'harb', coreVersion: '2026.10', coreScope: 'tier1', state: 'deploying', jobId: undefined, problem: undefined, halted: false,
-      startedBy: 'lee', started: '2026-12-07T09:00:00Z', updated: '2026-12-07T09:05:00Z', teardownBy: undefined, teardownRequested: undefined, ended: undefined
-    }]);
+    api.getExecution(7, 2).subscribe();
+    backend.expectOne('/api/scenarios/7/executions/2');
+    api.getExecutionTimeline(7, 2).subscribe();
+    backend.expectOne('/api/scenarios/7/executions/2/timeline');
+    api.teardownExecution(7, 2).subscribe();
+    backend.expectOne(r => r.method === 'DELETE' && r.url === '/api/scenarios/7/executions/2');
+    api.retryExecution(7, 2).subscribe();
+    backend.expectOne(r => r.method === 'POST' && r.url === '/api/scenarios/7/executions/2/retry');
+    backend.verify();
   });
 
-  it('tears down and retries an execution’s network on the executions routes', () => {
+  it('adds an event to an execution, carries one out by hand, and says who carries one out, in the execution’s record', () => {
     const { api, backend } = setup();
 
-    api.teardownRun(7, 2).subscribe();
-    backend.expectOne(r => r.method === 'DELETE' && r.url === '/api/scenarios/7/executions/2');
-    api.retryRun(7, 2).subscribe();
-    backend.expectOne(r => r.method === 'POST' && r.url === '/api/scenarios/7/executions/2/retry');
-    api.getRun(7, 2).subscribe();
-    backend.expectOne('/api/scenarios/7/executions/2');
+    api.addExecutionEvent(7, 2, { title: 'Reporter calls', offset: '01:30', visibility: 'excon' }).subscribe();
+    expect(backend.expectOne(r => r.method === 'POST' && r.url === '/api/scenarios/7/executions/2/events').request.body)
+      .toEqual({ title: 'Reporter calls', offset: '01:30', visibility: 'excon' });
+    api.carryOut(7, 2, 'pe-e2', '  Told the security team.  ').subscribe();
+    expect(backend.expectOne('/api/scenarios/7/executions/2/events/pe-e2/carried-out').request.body).toEqual({ note: 'Told the security team.' });
+    api.carryOut(7, 2, 'pe-e3').subscribe();
+    expect(backend.expectOne('/api/scenarios/7/executions/2/events/pe-e3/carried-out').request.body).toEqual({});
+    api.giveToExconInExecution(7, 2, 'pe-e4').subscribe();
+    expect(backend.expectOne('/api/scenarios/7/executions/2/events/pe-e4/excon').request.body).toEqual({});
+    api.confirmAssignmentInExecution(7, 2, 'as-ghosts-pe-e3').subscribe();
+    backend.expectOne(r => r.method === 'POST' && r.url === '/api/scenarios/7/executions/2/assignments/as-ghosts-pe-e3/confirm');
     backend.verify();
   });
 });

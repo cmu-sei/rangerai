@@ -14,7 +14,6 @@ import { MeService } from '../../../core/services/me.service';
 import { labelFor } from '../../../shared/labels/question-label';
 import { WorkspaceStore } from '../workspace.store';
 import { EnclaveDiagramComponent } from './enclave-diagram/enclave-diagram.component';
-import { RunsPanelComponent } from './runs-panel/runs-panel.component';
 import { OVERVIEW } from '../topology-page/topology-page.component';
 
 /** One GraySpace decision: what it settles, the Terrain API routes behind it, and the network answers that feed it. */
@@ -44,7 +43,7 @@ const DOCKER_INTERNAL_HOSTS = new Set(['172.17.0.1', 'host.docker.internal', 'ga
 @Component({
   selector: 'app-grayspace-page',
   standalone: true,
-  imports: [RouterLink, DatePipe, JsonPipe, NgTemplateOutlet, EnclaveDiagramComponent, RunsPanelComponent],
+  imports: [RouterLink, DatePipe, JsonPipe, NgTemplateOutlet, EnclaveDiagramComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './grayspace-page.component.html',
   styleUrls: ['./grayspace-page.component.scss']
@@ -84,7 +83,7 @@ export class GraySpacePageComponent {
         'POST /jobs/{id}/cancel', 'POST /jobs/{id}/retry', 'DELETE /instances/{id}'], answers: []
     },
     {
-      id: 'runs', title: 'Executions', decides: 'Each execution of the scenario gets a GraySpace deployment of its own, with its own core. Remove it all when the execution is over.',
+      id: 'runs', title: 'Executions', decides: 'Each execution of the scenario gets a GraySpace deployment of its own, with its own core. Its page follows it, and removes it all when the execution is over.',
       api: ['POST /deployments', 'PUT /draft', 'POST /deploy', 'DELETE /base?destroy_instances=true', 'DELETE /deployments/{id}'], answers: []
     }
   ];

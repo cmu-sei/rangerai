@@ -47,6 +47,10 @@ export class EventDrawerComponent {
   readonly phases = input<string[]>([]);
   readonly channels = input<string[]>([]);
   readonly objectives = input<{ id: string; text: string }[]>([]);
+  /** A new event's fields to start from, such as one the assistant proposed. */
+  readonly initial = input<TimelineEvent | null>(null);
+  /** What adding a new event is called: "Add event", or "Add to the execution" on an execution's page. */
+  readonly addLabel = input('Add event');
 
   readonly closed = output<void>();
   readonly edit = output<void>();
@@ -74,10 +78,10 @@ export class EventDrawerComponent {
     // The editor starts from the event as it stands, each time it opens.
     effect(() => {
       if (this.editing()) {
-        const e = untracked(() => this.event());
+        const e = untracked(() => this.event() ?? this.initial());
         this.draft.set(e ? {
           title: e.title, phase: e.phase ?? '', offset: offsetText(e.offset), channel: e.channel ?? '', from: e.from ?? '',
-          to: e.to.join(', '), content: e.content ?? '', expectedResponse: e.expectedResponse ?? '', objectiveIds: [...e.objectiveIds]
+          to: (e.to ?? []).join(', '), content: e.content ?? '', expectedResponse: e.expectedResponse ?? '', objectiveIds: [...(e.objectiveIds ?? [])]
         } : { ...EMPTY });
         untracked(() => this.focusSoon());
       }

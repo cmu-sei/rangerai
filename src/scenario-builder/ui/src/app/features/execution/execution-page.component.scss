@@ -1,0 +1,98 @@
+:host {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+}
+
+.scroll {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+}
+
+// Wide, as every page but the home page is.
+.sheet {
+  max-width: 1400px;
+  margin: 24px auto 40px;
+  padding: 0 24px;
+}
+
+.page-head {
+  display: flex;
+  align-items: flex-end;
+  gap: 24px;
+  margin-bottom: 14px;
+
+  .text {
+    min-width: 0;
+    max-width: 640px;
+  }
+
+  .sb-label {
+    display: block;
+    margin-bottom: 8px;
+
+    a {
+      color: inherit;
+    }
+  }
+
+  h1 {
+    font-size: 22px;
+  }
+
+  .sub {
+    margin: 4px 0 0;
+    color: var(--sb-body);
+  }
+
+  .end {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    margin-left: auto;
+  }
+
+  .sb-button {
+    display: inline-flex;
+    align-items: center;
+    text-decoration: none;
+  }
+}
+
+.live {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 340px;
+  gap: 20px;
+  align-items: start;
+}
+
+.error {
+  color: var(--sb-error);
+}
+
+.note {
+  margin: 0 0 10px;
+  font-size: var(--sb-small);
+  color: var(--sb-muted);
+
+  &.warn {
+    color: var(--sb-attention);
+  }
+}
+
+@media (max-width: 1100px) {
+  .live {
+    grid-template-columns: 1fr;
+  }
+
+  .page-head {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 12px;
+
+    .end {
+      margin-left: 0;
+    }
+  }
+}

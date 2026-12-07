@@ -169,3 +169,61 @@ export interface AssignmentItem {
   state: AssignmentState;
   visibility?: string;
 }
+
+/** One thing reported in an execution's record: a milestone, a result, an observation. */
+export interface FeedItem {
+  sequence: number;
+  at?: string;
+  /** The As Run kind: milestone, injectDelivery, influenceActivity, cyberActivity, observation… */
+  kind: string;
+  op: string;
+  itemId: string;
+  plannedEventId?: string;
+  eventTitle?: string;
+  text?: string;
+  /** The app that wrote it: scenario-builder (Mission Control), ghosts, grayspace… */
+  app?: string;
+  /** The person, when a person did it. */
+  actor?: string;
+  via?: string;
+  visibility: string;
+}
+
+/** GET /api/scenarios/{id}/executions/{executionId}/timeline */
+export interface ExecutionTimeline {
+  executionId: number;
+  chronicleId?: string;
+  clock: ClockView;
+  /** Why the record couldn't be read: Chronicle didn't answer, or the execution is from before records. */
+  unavailable?: string;
+  phases: PhaseView[];
+  next?: TimelineEventView;
+  counts: TimelineCounts;
+  /** The record's As Run, newest first, at most 200. */
+  feed: FeedItem[];
+}
+
+/** POST .../executions/{executionId}/events: an event added during the execution, and who may see it. */
+export interface AddedEvent {
+  title: string;
+  phase?: string;
+  offset?: string;
+  channel?: string;
+  from?: string;
+  to?: string[];
+  content?: string;
+  expectedResponse?: string;
+  objectiveIds?: string[];
+  visibility?: 'participant' | 'excon' | 'designer';
+}
+
+/** POST .../events/{plannedEventId}/carried-out: what Chronicle now holds of an event a person carried out by hand. */
+export interface DeliveryItem {
+  kind: 'injectDelivery';
+  id: string;
+  at: string;
+  plannedEventId: string;
+  to?: string[];
+  note?: string;
+  visibility: string;
+}

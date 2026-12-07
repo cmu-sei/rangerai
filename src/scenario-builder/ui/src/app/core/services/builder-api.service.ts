@@ -1,15 +1,15 @@
 import { Injectable, inject } from '@angular/core';
 import { HttpClient, HttpErrorResponse } from '@angular/common/http';
-import { Observable, map } from 'rxjs';
+import { Observable } from 'rxjs';
 import {
   AnsweredView, AnswerValue, DocumentView, Member, MembershipRole, ScenarioType, ScenarioTypeSummary, ScenarioTypeUpdatePlan, LogEntry, PluginView, Progress, ProposalView, ScenarioSummary, SourceView
 } from '../models/builder.model';
 import {
-  BaseJobView, EnclaveAnswer, EnclaveView, FollowView, GraySpaceOffers, GraySpaceStatus, GsPreflight, GsPutEnclaveResult, GsValidateResult,
-  EnclaveSpec, RunDetail, RunView
+  BaseJobView, EnclaveAnswer, EnclaveView, FollowView, GraySpaceOffers, GraySpaceStatus, GsInstance, GsJob, GsPreflight, GsPutEnclaveResult, GsValidateResult,
+  EnclaveSpec
 } from '../models/grayspace.model';
 import {
-  AssignmentItem, ExecutionView, ScenarioReleased, ScenarioTimeline
+  AddedEvent, AssignmentItem, DeliveryItem, ExecutionTimeline, ExecutionView, ScenarioReleased, ScenarioTimeline, TimelineEventView
 } from '../models/execution.model';
 import { apiUrl } from './address';
 
@@ -326,64 +326,52 @@ export class BuilderApiService {
     return this.http.post<ExecutionView>(`${this.base}/scenarios/${id}/executions/${executionId}/${move}`, note ? { note } : {});
   }
 
-  /** The scenario's executions that have a network, as the GraySpace page lists them; removed ones stay as their record. */
-  getRuns(id: number): Observable<RunView[]> {
-    return this.getExecutions(id).pipe(map(all => all.filter(e => e.network).map(asRun)));
+  /** The execution's timeline from its record: each event, whether it happened and its results, the next, counts, and the feed. */
+  getExecutionTimeline(id: number, executionId: number): Observable<ExecutionTimeline> {
+    return this.http.get<ExecutionTimeline>(`${this.base}/scenarios/${id}/executions/${executionId}/timeline`);
   }
 
-  getRun(id: number, runId: number): Observable<RunDetail> {
-    return this.getExecution(id, runId).pipe(map(d => ({ run: asRun(d.execution), job: d.job, log: d.log, instance: d.instance, unavailable: d.unavailable })));
+  /** Adds an event to this execution only, in its record; the scenario stays as released. */
+  addExecutionEvent(id: number, executionId: number, event: AddedEvent): Observable<TimelineEventView> {
+    return this.http.post<TimelineEventView>(`${this.base}/scenarios/${id}/executions/${executionId}/events`, event);
   }
 
-  /** Starts an execution from the GraySpace page: the same as Execute, which builds its network in a deployment of its own. */
-  startRun(id: number, name: string, coreVersion: string, coreScope: string): Observable<RunView> {
-    return this.createExecution(id, name, coreVersion, coreScope).pipe(map(asRun));
+  /** A person carried the event out by hand: its delivery goes into the execution's record. */
+  carryOut(id: number, executionId: number, plannedEventId: string, note?: string, to?: string[]): Observable<DeliveryItem> {
+    const body: { note?: string; to?: string[] } = {};
+    if (note?.trim()) body.note = note.trim();
+    if (to?.length) body.to = to;
+    return this.http.post<DeliveryItem>(`${this.base}/scenarios/${id}/executions/${executionId}/events/${encodeURIComponent(plannedEventId)}/carried-out`, body);
+  }
+
+  /** Gives an event to exercise control in this execution's record only. */
+  giveToExconInExecution(id: number, executionId: number, plannedEventId: string, how?: string): Observable<AssignmentItem> {
+    return this.http.post<AssignmentItem>(`${this.base}/scenarios/${id}/executions/${executionId}/events/${encodeURIComponent(plannedEventId)}/excon`, how ? { how } : {});
+  }
+
+  /** Confirms an app's assignment in this execution's record. */
+  confirmAssignmentInExecution(id: number, executionId: number, assignmentId: string): Observable<AssignmentItem> {
+    return this.http.post<AssignmentItem>(`${this.base}/scenarios/${id}/executions/${executionId}/assignments/${encodeURIComponent(assignmentId)}/confirm`, null);
   }
 
   /** Tears the execution's network down: its instance and core are destroyed, then its deployment removed. */
-  teardownRun(id: number, runId: number): Observable<RunView> {
-    return this.http.delete<ExecutionView>(`${this.base}/scenarios/${id}/executions/${runId}`).pipe(map(asRun));
+  teardownExecution(id: number, executionId: number): Observable<ExecutionView> {
+    return this.http.delete<ExecutionView>(`${this.base}/scenarios/${id}/executions/${executionId}`);
   }
 
   /** A network halted on a failed rollout or destroy carries on from there. */
-  retryRun(id: number, runId: number): Observable<RunView> {
-    return this.http.post<ExecutionView>(`${this.base}/scenarios/${id}/executions/${runId}/retry`, null).pipe(map(asRun));
+  retryExecution(id: number, executionId: number): Observable<ExecutionView> {
+    return this.http.post<ExecutionView>(`${this.base}/scenarios/${id}/executions/${executionId}/retry`, null);
   }
 }
 
 /** GET /api/scenarios/{id}/executions/{executionId}: the execution, and what its deployment says now. */
 export interface ExecutionDetail {
   execution: ExecutionView;
-  job?: RunDetail['job'];
+  job?: GsJob;
   log?: string;
-  instance?: RunDetail['instance'];
+  instance?: GsInstance;
   unavailable?: string;
-}
-
-/** An execution's network in the shape the GraySpace page's list has always read. */
-export function asRun(e: ExecutionView): RunView {
-  const n = e.network;
-  return {
-    id: e.id,
-    name: e.name,
-    deployment: n?.deployment ?? '',
-    url: n?.url,
-    enclave: n?.enclave ?? '',
-    enclaveVersion: n?.enclaveVersion,
-    prefix: n?.prefix ?? '',
-    coreVersion: n?.coreVersion ?? '',
-    coreScope: n?.coreScope ?? '',
-    state: n?.state ?? 'removed',
-    jobId: n?.jobId,
-    problem: n?.problem,
-    halted: n?.halted ?? false,
-    startedBy: e.createdBy,
-    started: e.created,
-    updated: e.updated,
-    teardownBy: n?.teardownBy,
-    teardownRequested: n?.teardownRequested,
-    ended: n?.removed
-  };
 }
 
 /** The API's own message for a refusal, or a plain one when there is none. */
