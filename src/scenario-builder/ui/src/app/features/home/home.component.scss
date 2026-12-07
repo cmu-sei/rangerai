@@ -1,0 +1,331 @@
+:host {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+}
+
+.scroll {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+}
+
+// The home page is a centred sheet; every other page is wide.
+.sheet {
+  max-width: 1000px;
+  margin: 32px auto;
+  padding: 0 24px;
+}
+
+.head {
+  margin-bottom: 16px;
+
+  h1 {
+    font-size: 22px;
+  }
+
+  .sub {
+    margin: 4px 0 0;
+    color: var(--sb-muted);
+  }
+}
+
+section {
+  margin-bottom: 28px;
+
+  > .sb-label {
+    display: block;
+    margin-bottom: 8px;
+  }
+}
+
+.error {
+  margin: 0 0 12px;
+  color: var(--sb-error);
+}
+
+.sb-button {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  text-decoration: none;
+  white-space: nowrap;
+
+  svg {
+    width: 14px;
+    height: 14px;
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 1.5;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+  }
+}
+
+// ---- Running now ----
+
+.run {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 16px 24px;
+  margin-bottom: 12px;
+  padding: 16px;
+  border: 1px solid var(--sb-line);
+  border-radius: var(--sb-radius);
+  background: var(--sb-surface);
+}
+
+.run-title {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+
+  > a {
+    font-size: var(--sb-title);
+    font-weight: 600;
+    color: var(--sb-ink);
+    text-decoration: none;
+
+    &:hover {
+      color: var(--sb-person);
+    }
+  }
+
+  .kind {
+    font-size: var(--sb-small);
+    color: var(--sb-muted);
+
+    a {
+      font-weight: 500;
+      color: var(--sb-body);
+    }
+  }
+}
+
+.run-actions {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+}
+
+.facts {
+  grid-column: 1 / -1;
+  display: grid;
+  grid-template-columns: auto 1.4fr 1.6fr;
+  gap: 24px;
+  padding-top: 14px;
+  border-top: 1px solid var(--sb-line);
+
+  p {
+    margin: 0;
+  }
+
+  .sb-label {
+    display: block;
+    margin-bottom: 7px;
+  }
+
+  strong {
+    font-weight: 500;
+  }
+
+  .next {
+    font-weight: 500;
+  }
+}
+
+.clock {
+  font: 500 22px / 1 var(--sb-mono);
+  letter-spacing: -0.02em;
+}
+
+.note {
+  margin-top: 5px !important;
+  font-size: var(--sb-small);
+  color: var(--sb-muted);
+}
+
+.progress {
+  height: 6px;
+  margin: 4px 0 7px;
+  border-radius: 3px;
+  background: var(--sb-line);
+  overflow: hidden;
+
+  i {
+    display: block;
+    height: 100%;
+    border-radius: 3px;
+    background: var(--sb-pass);
+  }
+}
+
+.owners {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 14px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-size: var(--sb-small);
+  color: var(--sb-body);
+
+  li {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+  }
+}
+
+// ---- The lists ----
+
+.tools {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-bottom: 8px;
+
+  .search {
+    max-width: 260px;
+  }
+
+  .end {
+    margin-left: auto;
+  }
+
+  .hint {
+    font-size: var(--sb-small);
+    color: var(--sb-muted);
+  }
+}
+
+.archived-toggle {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--sb-muted);
+  font-size: var(--sb-small);
+  white-space: nowrap;
+}
+
+.grid {
+  border: 1px solid var(--sb-line);
+  border-radius: var(--sb-radius);
+  background: var(--sb-surface);
+  overflow: hidden;
+}
+
+table {
+  width: 100%;
+  border-collapse: collapse;
+}
+
+th {
+  padding: 8px 16px;
+  border-bottom: 1px solid var(--sb-line);
+  background: var(--sb-canvas);
+  font-size: var(--sb-small);
+  font-weight: 500;
+  color: var(--sb-muted);
+  text-align: left;
+}
+
+td {
+  padding: 10px 16px;
+  border-bottom: 1px solid var(--sb-line);
+  vertical-align: middle;
+}
+
+tbody tr:last-child td {
+  border-bottom: 0;
+}
+
+tbody tr:hover {
+  background: var(--sb-person-soft);
+
+  .title {
+    color: var(--sb-person);
+  }
+}
+
+tr.archived .title {
+  color: var(--sb-muted);
+}
+
+.title {
+  font-weight: 500;
+  color: var(--sb-ink);
+  text-decoration: none;
+}
+
+.role {
+  margin-left: 8px;
+}
+
+.where {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 2px;
+  font-size: var(--sb-small);
+  color: var(--sb-muted);
+}
+
+.meta {
+  font-size: var(--sb-small);
+  color: var(--sb-muted);
+  white-space: nowrap;
+
+  // The scenario type in its kind of event's colour.
+  &.training {
+    color: var(--sb-pass);
+  }
+
+  &.exercise {
+    color: var(--sb-person);
+  }
+
+  &.experiment {
+    color: var(--sb-agent);
+  }
+}
+
+.mono {
+  font-family: var(--sb-mono);
+}
+
+td.actions {
+  padding: 4px 12px;
+  text-align: right;
+  white-space: nowrap;
+
+  .next {
+    min-width: 112px;
+    justify-content: center;
+  }
+
+  .archive {
+    margin-right: 4px;
+  }
+}
+
+.empty {
+  padding: 20px 16px;
+  color: var(--sb-muted);
+}
+
+@media (max-width: 860px) {
+  .facts {
+    grid-template-columns: 1fr;
+    gap: 14px;
+  }
+
+  .tools {
+    flex-wrap: wrap;
+  }
+
+  .hide-narrow {
+    display: none;
+  }
+}

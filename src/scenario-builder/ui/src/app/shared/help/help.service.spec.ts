@@ -24,6 +24,8 @@ describe('pageOf', () => {
     expect(pageOf('/scenarios/3/topology/grayspace')).toBe('grayspace');
     expect(pageOf('/scenarios/3/topology/updraft')).toBe('updraft');
     expect(pageOf('/scenarios/3/json')).toBe('finish');
+    expect(pageOf('/scenarios/3/timeline')).toBe('timeline');
+    expect(pageOf('/scenarios/3/executions')).toBe('executions');
     expect(pageOf('/admin/scenario-types')).toBe('admin');
   });
 });
@@ -53,6 +55,21 @@ describe('HelpService', () => {
     expect(help.welcomeDismissed()).toBe(false);
     expect(localStorage.getItem('sb.help.welcomeDismissed')).toBeNull();
     expect(router.url).toBe('/');
+  });
+
+  it('brings back How it works when the Guide opens on the home page, and only there', async () => {
+    const { help, router } = setup();
+    help.dismissWelcome();
+
+    await router.navigateByUrl('/scenarios/3/questions');
+    help.show();
+    expect(help.welcomeDismissed()).toBe(true);
+    help.close();
+
+    await router.navigateByUrl('/');
+    help.show();
+    expect(help.welcomeDismissed()).toBe(false);
+    expect(localStorage.getItem('sb.help.welcomeDismissed')).toBeNull();
   });
 
   it('starts the tour on the Questions page of the scenario, and marks the offer answered', async () => {

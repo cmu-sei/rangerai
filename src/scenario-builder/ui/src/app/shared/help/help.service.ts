@@ -20,7 +20,7 @@ export interface ScenarioHelp {
 const WELCOME_KEY = 'sb.help.welcomeDismissed';
 const TOUR_KEY = 'sb.help.tourOffered';
 
-const SCENARIO_PAGES: PageId[] = ['context', 'questions', 'summary', 'log', 'topology', 'finish'];
+const SCENARIO_PAGES: PageId[] = ['context', 'questions', 'timeline', 'summary', 'log', 'topology', 'finish', 'executions'];
 
 /** The page a URL shows, for the Guide's "On This Page". */
 export function pageOf(url: string): PageId {
@@ -62,7 +62,7 @@ function store(key: string, on: boolean): void {
   }
 }
 
-/** The help layer's state: the Guide, the tour, the welcome, and where the designer is. */
+/** The help layer's state: the Guide, the tour, the home page's "How it works" (the welcome), and where the designer is. */
 @Injectable({ providedIn: 'root' })
 export class HelpService {
   private readonly router = inject(Router);
@@ -86,8 +86,12 @@ export class HelpService {
 
   private returnFocus: HTMLElement | null = null;
 
-  /** Opens the Guide on a section, at a concept or term if given. */
+  /** Opens the Guide on a section, at a concept or term if given. On the home page it brings back "How it works" too. */
   show(section: GuideSection = 'page', focus: string | null = null): void {
+    if (this.page() === 'scenarios' && this.welcomeDismissed()) {
+      this.welcomeDismissed.set(false);
+      store(WELCOME_KEY, false);
+    }
     if (!this.open()) {
       this.returnFocus = document.activeElement instanceof HTMLElement ? document.activeElement : null;
     }

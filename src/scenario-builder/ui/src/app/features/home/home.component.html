@@ -1,0 +1,252 @@
+<app-top-bar />
+
+<div class="scroll">
+<div class="sheet">
+  <header class="head">
+    <h1>Mission Control</h1>
+    <p class="sub">Build a scenario for a training, an exercise or an experiment. Then execute it and see how it went.</p>
+  </header>
+
+  @if (!help.welcomeDismissed()) {
+    <app-how-it-works />
+  }
+
+  @if (error(); as e) {
+    <p class="error" role="alert">{{ e }}</p>
+  }
+
+  @if (running().length) {
+    <section class="running" aria-labelledby="running-title">
+      <span class="sb-label" id="running-title">Running now</span>
+      @for (e of running(); track e.id) {
+        <article class="run" [attr.data-testid]="'running-' + e.id">
+          <div class="run-title">
+            <span class="sb-pill" [class]="status[e.status].tone"><span class="sb-dot" [class]="status[e.status].tone"></span>{{ status[e.status].label }}</span>
+            <a [routerLink]="['/scenarios', e.scenarioId, 'executions', e.id]">{{ e.name }}</a>
+            <span class="kind">An execution of <a [routerLink]="['/scenarios', e.scenarioId, 'timeline']">{{ e.scenarioName }}</a></span>
+          </div>
+          <div class="run-actions">
+            @if (canControl(e)) {
+              @if (e.status === 'running') {
+                <button class="sb-button" type="button" (click)="move(e, 'pause')">
+                  <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M5.5 3.5v9M10.5 3.5v9" /></svg>Pause
+                </button>
+              } @else {
+                <button class="sb-button" type="button" (click)="move(e, 'resume')">
+                  <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M5 3l8 5-8 5z" /></svg>Resume
+                </button>
+              }
+            }
+            <a class="sb-button" [routerLink]="['/scenarios', e.scenarioId, 'executions', e.id]">Open execution</a>
+          </div>
+          <div class="facts">
+            <div class="fact">
+              <span class="sb-label">Clock</span>
+              <div class="clock" [attr.aria-label]="'Clock ' + clock(e)">{{ clock(e) }}</div>
+              @if (e.clock.startedAt) {
+                <p class="note">Started {{ e.clock.startedAt | date: 'MMM d, HH:mm' }}@if (e.clock.pauses) {, paused {{ e.clock.pauses === 1 ? 'once' : e.clock.pauses + ' times' }}}</p>
+              }
+            </div>
+            <div class="fact">
+              <span class="sb-label">Events</span>
+              @if (e.progress; as p) {
+                <div class="progress" role="progressbar" aria-label="Events done" aria-valuemin="0" [attr.aria-valuemax]="p.events" [attr.aria-valuenow]="p.happened">
+                  <i [style.width.%]="progressPercent(e)"></i>
+                </div>
+                <p>
+                  <strong>{{ p.happened }} of {{ p.events }} done.</strong>
+                  @if (p.next; as next) {
+                    <span class="next"> Next{{ next.offset ? ' at ' + offsetText(next.offset) : '' }}:</span> {{ next.title }}
+                  }
+                </p>
+              } @else {
+                <p class="note">Not known just now.</p>
+              }
+            </div>
+            <div class="fact">
+              <span class="sb-label">Who carries out the events</span>
+              @if (e.progress?.carriedOutBy?.length) {
+                <ul class="owners">
+                  @for (by of e.progress!.carriedOutBy; track by) {
+                    <li><span class="sb-dot ok"></span>{{ carrierName(by, true) }}</li>
+                  }
+                </ul>
+              } @else {
+                <p class="note">Nobody has taken an event yet. Events wait for a person to do them by hand.</p>
+              }
+            </div>
+          </div>
+        </article>
+      }
+    </section>
+  }
+
+  <section aria-labelledby="scenarios-title">
+    <span class="sb-label" id="scenarios-title">Scenarios</span>
+    <div class="tools">
+      <div class="sb-seg" role="group" aria-label="Show scenarios">
+        <button type="button" [attr.aria-pressed]="scenarioFilter() === 'all'" (click)="scenarioFilter.set('all')">All<span class="c">{{ scenarioCounts().all }}</span></button>
+        <button type="button" [attr.aria-pressed]="scenarioFilter() === 'building'" (click)="scenarioFilter.set('building')">Building<span class="c">{{ scenarioCounts().building }}</span></button>
+        <button type="button" [attr.aria-pressed]="scenarioFilter() === 'ready'" (click)="scenarioFilter.set('ready')">Ready to execute<span class="c">{{ scenarioCounts().ready }}</span></button>
+      </div>
+      <input class="sb-field search" type="search" placeholder="Search scenarios" aria-label="Search scenarios" [value]="query()"
+        (input)="query.set($any($event.target).value)" />
+      @if (archivedCount()) {
+        <label class="archived-toggle">
+          <input type="checkbox" [checked]="showArchived()" (change)="showArchived.set($any($event.target).checked)" />
+          Show archived ({{ archivedCount() }})
+        </label>
+      }
+      @if (canCreate()) {
+        <button class="sb-button primary end" type="button" (click)="openNew()">
+          <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 3v10M3 8h10" /></svg>New scenario
+        </button>
+      }
+    </div>
+    <div class="grid">
+      <table aria-label="Scenarios">
+        <thead>
+          <tr>
+            <th scope="col">Scenario</th>
+            <th scope="col" class="hide-narrow">Kind</th>
+            <th scope="col">Status</th>
+            <th scope="col" class="hide-narrow">Executions</th>
+            <th scope="col"><span class="visually-hidden">Next step</span></th>
+          </tr>
+        </thead>
+        <tbody>
+          @for (s of scenarioRows(); track s.id) {
+            <tr [class.archived]="s.archived" [attr.data-status]="isReady(s) ? 'ready' : 'building'">
+              <td class="name">
+                <a class="title" [routerLink]="['/scenarios', s.id, 'questions']">{{ s.name }}</a>
+                @if (s.yourRole; as role) { <span class="sb-pill role" [class.info]="role === 'Owner'">{{ role }}</span> }
+                <div class="where">
+                  @if (isReady(s)) { <span class="sb-dot" [class.ok]="!s.changedSinceRelease" [class.warn]="s.changedSinceRelease"></span> }
+                  {{ where(s) }}
+                </div>
+              </td>
+              <td class="meta kind hide-narrow" [class]="scenarioTypeKind(s.scenarioTypeId)">{{ scenarioTypeName(s.scenarioTypeId) }}</td>
+              <td>
+                @if (isReady(s)) { <span class="sb-pill info">Ready to execute</span> } @else { <span class="sb-pill">Building</span> }
+              </td>
+              <td class="meta hide-narrow">{{ executionsOf(s) }}</td>
+              <td class="actions">
+                @if (owns(s)) {
+                  <button class="sb-button ghost archive" type="button" (click)="archive(s, !s.archived)">{{ s.archived ? 'Restore' : 'Archive' }}</button>
+                }
+                @if (s.archived) {
+                  <a class="sb-button next" [routerLink]="['/scenarios', s.id, 'questions']">Open</a>
+                } @else if (isReady(s) && canExecute(s)) {
+                  <button class="sb-button next" type="button" (click)="executing.set(s)">
+                    <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M5 3l8 5-8 5z" /></svg>Execute
+                  </button>
+                } @else if (isReady(s)) {
+                  <a class="sb-button next" [routerLink]="['/scenarios', s.id, 'timeline']">Open</a>
+                } @else {
+                  <a class="sb-button next" [routerLink]="['/scenarios', s.id, 'questions']">Keep building</a>
+                }
+              </td>
+            </tr>
+          } @empty {
+            <tr>
+              <td class="empty" colspan="5">
+                @if (!loaded()) {
+                  Reading the scenarios…
+                } @else if (!scenarios().length) {
+                  @if (canCreate()) { No scenarios yet. Select New scenario to build one. } @else { No scenarios yet. A scenario’s owner adds you to it. }
+                } @else {
+                  No matching scenarios. Try another search or choose “All”.
+                }
+              </td>
+            </tr>
+          }
+        </tbody>
+      </table>
+    </div>
+  </section>
+
+  <section aria-labelledby="executions-title">
+    <span class="sb-label" id="executions-title">Executions</span>
+    <div class="tools">
+      <div class="sb-seg" role="group" aria-label="Show executions">
+        <button type="button" [attr.aria-pressed]="executionFilter() === 'all'" (click)="executionFilter.set('all')">All<span class="c">{{ executionCounts().all }}</span></button>
+        <button type="button" [attr.aria-pressed]="executionFilter() === 'running'" (click)="executionFilter.set('running')">Running<span class="c">{{ executionCounts().running }}</span></button>
+        <button type="button" [attr.aria-pressed]="executionFilter() === 'finished'" (click)="executionFilter.set('finished')">Finished<span class="c">{{ executionCounts().finished }}</span></button>
+      </div>
+      <input class="sb-field search" type="search" placeholder="Search executions" aria-label="Search executions" [value]="executionQuery()"
+        (input)="executionQuery.set($any($event.target).value)" />
+      <span class="hint end">To start one, choose Execute on a scenario above.</span>
+    </div>
+    <div class="grid">
+      <table aria-label="Executions">
+        <thead>
+          <tr>
+            <th scope="col">Execution</th>
+            <th scope="col">Status</th>
+            <th scope="col" class="hide-narrow">Started</th>
+            <th scope="col" class="hide-narrow">Clock</th>
+            <th scope="col">Events</th>
+            <th scope="col"><span class="visually-hidden">Next step</span></th>
+          </tr>
+        </thead>
+        <tbody>
+          @for (e of executionRows(); track e.id) {
+            <tr [attr.data-status]="e.status">
+              <td class="name">
+                <a class="title" [routerLink]="['/scenarios', e.scenarioId, 'executions', e.id]">{{ e.name }}</a>
+                <div class="where">Scenario: {{ e.scenarioName }}@if (e.scenarioVersion) {, version {{ e.scenarioVersion }}}</div>
+              </td>
+              <td><span class="sb-pill" [class]="status[e.status].tone">@if (e.status === 'running') {<span class="sb-dot ok"></span>}{{ status[e.status].label }}</span></td>
+              <td class="meta hide-narrow">{{ e.clock.startedAt ? (e.clock.startedAt | date: 'MMM d, HH:mm') : 'Not started' }}</td>
+              <td class="meta mono hide-narrow">{{ e.clock.startedAt ? clock(e) : '—' }}</td>
+              <td class="meta">@if (e.progress; as p) { {{ p.happened }} of {{ p.events }} done } @else { — }</td>
+              <td class="actions">
+                <a class="sb-button next" [routerLink]="['/scenarios', e.scenarioId, 'executions', e.id]">{{ e.status === 'ended' || e.status === 'removed' ? 'Review' : 'Open' }}</a>
+              </td>
+            </tr>
+          } @empty {
+            <tr>
+              <td class="empty" colspan="6">
+                @if (!executions().length) { No executions yet. } @else { No matching executions. Try another search or choose “All”. }
+              </td>
+            </tr>
+          }
+        </tbody>
+      </table>
+    </div>
+  </section>
+</div>
+</div>
+
+@if (creating()) {
+  <app-dialog labelledBy="new-title" (closed)="creating.set(false)">
+    <h2 id="new-title">New scenario</h2>
+    <p class="lede">Name it and choose what you are building. The kind decides which questions you’ll answer, and can’t be changed later.</p>
+    <form (submit)="$event.preventDefault(); create()">
+      <label for="new-name">Name</label>
+      <input class="sb-field" id="new-name" name="name" placeholder="For example, Quarterly Phishing Drill" [value]="newName()"
+        (input)="newName.set($any($event.target).value)" />
+      <label for="new-kind">What are you building?</label>
+      <select class="sb-field" id="new-kind" name="scenarioType" (change)="newType.set($any($event.target).value)">
+        @for (group of scenarioTypeGroups(); track group.kind) {
+          <optgroup [label]="group.label">
+            @for (type of group.types; track type.id) {
+              <option [value]="type.id" [selected]="type.id === newType()">{{ type.name }}</option>
+            }
+          </optgroup>
+        }
+      </select>
+      @if (createError(); as e) {
+        <p class="error" role="alert">{{ e }}</p>
+      }
+      <div class="end">
+        <button class="sb-button ghost" type="button" (click)="creating.set(false)">Cancel</button>
+        <button class="sb-button primary" type="submit" [disabled]="!newName().trim() || !newType()">Create and start building</button>
+      </div>
+    </form>
+  </app-dialog>
+}
+
+@if (executing(); as s) {
+  <app-execute-dialog [scenario]="s" (closed)="executing.set(null)" (created)="executed()" />
+}
