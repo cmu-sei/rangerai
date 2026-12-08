@@ -67,6 +67,8 @@ export class HomeComponent implements OnInit {
   /** When the executions were read: a running clock counts on from there. */
   private readAt = Date.now();
   private timer: ReturnType<typeof setInterval> | null = null;
+  /** Set when reading the executions again failed: what is shown is as of then. */
+  protected readonly stale = signal<Date | null>(null);
   private reading = false;
   /** When the executions were last asked for, answered or not. */
   private askedAt = 0;
@@ -241,6 +243,7 @@ export class HomeComponent implements OnInit {
     this.api.getAllExecutions().subscribe({
       next: executions => {
         this.reading = false;
+        this.stale.set(null);
         this.readAt = Date.now();
         this.now.set(this.readAt);
         this.executions.set(executions);
@@ -251,7 +254,9 @@ export class HomeComponent implements OnInit {
       },
       error: e => {
         this.reading = false;
-        if (!refresh) {
+        if (refresh) {
+          this.stale.set(new Date(this.readAt));
+        } else {
           this.error.set(errorMessage(e));
         }
       }

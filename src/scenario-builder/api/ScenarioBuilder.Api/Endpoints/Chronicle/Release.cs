@@ -34,6 +34,8 @@ public class ReleaseEndpoint : IEndpoint
                     return ErrorResults.Forbidden("AGENT_CANNOT_RELEASE", "Only a person releases the scenario to execute.");
 
                 var scenario = state.Scenario;
+                // The request's filters read it before its turn came: read it again, as whoever went first left it.
+                await db.Entry(scenario).ReloadAsync(ct);
                 var enclave = await db.Enclaves.FirstOrDefaultAsync(e => e.ScenarioId == id, ct);
                 var doc = ScenarioDocument.Build(state.ScenarioType, scenario, state.Decisions, enclave);
                 scenario.ReleasePending = true;

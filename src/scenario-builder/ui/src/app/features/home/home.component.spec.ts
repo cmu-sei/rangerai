@@ -188,15 +188,23 @@ describe('HomeComponent', () => {
       expect(Array.from(root.querySelectorAll('.run .note')).map(n => n.textContent?.trim())).toContain('Not known just now.');
       expect(root.querySelector('.run')?.textContent).not.toContain('Nobody has taken an event yet');
 
+      // A refresh that fails says so and keeps what it had; the next one is still tried.
+      api.getAllExecutions.mockReturnValue(throwError(() => new HttpErrorResponse({ status: 503 })));
+      vi.advanceTimersByTime(16_000);
+      fixture.detectChanges();
+      expect(root.querySelector('.running [role="status"]')?.textContent).toContain('couldn’t be read again');
+      expect(root.querySelectorAll('.run').length).toBe(1);
+      expect(root.querySelector('.error')).toBeNull();
+
       // Someone else ended it meanwhile.
       api.getAllExecutions.mockReturnValue(of([{ ...december, status: 'ended', clock: clock('ended', 4400) } as ExecutionView, dry]));
       vi.advanceTimersByTime(16_000);
       fixture.detectChanges();
 
-      expect(api.getAllExecutions).toHaveBeenCalledTimes(2);
+      expect(api.getAllExecutions).toHaveBeenCalledTimes(3);
       expect(root.querySelectorAll('.run').length).toBe(0);
       vi.advanceTimersByTime(60_000);   // nothing under way: no more reading
-      expect(api.getAllExecutions).toHaveBeenCalledTimes(2);
+      expect(api.getAllExecutions).toHaveBeenCalledTimes(3);
     } finally {
       vi.useRealTimers();
     }

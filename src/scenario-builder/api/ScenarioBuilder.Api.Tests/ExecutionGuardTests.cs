@@ -161,6 +161,104 @@ public partial class ExecutionTests
         Assert.All(feed, f => Assert.Equal(20 * 60, (double)f!["clockSeconds"]!));
     }
 
+    [Fact]
+    public async Task An_execution_asked_for_during_a_release_waits_for_it_and_runs_the_version_it_made()
+    {
+        using var factory = new ApiFactory();
+        var chronicle = new FakeChronicle();
+        using var app = With(factory, new FakeServer(), chronicle: chronicle);
+        var (client, id) = await WithEvents(factory, app);
+        (await Put(client, id, "keyEvents", new { value = Events.Append(new { title = "Systems restored", phase = "Response", offset = "01:00" }).ToArray() })).EnsureSuccessStatusCode();
+
+        // The release stops in the middle of writing to Chronicle.
+        using var reached = new ManualResetEventSlim();
+        using var go = new ManualResetEventSlim();
+        chronicle.Before = r =>
+        {
+            if (r.Method == HttpMethod.Post && r.RequestUri!.AbsolutePath.EndsWith("/entries", StringComparison.Ordinal))
+            {
+                reached.Set();
+                go.Wait(TimeSpan.FromSeconds(30));
+            }
+            return null;
+        };
+        var release = Task.Run(() => client.PostAsync($"/api/scenarios/{id}/release", null));
+        Assert.True(reached.Wait(TimeSpan.FromSeconds(30)));
+        var execute = Task.Run(() => client.PostAsJsonAsync($"/api/scenarios/{id}/executions", new { }));
+        await Task.Delay(300);
+        Assert.False(execute.IsCompleted);
+        Assert.False(chronicle.Records.ContainsKey("harbor-blackout-x1"));
+        chronicle.Before = null;
+        go.Set();
+
+        (await release).EnsureSuccessStatusCode();
+        var answered = await execute;
+        var execution = await Body(answered);
+        Assert.True(answered.StatusCode == HttpStatusCode.Created, execution.ToJsonString());
+        Assert.Equal(2, (int)execution["scenarioVersion"]!);
+        Assert.True(chronicle.Has("harbor-blackout-x1", "pe-e4"));
+    }
+
+    [Fact]
+    public async Task A_destroyed_network_the_record_didnt_hear_of_is_relayed_once_Chronicle_answers()
+    {
+        using var factory = new ApiFactory();
+        var chronicle = new FakeChronicle();
+        var grayspace = new FakeServer { Hosts = Hosts };
+        using var app = With(factory, grayspace, chronicle: chronicle);
+        var (client, id) = await WithEvents(factory, app, SmallUnitType);
+        var run = (int)(await Start(client, id))["id"]!;
+        await Step(app);
+        grayspace.Finish(grayspace.LastJob("rollout"));
+        await Step(app);
+        var deployment = $"dep-grayspace-{(string)(await Run(client, id, run))["execution"]!["network"]!["deployment"]!}";
+        Assert.Equal("ready", (string)chronicle.Item("harbor-blackout-x1", deployment)["state"]!);
+
+        // Torn down while Chronicle refuses everything: the run is removed, and no step comes back to it.
+        (await client.DeleteAsync($"/api/scenarios/{id}/executions/{run}")).EnsureSuccessStatusCode();
+        await Step(app);
+        chronicle.Before = _ => FakeChronicle.Json("""{"title":"no","code":"REFUSED"}""", HttpStatusCode.BadRequest);
+        grayspace.Finish(grayspace.LastJob("destroy_base"));
+        await Step(app);
+        chronicle.Before = null;
+        Assert.Equal("removed", await StateOf(client, id, run));
+        Assert.Equal("ready", (string)chronicle.Item("harbor-blackout-x1", deployment)["state"]!);
+
+        await Step(app);
+        Assert.Equal("destroyed", (string)chronicle.Item("harbor-blackout-x1", deployment)["state"]!);
+        var entries = chronicle.Entries("harbor-blackout-x1").Count;
+        await Step(app);   // heard: nothing more
+        Assert.Equal(entries, chronicle.Entries("harbor-blackout-x1").Count);
+    }
+
+    [Fact]
+    public async Task The_home_page_reads_an_ended_executions_record_once_and_a_running_ones_each_time()
+    {
+        using var factory = new ApiFactory();
+        var chronicle = new FakeChronicle();
+        using var app = With(factory, new FakeServer(), chronicle: chronicle);
+        var (client, id) = await WithEvents(factory, app);
+        var ended = (int)(await Execute(client, id, HttpStatusCode.Created))["id"]!;
+        var running = (int)(await Execute(client, id, HttpStatusCode.Created))["id"]!;
+        foreach (var move in new[] { "start", "end" })
+            (await Clock(client, id, ended, move)).EnsureSuccessStatusCode();
+        (await Clock(client, id, running, "start")).EnsureSuccessStatusCode();
+        int Reads(string record) => chronicle.Calls.Count(c => c == $"GET /api/chronicles/{record}");
+        var (before1, before2) = (Reads("harbor-blackout-x1"), Reads("harbor-blackout-x2"));
+
+        var first = (await client.GetFromJsonAsync<JsonArray>("/api/executions"))!;
+        var second = (await client.GetFromJsonAsync<JsonArray>("/api/executions"))!;
+
+        Assert.Equal((1, 2), (Reads("harbor-blackout-x1") - before1, Reads("harbor-blackout-x2") - before2));
+        Assert.All(new[] { first, second }, list => Assert.All(list, e => Assert.Equal(3, (int)e!["progress"]!["events"]!)));
+
+        // A record that doesn't answer leaves the execution listed, without progress.
+        chronicle.Before = r => r.RequestUri!.AbsolutePath.EndsWith("-x2", StringComparison.Ordinal) ? FakeChronicle.Json("{}", HttpStatusCode.BadRequest) : null;
+        var third = (await client.GetFromJsonAsync<JsonArray>("/api/executions"))!;
+        Assert.Null(third.Single(e => (int)e!["id"]! == running)!["progress"]);
+        Assert.NotNull(third.Single(e => (int)e!["id"]! == ended)!["progress"]);
+    }
+
     [Theory]
     [InlineData("09:10:00", 600.0)]      // running since the start
     [InlineData("09:35:00", 1800.0)]     // paused at 09:30: the clock stands

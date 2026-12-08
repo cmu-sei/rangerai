@@ -27,7 +27,23 @@ public sealed class FakeChronicle : HttpMessageHandler
     public static HttpResponseMessage Json(string body, HttpStatusCode status = HttpStatusCode.OK) =>
         new(status) { Content = new StringContent(body, Encoding.UTF8, "application/json") };
 
+    /// <summary>One request at a time: the home page reads several records at once, and the fake's lists aren't made for that.</summary>
+    private readonly SemaphoreSlim turn = new(1, 1);
+
     protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken ct)
+    {
+        await turn.WaitAsync(ct);
+        try
+        {
+            return await Answer(request, ct);
+        }
+        finally
+        {
+            turn.Release();
+        }
+    }
+
+    private async Task<HttpResponseMessage> Answer(HttpRequestMessage request, CancellationToken ct)
     {
         var path = request.RequestUri!.AbsolutePath.Split('/', StringSplitOptions.RemoveEmptyEntries);   // api chronicles {id} ...
         Calls.Add($"{request.Method} {request.RequestUri.AbsolutePath}");

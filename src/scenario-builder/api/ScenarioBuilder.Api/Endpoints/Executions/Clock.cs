@@ -23,6 +23,8 @@ public static class ExecutionClock
                     using var turn = await locks.Hold(KeyedLocks.Execution(executionId), ct);
                     if (await ExecutionRules.Find(db, id, executionId, ct) is not { } run)
                         return ExecutionRules.Missing(id, executionId);
+                    // The request's filters read it before its turn came: read it again, as whoever went first left it.
+                    await db.Entry(run).ReloadAsync(ct);
                     if (run.ChronicleId is not { } chronicleId)
                         return ExecutionRules.NoRecord(run);
                     if (Refusal(run, move) is { } refused)

@@ -42,6 +42,8 @@ public class PublishEndpoint : IEndpoint
                 try
                 {
                     var scenario = state.Scenario;
+                    // The request's filters read it before its turn came: read it again, as whoever went first left it.
+                    await db.Entry(scenario).ReloadAsync(ct);
                     var unfinished = scenario.ReleasePending;
                     if (scenario.ReleasedVersion is not null)
                     {

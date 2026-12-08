@@ -36,6 +36,8 @@ public class CreateEndpoint : IEndpoint
                 if (await ScenarioState.Load(db, scenarioTypes, id, ct) is not { } state)
                     return ScenarioState.Missing(id);
                 var scenario = state.Scenario;
+                // The request's filters read it before its turn came: read it again, as whoever went first left it.
+                await db.Entry(scenario).ReloadAsync(ct);
                 if (scenario.ReleasedVersion is null)
                     return ErrorResults.Conflict("NOT_RELEASED",
                         $"{scenario.Name} isn't released yet. Release it first: an execution runs a released version, from its record in Chronicle.");
