@@ -25,16 +25,17 @@ pulls it.
 
 ## How the builds run
 
-The workflow is `.github/workflows/main.yml`. It uses Crucible's
+There is one workflow for each image, in `.github/workflows`: `scenariobuilder-api.yml`, `scenariobuilder-ui.yml`,
+`chronicle-api.yml` and `chronicle-ui.yml`. Each uses Crucible's
 shared [docker-build workflow](https://github.com/cmu-sei/Crucible-Github-Actions), like the other Crucible apps.
 
 | Event | What happens |
 |---|---|
-| A pull request to `master` | The images are built and started once to check that they come up. Nothing is published. |
-| A push to `master` | The same check, then the images are published as `master`. |
+| A pull request to `master` that changes the image's source | The image is built and started once to check that it comes up. Nothing is published. |
+| A push to `master` that changes the image's source | The same check, then the image is published as `master`. |
 | A published release | The images are built with the release's version and published as `1.2.3`, `1.2` and `1`. |
 
-Every run builds all four images, whichever app the change is in.
+Mission Control's API image is rebuilt when Chronicle's shared libraries change, because it includes them.
 
 **What the repository needs.**
 

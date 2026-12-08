@@ -72,6 +72,8 @@ export class HomeComponent implements OnInit {
   protected readonly stale = signal<Date | null>(null);
   private reading = false;
   private pending: Subscription | null = null;
+  /** The page was left: nothing is read after that, whatever answers late. */
+  private gone = false;
   /** When the executions were last asked for, answered or not. */
   private askedAt = 0;
 
@@ -113,6 +115,7 @@ export class HomeComponent implements OnInit {
   constructor() {
     inject(DestroyRef).onDestroy(() => {
       // An answer after this would start the clock again, and with it the reading.
+      this.gone = true;
       this.pending?.unsubscribe();
       this.stopClock();
     });
@@ -244,6 +247,9 @@ export class HomeComponent implements OnInit {
    * or ended, and the events done since, show without a reload; a refresh that fails is tried again at the next.
    */
   private loadExecutions(refresh = false): void {
+    if (this.gone) {
+      return;
+    }
     // Only the latest request answers: one asked before a pause or resume would bring back the state from before it.
     this.pending?.unsubscribe();
     this.reading = true;

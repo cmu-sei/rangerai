@@ -64,7 +64,8 @@ export class ScenarioHeadComponent {
       scenarioTypeVersion: progress.scenarioTypeVersion,
       releasedVersion: facts.release?.version,
       released: facts.release?.released,
-      changedSinceRelease: facts.release?.changedSince
+      changedSinceRelease: facts.release?.changedSince,
+      releaseIncomplete: facts.release?.incomplete
     };
   });
 
@@ -89,6 +90,7 @@ export class ScenarioHeadComponent {
       error: e => {
         this.releasing.set(false);
         this.snackBar.open(errorMessage(e), 'Close');
+        this.store.reloadDocument(); // a release that stopped part-way shows as unfinished
       }
     });
   }

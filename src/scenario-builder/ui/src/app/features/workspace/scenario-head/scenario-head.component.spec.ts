@@ -96,6 +96,15 @@ describe('ScenarioHeadComponent', () => {
     expect(root.querySelector('app-execute-dialog [role="dialog"] h2')?.textContent?.trim()).toBe('Execute Harbor Port Ransomware?');
   });
 
+  it('says in Execute when the last release is unfinished, as the pull document reports it', async () => {
+    const { fixture, root } = await render({ ...released, release: { ...released.release!, incomplete: true } });
+
+    root.querySelector<HTMLButtonElement>('[data-testid="execute"]')!.click();
+    await fixture.whenStable();
+
+    expect(root.querySelector('app-execute-dialog .sb-checks li[data-tone="bad"]')?.textContent).toContain('The last release didn’t finish');
+  });
+
   it("hides Release from someone who doesn't own the scenario, and Execute from someone who can't execute it", async () => {
     const { root } = await render(released, { own: false, deploy: false });
     expect(root.querySelector('[data-testid="release"]')).toBeNull();

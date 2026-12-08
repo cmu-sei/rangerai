@@ -180,6 +180,12 @@ public partial class ExecutionTests
         var execution = await Execute(client, id, HttpStatusCode.Created);
         Assert.Equal(("harbor-blackout-x2", "Harbor Blackout execution 2"), ((string)execution["chronicleId"]!, (string)execution["name"]!));   // the name's number is the record's
 
+        // A long scenario name is cut short, never the number.
+        var (_, longId) = await WithEvents(factory, app, name: new string('H', 100));
+        var named = (string)(await Execute(client, longId, HttpStatusCode.Created))["name"]!;
+        Assert.Equal(100, named.Length);
+        Assert.EndsWith(" execution 1", named);
+
         chronicle.Records.Remove("harbor-blackout");
         Assert.Equal("SCENARIO_NOT_IN_CHRONICLE", await Code(await client.PostAsJsonAsync($"/api/scenarios/{id}/executions", new { })));
     }
@@ -393,6 +399,9 @@ public partial class ExecutionTests
         chronicle.Publish("harbor-blackout-x1", "asBuilt", JsonNode.Parse("""
             {"kind":"assignment","id":"as-ghosts-pe-twist","of":"pe-twist","by":"ghosts","how":"Secret workflow","state":"proposed","visibility":"designer"}
             """)!.AsObject(), "ghosts");
+        chronicle.Publish("harbor-blackout-x1", "intent", JsonNode.Parse("""
+            {"kind":"objective","id":"obj-secret","text":"Find the mole","visibility":"designer"}
+            """)!.AsObject(), "scenario-builder");
         var at = $"/api/scenarios/{id}/executions/{execution}";
 
         // A Deployer, and a Range Operator who is no member, read as exercise control: Chronicle gives them the same rung.
@@ -403,6 +412,11 @@ public partial class ExecutionTests
             Assert.Equal("EVENT_UNKNOWN", await Code(await excon.PostAsJsonAsync($"{at}/events/pe-twist/excon", new { })));
             Assert.Equal("ASSIGNMENT_UNKNOWN", await Code(await excon.PostAsync($"{at}/assignments/as-ghosts-pe-twist/confirm", null)));
             Assert.Equal("VISIBILITY_INVALID", await Code(await excon.PostAsJsonAsync($"{at}/events", new { title = "Mine", visibility = "designer" })));
+            // An objective above their audience is one that isn't there, and the refusal doesn't list it.
+            var refused = await excon.PostAsJsonAsync($"{at}/events", new { title = "Mine", objectiveIds = new[] { "obj-secret" } });
+            var body = await Body(refused);
+            Assert.Equal("OBJECTIVE_UNKNOWN", (string)body["code"]!);
+            Assert.DoesNotContain("obj-secret", ((string)body["message"]!).Split("Objectives:")[1]);
         }
         Assert.Equal("proposed", (string)chronicle.Item("harbor-blackout-x1", "as-ghosts-pe-twist")["state"]!);
         Assert.False(chronicle.Has("harbor-blackout-x1", "delivery-pe-twist"));

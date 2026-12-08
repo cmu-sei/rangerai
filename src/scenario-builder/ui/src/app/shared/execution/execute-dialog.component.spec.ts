@@ -115,6 +115,13 @@ describe('ExecuteDialogComponent', () => {
     expect(create(root).disabled).toBe(true);
   });
 
+  it("won't create an execution while the last release is unfinished", async () => {
+    const { root } = await render({ ...ready, releaseIncomplete: true });
+
+    expect(checks(root)[0]).toEqual({ tone: 'bad', text: 'The last release didn’t finish Its record in Chronicle may hold only part of it. Its owner releases it again first.' });
+    expect(create(root).disabled).toBe(true);
+  });
+
   it("shows the API's reason when it refuses", async () => {
     const { fixture, api, root } = await render();
     api.createExecution.mockReturnValueOnce(throwError(() => new HttpErrorResponse({

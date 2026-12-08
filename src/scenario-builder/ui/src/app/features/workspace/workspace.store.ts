@@ -10,7 +10,7 @@ import { MeService } from '../../core/services/me.service';
 export interface ScenarioFacts {
   slug: string | null;
   status: ScenarioStatus;
-  release: { version: number; released: string; by: string; changedSince: boolean } | null;
+  release: { version: number; released: string; by: string; changedSince: boolean; incomplete?: boolean } | null;
   executions: number;
   /** The scenario's objectives, by id (O1), for the timeline's tags. */
   objectives: { id: string; text: string }[];

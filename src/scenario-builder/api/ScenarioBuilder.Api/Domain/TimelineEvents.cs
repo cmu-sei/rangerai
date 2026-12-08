@@ -82,6 +82,9 @@ public static partial class TimelineEvents
     /// the id of the event with the same title in <paramref name="previous"/>, or is given the next unused one, so
     /// reordering, adding and removing events never changes another event's id.
     /// </summary>
+    /// <summary>How many numbers are tried for an event's id before giving up.</summary>
+    private const int IdAttempts = 1000;
+
     public static string? Validate(string questionId, JsonNode? value, JsonNode? previous, string? prefix, out JsonArray? canonical)
     {
         canonical = null;
@@ -161,9 +164,13 @@ public static partial class TimelineEvents
                 }
                 else
                 {
+                    // A prefix so long that the record's id cuts the number off never comes to a free id: stop looking.
+                    var tries = 0;
                     do
                         assigned = $"{prefix}{++highest}";
-                    while (inRecord.ContainsKey(WorldParser.SlugOf(assigned)));
+                    while (inRecord.ContainsKey(WorldParser.SlugOf(assigned)) && ++tries < IdAttempts);
+                    if (inRecord.ContainsKey(WorldParser.SlugOf(assigned)))
+                        return $"'{questionId}' can't number “{e.Title}”: its id prefix '{prefix}' is too long for the record to tell two ids apart. Give the event an id.";
                 }
                 taken.Add(assigned);
                 inRecord[WorldParser.SlugOf(assigned)] = assigned;

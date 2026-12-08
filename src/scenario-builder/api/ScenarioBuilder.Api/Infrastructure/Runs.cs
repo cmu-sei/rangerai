@@ -163,12 +163,13 @@ public sealed class RunSteps(BuilderDb db, GraySpaceClient grayspace, AsBuiltRel
         await Relay(run, ct);
     }
 
+    /// <summary>What <see cref="Run.Relayed"/> holds when a first relay was sent and not answered: the record may or may not have it.</summary>
+    public const string Unconfirmed = "unconfirmed";
+
     /// <summary>
     /// What the execution's record should say of its network now: building while it rolls out, ready once live, failed
     /// when the rollout halted, destroyed once removed; nothing while it is being made or torn down.
     /// </summary>
-    /// <summary>What <see cref="Run.Relayed"/> holds when a first relay was sent and not answered: the record may or may not have it.</summary>
-    public const string Unconfirmed = "unconfirmed";
 
     public static string? RelayState(Run run) => run switch
     {

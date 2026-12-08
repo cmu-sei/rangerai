@@ -125,9 +125,10 @@ export class ProfileMenuComponent {
   protected readonly initial = computed(() => this.user()?.trim()[0] ?? '');
   protected readonly label = computed(() => (this.user() ? `Account: ${this.user()}` : 'Account'));
 
-  /** Opens the Guide: what this page is for, how Mission Control works, and the glossary. */
+  /** Opens the Guide from the pill, so closing the Guide gives the focus back to it. */
   protected guide(): void {
     this.open.set(false);
+    this.host.nativeElement.querySelector<HTMLButtonElement>('button.pill')?.focus();
     this.injector.get(HelpService).show();
   }
 

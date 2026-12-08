@@ -483,13 +483,15 @@ public static class Login
     /// <summary>
     /// The session is a cookie, so another site's page could send it along with a write, or sign the browser in as
     /// someone else. Browsers say where a request came from in Sec-Fetch-Site; the UI's own calls are same-origin. A
-    /// bearer token isn't sent on its own, so it's left alone.
+    /// bearer token isn't sent on its own, so it's left alone, except on the model's path, where a bearer value that is
+    /// no key lets the session answer (see <see cref="ApiKeyHandler"/>).
     /// </summary>
     private static async Task RefuseCrossSiteWrites(HttpContext context, RequestDelegate next)
     {
         var method = context.Request.Method;
         if (!HttpMethods.IsGet(method) && !HttpMethods.IsHead(method) && !HttpMethods.IsOptions(method)
-            && !context.Request.Headers.Authorization.ToString().StartsWith("Bearer ", StringComparison.OrdinalIgnoreCase)
+            && (context.Request.Path.StartsWithSegments(ApiKeyHandler.SessionFallbackPath)
+                || !context.Request.Headers.Authorization.ToString().StartsWith("Bearer ", StringComparison.OrdinalIgnoreCase))
             && context.Request.Headers["Sec-Fetch-Site"].ToString() is { Length: > 0 } site
             && site is not ("same-origin" or "none"))
         {
@@ -517,6 +519,9 @@ public sealed class ApiKeyHandler(
 {
     public const string SchemeName = "ApiKey";
 
+    /// <summary>The model proxy, the one place a bearer value that is no key falls back to the person's session.</summary>
+    public const string SessionFallbackPath = "/api/model";
+
     protected override async Task<AuthenticateResult> HandleAuthenticateAsync()
     {
         var header = Request.Headers.Authorization.ToString();
@@ -527,9 +532,12 @@ public sealed class ApiKeyHandler(
         if (key is null)
         {
             // The agent in the browser reaches the model through an OpenAI client, which always sends a key (a
-            // placeholder: the API holds the real one). The person's session still says who is asking.
-            var session = await Context.AuthenticateAsync(CookieAuthenticationDefaults.AuthenticationScheme);
-            return session.Succeeded ? session : AuthenticateResult.Fail("The bearer token isn't a valid token or API key.");
+            // placeholder: the API holds the real one). There, and only there, the person's session still says who is
+            // asking; everywhere else a bearer value stays outside the cookie's cross-site check, so it must be a key.
+            var session = Request.Path.StartsWithSegments(SessionFallbackPath)
+                ? await Context.AuthenticateAsync(CookieAuthenticationDefaults.AuthenticationScheme)
+                : null;
+            return session is { Succeeded: true } ? session : AuthenticateResult.Fail("The bearer token isn't a valid token or API key.");
         }
         var identity = new ClaimsIdentity(
             [

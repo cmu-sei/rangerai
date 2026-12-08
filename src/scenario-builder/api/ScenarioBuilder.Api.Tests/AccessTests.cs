@@ -229,6 +229,14 @@ public class AccessTests
         lee.DefaultRequestHeaders.Authorization = placeholder;
         await Allowed(await lee.PostAsJsonAsync("/api/model/chat/completions", ask));
 
+        // Only for the model: anywhere else a bearer value that is no key is refused, session or not.
+        Assert.Equal(HttpStatusCode.Unauthorized, (await lee.PostAsJsonAsync("/api/scenarios", new { name = "x", scenarioTypeId = "tabletop" })).StatusCode);
+
+        // And there the session keeps its cross-site check, since it is the cookie that answers.
+        var crossSite = new HttpRequestMessage(HttpMethod.Post, "/api/model/chat/completions") { Content = JsonContent.Create(ask) };
+        crossSite.Headers.Add("Sec-Fetch-Site", "same-site");
+        Assert.Equal(HttpStatusCode.Forbidden, (await lee.SendAsync(crossSite)).StatusCode);
+
         // With no session it is just a wrong key.
         var nobody = factory.CreateClient();
         nobody.DefaultRequestHeaders.Authorization = placeholder;

@@ -48,6 +48,8 @@ describe('ProfileMenuComponent', () => {
     expect(help.open()).toBe(true);
     expect(root.querySelector('[role="menu"]')).toBeNull();
     help.close();
+    // The item is gone with the menu, so closing the Guide gives the focus back to the pill.
+    expect(document.activeElement).toBe(root.querySelector('button.pill'));
   });
 
   it('switches between light and dark from the menu', async () => {
