@@ -1,0 +1,41 @@
+# The Chronicle API container image (src/chronicle/Chronicle.Api/Dockerfile), built with Crucible's shared docker-build workflow
+# (amd64 and arm64, a startup test) and published to Docker Hub as cmusei/chronicle.api: the branch name on pushes
+# to master, the version on releases. Pull requests build and test the image without publishing it.
+# One workflow for each image: the shared workflow names its artifacts by platform alone, so two images built in one
+# run would overwrite each other's.
+name: Build and Publish Chronicle API Image
+
+on:
+  pull_request:
+    branches:
+      - master
+    paths:
+      - 'src/chronicle/**'
+      - '.dockerignore'
+      - '.github/workflows/chronicle-api.yml'
+  push:
+    branches:
+      - master
+    paths:
+      - 'src/chronicle/**'
+      - '.dockerignore'
+      - '.github/workflows/chronicle-api.yml'
+  release:
+    types: ["published"]
+
+permissions:
+  contents: read
+
+jobs:
+  build-and-publish:
+    name: Build and Publish
+    uses: cmu-sei/Crucible-Github-Actions/.github/workflows/docker-build.yaml@docker-v1
+    with:
+      imageName: cmusei/chronicle.api
+      dockerfilePath: src/chronicle/Chronicle.Api/Dockerfile
+      versionMode: csproj
+      versionFiles: src/chronicle/Chronicle.Api/Chronicle.Api.csproj
+      startupTestPath: /health
+    secrets:
+      DOCKERHUB_USERNAME: ${{ secrets.DOCKERHUB_USERNAME }}
+      DOCKERHUB_PASSWORD: ${{ secrets.DOCKERHUB_PASSWORD }}

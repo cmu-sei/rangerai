@@ -3,10 +3,11 @@ import { Router } from '@angular/router';
 import { MeService } from '../../../core/services/me.service';
 import { ThemeService } from '../../../core/services/theme.service';
 import { apiUrl } from '../../../core/services/address';
+import { HelpService } from '../../help/help.service';
 
 /**
- * The person's pill at the end of the top bar: an initial and their name, opening on click to their roles, light or dark
- * mode, Change password (Local mode) and Sign out (Local and Keycloak). In None mode it says sign-in is off. Arrow keys move through the menu; Escape, a click outside or the focus leaving
+ * The person's pill at the end of the top bar: an initial and their name, opening on click to their roles, the Guide,
+ * light or dark mode, Change password (Local mode) and Sign out (Local and Keycloak). In None mode it says sign-in is off. Arrow keys move through the menu; Escape, a click outside or the focus leaving
  * closes it.
  */
 @Component({
@@ -15,7 +16,7 @@ import { apiUrl } from '../../../core/services/address';
   changeDetection: ChangeDetectionStrategy.OnPush,
   host: { '(focusout)': 'blurred($event)', '(keydown)': 'key($event)', '(document:click)': 'outside($event)' },
   template: `
-    <button type="button" class="pill" aria-haspopup="menu" [attr.aria-expanded]="open()" [attr.aria-label]="label()" [title]="label()"
+    <button type="button" class="pill" data-tour="guide" aria-haspopup="menu" [attr.aria-expanded]="open()" [attr.aria-label]="label()" [title]="label()"
       (click)="toggle()">
       <span class="avatar" aria-hidden="true">
         @if (user()) { {{ initial() }} } @else {
@@ -35,6 +36,10 @@ import { apiUrl } from '../../../core/services/address';
         } @else if (off()) {
           <div class="off" role="presentation">Sign-in is off</div>
         }
+        <button type="button" class="item guide" role="menuitem" title="Guide (?)" (click)="guide()">
+          <svg viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="6.2" /><path d="M6.3 6.3a1.8 1.8 0 1 1 2.6 1.6c-.6.3-.9.7-.9 1.3" /><path d="M8 11.4v.1" /></svg>
+          Guide
+        </button>
         <button type="button" class="item theme" role="menuitem" (click)="theme.toggle()">
           @if (theme.theme() === 'dark') {
             <svg viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="3" /><path d="M8 1.5v1.6M8 12.9v1.6M1.5 8h1.6M12.9 8h1.6M3.4 3.4l1.1 1.1M11.5 11.5l1.1 1.1M3.4 12.6l1.1-1.1M11.5 4.5l1.1-1.1" /></svg>
@@ -119,6 +124,13 @@ export class ProfileMenuComponent {
   });
   protected readonly initial = computed(() => this.user()?.trim()[0] ?? '');
   protected readonly label = computed(() => (this.user() ? `Account: ${this.user()}` : 'Account'));
+
+  /** Opens the Guide from the pill, so closing the Guide gives the focus back to it. */
+  protected guide(): void {
+    this.open.set(false);
+    this.host.nativeElement.querySelector<HTMLButtonElement>('button.pill')?.focus();
+    this.injector.get(HelpService).show();
+  }
 
   protected changePassword(): void {
     this.open.set(false);

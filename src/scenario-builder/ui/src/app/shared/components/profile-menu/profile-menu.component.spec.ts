@@ -2,6 +2,7 @@ import { ApplicationRef, signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { Me } from '../../../core/models/builder.model';
 import { MeService } from '../../../core/services/me.service';
+import { HelpService } from '../../help/help.service';
 import { ProfileMenuComponent } from './profile-menu.component';
 
 async function render(me: Me | null) {
@@ -29,10 +30,26 @@ describe('ProfileMenuComponent', () => {
     expect(pill.getAttribute('aria-expanded')).toBe('true');
     expect(root.querySelector('.who')!.textContent).toContain('admin');
     const items = [...root.querySelectorAll('[role="menuitem"]')].map(i => i.textContent?.trim());
-    expect(items).toEqual([expect.stringMatching(/^(Dark|Light) mode$/), 'Sign out']);
+    expect(items).toEqual(['Guide', expect.stringMatching(/^(Dark|Light) mode$/), 'Sign out']);
     const form = root.querySelector('form')!;
     expect(form.getAttribute('method')).toBe('post');
     expect(form.getAttribute('action')).toBe('/api/auth/logout');
+  });
+
+  it('opens the Guide from its first item, and closes the menu', async () => {
+    const root = await render({ user: 'admin', admin: false, signedIn: true });
+    const help = TestBed.inject(HelpService);
+    root.querySelector<HTMLButtonElement>('button.pill')!.click();
+    await settle();
+
+    root.querySelector<HTMLButtonElement>('[role="menuitem"]')!.click();
+    await settle();
+
+    expect(help.open()).toBe(true);
+    expect(root.querySelector('[role="menu"]')).toBeNull();
+    help.close();
+    // The item is gone with the menu, so closing the Guide gives the focus back to the pill.
+    expect(document.activeElement).toBe(root.querySelector('button.pill'));
   });
 
   it('switches between light and dark from the menu', async () => {
@@ -55,7 +72,7 @@ describe('ProfileMenuComponent', () => {
     await settle();
     expect(root.querySelector('.who')).toBeNull();
     expect(root.querySelector('.off')!.textContent?.trim()).toBe('Sign-in is off');
-    expect([...root.querySelectorAll('[role="menuitem"]')].map(i => i.textContent?.trim())).toEqual([expect.stringMatching(/mode$/)]);
+    expect([...root.querySelectorAll('[role="menuitem"]')].map(i => i.textContent?.trim())).toEqual(['Guide', expect.stringMatching(/mode$/)]);
   });
 
   it('closes on Escape and on a click outside', async () => {
@@ -79,7 +96,7 @@ describe('ProfileMenuComponent', () => {
     await settle();
     expect(root.querySelector('.who .roles')!.textContent).toBe('Administrator · Range Operator');
     const items = [...root.querySelectorAll('[role="menuitem"]')].map(i => i.textContent?.trim());
-    expect(items).toEqual([expect.stringMatching(/mode$/), 'Change password', 'Sign out']);
+    expect(items).toEqual(['Guide', expect.stringMatching(/mode$/), 'Change password', 'Sign out']);
   });
 
   it('offers Sign out but no password with Keycloak', async () => {
@@ -87,7 +104,7 @@ describe('ProfileMenuComponent', () => {
     root.querySelector<HTMLButtonElement>('button.pill')!.click();
     await settle();
     expect(root.querySelector('.who .roles')).toBeNull();
-    expect([...root.querySelectorAll('[role="menuitem"]')].map(i => i.textContent?.trim())).toEqual([expect.stringMatching(/mode$/), 'Sign out']);
+    expect([...root.querySelectorAll('[role="menuitem"]')].map(i => i.textContent?.trim())).toEqual(['Guide', expect.stringMatching(/mode$/), 'Sign out']);
   });
 
   it('says sign-in is off in None mode', async () => {

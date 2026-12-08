@@ -2,7 +2,7 @@ import { signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { HttpErrorResponse } from '@angular/common/http';
 import { Router, provideRouter } from '@angular/router';
-import { of, throwError } from 'rxjs';
+import { Subject, of, throwError } from 'rxjs';
 import { Me, ScenarioSummary } from '../../core/models/builder.model';
 import { ExecutionView } from '../../core/models/execution.model';
 import { MeService } from '../../core/services/me.service';
@@ -217,6 +217,18 @@ describe('HomeComponent', () => {
 
     expect(api.moveClock).toHaveBeenCalledWith(1, 5, 'pause');
     expect(api.getAllExecutions).toHaveBeenCalledTimes(2);
+  });
+
+  it('reads nothing more once the page is left, even when a pause answers afterwards', async () => {
+    const { api, fixture, root } = await render();
+    const paused = new Subject<ExecutionView>();
+    api.moveClock.mockReturnValue(paused);
+    button(root.querySelector('.run')!, 'Pause')!.click();
+
+    fixture.destroy();
+    paused.next(december);
+
+    expect(api.getAllExecutions).toHaveBeenCalledTimes(1);
   });
 
   it('lists every execution, filters running and finished ones, and offers Open or Review', async () => {

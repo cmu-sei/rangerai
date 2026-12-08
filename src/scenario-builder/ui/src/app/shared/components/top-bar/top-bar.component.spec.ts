@@ -25,10 +25,10 @@ describe('TopBarComponent', () => {
     expect(adminLink(await render(null))).toBeUndefined();
   });
 
-  it('ends with Admin, then the Guide, then the person', async () => {
+  it('ends with Admin, then the person, whose menu holds the Guide', async () => {
     const root = await render({ user: 'admin', admin: true, signedIn: true });
     const order = [...root.querySelectorAll('.tools > a.admin, .tools > button.guide, .tools > app-profile-menu')].map(e => e.className || e.tagName.toLowerCase());
-    expect(order).toEqual(['admin', 'guide', 'app-profile-menu']);
+    expect(order).toEqual(['admin', 'app-profile-menu']);
     expect(root.querySelector('header > button.theme')).toBeNull();
   });
 });

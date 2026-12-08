@@ -89,6 +89,10 @@
         "changedSince": {
           "type": "boolean",
           "description": "Whether the scenario was edited after this release."
+        },
+        "incomplete": {
+          "type": "boolean",
+          "description": "Present and true only in the pull answer, when the release stopped part-way: executions wait until a release or publish finishes."
         }
       }
     },

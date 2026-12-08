@@ -35,9 +35,14 @@ public partial class ExecutionTests
         var refused = await client.PostAsJsonAsync($"/api/scenarios/{id}/executions", new { });
         Assert.Equal((HttpStatusCode.Conflict, "RELEASE_INCOMPLETE"), (refused.StatusCode, await Code(refused)));
         Assert.False(chronicle.Records.ContainsKey("harbor-blackout-x1"));
+        // The scenario's own page learns of it from the pull document, so its Execute says so before it is tried.
+        var pulled = (await client.GetFromJsonAsync<JsonObject>($"/api/scenarios/{id}"))!;
+        Assert.True((bool)pulled["release"]!["incomplete"]!);
+        Assert.True(PullTests.Schema.Evaluate(System.Text.Json.JsonSerializer.SerializeToElement(pulled)).IsValid);
 
         // Finishing it from the Finish page is a version too, though only the rest was left to write.
         Assert.Equal(2, (int)(await Body(await client.PostAsync($"/api/scenarios/{id}/chronicle", null)))["releasedVersion"]!);
+        Assert.Null((await client.GetFromJsonAsync<JsonObject>($"/api/scenarios/{id}"))!["release"]!["incomplete"]);
         var execution = await Execute(client, id, HttpStatusCode.Created);
         Assert.Equal(2, (int)execution["scenarioVersion"]!);
         Assert.True(chronicle.Has("harbor-blackout-x1", "pe-e5"));

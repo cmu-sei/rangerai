@@ -160,6 +160,26 @@ public class TimelineEventTests
     }
 
     [Fact]
+    public void An_id_prefix_too_long_to_number_is_refused_instead_of_searching_for_a_free_id_forever()
+    {
+        // The record cuts an id to 40 characters, so a 40-character prefix leaves no room for the number.
+        var problem = TimelineEvents.Validate("keyEvents", JsonNode.Parse("""["One","Two"]"""), null, new string('p', 40), out _);
+
+        Assert.Contains("too long", problem);
+        Assert.Null(TimelineEvents.Validate("keyEvents", JsonNode.Parse("""["One","Two"]"""), null, "E", out var events));
+        Assert.Equal(["E1", "E2"], events!.Select(e => (string)e!["id"]!));
+    }
+
+    [Fact]
+    public void A_generated_id_skips_one_that_comes_to_an_id_already_in_the_record()
+    {
+        // E1- and E1 are both pe-e1 in the record, so the event without an id takes the next number.
+        Assert.Null(TimelineEvents.Validate("keyEvents", JsonNode.Parse("""[{"id":"E1-","title":"Given"},"Numbered"]"""), null, "E", out var events));
+
+        Assert.Equal(["E1-", "E2"], events!.Select(e => (string)e!["id"]!));
+    }
+
+    [Fact]
     public void Events_that_come_to_the_same_planned_event_are_numbered_in_the_timeline_as_they_are_in_the_record()
     {
         // A list question from before events had ids names each planned event by its text.

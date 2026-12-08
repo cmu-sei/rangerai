@@ -76,6 +76,9 @@ public static partial class TimelineEvents
         return events;
     }
 
+    /// <summary>How many numbers are tried for an event's id before giving up.</summary>
+    private const int IdAttempts = 1000;
+
     /// <summary>
     /// Null when <paramref name="value"/> is a list of events; otherwise what it takes, worded for the agent. Each event is a
     /// string (its title) or an object with a title and any of the other <see cref="Fields"/>. An event without an id keeps
@@ -161,9 +164,13 @@ public static partial class TimelineEvents
                 }
                 else
                 {
+                    // A prefix so long that the record's id cuts the number off never comes to a free id: stop looking.
+                    var tries = 0;
                     do
                         assigned = $"{prefix}{++highest}";
-                    while (inRecord.ContainsKey(WorldParser.SlugOf(assigned)));
+                    while (inRecord.ContainsKey(WorldParser.SlugOf(assigned)) && ++tries < IdAttempts);
+                    if (inRecord.ContainsKey(WorldParser.SlugOf(assigned)))
+                        return $"'{questionId}' can't number “{e.Title}”: its id prefix '{prefix}' is too long for the record to tell two ids apart. Give the event an id.";
                 }
                 taken.Add(assigned);
                 inRecord[WorldParser.SlugOf(assigned)] = assigned;

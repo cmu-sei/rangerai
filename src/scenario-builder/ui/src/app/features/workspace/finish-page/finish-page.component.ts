@@ -75,10 +75,12 @@ export class FinishPageComponent {
       next: p => {
         this.published.set(p);
         this.publishing.set(false);
+        this.store.reloadDocument(); // a publish finishes an unfinished release, which the scenario's head shows
       },
       error: e => {
         this.publishError.set(errorMessage(e));
         this.publishing.set(false);
+        this.store.reloadDocument();
       }
     });
   }

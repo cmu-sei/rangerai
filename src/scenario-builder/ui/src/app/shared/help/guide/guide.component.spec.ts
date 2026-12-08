@@ -133,7 +133,7 @@ describe('GuideComponent', () => {
     expect(Array.from(why.querySelectorAll('.points strong')).map(s => s.textContent)).toEqual([
       'Review agent decisions.',
       'Catch errors during design.',
-      'Correct errors.',
+      'Fix errors.',
       'Check outside contributions.',
       'Validate offline.'
     ]);
