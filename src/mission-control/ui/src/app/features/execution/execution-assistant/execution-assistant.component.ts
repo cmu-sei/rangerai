@@ -1,5 +1,5 @@
 import { ChangeDetectionStrategy, Component, ElementRef, afterRenderEffect, inject, input, output, signal, viewChild } from '@angular/core';
-import type { EventProposal } from '@scenario-builder/agent-web';
+import type { EventProposal } from '@mission-control/agent-web';
 import { TimelineEventView } from '../../../core/models/execution.model';
 import { offsetText } from '../../../shared/execution/execution-labels';
 import { objectiveLabel } from '../execution-view';

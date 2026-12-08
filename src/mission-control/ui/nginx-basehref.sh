@@ -1,6 +1,6 @@
 #!/bin/sh
-# Serves the UI under APP_BASEHREF (e.g. /scenario-builder), as Player's image does: <base href> is rewritten in
-# index.html, and the files are linked under the prefix so nginx finds /scenario-builder/main-*.js. Empty, the UI is
+# Serves the UI under APP_BASEHREF (e.g. /mission-control), as Player's image does: <base href> is rewritten in
+# index.html, and the files are linked under the prefix so nginx finds /mission-control/main-*.js. Empty, the UI is
 # at /. Runs from /docker-entrypoint.d/ at every container start, so it must be safe to run twice.
 set -e
 

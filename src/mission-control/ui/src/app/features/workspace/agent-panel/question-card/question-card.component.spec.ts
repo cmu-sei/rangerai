@@ -1,5 +1,5 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
-import type { QuestionCard } from '@scenario-builder/agent-web';
+import type { QuestionCard } from '@mission-control/agent-web';
 import { AnswerValue } from '../../../../core/models/builder.model';
 import { QuestionCardComponent } from './question-card.component';
 

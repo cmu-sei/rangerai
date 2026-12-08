@@ -1,8 +1,8 @@
 {
-  "name": "scenario-builder-agent",
+  "name": "mission-control-agent",
   "version": "0.1.0",
   "private": true,
-  "description": "The Scenario Builder's agent: the Pi agent SDK, reaching OpenAI-compatible models through the builder's API.",
+  "description": "The Mission Control's agent: the Pi agent SDK, reaching OpenAI-compatible models through the builder's API.",
   "type": "module",
   "engines": {
     "node": ">=22.18"

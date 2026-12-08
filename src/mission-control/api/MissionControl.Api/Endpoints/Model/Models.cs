@@ -1,9 +1,9 @@
 // Copyright 2017 Carnegie Mellon University. All Rights Reserved. See LICENSE.md file for terms.
 
 using Microsoft.Extensions.Options;
-using ScenarioBuilder.Api.Infrastructure;
+using MissionControl.Api.Infrastructure;
 
-namespace ScenarioBuilder.Api.Endpoints.Model;
+namespace MissionControl.Api.Endpoints.Model;
 
 /// <summary>GET /model/models — the configured models, in the OpenAI list shape, with each one's context window.</summary>
 public class ModelsEndpoint : IEndpoint

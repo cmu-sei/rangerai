@@ -3,11 +3,11 @@
 using System.Text.Json.Nodes;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Options;
-using ScenarioBuilder.Api.Domain;
-using ScenarioBuilder.Api.Endpoints.GraySpace;
-using ScenarioBuilder.Api.Infrastructure;
+using MissionControl.Api.Domain;
+using MissionControl.Api.Endpoints.GraySpace;
+using MissionControl.Api.Infrastructure;
 
-namespace ScenarioBuilder.Api.Endpoints.Executions;
+namespace MissionControl.Api.Endpoints.Executions;
 
 /// <summary>
 /// An execution's clock: not started, running, paused or ended. <see cref="ElapsedSeconds"/> is the time on it, pauses

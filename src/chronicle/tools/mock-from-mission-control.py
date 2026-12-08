@@ -1,15 +1,15 @@
 #!/usr/bin/env python3
-"""Mock Chronicles from the Scenario Builder's scenarios, so the Chronicle UI has real-looking events.
+"""Mock Chronicles from the Mission Control's scenarios, so the Chronicle UI has real-looking events.
 
-Reads every scenario from the Scenario Builder API, maps its answers to World, Intent and (for a GraySpace
+Reads every scenario from the Mission Control API, maps its answers to World, Intent and (for a GraySpace
 deployment) As Built items, and writes one add entry per item. Each entry carries the decision that set it: its time,
 who made it, whether by a person or the agent, whether it is still proposed, and the reason given.
 
-    python3 src/chronicle/tools/mock-from-scenario-builder.py                    # write the files only
-    python3 src/chronicle/tools/mock-from-scenario-builder.py --post             # and import them into the Chronicle API
+    python3 src/chronicle/tools/mock-from-mission-control.py                    # write the files only
+    python3 src/chronicle/tools/mock-from-mission-control.py --post             # and import them into the Chronicle API
 
-Files go to src/chronicle/samples/scenario-builder/, which the API's sample seeder does not read. --post skips
-Chronicles that already exist. This is a mock-up, not the Scenario Builder's publisher: the mapping is a first guess.
+Files go to src/chronicle/samples/mission-control/, which the API's sample seeder does not read. --post skips
+Chronicles that already exist. This is a mock-up, not the Mission Control's publisher: the mapping is a first guess.
 """
 
 import argparse
@@ -80,7 +80,7 @@ class Builder:
         entries = []
         for seq, (_, (part, item, decision, author)) in enumerate(ordered, start=1):
             if author is None:
-                author = {"app": "scenario-builder", "actor": (decision or {}).get("by") or self.scenario_owner(),
+                author = {"app": "mission-control", "actor": (decision or {}).get("by") or self.scenario_owner(),
                           "via": (decision or {}).get("via") or "app"}
             entry = {
                 "id": str(uuid.uuid5(NAMESPACE, f"{chronicle_id}/{item['id']}")),
@@ -233,19 +233,19 @@ def post(api, record):
 def main():
     here = Path(__file__).resolve().parent
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("--scenario-builder", default="http://localhost:5280", help="Scenario Builder API")
+    parser.add_argument("--mission-control", default="http://localhost:5280", help="Mission Control API")
     parser.add_argument("--chronicle", default="http://localhost:5285", help="Chronicle API, for --post")
-    parser.add_argument("--out", default=str(here.parent / "samples" / "scenario-builder"), help="where to write")
+    parser.add_argument("--out", default=str(here.parent / "samples" / "mission-control"), help="where to write")
     parser.add_argument("--post", action="store_true", help="import each Chronicle into the Chronicle API")
     args = parser.parse_args()
 
     out = Path(args.out)
     out.mkdir(parents=True, exist_ok=True)
     failed = False
-    for summary in get(f"{args.scenario_builder}/api/scenarios"):
+    for summary in get(f"{args.mission_control}/api/scenarios"):
         if summary.get("archived"):
             continue
-        record = build(get(f"{args.scenario_builder}/api/scenarios/{summary['id']}"), summary)
+        record = build(get(f"{args.mission_control}/api/scenarios/{summary['id']}"), summary)
         path = out / f"{record['id']}.chronicle.json"
         path.write_text(json.dumps(record, indent=2, ensure_ascii=False) + "\n")
         line = f"{record['id']:<24} {len(record['history']):>3} entries  {path.name}"

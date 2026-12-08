@@ -3,10 +3,10 @@
 using System.Text.Json.Nodes;
 using System.Text.RegularExpressions;
 using Microsoft.EntityFrameworkCore;
-using ScenarioBuilder.Api.Domain;
-using ScenarioBuilder.Api.Infrastructure;
+using MissionControl.Api.Domain;
+using MissionControl.Api.Infrastructure;
 
-namespace ScenarioBuilder.Api.Endpoints.Enclaves;
+namespace MissionControl.Api.Endpoints.Enclaves;
 
 /// <summary>A scenario's enclave: its enclave spec as GraySpace takes it, the version last saved, and the last instance and job.</summary>
 public record EnclaveView(JsonNode Spec, string? Version, string? InstanceId, string? JobId, string? UpdatedBy, DateTime? Updated)
@@ -78,7 +78,7 @@ public static partial class EnclaveRules
             ["slug"] = slug,
             ["prefix"] = letters.Length == 0 ? "enclave" : letters[..Math.Min(8, letters.Length)],
             ["description"] = scenario.Name,
-            ["owner"] = "scenario-builder",
+            ["owner"] = "mission-control",
             ["sites"] = new JsonArray(),
             ["hosts"] = new JsonArray(),
             ["role_vars"] = new JsonObject()

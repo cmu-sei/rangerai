@@ -1,10 +1,10 @@
 // Copyright 2017 Carnegie Mellon University. All Rights Reserved. See LICENSE.md file for terms.
 
 using Microsoft.EntityFrameworkCore;
-using ScenarioBuilder.Api.Domain;
-using ScenarioBuilder.Api.Infrastructure;
+using MissionControl.Api.Domain;
+using MissionControl.Api.Infrastructure;
 
-namespace ScenarioBuilder.Api.Endpoints;
+namespace MissionControl.Api.Endpoints;
 
 /// <summary>A scenario with its scenario type and the rows the ledger rules read, loaded together.</summary>
 public sealed record ScenarioState(Scenario Scenario, ScenarioType ScenarioType, List<Decision> Decisions)

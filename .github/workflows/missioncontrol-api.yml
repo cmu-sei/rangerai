@@ -1,29 +1,29 @@
-# The Scenario Builder API container image (src/scenario-builder/api/ScenarioBuilder.Api/Dockerfile), built with Crucible's shared docker-build workflow
-# (amd64 and arm64, a startup test) and published to Docker Hub as cmusei/scenariobuilder.api: the branch name on pushes
+# The Mission Control API container image (src/mission-control/api/MissionControl.Api/Dockerfile), built with Crucible's shared docker-build workflow
+# (amd64 and arm64, a startup test) and published to Docker Hub as cmusei/missioncontrol.api: the branch name on pushes
 # to master, the version on releases. Pull requests build and test the image without publishing it.
 # One workflow for each image: the shared workflow names its artifacts by platform alone, so two images built in one
 # run would overwrite each other's.
-name: Build and Publish Scenario Builder API Image
+name: Build and Publish Mission Control API Image
 
 on:
   pull_request:
     branches:
       - master
     paths:
-      - 'src/scenario-builder/**'
+      - 'src/mission-control/**'
       - 'src/chronicle/Chronicle/**'
       - 'src/chronicle/Chronicle.Client/**'
       - '.dockerignore'
-      - '.github/workflows/scenariobuilder-api.yml'
+      - '.github/workflows/missioncontrol-api.yml'
   push:
     branches:
       - master
     paths:
-      - 'src/scenario-builder/**'
+      - 'src/mission-control/**'
       - 'src/chronicle/Chronicle/**'
       - 'src/chronicle/Chronicle.Client/**'
       - '.dockerignore'
-      - '.github/workflows/scenariobuilder-api.yml'
+      - '.github/workflows/missioncontrol-api.yml'
   release:
     types: ["published"]
   workflow_dispatch:
@@ -36,10 +36,10 @@ jobs:
     name: Build and Publish
     uses: cmu-sei/Crucible-Github-Actions/.github/workflows/docker-build.yaml@docker-v1
     with:
-      imageName: cmusei/scenariobuilder-api
-      dockerfilePath: src/scenario-builder/api/ScenarioBuilder.Api/Dockerfile
+      imageName: cmusei/missioncontrol-api
+      dockerfilePath: src/mission-control/api/MissionControl.Api/Dockerfile
       versionMode: csproj
-      versionFiles: src/scenario-builder/api/ScenarioBuilder.Api/ScenarioBuilder.Api.csproj
+      versionFiles: src/mission-control/api/MissionControl.Api/MissionControl.Api.csproj
       startupTestPath: /api/version
     secrets:
       DOCKERHUB_USERNAME: ${{ secrets.DOCKERHUB_USERNAME }}

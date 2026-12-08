@@ -1,10 +1,10 @@
 // Copyright 2017 Carnegie Mellon University. All Rights Reserved. See LICENSE.md file for terms.
 
-using ScenarioBuilder.Api.Domain;
-using ScenarioBuilder.Api.Endpoints.Enclaves;
-using ScenarioBuilder.Api.Infrastructure;
+using MissionControl.Api.Domain;
+using MissionControl.Api.Endpoints.Enclaves;
+using MissionControl.Api.Infrastructure;
 
-namespace ScenarioBuilder.Api.Endpoints.Executions;
+namespace MissionControl.Api.Endpoints.Executions;
 
 /// <summary>
 /// POST /scenarios/{id}/executions/{executionId}/retry — an execution whose network halted on a failure carries on: a

@@ -2,10 +2,10 @@
 
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Options;
-using ScenarioBuilder.Api.Domain;
-using ScenarioBuilder.Api.Infrastructure;
+using MissionControl.Api.Domain;
+using MissionControl.Api.Infrastructure;
 
-namespace ScenarioBuilder.Api.Endpoints.ScenarioTypeAdmin;
+namespace MissionControl.Api.Endpoints.ScenarioTypeAdmin;
 
 /// <summary>
 /// POST /admin/scenario-types/{id}/draft/stages/{n} — the model writes stage n's questions, replacing the ones it had. When it

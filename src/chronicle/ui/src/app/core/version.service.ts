@@ -2,7 +2,7 @@ import { Injectable, inject, signal } from '@angular/core';
 import { HttpClient } from '@angular/common/http';
 import { apiUrl } from './address';
 
-/** GET /api/version, as Scenario Builder's API answers it too. */
+/** GET /api/version, as Mission Control's API answers it too. */
 export interface ApiVersion {
   version: string;
 }

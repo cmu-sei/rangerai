@@ -1,9 +1,9 @@
 // Copyright 2017 Carnegie Mellon University. All Rights Reserved. See LICENSE.md file for terms.
 
 using Microsoft.EntityFrameworkCore;
-using ScenarioBuilder.Api.Infrastructure;
+using MissionControl.Api.Infrastructure;
 
-namespace ScenarioBuilder.Api.Endpoints.Members;
+namespace MissionControl.Api.Endpoints.Members;
 
 /// <summary>One member of a scenario: a username and their role (Owner, Editor, Deployer or Participant).</summary>
 public record MemberView(string Username, string Role);

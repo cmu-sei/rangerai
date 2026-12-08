@@ -162,7 +162,7 @@ public class LoginOptions
 
 /// <summary>
 /// Ways in. A person's browser signs in once, with Keycloak or with Local mode's own form, and then carries a session
-/// cookie, which the live WebSocket and entry stream carry too. An app (Scenario Builder, GHOSTS, …) sends a bearer token:
+/// cookie, which the live WebSocket and entry stream carry too. An app (Mission Control, GHOSTS, …) sends a bearer token:
 /// a Keycloak access token for the <c>chronicle</c> audience, or an API key from <c>Authorization:ApiKeys</c>. Without
 /// either, a call gets 401; the UI sends the person to sign in.
 /// </summary>

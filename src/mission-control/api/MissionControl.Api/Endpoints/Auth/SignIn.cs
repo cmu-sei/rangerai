@@ -3,9 +3,9 @@
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Authentication.OpenIdConnect;
 using Microsoft.Extensions.Options;
-using ScenarioBuilder.Api.Infrastructure;
+using MissionControl.Api.Infrastructure;
 
-namespace ScenarioBuilder.Api.Endpoints.Auth;
+namespace MissionControl.Api.Endpoints.Auth;
 
 /// <summary>
 /// GET /auth/login?returnUrl= — a browser navigation, not a call: off to Keycloak, or to the UI's sign-in form in Local

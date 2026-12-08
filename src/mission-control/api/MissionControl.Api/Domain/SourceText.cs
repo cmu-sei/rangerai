@@ -7,7 +7,7 @@ using DocumentFormat.OpenXml.Packaging;
 using DocumentFormat.OpenXml.Wordprocessing;
 using UglyToad.PdfPig;
 
-namespace ScenarioBuilder.Api.Domain;
+namespace MissionControl.Api.Domain;
 
 /// <summary>
 /// The text of what a person gives as context: a file, or a fetched page. As in GHOSTS: PDF through PdfPig,

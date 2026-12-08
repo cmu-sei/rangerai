@@ -3,7 +3,7 @@
 using System.Globalization;
 using System.Text.RegularExpressions;
 
-namespace ScenarioBuilder.Api.Domain;
+namespace MissionControl.Api.Domain;
 
 /// <summary>A host the Hosts answer names: its hostname, the segment it sits on, what it does, its OS and how many.</summary>
 public sealed record ParsedHost(string Id, string Hostname, string Name, string? Segment, string Role, string? Os, int Count, bool Virtual);

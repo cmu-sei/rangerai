@@ -1,9 +1,9 @@
 // Copyright 2017 Carnegie Mellon University. All Rights Reserved. See LICENSE.md file for terms.
 
 using Microsoft.EntityFrameworkCore;
-using ScenarioBuilder.Api.Infrastructure;
+using MissionControl.Api.Infrastructure;
 
-namespace ScenarioBuilder.Api.Endpoints.ScenarioTypeAdmin;
+namespace MissionControl.Api.Endpoints.ScenarioTypeAdmin;
 
 /// <summary>DELETE /admin/scenario-types/{id} — only a scenario type never published, which no scenario can be on. Others are retired instead.</summary>
 public class DeleteEndpoint : IEndpoint

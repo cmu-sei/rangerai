@@ -2,9 +2,9 @@
 
 using System.Text;
 using Microsoft.EntityFrameworkCore;
-using ScenarioBuilder.Api.Infrastructure;
+using MissionControl.Api.Infrastructure;
 
-namespace ScenarioBuilder.Api.Endpoints.Admin;
+namespace MissionControl.Api.Endpoints.Admin;
 
 /// <summary>GET /admin/libraries/{id}/export — the latest published version as a <c>.library.json</c> file.</summary>
 public class ExportEndpoint : IEndpoint

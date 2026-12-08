@@ -1,9 +1,9 @@
 // Copyright 2017 Carnegie Mellon University. All Rights Reserved. See LICENSE.md file for terms.
 
 using System.Text.Json.Nodes;
-using ScenarioBuilder.Api.Infrastructure;
+using MissionControl.Api.Infrastructure;
 
-namespace ScenarioBuilder.Api.Endpoints.GraySpace;
+namespace MissionControl.Api.Endpoints.GraySpace;
 
 /// <summary>The core's latest job as GraySpace reports it, and its log so far; neither before the first.</summary>
 public record BaseJobView(JsonNode? Job, string? Log);

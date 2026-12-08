@@ -17,7 +17,7 @@
   </ItemGroup>
 
   <ItemGroup>
-    <ProjectReference Include="..\ScenarioBuilder.Api\ScenarioBuilder.Api.csproj" />
+    <ProjectReference Include="..\MissionControl.Api\MissionControl.Api.csproj" />
   </ItemGroup>
 
   <ItemGroup>

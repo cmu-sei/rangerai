@@ -1,9 +1,9 @@
 // Copyright 2017 Carnegie Mellon University. All Rights Reserved. See LICENSE.md file for terms.
 
-using ScenarioBuilder.Api.Domain;
-using ScenarioBuilder.Api.Infrastructure;
+using MissionControl.Api.Domain;
+using MissionControl.Api.Infrastructure;
 
-namespace ScenarioBuilder.Api.Endpoints.Scenarios;
+namespace MissionControl.Api.Endpoints.Scenarios;
 
 public record AdvanceView(int Stage);
 

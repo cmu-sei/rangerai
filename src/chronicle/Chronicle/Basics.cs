@@ -62,7 +62,7 @@ public enum Operation
 /// <summary>Who made a change.</summary>
 public sealed record Author
 {
-    /// <summary>The app that published the entry, such as scenario-builder, grayspace or ghosts.</summary>
+    /// <summary>The app that published the entry, such as mission-control, grayspace or ghosts.</summary>
     public required string App { get; init; }
 
     /// <summary>The person, or the person whose agent acted, in the app's own terms; absent when the app acted on its own.</summary>

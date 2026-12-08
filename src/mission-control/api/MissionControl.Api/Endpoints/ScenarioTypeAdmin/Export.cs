@@ -2,9 +2,9 @@
 
 using System.Text;
 using Microsoft.EntityFrameworkCore;
-using ScenarioBuilder.Api.Infrastructure;
+using MissionControl.Api.Infrastructure;
 
-namespace ScenarioBuilder.Api.Endpoints.ScenarioTypeAdmin;
+namespace MissionControl.Api.Endpoints.ScenarioTypeAdmin;
 
 /// <summary>GET /admin/scenario-types/{id}/export — the latest published version as a <c>.scenario-type.json</c> file.</summary>
 public class ExportEndpoint : IEndpoint

@@ -12,7 +12,7 @@ apps in other languages use the JSON Schemas in [`schema/`](schema/), which are 
 ```csharp
 using Chronicle;
 
-var me = new Author { App = "scenario-builder", Actor = "designer@example.org", Via = Via.Person };
+var me = new Author { App = "mission-control", Actor = "designer@example.org", Via = Via.Person };
 var record = ChronicleRecord.Start("harbor-ttx", "Harbor Ransomware Tabletop", EventKind.Exercise, DateTimeOffset.UtcNow);
 
 // Publish: an entry adds, revises or retracts one item.
@@ -157,7 +157,7 @@ audience may see it:
 `ui/` is a small Angular app named Chronicle: a short explanation, then a grid of events (name, kind, entries, created), each execution marked with the scenario it came from. Each event opens a page with its five parts, viewable as participant, exercise control or designer, and its latest entries, updated live. Its **Subscribers** page (`/events/{id}/subscribers`) shows each subscriber's view and agent output as it streams, plus the live activity feed, over the WebSocket. The page watches as exercise control by default. It runs in Aspire as
 `chronicle-ui` on http://localhost:4320 and proxies `/api` (WebSockets included: `"ws": true` in `proxy.conf.json`) to the API on :5285. By hand: `cd ui && npm start`.
 `npm install` can fail with `ENOTDIR` on the devcontainer's mount; install in `/tmp` and copy `node_modules` back, as the
-[Mission Control README](../scenario-builder/README.md) shows.
+[Mission Control README](../mission-control/README.md) shows.
 
 ### Signing In
 
@@ -168,14 +168,14 @@ write. Everything an operator sets is in [Signing In](../../docs/authentication.
 
 ### Mock Chronicles from Mission Control
 
-`tools/mock-from-scenario-builder.py` turns each scenario in Mission Control (:5280) into a Chronicle: its
+`tools/mock-from-mission-control.py` turns each scenario in Mission Control (:5280) into a Chronicle: its
 answers become World and Intent items, a GraySpace deployment becomes As Built, and each item gets one entry carrying
-the decision behind it (time, person or agent, proposed or stated, reason). Files go to `samples/scenario-builder/`,
+the decision behind it (time, person or agent, proposed or stated, reason). Files go to `samples/mission-control/`,
 which the seeder doesn't read; `--post` imports them into the API (:5285). The mapping is a first guess, not the
 publisher Mission Control uses.
 
 ```bash
-python3 src/chronicle/tools/mock-from-scenario-builder.py --post
+python3 src/chronicle/tools/mock-from-mission-control.py --post
 ```
 
 ## Working on It

@@ -6,7 +6,7 @@ import { ChronicleApiService } from '../../core/chronicle-api.service';
 import { Audience, ChronicleRecord, StreamEvent } from '../../core/chronicle.model';
 import { EventDetailComponent } from './event-detail.component';
 
-const author = { app: 'scenario-builder', actor: 'designer@example.org', via: 'person' };
+const author = { app: 'mission-control', actor: 'designer@example.org', via: 'person' };
 
 function record(audience: Audience): ChronicleRecord {
   const groundTruth = { kind: 'fact', id: 'patient-zero', visibility: 'excon' as const, text: 'Phishing got them in.' };

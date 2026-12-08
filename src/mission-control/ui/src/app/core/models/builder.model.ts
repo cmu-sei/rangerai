@@ -1,4 +1,4 @@
-// Mission Control's API shapes (the scenario-builder API), as it serializes them (camelCase, enums as strings).
+// Mission Control's API shapes (the mission-control API), as it serializes them (camelCase, enums as strings).
 // agent/src/core/api.ts mirrors the same ones for the agent.
 
 /** events: a timeline, a list of TimelineEvent (a plain string still means an event with only a title). */

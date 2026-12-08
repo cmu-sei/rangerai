@@ -1,10 +1,10 @@
 // Copyright 2017 Carnegie Mellon University. All Rights Reserved. See LICENSE.md file for terms.
 
 using Microsoft.Extensions.Options;
-using ScenarioBuilder.Api.Domain;
-using ScenarioBuilder.Api.Infrastructure;
+using MissionControl.Api.Domain;
+using MissionControl.Api.Infrastructure;
 
-namespace ScenarioBuilder.Api.Endpoints;
+namespace MissionControl.Api.Endpoints;
 
 /// <summary>
 /// Who is calling. With a sign-in (<c>Authorization:Mode</c> Local or Keycloak) the user is the session's (named by

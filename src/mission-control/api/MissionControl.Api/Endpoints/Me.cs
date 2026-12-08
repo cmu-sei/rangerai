@@ -1,9 +1,9 @@
 // Copyright 2017 Carnegie Mellon University. All Rights Reserved. See LICENSE.md file for terms.
 
 using Microsoft.Extensions.Options;
-using ScenarioBuilder.Api.Infrastructure;
+using MissionControl.Api.Infrastructure;
 
-namespace ScenarioBuilder.Api.Endpoints;
+namespace MissionControl.Api.Endpoints;
 
 /// <summary>
 /// Admin: the caller may use Admin (the Administer permission, kept for older UIs). SignedIn: through a sign-in (Local or

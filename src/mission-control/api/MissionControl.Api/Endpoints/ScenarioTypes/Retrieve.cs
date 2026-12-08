@@ -1,8 +1,8 @@
 // Copyright 2017 Carnegie Mellon University. All Rights Reserved. See LICENSE.md file for terms.
 
-using ScenarioBuilder.Api.Domain;
+using MissionControl.Api.Domain;
 
-namespace ScenarioBuilder.Api.Endpoints.ScenarioTypes;
+namespace MissionControl.Api.Endpoints.ScenarioTypes;
 
 /// <summary>
 /// GET /scenario-types/{id}?version= — one published scenario type: stages, questions and drafts. Its latest version, or the

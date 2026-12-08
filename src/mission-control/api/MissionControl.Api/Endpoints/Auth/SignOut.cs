@@ -4,9 +4,9 @@ using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Authentication.Cookies;
 using Microsoft.AspNetCore.Authentication.OpenIdConnect;
 using Microsoft.Extensions.Options;
-using ScenarioBuilder.Api.Infrastructure;
+using MissionControl.Api.Infrastructure;
 
-namespace ScenarioBuilder.Api.Endpoints.Auth;
+namespace MissionControl.Api.Endpoints.Auth;
 
 /// <summary>POST /auth/logout — a form post from the top bar: ends the session here (and at Keycloak), then back to the scenario list.</summary>
 public class SignOutEndpoint : IEndpoint

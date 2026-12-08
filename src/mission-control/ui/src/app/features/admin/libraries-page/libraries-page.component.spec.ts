@@ -46,10 +46,10 @@ describe('LibrariesPageComponent', () => {
   it('imports a chosen .library.json file', async () => {
     const { fixture, root, admin } = await render();
     const input = root.querySelector<HTMLInputElement>('input[type="file"]')!;
-    Object.defineProperty(input, 'files', { value: [new File(['{"format":"scenario-builder-library"}'], 'basics.library.json')] });
+    Object.defineProperty(input, 'files', { value: [new File(['{"format":"mission-control-library"}'], 'basics.library.json')] });
 
     input.dispatchEvent(new Event('change'));
-    await vi.waitFor(() => expect(admin.import).toHaveBeenCalledWith('{"format":"scenario-builder-library"}'));
+    await vi.waitFor(() => expect(admin.import).toHaveBeenCalledWith('{"format":"mission-control-library"}'));
     await fixture.whenStable();
 
     expect(root.querySelector('[role="status"]')!.textContent).toContain('Imported Crucible tabletop basics as version 3.');

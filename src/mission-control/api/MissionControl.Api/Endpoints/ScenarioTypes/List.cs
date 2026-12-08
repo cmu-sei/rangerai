@@ -1,8 +1,8 @@
 // Copyright 2017 Carnegie Mellon University. All Rights Reserved. See LICENSE.md file for terms.
 
-using ScenarioBuilder.Api.Domain;
+using MissionControl.Api.Domain;
 
-namespace ScenarioBuilder.Api.Endpoints.ScenarioTypes;
+namespace MissionControl.Api.Endpoints.ScenarioTypes;
 
 /// <summary>One offered scenario type. <see cref="Kind"/> is always set: one with none of its own is <see cref="ScenarioType.DefaultKind"/>.</summary>
 public record ScenarioTypeSummary(string Id, string Version, string Name, string Kind);

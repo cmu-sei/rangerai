@@ -69,7 +69,7 @@ public class ProjectionTests
     [Fact]
     public void A_list_numbered_by_position_can_lose_its_first_item()
     {
-        // Scenario Builder numbers objectives O1, O2, O3 by position. Deleting the first renumbers the rest.
+        // Mission Control numbers objectives O1, O2, O3 by position. Deleting the first renumbers the rest.
         var r = Empty();
         var last = new Dictionary<string, Entry>();
         void Publish(Entry e) { r = Projection.Append(r, e); last[e.ItemId] = e; }

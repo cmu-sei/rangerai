@@ -1,8 +1,8 @@
-# Scenario Builder, first piece: implementation plan
+# Mission Control, first piece: implementation plan
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
-**Goal:** Build the first piece of a standalone scenario builder: the Crucible tabletop kind's
+**Goal:** Build the first piece of a standalone mission control: the Crucible tabletop kind's
 stages 0–3 as a guided question flow (API, Angular workspace, and a Pi agent in a side panel), plus an
 evaluation that scores gemma-4-26b against Sonnet 5.5 on the same scripted interview.
 
@@ -15,14 +15,14 @@ and the evaluation runs the same agent core from Node.
 via `ng test`). TypeScript ~5.9, `@earendil-works/pi-agent-core` and `@earendil-works/pi-ai` 1.4.0,
 esbuild, vitest 4, Node ≥ 22.18 (24 is installed).
 
-**Spec:** `experimental/scenario-builder/docs/specs/2026-10-29-scenario-builder-design.md`
+**Spec:** `experimental/mission-control/docs/specs/2026-10-29-mission-control-design.md`
 
 **Git:** the user manages git. There are no commit steps. Leave the work uncommitted, and list the
 changed files at the end of each task.
 
 ## Global Constraints
 
-- Everything lives under `experimental/scenario-builder/`. Nothing is added to `GHOSTS.sln`, `src/`,
+- Everything lives under `experimental/mission-control/`. Nothing is added to `GHOSTS.sln`, `src/`,
   or the Aspire AppHost.
 - Storage is SQLite with `EnsureCreated`, and no migrations. Deleting the `.db` file resets everything.
 - Identity: the `X-Forwarded-User` header, and `dev` when it's absent. The agent's API client always
@@ -66,14 +66,14 @@ changed files at the end of each task.
 ## File structure
 
 ```
-experimental/scenario-builder/
+experimental/mission-control/
   README.md                                   run instructions (Task 11)
   .gitignore                                  *.db, node_modules, dist, evals/results
   kinds/crucible-tabletop.kind.json           Task 1
   schema/exercise-document.v0.schema.json     Task 4
   tools/litellm.yaml                          Task 11
-  api/ScenarioBuilder.slnx
-  api/ScenarioBuilder.Api/
+  api/MissionControl.slnx
+  api/MissionControl.Api/
     Program.cs                                host wiring
     Api/Abstractions.cs                       IEndpoint discovery (jeffort's)
     Api/Caller.cs                             Caller.From(HttpContext), ApiError, ErrorResults
@@ -91,7 +91,7 @@ experimental/scenario-builder/
     Domain/Slug.cs
     Infrastructure/BuilderDb.cs
     Infrastructure/ModelOptions.cs
-  api/ScenarioBuilder.Api.Tests/
+  api/MissionControl.Api.Tests/
     ApiFactory.cs                             WebApplicationFactory, temp SQLite, headers helper
     KindCatalogTests.cs  ScenarioTests.cs  DecisionTests.cs  ProposalTests.cs
     GateTests.cs  PullTests.cs  ModelProxyTests.cs
@@ -111,9 +111,9 @@ experimental/scenario-builder/
 ### Task 1: API skeleton, the kind file, and the kind catalog
 
 **Files:**
-- Create: `api/ScenarioBuilder.slnx`, `api/ScenarioBuilder.Api/ScenarioBuilder.Api.csproj`, `Program.cs`, `appsettings.json`, `Properties/launchSettings.json`, `Api/Abstractions.cs`, `Api/Caller.cs`, `Api/Kinds/List.cs`, `Api/Kinds/Retrieve.cs`, `Domain/Kind.cs`
+- Create: `api/MissionControl.slnx`, `api/MissionControl.Api/MissionControl.Api.csproj`, `Program.cs`, `appsettings.json`, `Properties/launchSettings.json`, `Api/Abstractions.cs`, `Api/Caller.cs`, `Api/Kinds/List.cs`, `Api/Kinds/Retrieve.cs`, `Domain/Kind.cs`
 - Create: `kinds/crucible-tabletop.kind.json`, `.gitignore`
-- Test: `api/ScenarioBuilder.Api.Tests/{ScenarioBuilder.Api.Tests.csproj,ApiFactory.cs,KindCatalogTests.cs}`
+- Test: `api/MissionControl.Api.Tests/{MissionControl.Api.Tests.csproj,ApiFactory.cs,KindCatalogTests.cs}`
 
 **Interfaces:**
 - Produces:
@@ -132,7 +132,7 @@ experimental/scenario-builder/
   - `GET /api/kinds` returns `[{ id, version, name }]`. `GET /api/kinds/{id}` returns the kind as loaded, or `404 KIND_UNKNOWN`.
   - `ApiFactory : WebApplicationFactory<Program>`. It uses a temp SQLite file and the repo `kinds/` directory, and has `HttpClient Client(string user = "dev", bool agent = false)`.
 
-The kind file. Write the questions from the Monsoon design input (`reference/tidal moon artifacts/ttx-scenario-builder-design-input.md`, section 4, stages 0–3) in this order, with these ids, types, and paths:
+The kind file. Write the questions from the Monsoon design input (`reference/tidal moon artifacts/ttx-mission-control-design-input.md`, section 4, stages 0–3) in this order, with these ids, types, and paths:
 
 - `text` is the table's "Question" column.
 - `recommended` is the "Default" column. Omit it where the column says "Ask; no default", or where the default isn't an answer (for example "Upload them").
@@ -175,7 +175,7 @@ The kind file. Write the questions from the Monsoon design input (`reference/tid
 
 The gates are: stage 0 `"Confirm the engagement settings"`, stage 1 none, stage 2 `"Approve the executive summary"`, stage 3 `"Approve the names"`. There is one draft: `{ "field": "executiveSummary", "dueAfterStage": 2, "path": "/scenario/executiveSummary" }`. The approval text lives on the stage's gate only, not on the draft.
 
-- [ ] **Step 1: Scaffold.** Run `dotnet new sln -n ScenarioBuilder -o api`, `dotnet new web -n ScenarioBuilder.Api -o api/ScenarioBuilder.Api -f net10.0`, `dotnet new xunit -n ScenarioBuilder.Api.Tests -o api/ScenarioBuilder.Api.Tests -f net10.0`, and add both projects to the `.slnx`. Packages: API gets `Microsoft.EntityFrameworkCore.Sqlite`. Tests get `Microsoft.AspNetCore.Mvc.Testing` and `JsonSchema.Net`, plus a project reference to the API. Add `public partial class Program {}`. Set launch URL `http://localhost:5280`. In `.gitignore` put `*.db`, `node_modules/`, `dist/`, `.angular/`, `agent/evals/results/`, `bin/`, `obj/`.
+- [ ] **Step 1: Scaffold.** Run `dotnet new sln -n MissionControl -o api`, `dotnet new web -n MissionControl.Api -o api/MissionControl.Api -f net10.0`, `dotnet new xunit -n MissionControl.Api.Tests -o api/MissionControl.Api.Tests -f net10.0`, and add both projects to the `.slnx`. Packages: API gets `Microsoft.EntityFrameworkCore.Sqlite`. Tests get `Microsoft.AspNetCore.Mvc.Testing` and `JsonSchema.Net`, plus a project reference to the API. Add `public partial class Program {}`. Set launch URL `http://localhost:5280`. In `.gitignore` put `*.db`, `node_modules/`, `dist/`, `.angular/`, `agent/evals/results/`, `bin/`, `obj/`.
 
 - [ ] **Step 2: Write the failing tests** in `KindCatalogTests.cs`:
 
@@ -206,7 +206,7 @@ The gates are: stage 0 `"Confirm the engagement settings"`, stage 1 none, stage 
 }
 ```
 
-- [ ] **Step 3: Run** `dotnet test api/ScenarioBuilder.slnx --filter KindCatalogTests`. Expected: the build fails, because `KindCatalog` isn't defined.
+- [ ] **Step 3: Run** `dotnet test api/MissionControl.slnx --filter KindCatalogTests`. Expected: the build fails, because `KindCatalog` isn't defined.
 
 - [ ] **Step 4: Implement.** Write the kind file, `Domain/Kind.cs`, `Api/Caller.cs`, `Api/Abstractions.cs`, and the two kind endpoints. `KindCatalog` loads every `*.kind.json`, using `System.Text.Json` with camelCase and `JsonStringEnumConverter(JsonNamingPolicy.CamelCase)`. It throws `InvalidOperationException` naming the file and the rule for any of these: stages not numbered 0..n, a duplicate question id, a `choice` without options, a `recommended` choice that's not among its options, or a `path` not starting with `/`. `Caller.From`: user is `X-Forwarded-User`, otherwise `"dev"`. Via is `Agent` exactly when `X-Via` equals `agent` (ignoring case).
 
@@ -228,7 +228,7 @@ The gates are: stage 0 `"Confirm the engagement settings"`, stage 1 none, stage 
     - `Decision { int Id; int ScenarioId; string QuestionId; int Stage; string Value; Who Who; string DecidedBy; Via Via; string? Reason; string? Quote; DateTime Time }`, with `enum Who { Stated, Proposed }`
     - `Edit { int Id; int ScenarioId; string Target; string? Before; string After; string By; Via Via; DateTime Time }`
     - `Proposal` and `Approval` as spec §7. They're defined here and used in Task 3.
-  - `BuilderDb : DbContext`, with unique indexes on `Scenario.Slug` and `(Decision.ScenarioId, Decision.QuestionId)`. `EnsureCreated()` runs at startup. The connection is `ConnectionStrings:Builder`, default `Data Source=scenario-builder.db`.
+  - `BuilderDb : DbContext`, with unique indexes on `Scenario.Slug` and `(Decision.ScenarioId, Decision.QuestionId)`. `EnsureCreated()` runs at startup. The connection is `ConnectionStrings:Builder`, default `Data Source=mission-control.db`.
   - `static string Slug.Unique(string name, ISet<string> taken)`. It kebab-cases ASCII letters and digits, and appends `-2`, `-3` and so on when the slug is taken.
   - `static string? Ledger.ValidateValue(KindQuestion q, JsonNode? value, out JsonNode? canonical)` returns an error message or null. The rules:
     - `text`: a non-empty string.
@@ -278,7 +278,7 @@ The gates are: stage 0 `"Confirm the engagement settings"`, stage 1 none, stage 
 [Fact] public async Task Overwrites_keep_history()                        // person PUTs twice → 2 Edit rows; second.Before == first.After
 ```
 
-- [ ] **Step 2: Run** `dotnet test api/ScenarioBuilder.slnx --filter "ScenarioTests|DecisionTests"`. Expected: the build fails.
+- [ ] **Step 2: Run** `dotnet test api/MissionControl.slnx --filter "ScenarioTests|DecisionTests"`. Expected: the build fails.
 - [ ] **Step 3: Implement** the entities, `BuilderDb`, `Slug`, `Ledger.ValidateValue`, `Ledger.Progress` (open = the current stage's unanswered questions in kind order; answered = all decisions in kind order), and the endpoints. Store `Decision.Value` as JSON text. Validation messages: `"'{q}' takes one of: {options joined by ", "}."`, `"'{q}' takes a list of strings, like [\"{first word of text}\"]."`, and `"'{q}' takes non-empty text."`
 - [ ] **Step 4: Run** the same command. Expected: all passed.
 
@@ -342,7 +342,7 @@ The gates are: stage 0 `"Confirm the engagement settings"`, stage 1 none, stage 
 [Fact] public async Task Log_lists_answers_drafts_proposals_approvals_in_order()
 ```
 
-- [ ] **Step 2: Run** `dotnet test api/ScenarioBuilder.slnx --filter "ProposalTests|GateTests"`. Expected: these fail (404s and assertion failures).
+- [ ] **Step 2: Run** `dotnet test api/MissionControl.slnx --filter "ProposalTests|GateTests"`. Expected: these fail (404s and assertion failures).
 - [ ] **Step 3: Implement** `StageHash`, the full gate, and the endpoints.
 - [ ] **Step 4: Run** the same command, then all API tests. Expected: all passed.
 
@@ -380,7 +380,7 @@ The document's rules (spec §9):
 [Fact] public async Task Unknown_scenario_is_404()
 ```
 
-- [ ] **Step 2: Run** `dotnet test api/ScenarioBuilder.slnx --filter PullTests`. Expected: these fail.
+- [ ] **Step 2: Run** `dotnet test api/MissionControl.slnx --filter PullTests`. Expected: these fail.
 - [ ] **Step 3: Implement** `ScenarioDocument.Build`, the endpoint, and the schema (JSON Schema 2020-12). Make it `additionalProperties: false` at the top level and inside `kind`, list the blocks above, and require `schemaVersion`, `kind`, `slug`, `name`, `status`, `stage`, `decisions` and `findings`.
 - [ ] **Step 4: Run** the same command. Expected: 5 passed.
 
@@ -417,9 +417,9 @@ The document's rules (spec §9):
 [Fact] public void Timeout_is_thirty_minutes()                     // factory.Services IHttpClientFactory.CreateClient("models").Timeout == TimeSpan.FromMinutes(30)
 ```
 
-- [ ] **Step 2: Run** `dotnet test api/ScenarioBuilder.slnx --filter ModelProxyTests`. Expected: these fail.
+- [ ] **Step 2: Run** `dotnet test api/MissionControl.slnx --filter ModelProxyTests`. Expected: these fail.
 - [ ] **Step 3: Implement.**
-- [ ] **Step 4: Run** all API tests: `dotnet test api/ScenarioBuilder.slnx`. Expected: all passed.
+- [ ] **Step 4: Run** all API tests: `dotnet test api/MissionControl.slnx`. Expected: all passed.
 
 ---
 
@@ -592,7 +592,7 @@ it('edits a list one item per line', () => { /* "a\nb" → emits ["a","b"] */ })
 - [ ] **Step 2: Run** `npx ng test --watch=false` in `ui/`. Expected: these fail.
 - [ ] **Step 3: Implement** the service, routes and pages. Use plain CSS, signals, and standalone components.
 - [ ] **Step 4: Run** `npx ng test --watch=false && npx ng build`. Expected: the tests pass and the build succeeds.
-- [ ] **Step 5: Check by hand.** Start the API (`ASPNETCORE_URLS=http://localhost:5280 dotnet run --project api/ScenarioBuilder.Api`) and `npx ng serve`. Create a scenario, answer stage 0 on the Questions page, Approve, Advance. Expected: stage 1 opens, and the JSON page shows the `engagement` block.
+- [ ] **Step 5: Check by hand.** Start the API (`ASPNETCORE_URLS=http://localhost:5280 dotnet run --project api/MissionControl.Api`) and `npx ng serve`. Create a scenario, answer stage 0 on the Questions page, Approve, Advance. Expected: stage 1 opens, and the JSON page shows the `engagement` block.
 
 ---
 
@@ -600,7 +600,7 @@ it('edits a list one item per line', () => { /* "a\nb" → emits ["a","b"] */ })
 
 **Files:**
 - Create: `ui/scripts/agent-web.mjs` (jeffort's `scripts/agent-web.mjs` without the worklet copy), `ui/src/app/agent-panel/{agent.service.ts,agent-panel.ts,agent-panel.html,agent-panel.css,question-card.ts,proposal-card.ts}`
-- Modify: `ui/package.json` (`prestart`, `prebuild`, `pretest` run `node scripts/agent-web.mjs`), `ui/tsconfig.json` (`paths: { "@scenario-builder/agent-web": ["../agent/dist/web/agent"] }`), `scenario-shell` (host the panel)
+- Modify: `ui/package.json` (`prestart`, `prebuild`, `pretest` run `node scripts/agent-web.mjs`), `ui/tsconfig.json` (`paths: { "@mission-control/agent-web": ["../agent/dist/web/agent"] }`), `scenario-shell` (host the panel)
 - Test: `ui/src/app/agent-panel/question-card.spec.ts`
 
 **Interfaces:**
@@ -745,7 +745,7 @@ test("plumbing: the fake model reaches stage 1 and the run records calls", ...) 
 test("harness stops after three stalls", ...)   // a streamFn that always replies "ok" with no tool call → stalled === true, at most 4 prompts after the opening
 ```
 
-  `harness.test.ts` starts the API itself, after `dotnet build api/ScenarioBuilder.slnx`, with `dotnet run --project ../api/ScenarioBuilder.Api --no-build`, `ASPNETCORE_URLS=http://localhost:5281` and `ConnectionStrings__Builder=Data Source=/tmp/sb-eval-{pid}.db`. It kills the API in `afterAll`. The default `fake` model entry already points at `http://localhost:5299/v1`.
+  `harness.test.ts` starts the API itself, after `dotnet build api/MissionControl.slnx`, with `dotnet run --project ../api/MissionControl.Api --no-build`, `ASPNETCORE_URLS=http://localhost:5281` and `ConnectionStrings__Builder=Data Source=/tmp/sb-eval-{pid}.db`. It kills the API in `afterAll`. The default `fake` model entry already points at `http://localhost:5299/v1`.
 
 - [ ] **Step 2: Run** `npm test -- evals`. Expected: these fail.
 - [ ] **Step 3: Implement** the fake model, harness, checks, report and runner. `runOnce` accepts an optional `streamFn` for the stall test.
@@ -789,5 +789,5 @@ test("harness stops after three stalls", ...)   // a streamFn that always replie
     7. POST a proposal through the API with `X-Via: agent` for `audienceType`, reload, click **Apply**. The row shows the new value.
   - Expected: the script exits 0, with no `pageerror` events.
 - [ ] **Step 6: Write the README and report back.**
-  - `README.md` covers how to run the API, UI, fake model, LiteLLM and the evaluation, and how to reset (delete `scenario-builder.db`).
+  - `README.md` covers how to run the API, UI, fake model, LiteLLM and the evaluation, and how to reset (delete `mission-control.db`).
   - Then tell the user the verdict and both models' check tables from `report.md`, plus the median wall time per run and time to first token for each model. List every file changed.

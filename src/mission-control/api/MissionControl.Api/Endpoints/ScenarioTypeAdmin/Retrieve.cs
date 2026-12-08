@@ -1,9 +1,9 @@
 // Copyright 2017 Carnegie Mellon University. All Rights Reserved. See LICENSE.md file for terms.
 
 using Microsoft.EntityFrameworkCore;
-using ScenarioBuilder.Api.Infrastructure;
+using MissionControl.Api.Infrastructure;
 
-namespace ScenarioBuilder.Api.Endpoints.ScenarioTypeAdmin;
+namespace MissionControl.Api.Endpoints.ScenarioTypeAdmin;
 
 /// <summary>GET /admin/scenario-types/{id} — a scenario type's draft and its published versions.</summary>
 public class RetrieveEndpoint : IEndpoint

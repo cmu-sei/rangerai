@@ -6,7 +6,7 @@ using Microsoft.AspNetCore.Identity;
 using Microsoft.Data.Sqlite;
 using Microsoft.Extensions.Options;
 
-namespace ScenarioBuilder.Api.Infrastructure;
+namespace MissionControl.Api.Infrastructure;
 
 /// <summary>
 /// A Local mode user. Usernames are unique whatever their case. The security stamp changes with the password, which ends

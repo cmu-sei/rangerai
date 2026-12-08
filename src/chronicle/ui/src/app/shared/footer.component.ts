@@ -1,7 +1,7 @@
 import { ChangeDetectionStrategy, Component, inject } from '@angular/core';
 import { VersionService } from '../core/version.service';
 
-/** The standard footer, made small, as the Scenario Builder's is: the notice and the API's version, on every page. */
+/** The standard footer, made small, as the Mission Control's is: the notice and the API's version, on every page. */
 @Component({
   selector: 'app-footer',
   standalone: true,

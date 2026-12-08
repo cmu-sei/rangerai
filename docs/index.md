@@ -16,7 +16,7 @@ AI makes this worse when it works from scraps. A model asked cold invents things
 | Part | Status | What it does |
 |---|---|---|
 | [Chronicle](chronicle.md) | Draft | One record for the whole event. Apps publish what they add and subscribe to what they need. |
-| [Mission Control](scenario-builder/index.md) | Experimental | Where a person builds a scenario, with an AI assistant, and executes it: releases it, runs each execution on a clock, and follows what happens. |
+| [Mission Control](mission-control/index.md) | Experimental | Where a person builds a scenario, with an AI assistant, and executes it: releases it, runs each execution on a clock, and follows what happens. |
 | [Range Automation](range-automation.md) | Next | Builds, runs and adapts the range from the Chronicle. |
 
 To deploy Chronicle or Mission Control with sign-in (none, their own users, or Keycloak), see [Signing In](authentication.md). The images to deploy, and how to run them, are on [Container Images](containers.md).

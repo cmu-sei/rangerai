@@ -1,6 +1,6 @@
 # Context sources and the scenario grid: design
 
-**Date:** 2026-10-30 · **Status:** building (the user said "go") · **Builds on:** [2026-10-29-scenario-builder-design.md](2026-10-29-scenario-builder-design.md)
+**Date:** 2026-10-30 · **Status:** building (the user said "go") · **Builds on:** [2026-10-29-mission-control-design.md](2026-10-29-mission-control-design.md)
 
 Two asks from the user:
 

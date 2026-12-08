@@ -1,6 +1,6 @@
 // Copyright 2017 Carnegie Mellon University. All Rights Reserved. See LICENSE.md file for terms.
 
-namespace ScenarioBuilder.Api.Endpoints;
+namespace MissionControl.Api.Endpoints;
 
 /// <summary>One of the Ranger apps, for the top bar's switcher; unlinked without a URL.</summary>
 public record RangerApp(string Id, string Name, string? Url);

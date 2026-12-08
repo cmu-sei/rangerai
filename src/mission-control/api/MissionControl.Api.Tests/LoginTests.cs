@@ -18,9 +18,9 @@ using Microsoft.Extensions.Options;
 using Microsoft.IdentityModel.JsonWebTokens;
 using Microsoft.IdentityModel.Protocols.OpenIdConnect;
 using Microsoft.IdentityModel.Tokens;
-using ScenarioBuilder.Api.Infrastructure;
+using MissionControl.Api.Infrastructure;
 
-namespace ScenarioBuilder.Api.Tests;
+namespace MissionControl.Api.Tests;
 
 /// <summary>With Authorization:Authority set: a session or nothing, and headers can't name the user.</summary>
 public class LoginTests
@@ -116,13 +116,13 @@ public class LoginTests
     }
 
     [Fact]
-    public async Task Swagger_calls_with_a_bearer_token_for_the_scenario_builder_audience()
+    public async Task Swagger_calls_with_a_bearer_token_for_the_mission_control_audience()
     {
         using var factory = new ApiFactory();
         using var app = WithLogin(factory);
         var client = Client(app, null);
 
-        client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", Token("scenario-builder", "lee", """{"roles":["Content Developer"]}"""));
+        client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", Token("mission-control", "lee", """{"roles":["Content Developer"]}"""));
         Assert.Equal("lee", (string)JsonNode.Parse(await client.GetStringAsync("/api/me"))!["user"]!);
 
         // A cross-site header doesn't matter to a bearer token: a browser never sends one on its own.
@@ -148,11 +148,11 @@ public class LoginTests
         var flow = document["components"]!["securitySchemes"]!["keycloak"]!["flows"]!["authorizationCode"]!;
         Assert.Equal($"{Issuer}/protocol/openid-connect/auth", (string)flow["authorizationUrl"]!);
         Assert.Equal($"{Issuer}/protocol/openid-connect/token", (string)flow["tokenUrl"]!);
-        Assert.Contains("scenario-builder.api", await client.GetStringAsync("/swagger/index.js"));
+        Assert.Contains("mission-control.api", await client.GetStringAsync("/swagger/index.js"));
     }
 
     [Fact]
-    public async Task Calls_to_Chronicle_carry_Scenario_Builders_own_token_got_once()
+    public async Task Calls_to_Chronicle_carry_Mission_Controls_own_token_got_once()
     {
         var keycloak = new Recorder(_ => new HttpResponseMessage(HttpStatusCode.OK)
         {
@@ -160,7 +160,7 @@ public class LoginTests
         });
         var chronicle = new Recorder(_ => new HttpResponseMessage(HttpStatusCode.OK));
         var token = new ChronicleToken(new Factory(keycloak),
-            Options.Create(new ChronicleTokenOptions { ClientId = "scenario-builder.service", ClientSecret = "s3cret" }),
+            Options.Create(new ChronicleTokenOptions { ClientId = "mission-control.service", ClientSecret = "s3cret" }),
             Options.Create(new LoginOptions { Authority = Issuer }));
         using var http = new HttpClient(new ChronicleTokenHandler(token) { InnerHandler = chronicle });
 
@@ -171,7 +171,7 @@ public class LoginTests
         var asked = Assert.Single(keycloak.Requests);
         Assert.Equal($"{Issuer}/protocol/openid-connect/token", asked.RequestUri!.ToString());
         Assert.Contains("grant_type=client_credentials", keycloak.Bodies[0]);
-        Assert.Contains("client_id=scenario-builder.service", keycloak.Bodies[0]);
+        Assert.Contains("client_id=mission-control.service", keycloak.Bodies[0]);
     }
 
     [Fact]
@@ -179,7 +179,7 @@ public class LoginTests
     {
         var keycloak = new Recorder(_ => new HttpResponseMessage(HttpStatusCode.InternalServerError));
         var chronicle = new Recorder(_ => new HttpResponseMessage(HttpStatusCode.OK));
-        var settings = new ChronicleTokenOptions { ApiKey = "sb-chronicle-key-0123456789", ClientId = "scenario-builder.service" };
+        var settings = new ChronicleTokenOptions { ApiKey = "sb-chronicle-key-0123456789", ClientId = "mission-control.service" };
         Assert.True(settings.Enabled);
         Assert.True(new ChronicleTokenOptions { ApiKey = "sb-chronicle-key-0123456789" }.Enabled);
         var token = new ChronicleToken(new Factory(keycloak), Options.Create(settings), Options.Create(new LoginOptions()));
@@ -214,7 +214,7 @@ public class LoginTests
         using var app = WithLogin(factory);
         var client = Client(app, null);
         client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer",
-            Token("scenario-builder", "lee", """{"roles":["content developer","default-roles-crucible","ADMINISTRATOR"]}"""));
+            Token("mission-control", "lee", """{"roles":["content developer","default-roles-crucible","ADMINISTRATOR"]}"""));
 
         var me = JsonNode.Parse(await client.GetStringAsync("/api/me"))!;
         Assert.Equal("lee", (string)me["user"]!);
@@ -238,7 +238,7 @@ public class LoginTests
         client.DefaultRequestHeaders.Add("X-Forwarded-User", "dev");
         var wrongKey = new SymmetricSecurityKey(Encoding.UTF8.GetBytes("another-signing-key-that-is-long-enough-for-hs256"));
 
-        foreach (var wrong in new[] { "garbage", "mcp-key-0123456789abcdeX", "a.b.c", Token("scenario-builder", "dev", """{"roles":["Administrator"]}""", wrongKey) })
+        foreach (var wrong in new[] { "garbage", "mcp-key-0123456789abcdeX", "a.b.c", Token("mission-control", "dev", """{"roles":["Administrator"]}""", wrongKey) })
         {
             client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", wrong);
             Assert.Equal(HttpStatusCode.Unauthorized, (await client.GetAsync("/api/me")).StatusCode);
@@ -269,7 +269,7 @@ public class LoginTests
         using var app = factory.WithWebHostBuilder(b => b.UseSetting("Authorization:Authority", Issuer));
         var client = Client(app, null);
         client.DefaultRequestHeaders.Add("X-Forwarded-User", "dev");
-        client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", Token("scenario-builder", "dev"));
+        client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", Token("mission-control", "dev"));
         Assert.Equal(HttpStatusCode.Unauthorized, (await client.GetAsync("/api/me")).StatusCode);
     }
 

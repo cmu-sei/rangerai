@@ -50,7 +50,7 @@ The examples use these addresses. Use your own.
 | | UI (what people open) | API |
 |---|---|---|
 | Chronicle | `https://chronicle.example.org` | the same origin, under `/api` |
-| Mission Control | `https://scenario-builder.example.org` | the same origin, under `/api` |
+| Mission Control | `https://mission-control.example.org` | the same origin, under `/api` |
 | Keycloak realm | `https://keycloak.example.org/realms/crucible` | |
 
 ### None
@@ -116,7 +116,7 @@ Authorization__SessionHours=8
 ```
 
 Users are kept in the app's own SQLite database file, in a `users` table: Chronicle's `chronicle.db`, Scenario
-Builder's `scenario-builder.db`. Back that file up and you back up the users. Passwords are stored only as salted
+Builder's `mission-control.db`. Back that file up and you back up the users. Passwords are stored only as salted
 hashes.
 
 **Managing users.** An Administrator manages users on the users page: in Chronicle, **Users** in the profile menu
@@ -203,7 +203,7 @@ Authorization__RequireHttpsMetadata=true
 Authorization__SessionHours=8
 ```
 
-For Mission Control, the defaults are `scenario-builder.ui`, `scenario-builder.api` and `scenario-builder`.
+For Mission Control, the defaults are `mission-control.ui`, `mission-control.api` and `mission-control`.
 
 `RequireHttpsMetadata` is `true` by default and should stay so. Set it to `false` only for a development Keycloak
 on plain `http`.
@@ -272,18 +272,18 @@ Set these up in your realm. The Crucible development realm already has them.
 - [ ] Client `chronicle.api`, for Swagger (the API's test page at `/swagger`): public, PKCE, redirect URI
   `https://<chronicle-api-address>/swagger/oauth2-redirect.html`.
 - [ ] Client scope `chronicle` with an **Audience** mapper that adds `chronicle`, as a default scope of both clients and
-  of any app that calls Chronicle (such as `scenario-builder.service`). It tells Chronicle that a token is meant for it.
+  of any app that calls Chronicle (such as `mission-control.service`). It tells Chronicle that a token is meant for it.
 
 **For Mission Control:**
 
-- [ ] Client `scenario-builder.ui`: public, Standard flow on, PKCE `S256`.
-  - Valid redirect URI: `https://scenario-builder.example.org/api/auth/callback`
-  - Valid post logout redirect URI: `https://scenario-builder.example.org/*`
-- [ ] Client `scenario-builder.api`, for Swagger: public, PKCE, redirect URI
-  `https://<scenario-builder-api-address>/swagger/oauth2-redirect.html`.
-- [ ] Client scope `scenario-builder` with an Audience mapper that adds `scenario-builder`, as a default scope of both
+- [ ] Client `mission-control.ui`: public, Standard flow on, PKCE `S256`.
+  - Valid redirect URI: `https://mission-control.example.org/api/auth/callback`
+  - Valid post logout redirect URI: `https://mission-control.example.org/*`
+- [ ] Client `mission-control.api`, for Swagger: public, PKCE, redirect URI
+  `https://<mission-control-api-address>/swagger/oauth2-redirect.html`.
+- [ ] Client scope `mission-control` with an Audience mapper that adds `mission-control`, as a default scope of both
   clients.
-- [ ] Client `scenario-builder.service`: confidential (has a secret), **Service accounts** on, Standard flow off, with
+- [ ] Client `mission-control.service`: confidential (has a secret), **Service accounts** on, Standard flow off, with
   the `chronicle` client scope. Mission Control uses it to call Chronicle as itself. Give its service account the
   `Integration` realm role.
 
@@ -297,7 +297,7 @@ Set these up in your realm. The Crucible development realm already has them.
 [Running under a path](containers.md#running-under-a-path)), the path goes in every address above: the redirect URI
 is `https://range.example.org/chronicle/api/auth/callback`, the post logout redirect URI
 `https://range.example.org/chronicle/*`, and Swagger's `https://range.example.org/chronicle/swagger/oauth2-redirect.html`.
-The same for `/scenario-builder`. Development's `http://localhost:<port>/*` already covers any path.
+The same for `/mission-control`. Development's `http://localhost:<port>/*` already covers any path.
 
 **One address per app.** People open the UI, and the UI reaches its API under `/api` on the **same origin** (same
 scheme, host and port), through your ingress. That is because the sign-in is a cookie, and the browser only sends it
@@ -330,13 +330,13 @@ And in Chronicle, the same key:
 ```json
 {
   "Authorization": {
-    "ApiKeys": [ { "Name": "scenario-builder", "Key": "sb-to-chronicle-0123456789abcdef", "Roles": [ "Integration" ] } ]
+    "ApiKeys": [ { "Name": "mission-control", "Key": "sb-to-chronicle-0123456789abcdef", "Roles": [ "Integration" ] } ]
   }
 }
 ```
 
 ```bash
-Authorization__ApiKeys__0__Name=scenario-builder
+Authorization__ApiKeys__0__Name=mission-control
 Authorization__ApiKeys__0__Key=sb-to-chronicle-0123456789abcdef
 Authorization__ApiKeys__0__Roles__0=Integration
 ```
@@ -348,7 +348,7 @@ Authorization__ApiKeys__0__Roles__0=Integration
   "Chronicle": {
     "Url": "https://chronicle.example.org",
     "Token": {
-      "ClientId": "scenario-builder.service",
+      "ClientId": "mission-control.service",
       "ClientSecret": "the-client-secret-from-keycloak",
       "TokenUrl": "https://keycloak.example.org/realms/crucible/protocol/openid-connect/token"
     }
@@ -358,7 +358,7 @@ Authorization__ApiKeys__0__Roles__0=Integration
 
 ```bash
 Chronicle__Url=https://chronicle.example.org
-Chronicle__Token__ClientId=scenario-builder.service
+Chronicle__Token__ClientId=mission-control.service
 Chronicle__Token__ClientSecret=the-client-secret-from-keycloak
 Chronicle__Token__TokenUrl=https://keycloak.example.org/realms/crucible/protocol/openid-connect/token
 ```
@@ -442,9 +442,9 @@ Each app reads its own copy of these. "Both" means both apps have the setting.
 | `Authorization:Mode` | `Authorization__Mode` | unset: `Keycloak` if `Authority` is set, else `None` | `None`, `Local` or `Keycloak`. | All |
 | `Authorization:Enabled` | `Authorization__Enabled` | unset | Older switch: `false` = `None`, `true` = `Keycloak`. `Mode` wins over it. | All |
 | `Authorization:Authority` | `Authorization__Authority` | unset | Keycloak realm address. | Keycloak |
-| `Authorization:ClientId` | `Authorization__ClientId` | `chronicle.ui` / `scenario-builder.ui` | Keycloak client the browser signs in with. | Keycloak |
-| `Authorization:SwaggerClientId` | `Authorization__SwaggerClientId` | `chronicle.api` / `scenario-builder.api` | Keycloak client Swagger signs in with. | Keycloak |
-| `Authorization:Audience` | `Authorization__Audience` | `chronicle` / `scenario-builder` | Audience a bearer token must carry. | Keycloak |
+| `Authorization:ClientId` | `Authorization__ClientId` | `chronicle.ui` / `mission-control.ui` | Keycloak client the browser signs in with. | Keycloak |
+| `Authorization:SwaggerClientId` | `Authorization__SwaggerClientId` | `chronicle.api` / `mission-control.api` | Keycloak client Swagger signs in with. | Keycloak |
+| `Authorization:Audience` | `Authorization__Audience` | `chronicle` / `mission-control` | Audience a bearer token must carry. | Keycloak |
 | `Authorization:AuthorizationUrl` | `Authorization__AuthorizationUrl` | under `Authority` | Keycloak's sign-in endpoint, for Swagger. | Keycloak |
 | `Authorization:TokenUrl` | `Authorization__TokenUrl` | under `Authority` | Keycloak's token endpoint, for Swagger. | Keycloak |
 | `Authorization:RequireHttpsMetadata` | `Authorization__RequireHttpsMetadata` | `true` | Insist on `https` to Keycloak. | Keycloak |
@@ -497,8 +497,8 @@ are kept.
 [matching row](#mission-control-to-chronicle):
 
 - `401` from Chronicle: the key or token isn't accepted. For Local, the two `Key` values must match exactly. For
-  Keycloak, the `scenario-builder.service` token must carry the `chronicle` audience (add the `chronicle` client scope).
-- `Keycloak refused Mission Control's sign-in to Chronicle as scenario-builder.service`: the client ID or secret is
+  Keycloak, the `mission-control.service` token must carry the `chronicle` audience (add the `chronicle` client scope).
+- `Keycloak refused Mission Control's sign-in to Chronicle as mission-control.service`: the client ID or secret is
   wrong, or the client's service account is off.
 - `Set Chronicle:Token:TokenUrl, or Authorization:Authority, for Mission Control to sign in to Chronicle.`: set
   `Chronicle:Token:TokenUrl`.

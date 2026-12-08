@@ -3,7 +3,7 @@
 using System.Text.Json;
 using System.Text.Json.Nodes;
 
-namespace ScenarioBuilder.Api.Domain;
+namespace MissionControl.Api.Domain;
 
 /// <summary>
 /// The full scenario JSON that consumers pull, assembled from the ledger on every read. Each answer sits at its

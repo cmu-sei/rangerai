@@ -4,19 +4,19 @@ using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.Extensions.DependencyInjection;
 using System.Net.Http.Json;
-using ScenarioBuilder.Api.Domain;
-using ScenarioBuilder.Api.Infrastructure;
+using MissionControl.Api.Domain;
+using MissionControl.Api.Infrastructure;
 
-namespace ScenarioBuilder.Api.Tests;
+namespace MissionControl.Api.Tests;
 
 /// <summary>The API on a fresh SQLite file and the repository's own scenario types.</summary>
 public sealed class ApiFactory : WebApplicationFactory<Program>
 {
-    /// <summary>experimental/scenario-builder/scenario-types, from the test assembly's bin folder.</summary>
+    /// <summary>experimental/mission-control/scenario-types, from the test assembly's bin folder.</summary>
     public static string ScenarioTypesDirectory =>
         Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "../../../../../scenario-types"));
 
-    /// <summary>experimental/scenario-builder/libraries, the starter libraries.</summary>
+    /// <summary>experimental/mission-control/libraries, the starter libraries.</summary>
     public static string LibrariesDirectory =>
         Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "../../../../../libraries"));
 

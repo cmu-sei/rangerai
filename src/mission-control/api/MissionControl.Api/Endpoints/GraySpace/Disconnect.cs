@@ -1,9 +1,9 @@
 // Copyright 2017 Carnegie Mellon University. All Rights Reserved. See LICENSE.md file for terms.
 
 using Microsoft.EntityFrameworkCore;
-using ScenarioBuilder.Api.Infrastructure;
+using MissionControl.Api.Infrastructure;
 
-namespace ScenarioBuilder.Api.Endpoints.GraySpace;
+namespace MissionControl.Api.Endpoints.GraySpace;
 
 /// <summary>DELETE /grayspace — an admin disconnects GraySpace and its token is forgotten. Nothing on GraySpace changes, so it is refused while runs have deployments there.</summary>
 public class DisconnectEndpoint : IEndpoint

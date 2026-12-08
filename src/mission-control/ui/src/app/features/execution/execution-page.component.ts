@@ -2,7 +2,7 @@ import { ChangeDetectionStrategy, Component, DestroyRef, OnInit, computed, injec
 import { ActivatedRoute, RouterLink } from '@angular/router';
 import { MatSnackBar, MatSnackBarModule } from '@angular/material/snack-bar';
 import { Observable, forkJoin } from 'rxjs';
-import type { EventProposal } from '@scenario-builder/agent-web';
+import type { EventProposal } from '@mission-control/agent-web';
 import { MembershipRole, TimelineEvent } from '../../core/models/builder.model';
 import { AddedEvent, AssignmentView, ExecutionTimeline, ExecutionView, TimelineEventView } from '../../core/models/execution.model';
 import { canDeploy } from '../../core/services/access';

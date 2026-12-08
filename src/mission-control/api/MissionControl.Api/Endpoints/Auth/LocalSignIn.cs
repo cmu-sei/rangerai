@@ -3,9 +3,9 @@
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Authentication.Cookies;
 using Microsoft.Extensions.Options;
-using ScenarioBuilder.Api.Infrastructure;
+using MissionControl.Api.Infrastructure;
 
-namespace ScenarioBuilder.Api.Endpoints.Auth;
+namespace MissionControl.Api.Endpoints.Auth;
 
 /// <summary>Local mode's sign-in form.</summary>
 public record SignInBody(string? Username, string? Password);

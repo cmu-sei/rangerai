@@ -1,9 +1,9 @@
 // Copyright 2017 Carnegie Mellon University. All Rights Reserved. See LICENSE.md file for terms.
 
-using ScenarioBuilder.Api.Domain;
-using ScenarioBuilder.Api.Infrastructure;
+using MissionControl.Api.Domain;
+using MissionControl.Api.Infrastructure;
 
-namespace ScenarioBuilder.Api.Endpoints.Admin;
+namespace MissionControl.Api.Endpoints.Admin;
 
 /// <summary>The template editor's unsaved body. The library, when given, names the footer.</summary>
 public record PreviewTemplate(int ScenarioId, Audience Audience, TemplateFormat Format, string? Body, string? Name = null, int? LibraryId = null);

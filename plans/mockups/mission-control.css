@@ -5,7 +5,7 @@
 @font-face { font-family: 'IBM Plex Mono'; font-weight: 400; src: url(fonts/ibm-plex-mono-latin-400-normal.woff2) format('woff2'); }
 @font-face { font-family: 'IBM Plex Mono'; font-weight: 500; src: url(fonts/ibm-plex-mono-latin-500-normal.woff2) format('woff2'); }
 
-/* ---- Glaze tokens, with Scenario Builder's accent (cobalt) and its second colour (violet, the agent) ---- */
+/* ---- Glaze tokens, with Mission Control's accent (cobalt) and its second colour (violet, the agent) ---- */
 :root {
   color-scheme: light;
   --canvas: #f6f7f9; --surface: #ffffff; --raised: #fafbfc;

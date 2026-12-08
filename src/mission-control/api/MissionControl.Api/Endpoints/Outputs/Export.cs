@@ -5,10 +5,10 @@ using System.Text.Json;
 using Microsoft.AspNetCore.Http.Json;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Options;
-using ScenarioBuilder.Api.Domain;
-using ScenarioBuilder.Api.Infrastructure;
+using MissionControl.Api.Domain;
+using MissionControl.Api.Infrastructure;
 
-namespace ScenarioBuilder.Api.Endpoints.Outputs;
+namespace MissionControl.Api.Endpoints.Outputs;
 
 /// <summary>
 /// GET /scenarios/{id}/export — the pull API's document, as <c>&lt;slug&gt;.scenario.json</c>; with

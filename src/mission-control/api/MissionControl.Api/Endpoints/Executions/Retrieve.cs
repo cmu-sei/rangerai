@@ -1,10 +1,10 @@
 // Copyright 2017 Carnegie Mellon University. All Rights Reserved. See LICENSE.md file for terms.
 
 using System.Text.Json.Nodes;
-using ScenarioBuilder.Api.Domain;
-using ScenarioBuilder.Api.Infrastructure;
+using MissionControl.Api.Domain;
+using MissionControl.Api.Infrastructure;
 
-namespace ScenarioBuilder.Api.Endpoints.Executions;
+namespace MissionControl.Api.Endpoints.Executions;
 
 /// <summary>
 /// GET /scenarios/{id}/executions/{executionId} — the execution, and what its deployment says now: the job it waits on

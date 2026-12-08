@@ -1,9 +1,9 @@
 // Copyright 2017 Carnegie Mellon University. All Rights Reserved. See LICENSE.md file for terms.
 
 using Microsoft.EntityFrameworkCore;
-using ScenarioBuilder.Api.Infrastructure;
+using MissionControl.Api.Infrastructure;
 
-namespace ScenarioBuilder.Api.Endpoints.Plugins;
+namespace MissionControl.Api.Endpoints.Plugins;
 
 /// <summary>DELETE /plugins/{id} — an admin disconnects a plugin; Send waits for it again.</summary>
 public class DisconnectEndpoint : IEndpoint

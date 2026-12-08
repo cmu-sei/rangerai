@@ -4,7 +4,7 @@ using System.Text;
 using System.Text.Json.Nodes;
 using System.Text.RegularExpressions;
 
-namespace ScenarioBuilder.Api.Domain;
+namespace MissionControl.Api.Domain;
 
 /// <summary>
 /// The whole scenario as one readable Markdown file: what the JSON export carries, stage by stage in the scenario type's

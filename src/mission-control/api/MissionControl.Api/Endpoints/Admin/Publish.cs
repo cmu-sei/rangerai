@@ -1,10 +1,10 @@
 // Copyright 2017 Carnegie Mellon University. All Rights Reserved. See LICENSE.md file for terms.
 
 using Microsoft.EntityFrameworkCore;
-using ScenarioBuilder.Api.Domain;
-using ScenarioBuilder.Api.Infrastructure;
+using MissionControl.Api.Domain;
+using MissionControl.Api.Infrastructure;
 
-namespace ScenarioBuilder.Api.Endpoints.Admin;
+namespace MissionControl.Api.Endpoints.Admin;
 
 /// <summary>POST /admin/libraries/{id}/publish — the draft becomes the next numbered version.</summary>
 public class PublishEndpoint : IEndpoint

@@ -16,7 +16,7 @@ import { ProfileMenuComponent } from '../profile-menu/profile-menu.component';
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <header class="bar">
-      <app-switcher self="scenario-builder" />
+      <app-switcher self="mission-control" />
       <a class="brand" routerLink="/">
         <span class="mark" aria-hidden="true"></span>
         Mission Control

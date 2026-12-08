@@ -8,11 +8,11 @@ using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Routing;
 using Microsoft.Data.Sqlite;
 using Microsoft.Extensions.DependencyInjection;
-using ScenarioBuilder.Api.Endpoints;
-using ScenarioBuilder.Api.Infrastructure;
-using static ScenarioBuilder.Api.Tests.TestApi;
+using MissionControl.Api.Endpoints;
+using MissionControl.Api.Infrastructure;
+using static MissionControl.Api.Tests.TestApi;
 
-namespace ScenarioBuilder.Api.Tests;
+namespace MissionControl.Api.Tests;
 
 /// <summary>Who may do what: app-wide roles, scenario members, and the endpoint table that ties them together.</summary>
 public class AccessTests

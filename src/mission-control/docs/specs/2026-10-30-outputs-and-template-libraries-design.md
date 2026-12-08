@@ -1,6 +1,6 @@
 # Outputs and template libraries: design
 
-**Date:** 2026-10-30 · **Status:** for review · **Builds on:** [2026-10-29-scenario-builder-design.md](2026-10-29-scenario-builder-design.md)
+**Date:** 2026-10-30 · **Status:** for review · **Builds on:** [2026-10-29-mission-control-design.md](2026-10-29-mission-control-design.md)
 
 A scenario needs to leave the builder in several forms: as its JSON, as documents people read, and
 eventually as packages for the Crucible apps and GHOSTS. This piece adds two things:
@@ -136,7 +136,7 @@ receive values as they are.
 
 ```json
 {
-  "format": "scenario-builder-library",
+  "format": "mission-control-library",
   "formatVersion": 2,
   "slug": "crucible-tabletop-basics",
   "name": "Crucible tabletop basics",

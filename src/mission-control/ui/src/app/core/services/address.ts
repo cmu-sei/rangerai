@@ -1,16 +1,16 @@
 /**
  * Every address the UI asks for, resolved against <base href>. That is where the app's path lives (/ at build time;
- * the image's entrypoint rewrites it from APP_BASEHREF), so the same build works at / and under /scenario-builder/.
+ * the image's entrypoint rewrites it from APP_BASEHREF), so the same build works at / and under /mission-control/.
  * Nothing else in the app writes an address that starts with /. See design-specs/dotnet/path-base.md.
  */
 
-/** A path inside the app as an address on this site: 'api/me' is '/scenario-builder/api/me' under /scenario-builder/. */
+/** A path inside the app as an address on this site: 'api/me' is '/mission-control/api/me' under /mission-control/. */
 export function appUrl(path: string, base: string = document.baseURI): string {
   const url = new URL(path.replace(/^\/+/, ''), base);
   return url.pathname + url.search + url.hash;
 }
 
-/** The API's address for a path under /api: apiUrl('me') is '/scenario-builder/api/me'. apiUrl('') ends in 'api/'. */
+/** The API's address for a path under /api: apiUrl('me') is '/mission-control/api/me'. apiUrl('') ends in 'api/'. */
 export function apiUrl(path: string, base: string = document.baseURI): string {
   return appUrl(`api/${path.replace(/^\/+/, '')}`, base);
 }
@@ -22,12 +22,12 @@ export function wsUrl(path: string, base: string = document.baseURI): string {
   return url.href;
 }
 
-/** The app's root as a full address, without a trailing slash: 'http://host/scenario-builder'. The agent adds /api to it. */
+/** The app's root as a full address, without a trailing slash: 'http://host/mission-control'. The agent adds /api to it. */
 export function appRoot(base: string = document.baseURI): string {
   return new URL('.', base).href.replace(/\/+$/, '');
 }
 
-/** Where the person is, as a path inside the app (the base taken off): '/scenario-builder/scenarios/3' is '/scenarios/3'. */
+/** Where the person is, as a path inside the app (the base taken off): '/mission-control/scenarios/3' is '/scenarios/3'. */
 export function inAppPath(href: string = location.href, base: string = document.baseURI): string {
   const url = new URL(href);
   const root = new URL('.', base).pathname;

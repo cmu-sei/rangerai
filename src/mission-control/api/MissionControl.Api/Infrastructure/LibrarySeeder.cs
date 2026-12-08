@@ -1,9 +1,9 @@
 // Copyright 2017 Carnegie Mellon University. All Rights Reserved. See LICENSE.md file for terms.
 
 using Microsoft.EntityFrameworkCore;
-using ScenarioBuilder.Api.Domain;
+using MissionControl.Api.Domain;
 
-namespace ScenarioBuilder.Api.Infrastructure;
+namespace MissionControl.Api.Infrastructure;
 
 /// <summary>
 /// An installation with no libraries starts with every <c>.library.json</c> in the directory, each as version 1

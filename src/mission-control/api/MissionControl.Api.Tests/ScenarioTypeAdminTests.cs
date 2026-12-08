@@ -5,10 +5,10 @@ using System.Net.Http.Json;
 using System.Text;
 using System.Text.Json.Nodes;
 using Microsoft.Extensions.DependencyInjection;
-using ScenarioBuilder.Api.Infrastructure;
-using static ScenarioBuilder.Api.Tests.TestApi;
+using MissionControl.Api.Infrastructure;
+using static MissionControl.Api.Tests.TestApi;
 
-namespace ScenarioBuilder.Api.Tests;
+namespace MissionControl.Api.Tests;
 
 public class ScenarioTypeAdminTests
 {

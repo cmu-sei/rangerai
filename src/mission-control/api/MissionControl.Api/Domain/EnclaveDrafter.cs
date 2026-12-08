@@ -5,7 +5,7 @@ using System.Text;
 using System.Text.Json.Nodes;
 using System.Text.RegularExpressions;
 
-namespace ScenarioBuilder.Api.Domain;
+namespace MissionControl.Api.Domain;
 
 /// <summary>The GHOSTS API the drafted GHOSTS clients report to (<c>Enclave:Ghosts</c>).</summary>
 public sealed class EnclaveDraftOptions
@@ -288,7 +288,7 @@ public static partial class EnclaveDrafter
             ["slug"] = (string?)current["slug"],
             ["prefix"] = (string?)current["prefix"],
             ["description"] = $"{(string?)doc["name"]}: drafted from the scenario's network answers",
-            ["owner"] = (string?)current["owner"] ?? "scenario-builder",
+            ["owner"] = (string?)current["owner"] ?? "mission-control",
             ["sites"] = sites,
             ["hosts"] = hosts,
             ["dns"] = new JsonObject { ["domains"] = domains, ["records"] = records },

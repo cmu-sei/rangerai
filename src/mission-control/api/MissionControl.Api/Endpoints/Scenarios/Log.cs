@@ -2,10 +2,10 @@
 
 using System.Text.Json.Nodes;
 using Microsoft.EntityFrameworkCore;
-using ScenarioBuilder.Api.Domain;
-using ScenarioBuilder.Api.Infrastructure;
+using MissionControl.Api.Domain;
+using MissionControl.Api.Infrastructure;
 
-namespace ScenarioBuilder.Api.Endpoints.Scenarios;
+namespace MissionControl.Api.Endpoints.Scenarios;
 
 /// <summary>One thing that happened. Type is answer, draft, proposal, delegation or update (to a new version of the scenario type).</summary>
 public record LogEntry(DateTime Time, string Type, string Target, JsonNode? Before, JsonNode? After, string By, Via Via, string? Reason);

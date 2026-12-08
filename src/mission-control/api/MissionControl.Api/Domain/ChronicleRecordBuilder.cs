@@ -4,7 +4,7 @@ using System.Text.Json;
 using System.Text.Json.Nodes;
 using System.Text.RegularExpressions;
 
-namespace ScenarioBuilder.Api.Domain;
+namespace MissionControl.Api.Domain;
 
 /// <summary>
 /// A scenario's World and Intent as a Chronicle record (src/chronicle, schema 0.4.0), built from the pull document
@@ -316,7 +316,7 @@ public static partial class ChronicleRecordBuilder
 
     private static JsonObject Author(JsonObject? decision, string owner)
     {
-        var author = new JsonObject { ["app"] = "scenario-builder", ["actor"] = (string?)decision?["by"] ?? owner };
+        var author = new JsonObject { ["app"] = "mission-control", ["actor"] = (string?)decision?["by"] ?? owner };
         author["via"] = (string?)decision?["via"] switch { "agent" => "agent", "person" => "person", _ => "app" };
         return author;
     }

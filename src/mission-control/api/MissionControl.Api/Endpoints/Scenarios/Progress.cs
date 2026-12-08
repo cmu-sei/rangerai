@@ -1,10 +1,10 @@
 // Copyright 2017 Carnegie Mellon University. All Rights Reserved. See LICENSE.md file for terms.
 
 using Microsoft.EntityFrameworkCore;
-using ScenarioBuilder.Api.Domain;
-using ScenarioBuilder.Api.Infrastructure;
+using MissionControl.Api.Domain;
+using MissionControl.Api.Infrastructure;
 
-namespace ScenarioBuilder.Api.Endpoints.Scenarios;
+namespace MissionControl.Api.Endpoints.Scenarios;
 
 /// <summary>GET /scenarios/{id}/progress — the open stage, its open questions in order, the gate, every answer so far, and the sources.</summary>
 public class ProgressEndpoint : IEndpoint

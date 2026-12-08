@@ -5,14 +5,14 @@ import { HttpTestingController, provideHttpClientTesting } from '@angular/common
 import { RangerApp } from '../../../core/services/apps.service';
 import { AppSwitcherComponent } from './app-switcher.component';
 
-const builder: RangerApp = { id: 'scenario-builder', name: 'Mission Control', url: 'http://localhost:4310' };
+const builder: RangerApp = { id: 'mission-control', name: 'Mission Control', url: 'http://localhost:4310' };
 const chronicle: RangerApp = { id: 'chronicle', name: 'Chronicle', url: 'http://localhost:4320' };
 const ghosts: RangerApp = { id: 'ghosts', name: 'GHOSTS' };
 
 async function render() {
   TestBed.configureTestingModule({ providers: [provideHttpClient(), provideHttpClientTesting()] });
   const fixture = TestBed.createComponent(AppSwitcherComponent);
-  fixture.componentRef.setInput('self', 'scenario-builder');
+  fixture.componentRef.setInput('self', 'mission-control');
   await fixture.whenStable();
   return { root: fixture.nativeElement as HTMLElement, http: TestBed.inject(HttpTestingController) };
 }

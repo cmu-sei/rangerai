@@ -1,7 +1,7 @@
 # Mission Control: Building and Executing Scenarios
 
 2026-12-07, revised after review. Agreed direction; this is the plan being built. It spans the Ranger repo
-(Scenario Builder, Chronicle) and GHOSTS. GraySpace is not changed.
+(Mission Control, Chronicle) and GHOSTS. GraySpace is not changed.
 
 Mockups: [`mockups/`](mockups/). `mission-control-home.html` is the home page, `mission-control-scenario.html`
 a scenario, `mission-control-execution.html` an execution. `mission-control-home-v2.html` is a rejected
@@ -9,7 +9,7 @@ full-width home page, kept for comparison.
 
 ## The Goal
 
-Scenario Builder becomes **Mission Control**. A person builds a scenario there and executes it there. Each
+Mission Control becomes **Mission Control**. A person builds a scenario there and executes it there. Each
 execution deploys its network through GraySpace, and GHOSTS picks the execution up from Chronicle and carries
 out the events that are NPC activity, using n8n workflows. When no workflow fits an event, GHOSTS drafts one
 and a person approves it.
@@ -42,12 +42,12 @@ In the UI, avoid "release", "claim", "inject" and "run" as nouns. Say "ready to 
 
 | Question | Decision |
 |---|---|
-| Name | Scenario Builder becomes Mission Control in everything a person reads: UI, docs, messages. Code identifiers stay (folders, namespaces, `sb-` classes, Keycloak client ids, the `scenario-builder` author name in Chronicle, image names). |
+| Name | Mission Control becomes Mission Control in everything a person reads: UI, docs, messages. Code identifiers stay (folders, namespaces, `sb-` classes, Keycloak client ids, the `mission-control` author name in Chronicle, image names). |
 | Records | Chronicle keeps a record for each scenario and a separate record for each execution. Nothing an execution writes touches the scenario's record or another execution's. |
 | Chronicle | Its API and record schema change as needed. Its UI and general behaviour stay. |
 | GraySpace | A direct post from Mission Control when an execution is created, as runs do today. The result is recorded in the execution's record. |
 | Who controls an execution | Mission Control: it starts, pauses, resumes and ends, and publishes those as milestones. GHOSTS follows them. |
-| GHOSTS scenario builder | Deleted. Scenarios already in GHOSTS stay runnable as they are. |
+| GHOSTS mission control | Deleted. Scenarios already in GHOSTS stay runnable as they are. |
 | A missing workflow | GHOSTS drafts one with a model; a person approves it before it can run. |
 | Events during an execution | A person can add one in Mission Control. The assistant can propose one; a person applies it. |
 | Git | A `feature/mission-control` branch in each repo, local commits, nothing pushed. |
@@ -112,7 +112,7 @@ Both sides build against this section. An implementer who needs to depart from i
   publishes the result of each; and picks up planned events added during the execution.
 - It never calls Mission Control, and Mission Control never calls GHOSTS.
 
-## Mission Control (the Scenario Builder app)
+## Mission Control (the Mission Control app)
 
 ### Timeline events become structured
 
@@ -168,13 +168,13 @@ person applies it, which adds it to the execution's record. The assistant never 
 - **Drafting a workflow.** When nothing fits, a model drafts a workflow and its catalog entry. It is stored as a
   draft, the assignment is `needsApproval`, and nothing is imported into n8n until a person approves it in
   GHOSTS.
-- **The scenario builder is deleted:** its API, UI, prompts and tests. What executions depend on stays.
+- **The mission control is deleted:** its API, UI, prompts and tests. What executions depend on stays.
 - **The UI:** executions show where they came from and how each event maps; the workflows page shows the catalog
   and the drafts waiting for approval.
 
 ## Look and Feel
 
-Taken from the mockups, which follow Glaze and Scenario Builder's own colours and fonts.
+Taken from the mockups, which follow Glaze and Mission Control's own colours and fonts.
 
 - **The home page is a centred sheet, 1000px at most** (`mission-control-home.html`):
   - a "How it works" box with four steps (Build, Get ready, Execute, Review), each with a small looping line

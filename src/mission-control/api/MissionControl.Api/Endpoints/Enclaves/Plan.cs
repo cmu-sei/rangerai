@@ -1,10 +1,10 @@
 // Copyright 2017 Carnegie Mellon University. All Rights Reserved. See LICENSE.md file for terms.
 
 using System.Text.Json.Nodes;
-using ScenarioBuilder.Api.Endpoints.GraySpace;
-using ScenarioBuilder.Api.Infrastructure;
+using MissionControl.Api.Endpoints.GraySpace;
+using MissionControl.Api.Infrastructure;
 
-namespace ScenarioBuilder.Api.Endpoints.Enclaves;
+namespace MissionControl.Api.Endpoints.Enclaves;
 
 /// <summary>POST /scenarios/{id}/enclave/plan — saves the draft, then starts GraySpace's plan job for that version and follows it.</summary>
 public class PlanEndpoint : IEndpoint

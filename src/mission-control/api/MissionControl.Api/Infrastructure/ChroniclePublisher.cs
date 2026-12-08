@@ -1,9 +1,9 @@
 // Copyright 2017 Carnegie Mellon University. All Rights Reserved. See LICENSE.md file for terms.
 
 using System.Text.Json.Nodes;
-using ScenarioBuilder.Api.Domain;
+using MissionControl.Api.Domain;
 
-namespace ScenarioBuilder.Api.Infrastructure;
+namespace MissionControl.Api.Infrastructure;
 
 /// <summary>What a publish did: the Chronicle, how many entries it holds now, its World and Intent counts, and how many entries this publish added.</summary>
 public sealed record PublishResult(string ChronicleId, int Entries, int World, int Intent, int Published, int Subscribers, string Url);

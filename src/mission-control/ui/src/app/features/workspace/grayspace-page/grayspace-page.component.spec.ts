@@ -21,7 +21,7 @@ const answered: AnsweredView = {
   id: 'segments', stage: 0, value: ['IT Network: Corporate services', 'DMZ: Jump hosts'], who: 'stated', by: 'dev', via: 'person', time: '2026-11-02T00:00:00Z'
 };
 
-const newSpec = (): EnclaveSpec => ({ apiVersion: 'grayspace/v1', kind: 'Enclave', slug: 'cyber-antigen', prefix: 'cyberant', owner: 'scenario-builder', sites: [], hosts: [], role_vars: {} });
+const newSpec = (): EnclaveSpec => ({ apiVersion: 'grayspace/v1', kind: 'Enclave', slug: 'cyber-antigen', prefix: 'cyberant', owner: 'mission-control', sites: [], hosts: [], role_vars: {} });
 
 const offers: GraySpaceOffers = {
   server: {

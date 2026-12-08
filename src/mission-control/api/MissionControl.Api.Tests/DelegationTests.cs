@@ -3,9 +3,9 @@
 using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json.Nodes;
-using static ScenarioBuilder.Api.Tests.TestApi;
+using static MissionControl.Api.Tests.TestApi;
 
-namespace ScenarioBuilder.Api.Tests;
+namespace MissionControl.Api.Tests;
 
 public class DelegationTests
 {

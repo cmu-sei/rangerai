@@ -53,7 +53,7 @@ public class LoginTests(ApiFactory factory) : IClassFixture<ApiFactory>
     {
         Issuer = Issuer,
         Audience = audience,
-        Subject = new ClaimsIdentity([new Claim("preferred_username", "service-account-scenario-builder.service")]),
+        Subject = new ClaimsIdentity([new Claim("preferred_username", "service-account-mission-control.service")]),
         Expires = DateTime.UtcNow.AddMinutes(5),
         SigningCredentials = new SigningCredentials(Key, SecurityAlgorithms.HmacSha256)
     });
@@ -82,7 +82,7 @@ public class LoginTests(ApiFactory factory) : IClassFixture<ApiFactory>
         client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", Token("chronicle"));
         Assert.Equal(HttpStatusCode.OK, (await client.GetAsync("/api/chronicles")).StatusCode);
 
-        client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", Token("scenario-builder"));
+        client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", Token("mission-control"));
         Assert.Equal(HttpStatusCode.Unauthorized, (await client.GetAsync("/api/chronicles")).StatusCode);
     }
 

@@ -1,9 +1,9 @@
 // Copyright 2017 Carnegie Mellon University. All Rights Reserved. See LICENSE.md file for terms.
 
 using Microsoft.EntityFrameworkCore;
-using ScenarioBuilder.Api.Infrastructure;
+using MissionControl.Api.Infrastructure;
 
-namespace ScenarioBuilder.Api.Endpoints.Admin;
+namespace MissionControl.Api.Endpoints.Admin;
 
 /// <summary>GET /admin/libraries — every template library, by name, with its latest version.</summary>
 public class ListEndpoint : IEndpoint

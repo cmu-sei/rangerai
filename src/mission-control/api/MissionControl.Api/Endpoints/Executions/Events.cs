@@ -1,10 +1,10 @@
 // Copyright 2017 Carnegie Mellon University. All Rights Reserved. See LICENSE.md file for terms.
 
 using System.Text.Json.Nodes;
-using ScenarioBuilder.Api.Domain;
-using ScenarioBuilder.Api.Infrastructure;
+using MissionControl.Api.Domain;
+using MissionControl.Api.Infrastructure;
 
-namespace ScenarioBuilder.Api.Endpoints.Executions;
+namespace MissionControl.Api.Endpoints.Executions;
 
 /// <summary>What a person reports of an event they carried out: how it went, and whom it reached (the event's recipients when left out).</summary>
 public record CarryOut(string? Note, List<string>? To);

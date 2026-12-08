@@ -1,9 +1,9 @@
 // Copyright 2017 Carnegie Mellon University. All Rights Reserved. See LICENSE.md file for terms.
 
 using System.Text.Json.Nodes;
-using ScenarioBuilder.Api.Domain;
+using MissionControl.Api.Domain;
 
-namespace ScenarioBuilder.Api.Infrastructure;
+namespace MissionControl.Api.Infrastructure;
 
 /// <summary>An action on a timeline that can't be done as asked: its HTTP status, code and message.</summary>
 public sealed class TimelineException(int status, string code, string message) : Exception(message)

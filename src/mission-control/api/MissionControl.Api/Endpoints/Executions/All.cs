@@ -2,10 +2,10 @@
 
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Caching.Memory;
-using ScenarioBuilder.Api.Domain;
-using ScenarioBuilder.Api.Infrastructure;
+using MissionControl.Api.Domain;
+using MissionControl.Api.Infrastructure;
 
-namespace ScenarioBuilder.Api.Endpoints.Executions;
+namespace MissionControl.Api.Endpoints.Executions;
 
 /// <summary>
 /// GET /executions — every execution of every scenario the caller can see (all of them for an Administrator or Range

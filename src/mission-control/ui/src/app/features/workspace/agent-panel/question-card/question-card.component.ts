@@ -1,5 +1,5 @@
 import { ChangeDetectionStrategy, Component, computed, input, output, signal } from '@angular/core';
-import type { QuestionCard } from '@scenario-builder/agent-web';
+import type { QuestionCard } from '@mission-control/agent-web';
 import { AnswerValue } from '../../../../core/models/builder.model';
 
 /**

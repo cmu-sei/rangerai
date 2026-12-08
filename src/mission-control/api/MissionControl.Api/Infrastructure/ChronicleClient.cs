@@ -3,7 +3,7 @@
 using System.Text.Json.Nodes;
 using Microsoft.Extensions.Options;
 
-namespace ScenarioBuilder.Api.Infrastructure;
+namespace MissionControl.Api.Infrastructure;
 
 /// <summary>Where the Chronicle API is (<c>Chronicle:Url</c>), and its UI, for links (<c>Chronicle:UiUrl</c>).</summary>
 public sealed class ChronicleOptions
@@ -25,16 +25,16 @@ public sealed class ChronicleException(int status, string message) : Exception(m
 
 /// <summary>
 /// The Chronicle API, as Mission Control publishes to it: records whole, entries one at a time. A thin layer over the
-/// Chronicle.Client library, which does the calling and retrying; this keeps Scenario Builder's JSON-shaped use of it
-/// and its errors in Scenario Builder's terms.
+/// Chronicle.Client library, which does the calling and retrying; this keeps Mission Control's JSON-shaped use of it
+/// and its errors in Mission Control's terms.
 /// </summary>
 public sealed class ChronicleClient(global::Chronicle.Client.ChronicleClient api, IOptions<ChronicleOptions> options)
 {
     /// <summary>The HttpClient's name, as the Chronicle.Client library registers it.</summary>
     public const string Client = global::Chronicle.Client.ChronicleClient.HttpClientName;
 
-    /// <summary>The app Scenario Builder publishes as, by default.</summary>
-    public const string App = "scenario-builder";
+    /// <summary>The app Mission Control publishes as, by default.</summary>
+    public const string App = "mission-control";
 
     public string UiLink(string chronicleId) => $"{options.Value.UiUrl.TrimEnd('/')}/events/{Uri.EscapeDataString(chronicleId)}";
 

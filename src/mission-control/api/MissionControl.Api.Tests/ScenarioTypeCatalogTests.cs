@@ -4,10 +4,10 @@ using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json.Nodes;
 using Microsoft.Extensions.DependencyInjection;
-using ScenarioBuilder.Api.Domain;
-using ScenarioBuilder.Api.Infrastructure;
+using MissionControl.Api.Domain;
+using MissionControl.Api.Infrastructure;
 
-namespace ScenarioBuilder.Api.Tests;
+namespace MissionControl.Api.Tests;
 
 public class ScenarioTypeCatalogTests
 {
@@ -155,7 +155,7 @@ public class ScenarioTypeCatalogTests
         Assert.False(catalog.Find(TestApi.TabletopType)!.Topology);
     }
 
-    // What the GHOSTS scenario builder captures from a person (its A1–E3 checklist and planner form), by the question here that captures it.
+    // What the GHOSTS mission control captures from a person (its A1–E3 checklist and planner form), by the question here that captures it.
     private static readonly string[] GhostsChecklist =
     [
         "intent", "proficiency", "mandate", "rulesOfEngagement", "trainingKind", "adjudication", "pacing", "description", "placeAndTime",

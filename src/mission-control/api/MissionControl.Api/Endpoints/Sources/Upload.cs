@@ -1,9 +1,9 @@
 // Copyright 2017 Carnegie Mellon University. All Rights Reserved. See LICENSE.md file for terms.
 
-using ScenarioBuilder.Api.Domain;
-using ScenarioBuilder.Api.Infrastructure;
+using MissionControl.Api.Domain;
+using MissionControl.Api.Infrastructure;
 
-namespace ScenarioBuilder.Api.Endpoints.Sources;
+namespace MissionControl.Api.Endpoints.Sources;
 
 /// <summary>POST /scenarios/{id}/sources/file — a document's text, read now; the file itself isn't kept.</summary>
 public class UploadEndpoint : IEndpoint

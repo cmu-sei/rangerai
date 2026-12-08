@@ -5,10 +5,10 @@ using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using Microsoft.Extensions.Options;
-using ScenarioBuilder.Api.Domain;
-using ScenarioBuilder.Api.Endpoints.Model;
+using MissionControl.Api.Domain;
+using MissionControl.Api.Endpoints.Model;
 
-namespace ScenarioBuilder.Api.Infrastructure;
+namespace MissionControl.Api.Infrastructure;
 
 /// <summary>Why the model couldn't draft: its server failed, or its replies kept breaking a rule.</summary>
 public sealed class DraftFailed(string message) : Exception(message);
@@ -38,7 +38,7 @@ public sealed class ScenarioTypeDrafter(IHttpClientFactory clients, IOptions<Mod
     public Task<ScenarioType> PlanStages(string model, ScenarioType draft, ScenarioType example, CancellationToken ct)
     {
         const string system = """
-            You design scenario types for a guided scenario builder. A scenario type is the interview a designer goes
+            You design scenario types for a guided mission control. A scenario type is the interview a designer goes
             through to build one scenario of that type: a few stages, each with its own questions. After one of the
             stages there is enough to write an executive summary of the scenario.
 
@@ -80,7 +80,7 @@ public sealed class ScenarioTypeDrafter(IHttpClientFactory clients, IOptions<Mod
     public Task<ScenarioType> WriteStage(string model, ScenarioType draft, int number, ScenarioType example, CancellationToken ct)
     {
         const string system = """
-            You write the questions for one stage of a scenario type, for a guided scenario builder. A designer
+            You write the questions for one stage of a scenario type, for a guided mission control. A designer
             answers them one at a time, with an agent's help, and the answers become the scenario.
 
             Each question is a JSON object with:

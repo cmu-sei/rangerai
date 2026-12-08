@@ -7,10 +7,10 @@ using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.Data.Sqlite;
 using Microsoft.Extensions.DependencyInjection;
-using ScenarioBuilder.Api.Infrastructure;
-using static ScenarioBuilder.Api.Tests.TestApi;
+using MissionControl.Api.Infrastructure;
+using static MissionControl.Api.Tests.TestApi;
 
-namespace ScenarioBuilder.Api.Tests;
+namespace MissionControl.Api.Tests;
 
 /// <summary>Release, and each execution's own record: its clock and milestones, its network relayed, and its timeline.</summary>
 public partial class ExecutionTests
@@ -159,7 +159,7 @@ public partial class ExecutionTests
             milestones.Select(m => ((string)m["id"]!, (string)m["type"]!)));
         Assert.Equal("Fire drill", (string)milestones[1]["note"]!);
         Assert.All(chronicle.Entries("harbor-blackout-x1").Where(e => (string)e["kind"]! == "milestone"),
-            e => Assert.Equal(("scenario-builder", "dev", "person"), ((string)e["author"]!["app"]!, (string)e["author"]!["actor"]!, (string)e["author"]!["via"]!)));
+            e => Assert.Equal(("mission-control", "dev", "person"), ((string)e["author"]!["app"]!, (string)e["author"]!["actor"]!, (string)e["author"]!["via"]!)));
         Assert.DoesNotContain(chronicle.Entries("harbor-blackout"), e => (string)e["part"]! == "asRun");
 
         // A second execution is a record of its own, and the scenario counts both.
@@ -395,13 +395,13 @@ public partial class ExecutionTests
         (await Clock(owner, id, execution, "start")).EnsureSuccessStatusCode();
         chronicle.Publish("harbor-blackout-x1", "intent", JsonNode.Parse("""
             {"kind":"plannedEvent","id":"pe-twist","title":"The twist","visibility":"designer","inject":{"channel":"email","content":"x","to":["The mole"]}}
-            """)!.AsObject(), "scenario-builder");
+            """)!.AsObject(), "mission-control");
         chronicle.Publish("harbor-blackout-x1", "asBuilt", JsonNode.Parse("""
             {"kind":"assignment","id":"as-ghosts-pe-twist","of":"pe-twist","by":"ghosts","how":"Secret workflow","state":"proposed","visibility":"designer"}
             """)!.AsObject(), "ghosts");
         chronicle.Publish("harbor-blackout-x1", "intent", JsonNode.Parse("""
             {"kind":"objective","id":"obj-secret","text":"Find the mole","visibility":"designer"}
-            """)!.AsObject(), "scenario-builder");
+            """)!.AsObject(), "mission-control");
         var at = $"/api/scenarios/{id}/executions/{execution}";
 
         // A Deployer, and a Range Operator who is no member, read as exercise control: Chronicle gives them the same rung.
@@ -483,7 +483,7 @@ public partial class ExecutionTests
             shape.ExecuteNonQuery();
         }
         var grayspace = new FakeServer();
-        grayspace.Deployments["rold"] = new FakeServer.Deployment { Description = "Scenario Builder run 1" };
+        grayspace.Deployments["rold"] = new FakeServer.Deployment { Description = "Mission Control run 1" };
         using (var factory = new ApiFactory())
         using (var second = With(factory, grayspace, On, chronicle))
         {
@@ -557,7 +557,7 @@ public partial class ExecutionTests
         // An earlier Start published its milestone, then failed before the clock was saved.
         chronicle.Publish("harbor-blackout-x1", "asRun", JsonNode.Parse("""
             {"kind":"milestone","id":"ms-start","at":"2026-12-07T10:00:00Z","type":"start","visibility":"participant"}
-            """)!.AsObject(), "scenario-builder");
+            """)!.AsObject(), "mission-control");
 
         var started = await Body(await Clock(client, id, execution, "start"));
 
@@ -570,7 +570,7 @@ public partial class ExecutionTests
         // An end the record holds from before that pause was given up: ending now revises it to now, not back to then.
         chronicle.Publish("harbor-blackout-x1", "asRun", JsonNode.Parse("""
             {"kind":"milestone","id":"ms-end","at":"2026-12-07T10:30:00Z","type":"end","visibility":"participant"}
-            """)!.AsObject(), "scenario-builder");
+            """)!.AsObject(), "mission-control");
         var ended = await Body(await Clock(client, id, execution, "end"));
         Assert.Equal("ended", (string)ended["clock"]!["state"]!);
         var end = DateTime.Parse((string)chronicle.Item("harbor-blackout-x1", "ms-end")["at"]!).ToUniversalTime();

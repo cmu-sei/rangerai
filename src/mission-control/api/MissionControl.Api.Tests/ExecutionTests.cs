@@ -10,10 +10,10 @@ using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.AspNetCore.TestHost;
 using Microsoft.Data.Sqlite;
 using Microsoft.Extensions.DependencyInjection;
-using ScenarioBuilder.Api.Infrastructure;
-using static ScenarioBuilder.Api.Tests.TestApi;
+using MissionControl.Api.Infrastructure;
+using static MissionControl.Api.Tests.TestApi;
 
-namespace ScenarioBuilder.Api.Tests;
+namespace MissionControl.Api.Tests;
 
 /// <summary>Executions: their GraySpace networks, their records in Chronicle, their clocks and their timelines.</summary>
 public partial class ExecutionTests

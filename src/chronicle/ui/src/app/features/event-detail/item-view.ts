@@ -212,7 +212,7 @@ export function viewOf(item: Item, name: Lookup): ItemView {
 
 /** The apps the page knows by colour; any other app gets the neutral chip. */
 export const APPS: { key: string; label: string; color: string }[] = [
-  { key: 'scenario-builder', label: 'Mission Control', color: '#4f46e5' },
+  { key: 'mission-control', label: 'Mission Control', color: '#4f46e5' },
   { key: 'grayspace', label: 'GraySpace', color: '#0e7490' },
   { key: 'ghosts', label: 'GHOSTS', color: '#15803d' },
   { key: 'pandora', label: 'Pandora', color: '#c026d3' },

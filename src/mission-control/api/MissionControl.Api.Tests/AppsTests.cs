@@ -2,7 +2,7 @@
 
 using System.Text.Json.Nodes;
 
-namespace ScenarioBuilder.Api.Tests;
+namespace MissionControl.Api.Tests;
 
 /// <summary>The Ranger apps, for the top bar's switcher.</summary>
 public class AppsTests
@@ -12,7 +12,7 @@ public class AppsTests
     {
         using var factory = new ApiFactory();
         var apps = JsonNode.Parse(await factory.Client().GetStringAsync("/api/apps"))!.AsArray();
-        Assert.Equal(["scenario-builder", "grayspace", "chronicle", "ghosts"], apps.Select(a => (string)a!["id"]!));
+        Assert.Equal(["mission-control", "grayspace", "chronicle", "ghosts"], apps.Select(a => (string)a!["id"]!));
         Assert.Equal("http://localhost:4320", (string)apps[2]!["url"]!);
         Assert.Null(apps[3]!["url"]);
     }

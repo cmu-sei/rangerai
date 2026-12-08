@@ -2,7 +2,7 @@
 
 using Microsoft.EntityFrameworkCore;
 
-namespace ScenarioBuilder.Api.Infrastructure;
+namespace MissionControl.Api.Infrastructure;
 
 /// <summary>A person's role on one scenario. A scenario's Owners manage its members; it always has one.</summary>
 public enum MembershipRole

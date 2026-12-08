@@ -181,7 +181,7 @@ export interface FeedItem {
   plannedEventId?: string;
   eventTitle?: string;
   text?: string;
-  /** The app that wrote it: scenario-builder (Mission Control), ghosts, grayspace… */
+  /** The app that wrote it: mission-control (Mission Control), ghosts, grayspace… */
   app?: string;
   /** The person, when a person did it. */
   actor?: string;

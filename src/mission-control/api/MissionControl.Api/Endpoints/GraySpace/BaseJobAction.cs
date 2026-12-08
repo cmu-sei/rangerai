@@ -1,8 +1,8 @@
 // Copyright 2017 Carnegie Mellon University. All Rights Reserved. See LICENSE.md file for terms.
 
-using ScenarioBuilder.Api.Infrastructure;
+using MissionControl.Api.Infrastructure;
 
-namespace ScenarioBuilder.Api.Endpoints.GraySpace;
+namespace MissionControl.Api.Endpoints.GraySpace;
 
 /// <summary>POST /grayspace/base/job/{cancel|retry} — an admin cancels the core's latest job, or retries it from the stage it failed at.</summary>
 public class BaseJobActionEndpoint : IEndpoint

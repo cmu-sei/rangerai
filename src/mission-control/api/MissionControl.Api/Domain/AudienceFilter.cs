@@ -2,7 +2,7 @@
 
 using System.Text.Json.Nodes;
 
-namespace ScenarioBuilder.Api.Domain;
+namespace MissionControl.Api.Domain;
 
 /// <summary>Who a document is for.</summary>
 public enum Audience { Participants, Facilitators, Designers }

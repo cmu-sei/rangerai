@@ -13,8 +13,8 @@ public static class HarborSample
     public const string Id = "harbor-ttx";
 
     private static readonly DateTimeOffset T0 = new(2026, 11, 2, 14, 0, 0, TimeSpan.Zero);
-    private static readonly Author Designer = new() { App = "scenario-builder", Actor = "designer@example.org", Via = Via.Person };
-    private static readonly Author DesignerAgent = new() { App = "scenario-builder", Actor = "designer@example.org", Via = Via.Agent };
+    private static readonly Author Designer = new() { App = "mission-control", Actor = "designer@example.org", Via = Via.Person };
+    private static readonly Author DesignerAgent = new() { App = "mission-control", Actor = "designer@example.org", Via = Via.Agent };
     private static readonly Author GraySpace = new() { App = "grayspace", Via = Via.App };
     private static readonly Author Ghosts = new() { App = "ghosts", Via = Via.App };
     private static readonly Author Pandora = new() { App = "pandora", Via = Via.App };

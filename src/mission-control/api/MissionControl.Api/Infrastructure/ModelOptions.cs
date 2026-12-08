@@ -1,6 +1,6 @@
 // Copyright 2017 Carnegie Mellon University. All Rights Reserved. See LICENSE.md file for terms.
 
-namespace ScenarioBuilder.Api.Infrastructure;
+namespace MissionControl.Api.Infrastructure;
 
 /// <summary>One model the agent may use: the name it asks for, and the OpenAI-compatible server and model behind it.</summary>
 public sealed class ModelEntry

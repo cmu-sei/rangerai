@@ -240,7 +240,7 @@ public class ApiTests(ApiFactory factory) : IClassFixture<ApiFactory>
     public async Task The_Ranger_apps_are_listed_as_appsettings_lists_them()
     {
         var apps = JsonNode.Parse(await http.GetStringAsync("/api/apps"))!.AsArray();
-        Assert.Equal(["scenario-builder", "grayspace", "chronicle", "ghosts"], apps.Select(a => (string)a!["id"]!));
+        Assert.Equal(["mission-control", "grayspace", "chronicle", "ghosts"], apps.Select(a => (string)a!["id"]!));
         Assert.Equal(["Mission Control", "GraySpace", "Chronicle", "GHOSTS"], apps.Select(a => (string)a!["name"]!));
         Assert.Equal("http://localhost:4320", (string)apps[2]!["url"]!);
         Assert.Equal("http://localhost:8080/", (string)apps[1]!["url"]!);

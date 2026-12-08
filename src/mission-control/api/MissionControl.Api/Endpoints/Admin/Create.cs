@@ -2,10 +2,10 @@
 
 using System.Text.Json;
 using Microsoft.EntityFrameworkCore;
-using ScenarioBuilder.Api.Domain;
-using ScenarioBuilder.Api.Infrastructure;
+using MissionControl.Api.Domain;
+using MissionControl.Api.Infrastructure;
 
-namespace ScenarioBuilder.Api.Endpoints.Admin;
+namespace MissionControl.Api.Endpoints.Admin;
 
 public record CreateLibrary(string? Name, string? Description, List<string>? ScenarioTypes);
 

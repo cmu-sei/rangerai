@@ -3,7 +3,7 @@
 using System.Text.Json.Nodes;
 using System.Text.RegularExpressions;
 
-namespace ScenarioBuilder.Api.Domain;
+namespace MissionControl.Api.Domain;
 
 /// <summary>One downstream agent to register on the Chronicle: its id and the body the Chronicle API's PUT takes.</summary>
 public sealed record SubscriberDefinition(string Id, JsonObject Body);

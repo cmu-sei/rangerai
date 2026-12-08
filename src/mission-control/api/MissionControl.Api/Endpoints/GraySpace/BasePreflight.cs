@@ -1,8 +1,8 @@
 // Copyright 2017 Carnegie Mellon University. All Rights Reserved. See LICENSE.md file for terms.
 
-using ScenarioBuilder.Api.Infrastructure;
+using MissionControl.Api.Infrastructure;
 
-namespace ScenarioBuilder.Api.Endpoints.GraySpace;
+namespace MissionControl.Api.Endpoints.GraySpace;
 
 /// <summary>
 /// GET /grayspace/base/preflight?version=&amp;scope= — an admin asks whether GraySpace's site can deploy a core version at

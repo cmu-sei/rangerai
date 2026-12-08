@@ -18,16 +18,16 @@ The Angular app adds a Finish page, replacing the JSON tab, and three admin scre
 `TemplateContext` with `LoopLimit`, `RecursiveLimit` and a `CancellationToken`, and
 `Messages[i].Span.Start.Line`, which is 0-based). Markdig 1.5.1. Angular 22 with vitest.
 
-**Spec:** `experimental/scenario-builder/docs/specs/2026-10-30-outputs-and-template-libraries-design.md`
+**Spec:** `experimental/mission-control/docs/specs/2026-10-30-outputs-and-template-libraries-design.md`
 
 **Git:** the user manages git, so there are no commit steps. Leave the work uncommitted, and list
 the changed files at the end.
 
 ## Global Constraints
 
-- Everything stays under `experimental/scenario-builder/`. The API remains the only path to a model, and the agent gets no admin abilities.
+- Everything stays under `experimental/mission-control/`. The API remains the only path to a model, and the agent gets no admin abilities.
 - Visibility values are `participant`, `excon` and `designer`. Audiences are `participants`, `facilitators` and `designers`. In JSON they're camelCase strings, as all enums are.
-- Template formats are `html` and `markdown`. The library file has `"format": "scenario-builder-library"` and `"formatVersion": 1`.
+- Template formats are `html` and `markdown`. The library file has `"format": "mission-control-library"` and `"formatVersion": 1`.
 - Render limits: `LoopLimit = 10000`, `RecursiveLimit = 50`, 2 seconds. A template body over 200,000 characters is refused as `TEMPLATE_INVALID`.
 - Every rendered document served as HTML carries `Content-Security-Policy: default-src 'none'; style-src 'unsafe-inline'; img-src data:` and `charset=utf-8`.
 - Admins come from config `Admins` (a string array, default `["dev"]`). A caller is an admin when it isn't the agent and its user is in the list.
@@ -49,9 +49,9 @@ the changed files at the end.
 ### Task 1: Visibility per question in the kind file
 
 **Files:**
-- Modify: `api/ScenarioBuilder.Api/Domain/Kind.cs` (`KindDraft` gains `string? Visibility = null`; validation)
+- Modify: `api/MissionControl.Api/Domain/Kind.cs` (`KindDraft` gains `string? Visibility = null`; validation)
 - Modify: `kinds/crucible-tabletop.kind.json`
-- Test: `api/ScenarioBuilder.Api.Tests/KindCatalogTests.cs`
+- Test: `api/MissionControl.Api.Tests/KindCatalogTests.cs`
 
 **Interfaces:**
 - Produces:
@@ -61,7 +61,7 @@ the changed files at the end.
 - [ ] **Step 1: Write the failing tests.**
   - `Tabletop_kind_marks_what_gives_the_game_away`: `obviousExplanation`, `groundTruth`, `motive`, `attackPath`, `ending`, `redHerring`, `escalationCeiling` and `teachingPoints` are `excon`. The `executiveSummary` draft is `excon`. `participants`, `problem` and `objectives` are null.
   - `Unknown_visibility_fails_at_load`: a temp kind with `"visibility": "secret"` throws `InvalidOperationException` naming the question.
-- [ ] **Step 2: Run** `dotnet test api/ScenarioBuilder.slnx --filter KindCatalogTests`. Expected: both fail.
+- [ ] **Step 2: Run** `dotnet test api/MissionControl.slnx --filter KindCatalogTests`. Expected: both fail.
 - [ ] **Step 3: Implement.** Add the visibilities to the kind file. Make the validator reject any value outside `Kind.Visibilities`, on questions and on drafts.
 - [ ] **Step 4: Run** all API tests. Expected: they all pass. The pull document is unchanged, because list items already carry `excon`.
 
@@ -70,8 +70,8 @@ the changed files at the end.
 ### Task 2: The audience filter
 
 **Files:**
-- Create: `api/ScenarioBuilder.Api/Domain/AudienceFilter.cs`
-- Test: `api/ScenarioBuilder.Api.Tests/AudienceFilterTests.cs`
+- Create: `api/MissionControl.Api/Domain/AudienceFilter.cs`
+- Test: `api/MissionControl.Api.Tests/AudienceFilterTests.cs`
 
 **Interfaces:**
 - Produces:
@@ -88,7 +88,7 @@ the changed files at the end.
   - `Designers_get_everything`: the output equals the input, by `JsonNode.DeepEquals`.
   - `Emptied_containers_are_dropped`: for a hand-built document with only `scenario.motive` under `scenario`, participants get no `scenario` key.
   - `The_input_is_left_alone`: after filtering for participants, the original still has `decisions`.
-- [ ] **Step 2: Run** `dotnet test api/ScenarioBuilder.slnx --filter AudienceFilterTests`. Expected: the build fails.
+- [ ] **Step 2: Run** `dotnet test api/MissionControl.slnx --filter AudienceFilterTests`. Expected: the build fails.
 - [ ] **Step 3: Implement.** Use `DeepClone()`, then remove the parts by path (`/a/b` split on `/`).
 - [ ] **Step 4: Run** the same tests. Expected: they all pass.
 
@@ -97,9 +97,9 @@ the changed files at the end.
 ### Task 3: The template renderer
 
 **Files:**
-- Modify: `api/ScenarioBuilder.Api/ScenarioBuilder.Api.csproj` (add `Scriban` 7.5.3 and `Markdig` 1.5.1)
-- Create: `api/ScenarioBuilder.Api/Domain/TemplateRenderer.cs`
-- Test: `api/ScenarioBuilder.Api.Tests/TemplateRendererTests.cs`
+- Modify: `api/MissionControl.Api/MissionControl.Api.csproj` (add `Scriban` 7.5.3 and `Markdig` 1.5.1)
+- Create: `api/MissionControl.Api/Domain/TemplateRenderer.cs`
+- Test: `api/MissionControl.Api.Tests/TemplateRendererTests.cs`
 
 **Interfaces:**
 - Produces:
@@ -130,7 +130,7 @@ the changed files at the end.
   - `House_page_has_title_banner_and_footer`: it contains `<title>Brief for Harbor</title>`, `Draft: 2 findings open.`, `Made from Basics, version 3, on`, and `charset="utf-8"`. With `OpenFindings = 0` there's no `Draft:`.
   - `A_full_page_template_keeps_its_own_page_and_gets_the_banner`.
   - `Markdown_preview_is_rendered_and_the_file_starts_with_the_draft_line`.
-- [ ] **Step 2: Run** `dotnet test api/ScenarioBuilder.slnx --filter TemplateRendererTests`. Expected: the build fails.
+- [ ] **Step 2: Run** `dotnet test api/MissionControl.slnx --filter TemplateRendererTests`. Expected: the build fails.
 - [ ] **Step 3: Implement.** Convert `JsonNode` to Scriban values. Use `new TemplateContext { LoopLimit = 10000, RecursiveLimit = 50, StrictVariables = false }`, `PushGlobal`, and `CancellationToken` from a 2-second source. Map a parse error to `Messages[0].Span.Start.Line + 1`. Map `ScriptRuntimeException` and `OperationCanceledException` to `TemplateError`.
 - [ ] **Step 4: Run** the same tests. Expected: they all pass.
 
@@ -141,7 +141,7 @@ the changed files at the end.
 **Files:**
 - Modify: `Domain/Entities.cs` (`TemplateLibrary`, `LibraryVersion`), `Infrastructure/BuilderDb.cs` (DbSets, a unique slug index), `appsettings.json` (`"Admins": ["dev"]`), `Endpoints/Caller.cs` (`static bool IsAdmin(Caller, IConfiguration)`)
 - Create: `Domain/LibraryFile.cs`, `Endpoints/Me.cs`, `Endpoints/Admin/{Libraries,Library,Publish,Export,Import,Preview}.cs`
-- Test: `api/ScenarioBuilder.Api.Tests/AdminTests.cs`
+- Test: `api/MissionControl.Api.Tests/AdminTests.cs`
 
 **Interfaces:**
 - Produces:
@@ -164,7 +164,7 @@ the changed files at the end.
   - `Importing_an_existing_slug_adds_a_version`.
   - `Importing_a_bad_file_says_why`: a wrong `format` gives `400 LIBRARY_INVALID` "format", and duplicate ids give "used twice".
   - `Preview_renders_as_the_audience_would_see_it`: a participants template `{{ scenario.groundTruth }}|{{ scenario.problem }}`, previewed on a seeded scenario, contains the problem and not the ground truth. The response carries the CSP header.
-- [ ] **Step 2: Run** `dotnet test api/ScenarioBuilder.slnx --filter AdminTests`. Expected: these fail.
+- [ ] **Step 2: Run** `dotnet test api/MissionControl.slnx --filter AdminTests`. Expected: these fail.
 - [ ] **Step 3: Implement.**
 - [ ] **Step 4: Run** all API tests. Expected: they all pass.
 
@@ -175,7 +175,7 @@ the changed files at the end.
 **Files:**
 - Create: `libraries/crucible-tabletop-basics.library.json` (three templates per spec §11), `Infrastructure/LibrarySeeder.cs`
 - Modify: `Program.cs` (seed after `EnsureCreated`, from `Libraries:Directory`, default `../../libraries`), `ApiFactory.cs` (`Libraries:Directory` set to the repo folder)
-- Test: `api/ScenarioBuilder.Api.Tests/StarterLibraryTests.cs`
+- Test: `api/MissionControl.Api.Tests/StarterLibraryTests.cs`
 
 **Interfaces:**
 - Consumes: `LibraryImport.Apply` from Task 4, with `by: "system"`.
@@ -200,7 +200,7 @@ the changed files at the end.
 
 **Files:**
 - Create: `Endpoints/Outputs/{Export,Documents,Document,Send}.cs`
-- Test: `api/ScenarioBuilder.Api.Tests/OutputsTests.cs`
+- Test: `api/MissionControl.Api.Tests/OutputsTests.cs`
 
 **Interfaces:**
 - Produces:
@@ -219,7 +219,7 @@ the changed files at the end.
   - `Unicode_survives_html_and_markdown`: an answer of `"Données — 記録"` appears unchanged in both.
   - `Every_send_target_is_not_connected_yet`: the six targets give `501 NOT_CONNECTED` with the target's name in the message, and `"nope"` gives `404 TARGET_UNKNOWN`.
   - `A_broken_published_template_gives_an_error_page`: import a library whose template fails at runtime (a loop over `(1..100000)`), and rendering it gives `422`, naming the template.
-- [ ] **Step 2: Run** `dotnet test api/ScenarioBuilder.slnx --filter OutputsTests`. Expected: these fail.
+- [ ] **Step 2: Run** `dotnet test api/MissionControl.slnx --filter OutputsTests`. Expected: these fail.
 - [ ] **Step 3: Implement.**
 - [ ] **Step 4: Run** all API tests. Expected: they all pass.
 
@@ -286,5 +286,5 @@ the changed files at the end.
 - Modify: `ui/e2e/smoke.mjs` (new steps after "apply a proposal")
 
 - [ ] **Step 1: Extend the smoke check.** Open **Finish**. The three starter documents are listed. Preview the participant read-in in a new tab and check it has no "ground truth" heading. Download the JSON and check its `slug`. Press **Send to Blueprint** and see "isn't connected yet". Open **Admin**, see the starter library, and open its template editor; the preview renders.
-- [ ] **Step 2: Restart the running instance.** Back up `api/ScenarioBuilder.Api/scenario-builder.db` with a dated name, restart the API on :5280, and confirm the starter library is listed.
+- [ ] **Step 2: Restart the running instance.** Back up `api/MissionControl.Api/mission-control.db` with a dated name, restart the API on :5280, and confirm the starter library is listed.
 - [ ] **Step 3: Run the checks.** Run the full API, agent and UI suites, a production build in a `/tmp` copy, and the smoke check against a scratch API. Take screenshots of Finish, the libraries list and the template editor for a self-critique.

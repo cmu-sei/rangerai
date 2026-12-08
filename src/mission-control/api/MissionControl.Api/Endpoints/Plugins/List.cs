@@ -1,10 +1,10 @@
 // Copyright 2017 Carnegie Mellon University. All Rights Reserved. See LICENSE.md file for terms.
 
 using Microsoft.EntityFrameworkCore;
-using ScenarioBuilder.Api.Domain;
-using ScenarioBuilder.Api.Infrastructure;
+using MissionControl.Api.Domain;
+using MissionControl.Api.Infrastructure;
 
-namespace ScenarioBuilder.Api.Endpoints.Plugins;
+namespace MissionControl.Api.Endpoints.Plugins;
 
 public record PluginView(string Id, string Name, string Description, bool Connected, string? Url, string? ConnectedBy, DateTime? Since)
 {

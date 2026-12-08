@@ -2,11 +2,11 @@
 
 using System.Text.Json.Nodes;
 using Microsoft.Extensions.Options;
-using ScenarioBuilder.Api.Domain;
-using ScenarioBuilder.Api.Endpoints.GraySpace;
-using ScenarioBuilder.Api.Infrastructure;
+using MissionControl.Api.Domain;
+using MissionControl.Api.Endpoints.GraySpace;
+using MissionControl.Api.Infrastructure;
 
-namespace ScenarioBuilder.Api.Endpoints.Enclaves;
+namespace MissionControl.Api.Endpoints.Enclaves;
 
 /// <summary>
 /// POST /scenarios/{id}/enclave/draft — drafts the enclave from the scenario's stage 3 answers and what the connected

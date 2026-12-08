@@ -3,10 +3,10 @@
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using Microsoft.EntityFrameworkCore;
-using ScenarioBuilder.Api.Domain;
-using ScenarioBuilder.Api.Infrastructure;
+using MissionControl.Api.Domain;
+using MissionControl.Api.Infrastructure;
 
-namespace ScenarioBuilder.Api.Endpoints.GraySpace;
+namespace MissionControl.Api.Endpoints.GraySpace;
 
 public record ConnectGraySpace(string? Url, string? Token);
 

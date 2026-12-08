@@ -48,7 +48,7 @@ public class ExecutionTests(ApiFactory factory) : IClassFixture<ApiFactory>
 
         // The original author, not the caller.
         var phish = execution.History.Single(e => e.ItemId == "pe-phish");
-        Assert.Equal(("scenario-builder", "designer@example.org"), (phish.Author.App, phish.Author.Actor));
+        Assert.Equal(("mission-control", "designer@example.org"), (phish.Author.App, phish.Author.Actor));
         Assert.Equal("ghosts", execution.History.Single(e => e.ItemId == "as-ghosts-pe-phish").Author.App);
         Assert.Empty(JsonNode.Parse(await http.GetStringAsync($"/api/chronicles/{id}/findings"))!.AsArray());
     }

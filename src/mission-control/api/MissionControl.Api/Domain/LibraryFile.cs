@@ -5,7 +5,7 @@ using System.Text.Json.Nodes;
 using System.Text.Json.Serialization;
 using System.Text.RegularExpressions;
 
-namespace ScenarioBuilder.Api.Domain;
+namespace MissionControl.Api.Domain;
 
 /// <summary>
 /// One version of one library, as <c>.library.json</c>: what export writes, import reads, and each published
@@ -21,7 +21,7 @@ public partial record LibraryFile(
     int Version,
     List<TemplateSpec> Templates)
 {
-    public const string FormatName = "scenario-builder-library";
+    public const string FormatName = "mission-control-library";
     public const int CurrentFormatVersion = 2;
 
     public static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web)

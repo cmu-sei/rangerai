@@ -1,10 +1,10 @@
 // Copyright 2017 Carnegie Mellon University. All Rights Reserved. See LICENSE.md file for terms.
 
 using Microsoft.EntityFrameworkCore;
-using ScenarioBuilder.Api.Domain;
-using ScenarioBuilder.Api.Infrastructure;
+using MissionControl.Api.Domain;
+using MissionControl.Api.Infrastructure;
 
-namespace ScenarioBuilder.Api.Endpoints.Outputs;
+namespace MissionControl.Api.Endpoints.Outputs;
 
 /// <summary>
 /// POST /scenarios/{id}/send/{target} — hands the scenario to a plugin's app. A plugin must be connected first;

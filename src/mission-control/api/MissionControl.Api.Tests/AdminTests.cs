@@ -4,9 +4,9 @@ using System.Net;
 using System.Net.Http.Json;
 using System.Text;
 using System.Text.Json.Nodes;
-using static ScenarioBuilder.Api.Tests.TestApi;
+using static MissionControl.Api.Tests.TestApi;
 
-namespace ScenarioBuilder.Api.Tests;
+namespace MissionControl.Api.Tests;
 
 public class AdminTests
 {
@@ -187,7 +187,7 @@ public class AdminTests
         var admin = factory.Client();
         var good = new JsonObject
         {
-            ["format"] = "scenario-builder-library", ["formatVersion"] = 2, ["slug"] = "harbor-documents", ["name"] = "Harbor documents",
+            ["format"] = "mission-control-library", ["formatVersion"] = 2, ["slug"] = "harbor-documents", ["name"] = "Harbor documents",
             ["scenarioTypes"] = new JsonArray(TabletopType), ["version"] = 1,
             ["templates"] = new JsonArray(
                 new JsonObject { ["id"] = "brief", ["name"] = "Brief", ["audience"] = "participants", ["format"] = "markdown", ["body"] = "# Brief" })
@@ -219,7 +219,7 @@ public class AdminTests
         var admin = factory.Client();
         JsonObject File(JsonNode? audience, JsonNode? format, JsonNode? scenarioType) => new()
         {
-            ["format"] = "scenario-builder-library", ["formatVersion"] = 2, ["slug"] = "odd", ["name"] = "Odd",
+            ["format"] = "mission-control-library", ["formatVersion"] = 2, ["slug"] = "odd", ["name"] = "Odd",
             ["scenarioTypes"] = new JsonArray(scenarioType), ["version"] = 1,
             ["templates"] = new JsonArray(new JsonObject { ["id"] = "brief", ["name"] = "Brief", ["audience"] = audience, ["format"] = format, ["body"] = "# Brief" })
         };

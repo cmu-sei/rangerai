@@ -1,11 +1,11 @@
-# Scenario Builder: Sign-in Modes, Roles and Scenario Members
+# Mission Control: Sign-in Modes, Roles and Scenario Members
 
 2026-11-30. **Draft for review.** It implements Crucible's shared
 [authentication spec](https://github.com/cmu-sei/crucible-development/blob/main/design-specs/dotnet/authentication.md)
 (`design-specs/dotnet/authentication.md` in crucible-development). Read that first. This document covers what
-changes in Scenario Builder.
+changes in Mission Control.
 
-## What Scenario Builder Has Now
+## What Mission Control Has Now
 
 - **Keycloak login.** `Infrastructure/Login.cs` is the same as Chronicle's.
 - **Without it,** the caller is whoever `X-Forwarded-User` names, or `dev` (`Endpoints/Caller.cs`). That header is
@@ -23,7 +23,7 @@ can't apply its own proposals.
 
 ## Modes
 
-`Authorization:Mode` is `None`, `Local` or `Keycloak`. With `Mode` unset, Scenario Builder does what it does now:
+`Authorization:Mode` is `None`, `Local` or `Keycloak`. With `Mode` unset, Mission Control does what it does now:
 `Keycloak` if `Authority` is set, `None` otherwise.
 
 - **`None`:** everyone is an administrator. `X-Forwarded-User` only names the user, so a scenario's owner is still
@@ -60,10 +60,10 @@ below.
 
 ## Chronicle
 
-Scenario Builder still calls Chronicle as itself, with the `scenario-builder.service` client in `Keycloak` mode or
+Mission Control still calls Chronicle as itself, with the `mission-control.service` client in `Keycloak` mode or
 an API key in `Local` mode (`Chronicle:Token:ApiKey`, new). That service account gets the `Integration` realm role.
 
-When Scenario Builder publishes, it names the scenario's Owners as the record's `Designer` members. It also names its
+When Mission Control publishes, it names the scenario's Owners as the record's `Designer` members. It also names its
 Deployers as `Excon` and its Participants as `Participant`. Each person then sees their own rung in Chronicle
 without anyone setting it up twice.
 

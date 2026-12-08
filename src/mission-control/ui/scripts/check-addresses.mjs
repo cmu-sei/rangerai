@@ -1,5 +1,5 @@
 // Fails the build when an address in the UI's or the agent's source starts with /api, /assets or /hubs. Those would
-// skip <base href>, and the app would break under a path (/scenario-builder/). Addresses go through
+// skip <base href>, and the app would break under a path (/mission-control/). Addresses go through
 // src/app/core/services/address.ts instead. See design-specs/dotnet/path-base.md.
 
 import { readdirSync, readFileSync, statSync } from 'node:fs';

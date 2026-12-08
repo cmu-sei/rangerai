@@ -1,9 +1,9 @@
 // Copyright 2017 Carnegie Mellon University. All Rights Reserved. See LICENSE.md file for terms.
 
 using Microsoft.EntityFrameworkCore;
-using ScenarioBuilder.Api.Infrastructure;
+using MissionControl.Api.Infrastructure;
 
-namespace ScenarioBuilder.Api.Endpoints.Sources;
+namespace MissionControl.Api.Endpoints.Sources;
 
 /// <summary>DELETE /scenarios/{id}/sources/{sourceId} — the source is gone; answers already drawn from it stay.</summary>
 public class RemoveEndpoint : IEndpoint

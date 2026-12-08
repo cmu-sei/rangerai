@@ -3,12 +3,12 @@
 using Microsoft.AspNetCore.DataProtection;
 using System.Text.Json;
 using System.Text.Json.Serialization;
-using ScenarioBuilder.Api.Domain;
+using MissionControl.Api.Domain;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Options;
-using ScenarioBuilder.Api.Endpoints;
-using ScenarioBuilder.Api.Endpoints.Model;
-using ScenarioBuilder.Api.Infrastructure;
+using MissionControl.Api.Endpoints;
+using MissionControl.Api.Endpoints.Model;
+using MissionControl.Api.Infrastructure;
 
 var builder = WebApplication.CreateBuilder(args);
 
@@ -23,7 +23,7 @@ builder.Services.AddSingleton<ScenarioTypeCatalog>();
 builder.Services.AddTransient<ScenarioTypeDrafter>();
 
 builder.Services.AddDbContext<BuilderDb>((sp, options) =>
-    options.UseSqlite(sp.GetRequiredService<IConfiguration>().GetConnectionString("Builder") ?? "Data Source=scenario-builder.db"));
+    options.UseSqlite(sp.GetRequiredService<IConfiguration>().GetConnectionString("Builder") ?? "Data Source=mission-control.db"));
 
 builder.Services.Configure<ModelOptions>(builder.Configuration.GetSection(ModelOptions.Section));
 builder.Services.AddHttpClient(ChatCompletionsEndpoint.Client)
@@ -43,13 +43,13 @@ builder.Services.AddMemoryCache();
 builder.Services.AddHostedService(sp => sp.GetRequiredService<RunReconciler>());
 
 builder.Services.Configure<ChronicleOptions>(builder.Configuration.GetSection(ChronicleOptions.Section));
-// The Chronicle.Client library calls the API (named HttpClient "chronicle"); ChronicleClient is Scenario Builder's layer over it.
+// The Chronicle.Client library calls the API (named HttpClient "chronicle"); ChronicleClient is Mission Control's layer over it.
 var chronicleHttp = Chronicle.Client.ServiceCollectionExtensions.AddChronicleClient(builder.Services, o =>
 {
     builder.Configuration.GetSection(ChronicleOptions.Section).Bind(o);
     o.App ??= ChronicleClient.App;
 });
-// A Chronicle with a sign-in takes Scenario Builder's own token (Chronicle:Token): a service account's, or an API key.
+// A Chronicle with a sign-in takes Mission Control's own token (Chronicle:Token): a service account's, or an API key.
 builder.Services.Configure<ChronicleTokenOptions>(builder.Configuration.GetSection(ChronicleTokenOptions.Section));
 if (builder.Configuration.GetSection(ChronicleTokenOptions.Section).Get<ChronicleTokenOptions>() is { Enabled: true })
 {
@@ -64,9 +64,9 @@ builder.Services.AddScoped<AsBuiltRelay>();
 builder.Services.AddScoped<TimelineActions>();
 builder.Services.Configure<EnclaveDraftOptions>(builder.Configuration.GetSection(EnclaveDraftOptions.Section));
 
-// Sign-in, as Authorization:Mode: None, Local (Scenario Builder's own users, in the same SQLite) or Keycloak.
+// Sign-in, as Authorization:Mode: None, Local (Mission Control's own users, in the same SQLite) or Keycloak.
 builder.Services.AddSingleton(sp => new LocalUsers(
-    sp.GetRequiredService<IConfiguration>().GetConnectionString("Builder") ?? "Data Source=scenario-builder.db",
+    sp.GetRequiredService<IConfiguration>().GetConnectionString("Builder") ?? "Data Source=mission-control.db",
     sp.GetRequiredService<IOptions<LoginOptions>>(), sp.GetRequiredService<ILogger<LocalUsers>>()));
 // DataProtection:KeysPath keeps the keys that sign session cookies on disk (the container image sets it to its
 // volume), so sign-ins survive a restart and are shared by every replica that mounts it.
@@ -107,7 +107,7 @@ using (var scope = app.Services.CreateScope())
     await LibrarySeeder.Seed(db, scenarioTypes, libraries, CancellationToken.None);
 }
 
-// PathBase (e.g. /scenario-builder) first, then everything else under it.
+// PathBase (e.g. /mission-control) first, then everything else under it.
 app.UseAppPathBase();
 
 if (app.Environment.IsDevelopment())

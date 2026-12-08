@@ -2,7 +2,7 @@
 
 using System.Text.Json.Nodes;
 
-namespace ScenarioBuilder.Api.Domain;
+namespace MissionControl.Api.Domain;
 
 public record CarriedAnswer(string Id, string Label, int FromStage, int ToStage);
 

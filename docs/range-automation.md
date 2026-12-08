@@ -13,4 +13,4 @@ Range Automation takes a scenario from the Chronicle and makes it happen on a ra
 
 ## What Exists Today
 
-Mission Control already executes a scenario: each execution gets its own network on GraySpace and its own record in Chronicle, Mission Control runs its clock, and GHOSTS carries out the NPC events it takes. See [Mission Control](scenario-builder/index.md#executing-a-scenario) and its [Topology](scenario-builder/index.md#topology-and-deploy). Updraft is a read-only preview and Crucible is a stub, for now. Range Automation will build on that work.
+Mission Control already executes a scenario: each execution gets its own network on GraySpace and its own record in Chronicle, Mission Control runs its clock, and GHOSTS carries out the NPC events it takes. See [Mission Control](mission-control/index.md#executing-a-scenario) and its [Topology](mission-control/index.md#topology-and-deploy). Updraft is a read-only preview and Crucible is a stub, for now. Range Automation will build on that work.

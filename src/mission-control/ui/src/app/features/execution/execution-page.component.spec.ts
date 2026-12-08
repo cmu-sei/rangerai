@@ -43,7 +43,7 @@ const timeline = (extra: Partial<ExecutionTimeline> = {}): ExecutionTimeline => 
   feed: [
     { sequence: 7, at: '2026-12-07T09:05:01Z', clockSeconds: 301, kind: 'injectDelivery', op: 'add', itemId: 'r1', plannedEventId: 'pe-e1', eventTitle: phish.title,
       text: 'Delivered to 4 of 4 mailboxes', app: 'ghosts', via: 'app', visibility: 'excon' },
-    { sequence: 5, at: '2026-12-07T09:00:00Z', clockSeconds: 0, kind: 'milestone', op: 'add', itemId: 'ms-start', text: 'Started', app: 'scenario-builder', actor: 'jordan', via: 'person', visibility: 'participant' }
+    { sequence: 5, at: '2026-12-07T09:00:00Z', clockSeconds: 0, kind: 'milestone', op: 'add', itemId: 'ms-start', text: 'Started', app: 'mission-control', actor: 'jordan', via: 'person', visibility: 'participant' }
   ],
   ...extra
 });

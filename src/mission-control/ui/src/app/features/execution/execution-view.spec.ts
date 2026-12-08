@@ -6,7 +6,7 @@ const event = (id: string, offset: string | undefined, extra: Partial<TimelineEv
   assignments: [{ id: `as-ghosts-${id}`, by: 'ghosts', how: 'Send email workflow', state: 'confirmed', standing: 'stated' }], ...extra
 });
 const milestone = (itemId: string, at: string, extra: Partial<FeedItem> = {}): FeedItem => ({
-  sequence: 1, at, kind: 'milestone', op: 'add', itemId, app: 'scenario-builder', actor: 'jordan', via: 'person', visibility: 'participant', ...extra
+  sequence: 1, at, kind: 'milestone', op: 'add', itemId, app: 'mission-control', actor: 'jordan', via: 'person', visibility: 'participant', ...extra
 });
 
 describe('execution view', () => {
@@ -55,7 +55,7 @@ describe('execution view', () => {
     expect(feedSource(milestone('ms-start', 't'))).toBe('Mission Control');
     const delivery: FeedItem = {
       sequence: 4, at: 't', kind: 'injectDelivery', op: 'add', itemId: 'delivery-pe-e5', plannedEventId: 'pe-e5', eventTitle: 'Help desk calls',
-      text: 'Delivered to IT operations', app: 'scenario-builder', actor: 'priya', via: 'person', visibility: 'excon'
+      text: 'Delivered to IT operations', app: 'mission-control', actor: 'priya', via: 'person', visibility: 'excon'
     };
     expect(feedTitle(delivery)).toBe('Help desk calls');
     expect(feedText(delivery)).toBe('Delivered to IT operations');

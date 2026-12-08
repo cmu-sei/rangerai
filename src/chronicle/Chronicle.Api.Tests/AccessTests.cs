@@ -252,7 +252,7 @@ public sealed class AccessTests : IDisposable
         Assert.Equal("designer", created.Headers.GetValues(RequiresFilter.RungHeader).Single());
         // The copies keep their authors, whoever started the execution.
         var execution = ChronicleJson.Deserialize<ChronicleRecord>(await created.Content.ReadAsStringAsync());
-        Assert.Equal("scenario-builder", execution.History.Single(e => e.ItemId == "pe-phish").Author.App);
+        Assert.Equal("mission-control", execution.History.Single(e => e.ItemId == "pe-phish").Author.App);
         Assert.Equal("participant", (string)JsonNode.Parse(await As("pat").GetStringAsync("/api/chronicles"))!.AsArray()
             .Single(c => (string)c!["id"]! == theirs)!["yourRung"]!);
     }

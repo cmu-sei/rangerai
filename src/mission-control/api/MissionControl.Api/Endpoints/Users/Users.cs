@@ -1,9 +1,9 @@
 // Copyright 2017 Carnegie Mellon University. All Rights Reserved. See LICENSE.md file for terms.
 
 using Microsoft.Extensions.Options;
-using ScenarioBuilder.Api.Infrastructure;
+using MissionControl.Api.Infrastructure;
 
-namespace ScenarioBuilder.Api.Endpoints.Users;
+namespace MissionControl.Api.Endpoints.Users;
 
 public record CreateUser(string? Username, string? Password, string? DisplayName, List<string>? Roles);
 

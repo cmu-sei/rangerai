@@ -4,10 +4,10 @@ using System.Net.Http.Headers;
 using System.Text.Json.Serialization;
 using Microsoft.Extensions.Options;
 
-namespace ScenarioBuilder.Api.Infrastructure;
+namespace MissionControl.Api.Infrastructure;
 
 /// <summary>
-/// How Scenario Builder signs in to Chronicle as itself, as <c>Chronicle:Token</c> in appsettings.json: a Keycloak client
+/// How Mission Control signs in to Chronicle as itself, as <c>Chronicle:Token</c> in appsettings.json: a Keycloak client
 /// with a service account, whose tokens carry the <c>chronicle</c> audience, for a Chronicle in Keycloak mode; or an API
 /// key from Chronicle's <c>Authorization:ApiKeys</c>, for a Chronicle in Local mode. With neither, calls go without a
 /// token, as they must to a Chronicle with no login.
@@ -23,14 +23,14 @@ public class ChronicleTokenOptions
 
     public string? ClientSecret { get; set; }
 
-    /// <summary>Chronicle's API key for Scenario Builder. Set, it's sent as the bearer token in place of a Keycloak token.</summary>
+    /// <summary>Chronicle's API key for Mission Control. Set, it's sent as the bearer token in place of a Keycloak token.</summary>
     public string? ApiKey { get; set; }
 
     public bool Enabled => !string.IsNullOrWhiteSpace(ApiKey) || !string.IsNullOrWhiteSpace(ClientId);
 }
 
 /// <summary>
-/// Scenario Builder's API key for Chronicle when there is one; otherwise gets its client credentials token, and keeps it
+/// Mission Control's API key for Chronicle when there is one; otherwise gets its client credentials token, and keeps it
 /// until a minute before it runs out.
 /// </summary>
 public sealed class ChronicleToken(IHttpClientFactory http, IOptions<ChronicleTokenOptions> options, IOptions<LoginOptions> login)

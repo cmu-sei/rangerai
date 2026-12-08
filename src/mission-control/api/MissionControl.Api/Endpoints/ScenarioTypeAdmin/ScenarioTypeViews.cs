@@ -2,10 +2,10 @@
 
 using System.Text.Json;
 using Microsoft.EntityFrameworkCore;
-using ScenarioBuilder.Api.Domain;
-using ScenarioBuilder.Api.Infrastructure;
+using MissionControl.Api.Domain;
+using MissionControl.Api.Infrastructure;
 
-namespace ScenarioBuilder.Api.Endpoints.ScenarioTypeAdmin;
+namespace MissionControl.Api.Endpoints.ScenarioTypeAdmin;
 
 public record ScenarioTypeAdminSummary(string Id, string Name, string? LatestVersion, bool DraftChanged, int Scenarios, bool Retired);
 

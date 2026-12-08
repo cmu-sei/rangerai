@@ -34,9 +34,9 @@ async function waitFor(url: string, ms: number): Promise<void> {
 }
 
 beforeAll(async () => {
-  execFileSync("dotnet", ["build", "ScenarioBuilder.slnx", "-v", "q", "-nologo"], { cwd: apiDir, stdio: "ignore" });
+  execFileSync("dotnet", ["build", "MissionControl.slnx", "-v", "q", "-nologo"], { cwd: apiDir, stdio: "ignore" });
   api = spawn("dotnet", ["run", "--no-build", "--no-launch-profile"], {
-    cwd: `${apiDir}ScenarioBuilder.Api`,
+    cwd: `${apiDir}MissionControl.Api`,
     env: { ...process.env, ASPNETCORE_URLS: API, ConnectionStrings__Builder: `Data Source=${db}` },
     stdio: "ignore",
   });

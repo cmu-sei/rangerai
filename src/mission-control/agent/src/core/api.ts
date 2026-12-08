@@ -1,4 +1,4 @@
-// Mission Control's API (the Scenario Builder API) as the agent and the evaluation call it. The agent's client always sends
+// Mission Control's API (the Mission Control API) as the agent and the evaluation call it. The agent's client always sends
 // X-Via: agent: the API's authority rules hang on it, and the model can't set headers.
 
 export type Who = "stated" | "proposed";

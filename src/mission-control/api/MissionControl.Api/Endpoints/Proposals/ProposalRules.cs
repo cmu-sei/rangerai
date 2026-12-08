@@ -1,10 +1,10 @@
 // Copyright 2017 Carnegie Mellon University. All Rights Reserved. See LICENSE.md file for terms.
 
 using Microsoft.EntityFrameworkCore;
-using ScenarioBuilder.Api.Domain;
-using ScenarioBuilder.Api.Infrastructure;
+using MissionControl.Api.Domain;
+using MissionControl.Api.Infrastructure;
 
-namespace ScenarioBuilder.Api.Endpoints.Proposals;
+namespace MissionControl.Api.Endpoints.Proposals;
 
 /// <summary>Only a person (an owner or editor, which the endpoint checks) decides a pending proposal.</summary>
 internal static class ProposalRules

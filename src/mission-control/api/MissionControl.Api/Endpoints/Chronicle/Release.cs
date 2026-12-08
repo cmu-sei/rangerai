@@ -1,11 +1,11 @@
 // Copyright 2017 Carnegie Mellon University. All Rights Reserved. See LICENSE.md file for terms.
 
 using Microsoft.EntityFrameworkCore;
-using ScenarioBuilder.Api.Domain;
-using ScenarioBuilder.Api.Endpoints.Enclaves;
-using ScenarioBuilder.Api.Infrastructure;
+using MissionControl.Api.Domain;
+using MissionControl.Api.Endpoints.Enclaves;
+using MissionControl.Api.Infrastructure;
 
-namespace ScenarioBuilder.Api.Endpoints.Chronicle;
+namespace MissionControl.Api.Endpoints.Chronicle;
 
 /// <summary>What a release did: the publish, and the version and time now recorded on the scenario.</summary>
 public record ScenarioReleased(string ChronicleId, int Entries, ChroniclePartCounts Parts, int Subscribers, string Url, int Version, DateTime Released,

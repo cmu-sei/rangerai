@@ -489,7 +489,7 @@
         "standing": "stated"
       },
       "author": {
-        "app": "scenario-builder",
+        "app": "mission-control",
         "actor": "designer@example.org",
         "via": "person"
       }
@@ -518,7 +518,7 @@
         "standing": "stated"
       },
       "author": {
-        "app": "scenario-builder",
+        "app": "mission-control",
         "actor": "designer@example.org",
         "via": "person"
       }
@@ -545,7 +545,7 @@
         "standing": "stated"
       },
       "author": {
-        "app": "scenario-builder",
+        "app": "mission-control",
         "actor": "designer@example.org",
         "via": "person"
       }
@@ -569,7 +569,7 @@
         "standing": "stated"
       },
       "author": {
-        "app": "scenario-builder",
+        "app": "mission-control",
         "actor": "designer@example.org",
         "via": "person"
       }
@@ -603,7 +603,7 @@
         "standing": "stated"
       },
       "author": {
-        "app": "scenario-builder",
+        "app": "mission-control",
         "actor": "designer@example.org",
         "via": "person"
       }
@@ -633,7 +633,7 @@
         "standing": "stated"
       },
       "author": {
-        "app": "scenario-builder",
+        "app": "mission-control",
         "actor": "designer@example.org",
         "via": "person"
       }
@@ -663,7 +663,7 @@
         "standing": "stated"
       },
       "author": {
-        "app": "scenario-builder",
+        "app": "mission-control",
         "actor": "designer@example.org",
         "via": "person"
       }
@@ -687,7 +687,7 @@
         "standing": "stated"
       },
       "author": {
-        "app": "scenario-builder",
+        "app": "mission-control",
         "actor": "designer@example.org",
         "via": "person"
       }
@@ -718,7 +718,7 @@
         "standing": "stated"
       },
       "author": {
-        "app": "scenario-builder",
+        "app": "mission-control",
         "actor": "designer@example.org",
         "via": "agent"
       },
@@ -746,7 +746,7 @@
         "standing": "stated"
       },
       "author": {
-        "app": "scenario-builder",
+        "app": "mission-control",
         "actor": "designer@example.org",
         "via": "person"
       }
@@ -769,7 +769,7 @@
         "standing": "stated"
       },
       "author": {
-        "app": "scenario-builder",
+        "app": "mission-control",
         "actor": "designer@example.org",
         "via": "person"
       }
@@ -795,7 +795,7 @@
         "standing": "stated"
       },
       "author": {
-        "app": "scenario-builder",
+        "app": "mission-control",
         "actor": "designer@example.org",
         "via": "person"
       }
@@ -821,7 +821,7 @@
         "standing": "stated"
       },
       "author": {
-        "app": "scenario-builder",
+        "app": "mission-control",
         "actor": "designer@example.org",
         "via": "person"
       }
@@ -844,7 +844,7 @@
         "standing": "stated"
       },
       "author": {
-        "app": "scenario-builder",
+        "app": "mission-control",
         "actor": "designer@example.org",
         "via": "agent"
       },
@@ -870,7 +870,7 @@
         "standing": "stated"
       },
       "author": {
-        "app": "scenario-builder",
+        "app": "mission-control",
         "actor": "designer@example.org",
         "via": "person"
       }
@@ -895,7 +895,7 @@
         "standing": "stated"
       },
       "author": {
-        "app": "scenario-builder",
+        "app": "mission-control",
         "actor": "designer@example.org",
         "via": "person"
       }
@@ -918,7 +918,7 @@
         "standing": "stated"
       },
       "author": {
-        "app": "scenario-builder",
+        "app": "mission-control",
         "actor": "designer@example.org",
         "via": "person"
       }
@@ -941,7 +941,7 @@
         "standing": "stated"
       },
       "author": {
-        "app": "scenario-builder",
+        "app": "mission-control",
         "actor": "designer@example.org",
         "via": "person"
       }
@@ -989,7 +989,7 @@
         "standing": "stated"
       },
       "author": {
-        "app": "scenario-builder",
+        "app": "mission-control",
         "actor": "designer@example.org",
         "via": "person"
       }
@@ -1025,7 +1025,7 @@
         "standing": "stated"
       },
       "author": {
-        "app": "scenario-builder",
+        "app": "mission-control",
         "actor": "designer@example.org",
         "via": "person"
       }
@@ -1052,7 +1052,7 @@
       },
       "revises": "0195f000-0000-7000-8000-000000000012",
       "author": {
-        "app": "scenario-builder",
+        "app": "mission-control",
         "actor": "designer@example.org",
         "via": "person"
       },
@@ -1075,7 +1075,7 @@
         "standing": "stated"
       },
       "author": {
-        "app": "scenario-builder",
+        "app": "mission-control",
         "actor": "designer@example.org",
         "via": "agent"
       }
@@ -1091,7 +1091,7 @@
       "itemId": "rule-press",
       "revises": "0195f000-0000-7000-8000-000000000022",
       "author": {
-        "app": "scenario-builder",
+        "app": "mission-control",
         "actor": "designer@example.org",
         "via": "person"
       },

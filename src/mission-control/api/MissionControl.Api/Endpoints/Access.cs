@@ -1,8 +1,8 @@
 // Copyright 2017 Carnegie Mellon University. All Rights Reserved. See LICENSE.md file for terms.
 
-using ScenarioBuilder.Api.Infrastructure;
+using MissionControl.Api.Infrastructure;
 
-namespace ScenarioBuilder.Api.Endpoints;
+namespace MissionControl.Api.Endpoints;
 
 /// <summary>What an endpoint needs of its caller. Every endpoint that isn't anonymous says one, and it's enforced.</summary>
 public enum Need
@@ -56,7 +56,7 @@ public static class Permissions
 public static class Access
 {
     /// <summary>The caller's role on the scenario in the route, once a scenario need has looked it up.</summary>
-    private const string RoleKey = "scenario-builder.membership";
+    private const string RoleKey = "mission-control.membership";
 
     /// <summary>Says what the endpoint needs, and refuses callers without it.</summary>
     public static RouteHandlerBuilder Requires(this RouteHandlerBuilder builder, Need need) =>

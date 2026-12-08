@@ -3,7 +3,7 @@ import { apiUrl, appRoot, appUrl, inAppPath, wsUrl } from './address';
 describe('addresses', () => {
   describe.each([
     ['http://localhost/', ''],
-    ['http://localhost/scenario-builder/', '/scenario-builder']
+    ['http://localhost/mission-control/', '/mission-control']
   ])('with <base href> %s', (base, prefix) => {
     it('puts the path under the base', () => {
       expect(appUrl('scenarios/3?stage=2', base)).toBe(`${prefix}/scenarios/3?stage=2`);

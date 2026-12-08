@@ -1,9 +1,9 @@
 // Copyright 2017 Carnegie Mellon University. All Rights Reserved. See LICENSE.md file for terms.
 
-using ScenarioBuilder.Api.Endpoints.GraySpace;
-using ScenarioBuilder.Api.Infrastructure;
+using MissionControl.Api.Endpoints.GraySpace;
+using MissionControl.Api.Infrastructure;
 
-namespace ScenarioBuilder.Api.Endpoints.Enclaves;
+namespace MissionControl.Api.Endpoints.Enclaves;
 
 /// <summary>POST /scenarios/{id}/enclave/job/{cancel|retry} — cancels the last job, or retries it from the stage it failed at and follows the new one.</summary>
 public class JobEndpoint : IEndpoint

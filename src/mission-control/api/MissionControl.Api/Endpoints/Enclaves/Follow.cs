@@ -1,10 +1,10 @@
 // Copyright 2017 Carnegie Mellon University. All Rights Reserved. See LICENSE.md file for terms.
 
 using System.Text.Json.Nodes;
-using ScenarioBuilder.Api.Endpoints.GraySpace;
-using ScenarioBuilder.Api.Infrastructure;
+using MissionControl.Api.Endpoints.GraySpace;
+using MissionControl.Api.Infrastructure;
 
-namespace ScenarioBuilder.Api.Endpoints.Enclaves;
+namespace MissionControl.Api.Endpoints.Enclaves;
 
 /// <summary>The enclave, its last instance and last job as GraySpace reports them, and the job's log so far.</summary>
 public record FollowView(EnclaveView Enclave, JsonNode? Instance, JsonNode? Job, string? Log);

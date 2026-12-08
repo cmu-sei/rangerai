@@ -1,6 +1,6 @@
 import { DestroyRef, Injectable, inject, signal } from '@angular/core';
 import { firstValueFrom } from 'rxjs';
-import type { EventProposal, ModelInfo, WebAgent, WebAgentEvent } from '@scenario-builder/agent-web';
+import type { EventProposal, ModelInfo, WebAgent, WebAgentEvent } from '@mission-control/agent-web';
 import { TimelineEventView } from '../../../core/models/execution.model';
 import { appRoot } from '../../../core/services/address';
 import { BuilderApiService, errorMessage } from '../../../core/services/builder-api.service';
@@ -54,7 +54,7 @@ export class ExecutionAssistantService {
     this.executionId = executionId;
     this.started.set(true);
     try {
-      const { createWebAgent } = await import('@scenario-builder/agent-web');
+      const { createWebAgent } = await import('@mission-control/agent-web');
       this.attach(await createWebAgent({ apiUrl: appRoot(), scenarioId, executionId, readOnly }));
     } catch (e) {
       this.error.set(`The assistant can't start: ${errorMessage(e)}`);

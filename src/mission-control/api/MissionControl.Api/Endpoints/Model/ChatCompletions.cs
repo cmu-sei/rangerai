@@ -4,9 +4,9 @@ using System.Net.Http.Headers;
 using System.Text;
 using System.Text.Json.Nodes;
 using Microsoft.Extensions.Options;
-using ScenarioBuilder.Api.Infrastructure;
+using MissionControl.Api.Infrastructure;
 
-namespace ScenarioBuilder.Api.Endpoints.Model;
+namespace MissionControl.Api.Endpoints.Model;
 
 /// <summary>
 /// POST /model/chat/completions — the only path from the agent to a model. It swaps the configured name for the

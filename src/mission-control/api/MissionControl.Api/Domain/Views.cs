@@ -2,7 +2,7 @@
 
 using System.Text.Json.Nodes;
 
-namespace ScenarioBuilder.Api.Domain;
+namespace MissionControl.Api.Domain;
 
 public record QuestionView(string Id, int Stage, string Text, string Why, string? Recommended, AnswerType Answer, List<string>? Options)
 {

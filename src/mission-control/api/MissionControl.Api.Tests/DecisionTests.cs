@@ -2,10 +2,10 @@
 
 using System.Net;
 using Microsoft.Extensions.DependencyInjection;
-using ScenarioBuilder.Api.Infrastructure;
-using static ScenarioBuilder.Api.Tests.TestApi;
+using MissionControl.Api.Infrastructure;
+using static MissionControl.Api.Tests.TestApi;
 
-namespace ScenarioBuilder.Api.Tests;
+namespace MissionControl.Api.Tests;
 
 public class DecisionTests
 {

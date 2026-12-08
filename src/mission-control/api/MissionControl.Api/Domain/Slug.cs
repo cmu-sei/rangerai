@@ -2,7 +2,7 @@
 
 using System.Text.RegularExpressions;
 
-namespace ScenarioBuilder.Api.Domain;
+namespace MissionControl.Api.Domain;
 
 public static partial class Slug
 {

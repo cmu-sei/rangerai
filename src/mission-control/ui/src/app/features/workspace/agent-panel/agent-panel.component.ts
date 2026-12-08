@@ -1,5 +1,5 @@
 import { ChangeDetectionStrategy, Component, ElementRef, Injector, OnInit, afterRenderEffect, effect, inject, signal, untracked, viewChild } from '@angular/core';
-import type { QuestionCard } from '@scenario-builder/agent-web';
+import type { QuestionCard } from '@mission-control/agent-web';
 import { AnswerValue } from '../../../core/models/builder.model';
 import { HelpService } from '../../../shared/help/help.service';
 import { WorkspaceStore } from '../workspace.store';

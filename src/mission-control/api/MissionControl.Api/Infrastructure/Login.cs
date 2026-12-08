@@ -12,9 +12,9 @@ using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.AspNetCore.Authentication.OpenIdConnect;
 using Microsoft.Extensions.Options;
 using Microsoft.IdentityModel.JsonWebTokens;
-using ScenarioBuilder.Api.Endpoints;
+using MissionControl.Api.Endpoints;
 
-namespace ScenarioBuilder.Api.Infrastructure;
+namespace MissionControl.Api.Infrastructure;
 
 /// <summary>How callers sign in, as <c>Authorization:Mode</c>. See crucible-development's design-specs/dotnet/authentication.md.</summary>
 public enum AuthMode
@@ -96,13 +96,13 @@ public class LoginOptions
     public string? Authority { get; set; }
 
     /// <summary>A public client with PKCE whose redirect URIs cover the UI's origin; the API signs in through the UI's /api proxy.</summary>
-    public string ClientId { get; set; } = "scenario-builder.ui";
+    public string ClientId { get; set; } = "mission-control.ui";
 
     /// <summary>The audience a bearer token must carry: Swagger UI's, or another app's calling the API.</summary>
-    public string Audience { get; set; } = "scenario-builder";
+    public string Audience { get; set; } = "mission-control";
 
     /// <summary>The client Swagger UI signs in as; its redirect URIs cover the API's own origin.</summary>
-    public string SwaggerClientId { get; set; } = "scenario-builder.api";
+    public string SwaggerClientId { get; set; } = "mission-control.api";
 
     /// <summary>Keycloak's authorization endpoint, for Swagger UI; under Authority unless set.</summary>
     public string? AuthorizationUrl { get; set; }
@@ -165,7 +165,7 @@ public class LoginOptions
 /// Ways in. The browser signs in once, with Keycloak or with Local mode's own form, and then carries a session cookie, so
 /// plain links (document previews, downloads) and the agent's own fetches are signed in too, with no token in the page.
 /// Swagger UI and other apps, which call the API straight rather than through the UI's proxy, send a bearer token: a
-/// Keycloak token for the <c>scenario-builder</c> audience, or an API key from <c>Authorization:ApiKeys</c>. Calls with
+/// Keycloak token for the <c>mission-control</c> audience, or an API key from <c>Authorization:ApiKeys</c>. Calls with
 /// neither get 401; the UI sends the person to sign in.
 /// </summary>
 public static class Login
@@ -236,7 +236,7 @@ public static class Login
             .AddScheme<AuthenticationSchemeOptions, ApiKeyHandler>(ApiKeyHandler.SchemeName, null)
             .AddCookie(o =>
             {
-                o.Cookie.Name = "scenario-builder";
+                o.Cookie.Name = "mission-control";
                 o.Cookie.HttpOnly = true;
                 // Under a path, only this app's requests carry the cookie; another app on the host doesn't get it.
                 o.Cookie.Path = PathBaseOf(builder.Configuration) is { Length: > 0 } cookiePath ? cookiePath : "/";

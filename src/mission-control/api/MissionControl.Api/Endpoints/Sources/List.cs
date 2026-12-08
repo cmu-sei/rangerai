@@ -1,9 +1,9 @@
 // Copyright 2017 Carnegie Mellon University. All Rights Reserved. See LICENSE.md file for terms.
 
 using Microsoft.EntityFrameworkCore;
-using ScenarioBuilder.Api.Infrastructure;
+using MissionControl.Api.Infrastructure;
 
-namespace ScenarioBuilder.Api.Endpoints.Sources;
+namespace MissionControl.Api.Endpoints.Sources;
 
 /// <summary>GET /scenarios/{id}/sources — the context given for a scenario, in the order it was added, without its text.</summary>
 public class ListEndpoint : IEndpoint

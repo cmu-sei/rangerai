@@ -1,6 +1,6 @@
 import { TestBed } from '@angular/core/testing';
 import { Subject, of } from 'rxjs';
-import type { WebAgent, WebAgentEvent } from '@scenario-builder/agent-web';
+import type { WebAgent, WebAgentEvent } from '@mission-control/agent-web';
 import { BuilderApiService } from '../../../core/services/builder-api.service';
 import { Progress } from '../../../core/models/builder.model';
 import { WorkspaceStore } from '../workspace.store';

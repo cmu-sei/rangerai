@@ -2,10 +2,10 @@
 
 using System.Text.Json.Nodes;
 using Microsoft.EntityFrameworkCore;
-using ScenarioBuilder.Api.Domain;
-using ScenarioBuilder.Api.Infrastructure;
+using MissionControl.Api.Domain;
+using MissionControl.Api.Infrastructure;
 
-namespace ScenarioBuilder.Api.Endpoints.Scenarios;
+namespace MissionControl.Api.Endpoints.Scenarios;
 
 /// <summary>
 /// GET /scenarios/{id} — the pull API: the full scenario JSON (schema/exercise-document.v0.schema.json), with its

@@ -1,4 +1,4 @@
 <Solution>
-  <Project Path="ScenarioBuilder.Api.Tests/ScenarioBuilder.Api.Tests.csproj" />
-  <Project Path="ScenarioBuilder.Api/ScenarioBuilder.Api.csproj" />
+  <Project Path="MissionControl.Api.Tests/MissionControl.Api.Tests.csproj" />
+  <Project Path="MissionControl.Api/MissionControl.Api.csproj" />
 </Solution>

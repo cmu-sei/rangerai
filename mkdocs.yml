@@ -90,7 +90,7 @@ extra:
 nav:
   - Home: index.md
   - Chronicle: chronicle.md
-  - Mission Control: scenario-builder/index.md
+  - Mission Control: mission-control/index.md
   - Range Automation: range-automation.md
   - Signing In: authentication.md
   - Container Images: containers.md

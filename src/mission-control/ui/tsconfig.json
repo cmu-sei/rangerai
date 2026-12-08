@@ -15,7 +15,7 @@
     "module": "preserve",
     "paths": {
       // The agent, built for the browser by ../agent (npm run build:web; scripts/agent-web.mjs runs it).
-      "@scenario-builder/agent-web": ["../agent/dist/web/agent"]
+      "@mission-control/agent-web": ["../agent/dist/web/agent"]
     }
   },
   "angularCompilerOptions": {

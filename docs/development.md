@@ -5,7 +5,7 @@ The repository includes a devcontainer and an [Aspire](https://aspire.dev) AppHo
 ## Start Everything
 
 1. Open the repository in its devcontainer.
-2. Install `node_modules` in `src/chronicle/ui` and Mission Control's in `src/scenario-builder/ui` and `src/scenario-builder/agent`. On the devcontainer's mount, `npm install` can fail with `ENOTDIR`; the [Mission Control README](https://github.com/cmu-sei/rangerai/blob/master/src/scenario-builder/README.md) shows the workaround.
+2. Install `node_modules` in `src/chronicle/ui` and Mission Control's in `src/mission-control/ui` and `src/mission-control/agent`. On the devcontainer's mount, `npm install` can fail with `ENOTDIR`; the [Mission Control README](https://github.com/cmu-sei/rangerai/blob/master/src/mission-control/README.md) shows the workaround.
 3. Press **F5** in VS Code ("Aspire: RangerAI (all services)"), or run `aspire run` from the repository root.
 4. Watch logs and status in the Aspire dashboard at <http://localhost:15180>.
 
@@ -13,10 +13,10 @@ The repository includes a devcontainer and an [Aspire](https://aspire.dev) AppHo
 |---|---|---|
 | `chronicle-api` | <http://localhost:5285> | Chronicle API: publish and subscribe to Chronicles (Swagger at `/swagger`) |
 | `chronicle-ui` | <http://localhost:4320> | Chronicle Angular UI: lists events and opens each one (proxies `/api` to :5285) |
-| `scenario-builder-api` | <http://localhost:5280> | Mission Control .NET API |
-| `scenario-builder-ui` | <http://localhost:4310> | Mission Control Angular UI (proxies `/api` to :5280) |
+| `mission-control-api` | <http://localhost:5280> | Mission Control .NET API |
+| `mission-control-ui` | <http://localhost:4310> | Mission Control Angular UI (proxies `/api` to :5280) |
 
-Ollama, LiteLLM and the stand-in `fake` model server (:5299) are started separately. See [Mission Control › Models](scenario-builder/index.md#models).
+Ollama, LiteLLM and the stand-in `fake` model server (:5299) are started separately. See [Mission Control › Models](mission-control/index.md#models).
 
 ## Tests
 

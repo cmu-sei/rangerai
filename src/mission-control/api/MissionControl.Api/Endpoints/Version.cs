@@ -2,7 +2,7 @@
 
 using System.Reflection;
 
-namespace ScenarioBuilder.Api.Endpoints;
+namespace MissionControl.Api.Endpoints;
 
 public record VersionView(string Version);
 

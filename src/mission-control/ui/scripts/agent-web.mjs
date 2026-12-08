@@ -1,6 +1,6 @@
 // Makes sure the agent's browser bundle is built before the UI builds, serves or tests
 // (package.json's pre* scripts). It is ../agent's dist/web/agent.js, which tsconfig maps as
-// @scenario-builder/agent-web, as jeffort-ui's scripts/agent-web.mjs does.
+// @mission-control/agent-web, as jeffort-ui's scripts/agent-web.mjs does.
 //
 // With the agent's packages installed it rebuilds the bundle, so it always matches the agent's
 // source. Without them it only checks the bundle is there.

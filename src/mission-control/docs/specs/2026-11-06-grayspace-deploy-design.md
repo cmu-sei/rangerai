@@ -1,7 +1,7 @@
 # Deploy to GraySpace: Wiring the Page
 
 2026-11-06. Approved in chat the same day. Replaces the read-only GraySpace stub (decision 2 in
-[the scenario builder design](2026-10-29-scenario-builder-design.md)).
+[the mission control design](2026-10-29-mission-control-design.md)).
 
 ## What It Does
 
@@ -108,7 +108,7 @@ its own. GraySpace needed no change: its control plane already creates and remov
   and at once when an endpoint wakes it) move each run on, one GraySpace call at a time, so a restart or a GraySpace that
   stops answering only pauses it, and a teardown finishes with nobody on the page:
   1. *Creating*: `POST /api/v1/deployments` at the server's root, with an ID of `r` and three letters or digits and
-     the description `Scenario Builder run {id}`. The ID is recorded first; a taken ID (409) is tried again with
+     the description `Mission Control run {id}`. The ID is recorded first; a taken ID (409) is tried again with
      another, unless the deployment has the run's description, when the create's answer was lost.
   2. *Preparing*: while the new worker starts, GraySpace answers 503, kept as the run's problem. Then
      `PUT /enclaves/{slug}` (enclaves are stored per deployment), `PUT /draft` with the core (as `core` and `base`) and one instance, and

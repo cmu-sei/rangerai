@@ -13,7 +13,7 @@ var chronicleApi = builder.AddDotnetProject("chronicle-api", "../chronicle/Chron
     .WithUrl("/swagger", "Swagger UI");
 
 // Angular UI listing the Chronicles, via `npm start`. Its proxy.conf.json sends /api to the
-// API's :5285, so the port stays 4320. node_modules is installed as the scenario builder
+// API's :5285, so the port stays 4320. node_modules is installed as the mission control
 // README describes (npm install fails with ENOTDIR on this devcontainer's mount).
 builder.AddExecutable("chronicle-ui", "npm", "../chronicle/ui",
         "start", "--", "--host", "0.0.0.0")
@@ -24,20 +24,20 @@ builder.AddExecutable("chronicle-ui", "npm", "../chronicle/ui",
     .WithReference(chronicleApi)
     .WaitFor(chronicleApi);
 
-// ---- Scenario Builder (src/scenario-builder) ----
+// ---- Mission Control (src/mission-control) ----
 // Ports stay the ones in its README, since the UI's proxy.conf.json and the API's
 // appsettings.json hard-code them: API :5280, UI :4310, fake model :5299.
 
 // .NET API. Runs its "http" launch profile, so Aspire fronts it on :5280.
-var scenarioApi = builder.AddDotnetProject("scenario-builder-api", "../scenario-builder/api/ScenarioBuilder.Api/ScenarioBuilder.Api.csproj",
+var scenarioApi = builder.AddDotnetProject("mission-control-api", "../mission-control/api/MissionControl.Api/MissionControl.Api.csproj",
         options => options.LaunchProfileName = "http")
     .WithHttpHealthCheck("/api/scenario-types");
 
 // Angular UI via `npm start` (its prestart builds the agent's browser bundle). ng serve
 // binds only [::1] by default; VS Code's port forward connects over IPv4, hence --host.
 // node_modules isn't installed here, because `npm install` fails with ENOTDIR on this
-// devcontainer's mount; install it as the scenario builder README describes.
-builder.AddExecutable("scenario-builder-ui", "npm", "../scenario-builder/ui",
+// devcontainer's mount; install it as the mission control README describes.
+builder.AddExecutable("mission-control-ui", "npm", "../mission-control/ui",
         "start", "--", "--host", "0.0.0.0")
     .WithEnvironment("NG_CLI_ANALYTICS", "false")
     .WithEnvironment("NG_FORCE_AUTOCOMPLETE", "false")

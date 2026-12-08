@@ -1,10 +1,10 @@
-// npm start. Unset SCENARIO_BUILDER_BASE_PATH, it's plain `ng serve` with any arguments passed through, as before.
+// npm start. Unset MISSION_CONTROL_BASE_PATH, it's plain `ng serve` with any arguments passed through, as before.
 //
-// Set (e.g. /scenario-builder), the app is served under that path, the way the image's APP_BASEHREF serves it: the
-// build's <base href> becomes /scenario-builder/ and the dev server follows it. `ng serve` has no --base-href, so this
+// Set (e.g. /mission-control), the app is served under that path, the way the image's APP_BASEHREF serves it: the
+// build's <base href> becomes /mission-control/ and the dev server follows it. `ng serve` has no --base-href, so this
 // runs the same serve target through Angular's architect with the build's baseHref changed in memory; angular.json
 // isn't touched. --port and --host still work:
-//   SCENARIO_BUILDER_BASE_PATH=/scenario-builder npm start -- --port 4430
+//   MISSION_CONTROL_BASE_PATH=/mission-control npm start -- --port 4430
 import { spawn } from 'node:child_process';
 import { createRequire } from 'node:module';
 import { dirname, join } from 'node:path';
@@ -12,7 +12,7 @@ import { fileURLToPath } from 'node:url';
 
 const require = createRequire(import.meta.url);
 const ui = join(dirname(fileURLToPath(import.meta.url)), '..');
-const base = (process.env.SCENARIO_BUILDER_BASE_PATH ?? '').trim().replace(/^\/+|\/+$/g, '');
+const base = (process.env.MISSION_CONTROL_BASE_PATH ?? '').trim().replace(/^\/+|\/+$/g, '');
 const extra = process.argv.slice(2);
 
 if (!base) {
@@ -26,7 +26,7 @@ if (!base) {
     const value = inline ?? extra[++i];
     if (flag === '--port') overrides.port = Number(value);
     else if (flag === '--host') overrides.host = value;
-    else throw new Error(`Under SCENARIO_BUILDER_BASE_PATH, npm start takes only --port and --host, not ${flag}.`);
+    else throw new Error(`Under MISSION_CONTROL_BASE_PATH, npm start takes only --port and --host, not ${flag}.`);
   }
   const { Architect } = require('@angular-devkit/architect');
   const { WorkspaceNodeModulesArchitectHost } = require('@angular-devkit/architect/node');

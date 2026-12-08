@@ -4,9 +4,9 @@ using System.Net;
 using System.Net.Http.Json;
 using System.Text;
 using System.Text.Json.Nodes;
-using static ScenarioBuilder.Api.Tests.TestApi;
+using static MissionControl.Api.Tests.TestApi;
 
-namespace ScenarioBuilder.Api.Tests;
+namespace MissionControl.Api.Tests;
 
 public class OutputsTests
 {
@@ -133,7 +133,7 @@ public class OutputsTests
                               "|{{ scenario.teachingPoints }}|{{ scenario.scenario.problem }}|D={{ scenario.decisions | size }}|F={{ scenario.findings | size }}";
         var file = new JsonObject
         {
-            ["format"] = "scenario-builder-library", ["formatVersion"] = 2, ["slug"] = "greedy", ["name"] = "Greedy",
+            ["format"] = "mission-control-library", ["formatVersion"] = 2, ["slug"] = "greedy", ["name"] = "Greedy",
             ["scenarioTypes"] = new JsonArray(TabletopType), ["version"] = 1,
             ["templates"] = new JsonArray(
                 new JsonObject { ["id"] = "players", ["name"] = "Players", ["audience"] = "participants", ["format"] = "markdown", ["body"] = greedy },
@@ -201,7 +201,7 @@ public class OutputsTests
         var id = await CreateScenario(owner);
         var file = new JsonObject
         {
-            ["format"] = "scenario-builder-library", ["formatVersion"] = 2, ["slug"] = "runaway", ["name"] = "Runaway",
+            ["format"] = "mission-control-library", ["formatVersion"] = 2, ["slug"] = "runaway", ["name"] = "Runaway",
             ["scenarioTypes"] = new JsonArray(TabletopType), ["version"] = 1,
             ["templates"] = new JsonArray(new JsonObject
             {

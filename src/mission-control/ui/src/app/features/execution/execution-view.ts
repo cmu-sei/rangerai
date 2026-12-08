@@ -114,7 +114,7 @@ const KIND: Record<string, string> = {
 
 /** Who reported it: a person in Mission Control, Mission Control itself, or the app, with the event it is about. */
 export function feedSource(item: FeedItem): string {
-  const who = item.app === 'scenario-builder' || !item.app
+  const who = item.app === 'mission-control' || !item.app
     ? (item.actor && item.via === 'person' && item.kind !== 'milestone' ? `Recorded by ${item.actor}` : 'Mission Control')
     : carrierName(item.app);
   return item.plannedEventId ? `${who} · event ${item.plannedEventId}` : who;

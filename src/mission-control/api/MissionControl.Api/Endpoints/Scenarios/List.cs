@@ -1,9 +1,9 @@
 // Copyright 2017 Carnegie Mellon University. All Rights Reserved. See LICENSE.md file for terms.
 
 using Microsoft.EntityFrameworkCore;
-using ScenarioBuilder.Api.Infrastructure;
+using MissionControl.Api.Infrastructure;
 
-namespace ScenarioBuilder.Api.Endpoints.Scenarios;
+namespace MissionControl.Api.Endpoints.Scenarios;
 
 /// <summary>
 /// GET /scenarios — the caller's scenarios (every scenario for an Administrator or Range Operator), most recently changed

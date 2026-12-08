@@ -8,11 +8,11 @@ using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.IdentityModel.Protocols;
 using Microsoft.IdentityModel.Protocols.OpenIdConnect;
-using ScenarioBuilder.Api.Infrastructure;
+using MissionControl.Api.Infrastructure;
 
-namespace ScenarioBuilder.Api.Tests;
+namespace MissionControl.Api.Tests;
 
-/// <summary>With PathBase=/scenario-builder, everything answers under the prefix: see design-specs/dotnet/path-base.md.</summary>
+/// <summary>With PathBase=/mission-control, everything answers under the prefix: see design-specs/dotnet/path-base.md.</summary>
 public class PathBaseTests
 {
     private const string AdminPassword = "first-admin-password";
@@ -22,14 +22,14 @@ public class PathBaseTests
     [InlineData(null, "")]
     [InlineData("", "")]
     [InlineData("/", "")]
-    [InlineData("scenario-builder", "/scenario-builder")]
-    [InlineData("/scenario-builder", "/scenario-builder")]
-    [InlineData("/scenario-builder/", "/scenario-builder")]
-    [InlineData(" /ranger/scenario-builder/ ", "/ranger/scenario-builder")]
+    [InlineData("mission-control", "/mission-control")]
+    [InlineData("/mission-control", "/mission-control")]
+    [InlineData("/mission-control/", "/mission-control")]
+    [InlineData(" /ranger/mission-control/ ", "/ranger/mission-control")]
     public void The_path_base_takes_one_form(string? value, string expected) =>
         Assert.Equal(expected, Login.NormalizePathBase(value));
 
-    private static WebApplicationFactory<Program> Local(ApiFactory factory, string database, string pathBase = "/scenario-builder/") =>
+    private static WebApplicationFactory<Program> Local(ApiFactory factory, string database, string pathBase = "/mission-control/") =>
         factory.WithWebHostBuilder(b =>
         {
             b.UseSetting("ConnectionStrings:Builder", $"Data Source={database};Pooling=false");
@@ -51,20 +51,20 @@ public class PathBaseTests
         using var app = Local(factory, database);
         var client = app.CreateClient(new WebApplicationFactoryClientOptions { AllowAutoRedirect = false });
 
-        Assert.Equal(HttpStatusCode.OK, (await client.GetAsync("/scenario-builder/api/version")).StatusCode);
-        Assert.Equal(HttpStatusCode.Unauthorized, (await client.GetAsync("/scenario-builder/api/scenarios")).StatusCode);
-        var login = await client.GetAsync("/scenario-builder/api/auth/login?returnUrl=%2Fscenarios%2F3");
-        Assert.Equal("/scenario-builder/login?returnUrl=%2Fscenarios%2F3", login.Headers.Location!.OriginalString);
+        Assert.Equal(HttpStatusCode.OK, (await client.GetAsync("/mission-control/api/version")).StatusCode);
+        Assert.Equal(HttpStatusCode.Unauthorized, (await client.GetAsync("/mission-control/api/scenarios")).StatusCode);
+        var login = await client.GetAsync("/mission-control/api/auth/login?returnUrl=%2Fscenarios%2F3");
+        Assert.Equal("/mission-control/login?returnUrl=%2Fscenarios%2F3", login.Headers.Location!.OriginalString);
 
-        var signIn = await client.PostAsJsonAsync("/scenario-builder/api/auth/login", new { username = "admin", password = AdminPassword });
+        var signIn = await client.PostAsJsonAsync("/mission-control/api/auth/login", new { username = "admin", password = AdminPassword });
         Assert.Equal(HttpStatusCode.NoContent, signIn.StatusCode);
-        var cookie = Assert.Single(signIn.Headers.GetValues("Set-Cookie"), c => c.StartsWith("scenario-builder="));
-        Assert.Contains("path=/scenario-builder", cookie, StringComparison.OrdinalIgnoreCase);
-        Assert.Equal("admin", (string)System.Text.Json.Nodes.JsonNode.Parse(await client.GetStringAsync("/scenario-builder/api/me"))!["user"]!);
-        Assert.Equal(HttpStatusCode.OK, (await client.GetAsync("/scenario-builder/api/scenarios")).StatusCode);
+        var cookie = Assert.Single(signIn.Headers.GetValues("Set-Cookie"), c => c.StartsWith("mission-control="));
+        Assert.Contains("path=/mission-control", cookie, StringComparison.OrdinalIgnoreCase);
+        Assert.Equal("admin", (string)System.Text.Json.Nodes.JsonNode.Parse(await client.GetStringAsync("/mission-control/api/me"))!["user"]!);
+        Assert.Equal(HttpStatusCode.OK, (await client.GetAsync("/mission-control/api/scenarios")).StatusCode);
 
-        var logout = await client.PostAsync("/scenario-builder/api/auth/logout", null);
-        Assert.Equal("/scenario-builder/", logout.Headers.Location!.OriginalString);
+        var logout = await client.PostAsync("/mission-control/api/auth/logout", null);
+        Assert.Equal("/mission-control/", logout.Headers.Location!.OriginalString);
         File.Delete(database);
     }
 
@@ -75,11 +75,11 @@ public class PathBaseTests
         using var app = factory.WithWebHostBuilder(b =>
         {
             b.UseEnvironment("Development");
-            b.UseSetting("PathBase", "scenario-builder");
+            b.UseSetting("PathBase", "mission-control");
         });
         var client = app.CreateClient();
-        Assert.Equal(HttpStatusCode.OK, (await client.GetAsync("/scenario-builder/openapi/v1.json")).StatusCode);
-        Assert.Contains("/scenario-builder/openapi/v1.json", await client.GetStringAsync("/scenario-builder/swagger/index.js"));
+        Assert.Equal(HttpStatusCode.OK, (await client.GetAsync("/mission-control/openapi/v1.json")).StatusCode);
+        Assert.Contains("/mission-control/openapi/v1.json", await client.GetStringAsync("/mission-control/swagger/index.js"));
     }
 
     [Fact]
@@ -88,7 +88,7 @@ public class PathBaseTests
         using var factory = new ApiFactory();
         using var app = factory.WithWebHostBuilder(b =>
         {
-            b.UseSetting("PathBase", "/scenario-builder");
+            b.UseSetting("PathBase", "/mission-control");
             b.UseSetting("Authorization:Authority", "https://keycloak.invalid/realms/test");
             // Keycloak's discovery document, in place of fetching it.
             b.ConfigureServices(services => services.PostConfigure<OpenIdConnectOptions>(OpenIdConnectDefaults.AuthenticationScheme, o =>
@@ -99,10 +99,10 @@ public class PathBaseTests
                 })));
         });
         var client = app.CreateClient(new WebApplicationFactoryClientOptions { AllowAutoRedirect = false });
-        var challenge = await client.GetAsync("/scenario-builder/api/auth/login?returnUrl=%2Fscenarios%2F3");
+        var challenge = await client.GetAsync("/mission-control/api/auth/login?returnUrl=%2Fscenarios%2F3");
         Assert.Equal(HttpStatusCode.Redirect, challenge.StatusCode);
         var query = System.Web.HttpUtility.ParseQueryString(challenge.Headers.Location!.Query);
-        Assert.Equal("http://localhost/scenario-builder/api/auth/callback", query["redirect_uri"]);
-        Assert.Contains(challenge.Headers.GetValues("Set-Cookie"), c => c.Contains("path=/scenario-builder/api/auth/callback", StringComparison.OrdinalIgnoreCase));
+        Assert.Equal("http://localhost/mission-control/api/auth/callback", query["redirect_uri"]);
+        Assert.Contains(challenge.Headers.GetValues("Set-Cookie"), c => c.Contains("path=/mission-control/api/auth/callback", StringComparison.OrdinalIgnoreCase));
     }
 }

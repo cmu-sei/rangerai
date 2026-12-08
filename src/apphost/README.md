@@ -8,12 +8,12 @@ then watch logs and status in the Aspire dashboard (http://localhost:15180).
 |---|---|---|
 | `chronicle-api` | http://localhost:5285 | Chronicle API: publish and subscribe to Chronicles (Swagger at `/swagger`) |
 | `chronicle-ui` | http://localhost:4320 | Chronicle Angular UI: lists events and opens each one (proxies `/api` to :5285) |
-| `scenario-builder-api` | http://localhost:5280 | Mission Control .NET API |
-| `scenario-builder-ui` | http://localhost:4310 | Mission Control Angular UI (proxies `/api` to :5280) |
-| `scenario-builder-fake-model` | http://localhost:5299 | Stand-in model server (the API's `fake` model) |
+| `mission-control-api` | http://localhost:5280 | Mission Control .NET API |
+| `mission-control-ui` | http://localhost:4310 | Mission Control Angular UI (proxies `/api` to :5280) |
+| `mission-control-fake-model` | http://localhost:5299 | Stand-in model server (the API's `fake` model) |
 
-The UIs expect `node_modules` already installed in `chronicle/ui`, `scenario-builder/ui` and `scenario-builder/agent`
-(see the Mission Control README, `src/scenario-builder/README.md`). Ollama and LiteLLM are still started separately.
+The UIs expect `node_modules` already installed in `chronicle/ui`, `mission-control/ui` and `mission-control/agent`
+(see the Mission Control README, `src/mission-control/README.md`). Ollama and LiteLLM are still started separately.
 
 ## Adding a project
 

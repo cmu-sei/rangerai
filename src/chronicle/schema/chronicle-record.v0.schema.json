@@ -344,7 +344,7 @@
       "type": "object",
       "properties": {
         "app": {
-          "description": "The app that published the entry, such as scenario-builder, grayspace or ghosts.",
+          "description": "The app that published the entry, such as mission-control, grayspace or ghosts.",
           "type": "string"
         },
         "actor": {

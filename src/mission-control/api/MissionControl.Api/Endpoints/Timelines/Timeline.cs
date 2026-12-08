@@ -1,10 +1,10 @@
 // Copyright 2017 Carnegie Mellon University. All Rights Reserved. See LICENSE.md file for terms.
 
-using ScenarioBuilder.Api.Domain;
-using ScenarioBuilder.Api.Endpoints.Executions;
-using ScenarioBuilder.Api.Infrastructure;
+using MissionControl.Api.Domain;
+using MissionControl.Api.Endpoints.Executions;
+using MissionControl.Api.Infrastructure;
 
-namespace ScenarioBuilder.Api.Endpoints.Timelines;
+namespace MissionControl.Api.Endpoints.Timelines;
 
 /// <summary>
 /// A scenario's timeline: its events as answered, grouped by phase, each with the planned event it is in the record

@@ -2,9 +2,9 @@
 
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Storage.ValueConversion;
-using ScenarioBuilder.Api.Domain;
+using MissionControl.Api.Domain;
 
-namespace ScenarioBuilder.Api.Infrastructure;
+namespace MissionControl.Api.Infrastructure;
 
 /// <summary>One SQLite file, created at startup. Deleting it resets everything; there are no migrations yet.</summary>
 public class BuilderDb(DbContextOptions<BuilderDb> options) : DbContext(options)

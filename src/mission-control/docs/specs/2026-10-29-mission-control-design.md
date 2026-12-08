@@ -1,8 +1,8 @@
-# Scenario Builder: design
+# Mission Control: design
 
-**Date:** 2026-10-29 · **Status:** for review · **Folder:** `experimental/scenario-builder/`
+**Date:** 2026-10-29 · **Status:** for review · **Folder:** `experimental/mission-control/`
 
-This is the design for a standalone scenario builder, separate from GHOSTS, and for the first
+This is the design for a standalone mission control, separate from GHOSTS, and for the first
 piece of it to build. Section 2 records what was decided in the design interview on 2026-10-29.
 Section 4 describes the whole product so that the first piece points the right way. Sections 5
 to 15 cover the first piece only, and section 16 lists what comes after it.
@@ -13,7 +13,7 @@ Several teams build exercise scenarios, from tabletop exercises (TTX) to range e
 good scenario needs an engineer, a configured devcontainer, Claude Code and its skills, and days of
 back-and-forth. Exercise Tidal Moon, a Crucible tabletop built that way, is one example of the
 quality we're after. It's a use case, not part of the builder. Its own team says most of their ten days went on design decisions that a guided tool could have asked
-about on day one (`reference/tidal moon artifacts/ttx-scenario-builder-design-input.md`, from here
+about on day one (`reference/tidal moon artifacts/ttx-mission-control-design-input.md`, from here
 on "the Monsoon design input").
 
 Many customers can't or won't use frontier models, because of cost or policy, and some deployments
@@ -27,8 +27,8 @@ good scenario, keep every decision and artifact consistent, and work on a local 
 
 | # | Topic | Decision |
 |---|---|---|
-| 1 | Product | A standalone scenario builder. It's not a GHOSTS feature. GHOSTS, Crucible and others are consumers. |
-| 2 | Modules | The scenario builder and a network (environment) builder are separate. A scenario can copy a network design in or point to a saved one. A scenario type can have a Topology page (the small unit exercise does, the tabletop doesn't) where the range is built and deployed to GraySpace, Updraft, Crucible or another range, each through its API (Updraft through its CLI). *Changed 2026-11-02: the page is a stub; nothing is built or deployed yet.* *Changed 2026-11-06: GraySpace deploys; see [Deploy to GraySpace](2026-11-06-grayspace-deploy-design.md). The others are still stubs.* |
+| 1 | Product | A standalone mission control. It's not a GHOSTS feature. GHOSTS, Crucible and others are consumers. |
+| 2 | Modules | The mission control and a network (environment) builder are separate. A scenario can copy a network design in or point to a saved one. A scenario type can have a Topology page (the small unit exercise does, the tabletop doesn't) where the range is built and deployed to GraySpace, Updraft, Crucible or another range, each through its API (Updraft through its CLI). *Changed 2026-11-02: the page is a stub; nothing is built or deployed yet.* *Changed 2026-11-06: GraySpace deploys; see [Deploy to GraySpace](2026-11-06-grayspace-deploy-design.md). The others are still stubs.* |
 | 3 | Output | One exercise document, the "full scenario JSON". Everything else (PDFs, the MSEL, the Crucible import file) is rendered from it. |
 | 4 | Renderers | Code adapters for machine targets. Team-supplied templates for documents people read. Designing templates is its own path. The agent may write one-off drafts but can't create templates. |
 | 5 | Who drives the interview | The tool keeps the question ledger (open, answered, delegated). The model chooses wording and order, and nothing counts as answered until a tool records it. |
@@ -110,14 +110,14 @@ documents, the automatic name check, model-judged checks, and sign-off versions.
 ## 6. Folder layout
 
 ```
-experimental/scenario-builder/
+experimental/mission-control/
   README.md                     how to run it
   docs/specs/                   this file
   scenario-types/crucible-tabletop.scenario-type.json
   schema/exercise-document.v0.schema.json
-  api/ScenarioBuilder.slnx
-  api/ScenarioBuilder.Api/      .NET 10 minimal API, one file per endpoint (jeffort's layout)
-  api/ScenarioBuilder.Api.Tests/
+  api/MissionControl.slnx
+  api/MissionControl.Api/      .NET 10 minimal API, one file per endpoint (jeffort's layout)
+  api/MissionControl.Api.Tests/
   agent/                        TypeScript, Pi SDK 1.4: src/core, src/web, test, evals
   ui/                           Angular
 ```
@@ -360,7 +360,7 @@ type "none"), so a content filter on either model can't cut a run short and skew
 
 | What | Command | Covers |
 |---|---|---|
-| API | `dotnet test api/ScenarioBuilder.slnx` | The agent can't overwrite a stated answer, only the owner (as a person) applies proposals and approves gates, an edit voids an approval, gates, and the pull API's assembled JSON. |
+| API | `dotnet test api/MissionControl.slnx` | The agent can't overwrite a stated answer, only the owner (as a person) applies proposals and approves gates, an edit voids an approval, gates, and the pull API's assembled JSON. |
 | Agent | `npm test` in `agent/` | Tool rules (one question per turn, the quote required for `stated`) against pi-ai's faux model, as jeffort's `test/faux.ts` does. |
 | UI | `npm run build` in `ui/`, plus a headless browser check | Answering a question card, You decide, applying a proposal, approving a gate. |
 | The question | `npm run eval` against both models | The comparison report, which is what the first piece delivers. |

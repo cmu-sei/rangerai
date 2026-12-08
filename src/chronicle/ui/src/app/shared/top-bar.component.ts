@@ -3,7 +3,7 @@ import { RouterLink } from '@angular/router';
 import { AppSwitcherComponent } from './app-switcher.component';
 import { ProfileMenuComponent } from './profile-menu.component';
 
-/** The other Ranger apps and the product, top left, and the person's menu (light or dark, Sign out) on the right, as Scenario Builder's bar has. */
+/** The other Ranger apps and the product, top left, and the person's menu (light or dark, Sign out) on the right, as Mission Control's bar has. */
 @Component({
   selector: 'app-top-bar',
   standalone: true,

@@ -85,7 +85,7 @@ describe("ask_user", () => {
   it("fetches the scenario type again after a failed fetch", async () => {
     // One tool set, as a session keeps it: the scenario type is cached across calls.
     const ask = createTools(ctx).find(t => t.name === "ask_user") as AgentTool<any>;
-    api.failScenarioType = new ApiError(0, "UNREACHABLE", "Can't reach the Scenario Builder API.");
+    api.failScenarioType = new ApiError(0, "UNREACHABLE", "Can't reach the Mission Control API.");
     const failed = await ask.execute("call-1", askA);
     expect(failed.details.code).toBe("UNREACHABLE");
 

@@ -1,7 +1,7 @@
 # Mission Control (experimental)
 
-Mission Control is where a person builds a scenario and executes it. It was called Scenario Builder, and its code
-still is: this folder, the `ScenarioBuilder.*` projects, the images, the Keycloak clients and the `scenario-builder`
+Mission Control is where a person builds a scenario and executes it. It was called Mission Control, and its code
+still is: this folder, the `MissionControl.*` projects, the images, the Keycloak clients and the `mission-control`
 author name in Chronicle keep that name. People only ever read "Mission Control".
 
 - **Build:** a .NET API owns the question ledger; an Angular workspace and a Pi agent in a side panel walk a designer
@@ -17,7 +17,7 @@ author name in Chronicle keep that name. People only ever read "Mission Control"
   assistant that reads the execution and proposes events for a person to add.
 - **Pull:** other tools take the scenario JSON from `GET /api/scenarios/{id}` (schema `schema/exercise-document.v0.schema.json`).
 
-- Design: [docs/specs/2026-10-29-scenario-builder-design.md](docs/specs/2026-10-29-scenario-builder-design.md)
+- Design: [docs/specs/2026-10-29-mission-control-design.md](docs/specs/2026-10-29-mission-control-design.md)
 - Plan for this first piece: [docs/plans/2026-10-29-first-piece.md](docs/plans/2026-10-29-first-piece.md)
 - Building and executing scenarios: [../../plans/2026-12-07-running-scenarios-design.md](../../plans/2026-12-07-running-scenarios-design.md)
 
@@ -52,7 +52,7 @@ The assistant may read executions and timelines but not change them: every route
 
 ```bash
 # API on :5280. Its SQLite file is created at start; delete it to reset everything.
-cd api/ScenarioBuilder.Api && dotnet run
+cd api/MissionControl.Api && dotnet run
 
 # UI on :4310 (proxies /api to :5280). Builds the agent bundle first.
 cd ui && npm start
@@ -80,7 +80,7 @@ decide who may do what. Everything an operator sets, including how Mission Contr
 
 ## Models
 
-The API is the only path to a model (`ModelServers` in `api/ScenarioBuilder.Api/appsettings.json`);
+The API is the only path to a model (`ModelServers` in `api/MissionControl.Api/appsettings.json`);
 keys stay on the server.
 
 - **gemma4:26b** on the Mac's Ollama at `192.168.65.254:11434`. Ollama must give it at least a 32k
@@ -107,7 +107,7 @@ keys stay on the server.
 ## Tests
 
 ```bash
-dotnet test api/ScenarioBuilder.slnx                  # API rules
+dotnet test api/MissionControl.slnx                  # API rules
 cd agent && npx tsc --noEmit && npx vitest run         # agent, its building and execution tools, checks, harness
 cd ui && npm test && npm run build                     # UI (npm test builds the agent bundle first)
 node ui/e2e/smoke.mjs                                  # pages + panel in headless Chromium (API, fake model, ng serve up)

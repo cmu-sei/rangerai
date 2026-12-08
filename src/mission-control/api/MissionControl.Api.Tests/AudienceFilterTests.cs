@@ -2,10 +2,10 @@
 
 using System.Net.Http.Json;
 using System.Text.Json.Nodes;
-using ScenarioBuilder.Api.Domain;
-using static ScenarioBuilder.Api.Tests.TestApi;
+using MissionControl.Api.Domain;
+using static MissionControl.Api.Tests.TestApi;
 
-namespace ScenarioBuilder.Api.Tests;
+namespace MissionControl.Api.Tests;
 
 public class AudienceFilterTests
 {

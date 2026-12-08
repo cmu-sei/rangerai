@@ -2,9 +2,9 @@
 
 using System.Text.Json;
 using Microsoft.EntityFrameworkCore;
-using ScenarioBuilder.Api.Domain;
+using MissionControl.Api.Domain;
 
-namespace ScenarioBuilder.Api.Infrastructure;
+namespace MissionControl.Api.Infrastructure;
 
 /// <summary>
 /// The one way a version is made. A checked file becomes the next version of the library with its slug, or

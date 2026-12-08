@@ -1,7 +1,7 @@
 # Mission Control
 
 ???+ info "Experimental"
-    Mission Control is under active development, and its screens and data change often. It was called Scenario Builder, and its code still is: the folder `src/scenario-builder`, its images, its Keycloak clients and its author name in Chronicle keep that name. The design documents are in [`src/scenario-builder/docs`](https://github.com/cmu-sei/rangerai/tree/master/src/scenario-builder/docs), and the plan for building and executing scenarios is [`plans/2026-12-07-running-scenarios-design.md`](https://github.com/cmu-sei/rangerai/blob/master/plans/2026-12-07-running-scenarios-design.md).
+    Mission Control is under active development, and its screens and data change often. It was called Mission Control, and its code still is: the folder `src/mission-control`, its images, its Keycloak clients and its author name in Chronicle keep that name. The design documents are in [`src/mission-control/docs`](https://github.com/cmu-sei/rangerai/tree/master/src/mission-control/docs), and the plan for building and executing scenarios is [`plans/2026-12-07-running-scenarios-design.md`](https://github.com/cmu-sei/rangerai/blob/master/plans/2026-12-07-running-scenarios-design.md).
 
 Mission Control is where a person builds a scenario and executes it. It walks someone who isn't an engineer through the questions that lead to a very good scenario, with an AI assistant beside them, and it works on a local model. Once the scenario is ready, each **execution** runs it on a clock: Mission Control starts, pauses and ends it, and the apps that carry out its events follow along through Chronicle.
 
@@ -83,7 +83,7 @@ On an execution's page, **Ask the assistant** starts an assistant that reads the
 
 ## Output
 
-A scenario is one document, the **full scenario JSON**, described by [`schema/exercise-document.v0.schema.json`](https://github.com/cmu-sei/rangerai/blob/master/src/scenario-builder/schema/exercise-document.v0.schema.json). Other tools pull it from `GET /api/scenarios/{id}`. It carries the scenario's status (`building` or `ready`), its release and its number of executions. Everything else is rendered from it:
+A scenario is one document, the **full scenario JSON**, described by [`schema/exercise-document.v0.schema.json`](https://github.com/cmu-sei/rangerai/blob/master/src/mission-control/schema/exercise-document.v0.schema.json). Other tools pull it from `GET /api/scenarios/{id}`. It carries the scenario's status (`building` or `ready`), its release and its number of executions. Everything else is rendered from it:
 
 - **Documents people read** (read-ins, facilitator packs, designer reviews) come from **template libraries**: HTML or Markdown with Liquid placeholders, managed in **Admin › Libraries**. Each template declares its audience, and Mission Control removes everything that audience may not see before filling it in.
 - **Send to** buttons for Blueprint, CITE, Gallery, Player, Steamfitter and GHOSTS are in place but answer "not connected yet". GHOSTS doesn't need one: it follows the records in Chronicle.
@@ -108,4 +108,4 @@ Whether gemma-4-26b can guide a designer as well as a frontier model is measured
 
 To set up sign-in (none, Mission Control's own users, or Keycloak), and how it signs in to Chronicle, see [Signing In](../authentication.md).
 
-See [Local Development](../development.md), or the [Mission Control README](https://github.com/cmu-sei/rangerai/blob/master/src/scenario-builder/README.md) for running the API, UI and tests by hand.
+See [Local Development](../development.md), or the [Mission Control README](https://github.com/cmu-sei/rangerai/blob/master/src/mission-control/README.md) for running the API, UI and tests by hand.

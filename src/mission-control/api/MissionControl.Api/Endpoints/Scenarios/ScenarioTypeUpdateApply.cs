@@ -2,10 +2,10 @@
 
 using System.Text.Json.Nodes;
 using Microsoft.EntityFrameworkCore;
-using ScenarioBuilder.Api.Domain;
-using ScenarioBuilder.Api.Infrastructure;
+using MissionControl.Api.Domain;
+using MissionControl.Api.Infrastructure;
 
-namespace ScenarioBuilder.Api.Endpoints.Scenarios;
+namespace MissionControl.Api.Endpoints.Scenarios;
 
 /// <summary>The version the owner reviewed, so a newer publish since then isn't applied unseen.</summary>
 public record ApplyScenarioTypeUpdate(string? Version);

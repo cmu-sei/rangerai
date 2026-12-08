@@ -5,7 +5,7 @@ using System.Text;
 using System.Text.Json.Nodes;
 using Microsoft.EntityFrameworkCore;
 
-namespace ScenarioBuilder.Api.Infrastructure;
+namespace MissionControl.Api.Infrastructure;
 
 /// <summary>A GraySpace call that didn't succeed, as the builder API answers it: a status, a code and a message, and GraySpace's own detail.</summary>
 public sealed class GraySpaceException(int status, string code, string message, JsonNode? detail = null, int? upstream = null) : Exception(message)

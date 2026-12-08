@@ -51,7 +51,7 @@ export interface EventProposal {
 
 export interface WebAgentOptions {
   /**
-   * The builder's root address, under its path if it has one (http://host/scenario-builder); /api is added. Model calls
+   * The builder's root address, under its path if it has one (http://host/mission-control); /api is added. Model calls
    * go through its /api/model pass-through. Absent, it's the page's own base (document.baseURI).
    */
   apiUrl?: string;

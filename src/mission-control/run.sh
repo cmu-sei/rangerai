@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# Run the Scenario Builder API (.NET) and UI (Angular) together.
-#   API: http://localhost:5280   (SQLite file api/ScenarioBuilder.Api/scenario-builder.db; delete it to reset)
+# Run the Mission Control API (.NET) and UI (Angular) together.
+#   API: http://localhost:5280   (SQLite file api/MissionControl.Api/mission-control.db; delete it to reset)
 #   UI:  http://localhost:4310   (proxies /api to :5280; builds the agent bundle first)
 # Model servers are started separately; see README.md › Models.
 set -euo pipefail
@@ -23,7 +23,7 @@ trap cleanup EXIT INT TERM
 
 echo "starting API on http://localhost:5280 ..."
 (
-  cd "$ROOT/api/ScenarioBuilder.Api"
+  cd "$ROOT/api/MissionControl.Api"
   exec dotnet run
 ) &
 API_PID=$!

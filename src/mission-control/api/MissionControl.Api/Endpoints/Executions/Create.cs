@@ -2,11 +2,11 @@
 
 using System.Text.Json.Nodes;
 using Microsoft.EntityFrameworkCore;
-using ScenarioBuilder.Api.Domain;
-using ScenarioBuilder.Api.Endpoints.Enclaves;
-using ScenarioBuilder.Api.Infrastructure;
+using MissionControl.Api.Domain;
+using MissionControl.Api.Endpoints.Enclaves;
+using MissionControl.Api.Infrastructure;
 
-namespace ScenarioBuilder.Api.Endpoints.Executions;
+namespace MissionControl.Api.Endpoints.Executions;
 
 /// <summary>A name for the execution, and the core its network deploys; each left out is the scenario's next execution number, and the connected deployment's core.</summary>
 public record CreateExecution(string? Name, string? CoreVersion, string? CoreScope);

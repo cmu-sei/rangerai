@@ -53,10 +53,10 @@ export function sampleTimeline(): ExecutionTimeline {
     counts: { events: 4, assigned: 3, unassigned: 1, proposed: 1, needsApproval: 0, happened: 2, remaining: 2 },
     feed: [
       { sequence: 9, at: "2026-12-07T09:35:10Z", kind: "injectDelivery", op: "add", itemId: "delivery-pe-e2", plannedEventId: "pe-e2",
-        eventTitle: "Security alert on BILL-02", text: "Delivered to Security team", app: "scenario-builder", actor: "priya", via: "person", visibility: "excon" },
+        eventTitle: "Security alert on BILL-02", text: "Delivered to Security team", app: "mission-control", actor: "priya", via: "person", visibility: "excon" },
       { sequence: 7, at: "2026-12-07T09:05:01Z", kind: "injectDelivery", op: "add", itemId: "r1", plannedEventId: "pe-e1",
         eventTitle: "Phishing email reaches the billing clerk", text: "Delivered to 4 of 4 mailboxes", app: "ghosts", via: "app", visibility: "excon" },
-      { sequence: 5, at: "2026-12-07T09:00:00Z", kind: "milestone", op: "add", itemId: "ms-start", text: "Started", app: "scenario-builder", actor: "jordan", via: "person", visibility: "participant" },
+      { sequence: 5, at: "2026-12-07T09:00:00Z", kind: "milestone", op: "add", itemId: "ms-start", text: "Started", app: "mission-control", actor: "jordan", via: "person", visibility: "participant" },
     ],
   };
 }

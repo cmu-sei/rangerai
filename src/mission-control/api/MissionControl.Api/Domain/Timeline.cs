@@ -3,7 +3,7 @@
 using System.Globalization;
 using System.Text.Json.Nodes;
 
-namespace ScenarioBuilder.Api.Domain;
+namespace MissionControl.Api.Domain;
 
 /// <summary>An app's or a role's statement in the record that it will carry out an event: Chronicle's assignment item.</summary>
 public sealed record AssignmentView(string Id, string By, string? How, string? Reference, string State, string Standing);

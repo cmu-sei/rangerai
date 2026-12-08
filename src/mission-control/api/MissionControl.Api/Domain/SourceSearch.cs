@@ -2,7 +2,7 @@
 
 using System.Text.RegularExpressions;
 
-namespace ScenarioBuilder.Api.Domain;
+namespace MissionControl.Api.Domain;
 
 public record Passage(Source Source, int Number, int Of, string Text);
 

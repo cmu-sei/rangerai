@@ -1,6 +1,6 @@
 import { DestroyRef, Injectable, computed, inject, signal } from '@angular/core';
 import { firstValueFrom } from 'rxjs';
-import type { ModelInfo, QuestionCard, WebAgent, WebAgentEvent } from '@scenario-builder/agent-web';
+import type { ModelInfo, QuestionCard, WebAgent, WebAgentEvent } from '@mission-control/agent-web';
 import { BuilderApiService, errorMessage } from '../../../core/services/builder-api.service';
 import { AnswerValue, Progress, ProposalView } from '../../../core/models/builder.model';
 import { WorkspaceStore } from '../workspace.store';
@@ -47,7 +47,7 @@ export class AgentService {
   /** Starts the agent, read-only when the person can't change the scenario, so the agent only reads. */
   async start(scenarioId: number, readOnly = false): Promise<void> {
     try {
-      const { createWebAgent } = await import('@scenario-builder/agent-web');
+      const { createWebAgent } = await import('@mission-control/agent-web');
       this.attach(await createWebAgent({ apiUrl: appRoot(), scenarioId, readOnly }));
     } catch (e) {
       this.error.set(`The agent can't start: ${errorMessage(e)}`);

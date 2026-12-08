@@ -5,7 +5,7 @@ import { HttpTestingController, provideHttpClientTesting } from '@angular/common
 import { RangerApp } from '../core/apps.service';
 import { AppSwitcherComponent } from './app-switcher.component';
 
-const builder: RangerApp = { id: 'scenario-builder', name: 'Scenario Builder', url: 'http://localhost:4310' };
+const builder: RangerApp = { id: 'mission-control', name: 'Mission Control', url: 'http://localhost:4310' };
 const chronicle: RangerApp = { id: 'chronicle', name: 'Chronicle', url: 'http://localhost:4320' };
 const ghosts: RangerApp = { id: 'ghosts', name: 'GHOSTS' };
 
@@ -28,7 +28,7 @@ describe('AppSwitcherComponent', () => {
     root.querySelector<HTMLButtonElement>('button.dots')!.click();
     await settle();
 
-    expect(names(root)).toEqual(['Scenario Builder']);
+    expect(names(root)).toEqual(['Mission Control']);
     expect(root.querySelector('a.row')!.getAttribute('href')).toBe('http://localhost:4310');
     expect(root.querySelector('a.row')!.getAttribute('target')).toBe('_blank');
     expect(root.querySelector('a.row')!.getAttribute('rel')).toBe('noopener');

@@ -8,10 +8,10 @@ using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.AspNetCore.TestHost;
 using Microsoft.Extensions.DependencyInjection;
-using ScenarioBuilder.Api.Domain;
-using static ScenarioBuilder.Api.Tests.TestApi;
+using MissionControl.Api.Domain;
+using static MissionControl.Api.Tests.TestApi;
 
-namespace ScenarioBuilder.Api.Tests;
+namespace MissionControl.Api.Tests;
 
 /// <summary>Publishing to the Chronicle, drafting the enclave from the network answers, and relaying what GraySpace built.</summary>
 public class ChronicleTests
@@ -187,7 +187,7 @@ public class ChronicleTests
         Assert.Equal(["persona-dana-whitlock"], chronicle.Item("salt-lantern", "pe-e1")["knownBy"]!.AsArray().Select(k => (string)k!));
         Assert.Equal(["org-kessick-valley-ledger"], chronicle.Item("salt-lantern", "pe-e3")["knownBy"]!.AsArray().Select(k => (string)k!));
         Assert.Equal("excon", (string)chronicle.Item("salt-lantern", "gt-gt1")["visibility"]!);
-        Assert.All(chronicle.Entries("salt-lantern"), e => Assert.Equal("scenario-builder", (string)e["author"]!["app"]!));
+        Assert.All(chronicle.Entries("salt-lantern"), e => Assert.Equal("mission-control", (string)e["author"]!["app"]!));
 
         // Again, unchanged: nothing new. Then one answer changes: one revise, naming the entry it replaces.
         var again = await Body(await client.PostAsync($"/api/scenarios/{id}/chronicle", null));

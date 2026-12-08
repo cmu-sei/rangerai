@@ -1,7 +1,7 @@
 import { TestBed } from '@angular/core/testing';
 import { HttpErrorResponse } from '@angular/common/http';
 import { of, throwError } from 'rxjs';
-import type { EventProposal, WebAgent, WebAgentEvent } from '@scenario-builder/agent-web';
+import type { EventProposal, WebAgent, WebAgentEvent } from '@mission-control/agent-web';
 import { TimelineEventView } from '../../../core/models/execution.model';
 import { BuilderApiService } from '../../../core/services/builder-api.service';
 import { ExecutionAssistantComponent } from './execution-assistant.component';

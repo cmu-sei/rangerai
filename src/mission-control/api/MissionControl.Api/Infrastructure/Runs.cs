@@ -4,9 +4,9 @@ using System.Security.Cryptography;
 using System.Text.Json.Nodes;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Options;
-using ScenarioBuilder.Api.Domain;
+using MissionControl.Api.Domain;
 
-namespace ScenarioBuilder.Api.Infrastructure;
+namespace MissionControl.Api.Infrastructure;
 
 /// <summary>How often the run steps look at the runs still on GraySpace. 0 stops them, as the tests do, and steps them by hand.</summary>
 public sealed class RunOptions
@@ -227,7 +227,7 @@ public sealed class RunSteps(BuilderDb db, GraySpaceClient grayspace, AsBuiltRel
     public static string Marker(Run run) => $"Mission Control execution {run.Id}";
 
     /// <summary>The description runs were marked with before Mission Control: a run made then is still recognized.</summary>
-    public static string LegacyMarker(Run run) => $"Scenario Builder run {run.Id}";
+    public static string LegacyMarker(Run run) => $"Mission Control run {run.Id}";
 
     private async Task Create(Run run, CancellationToken ct)
     {

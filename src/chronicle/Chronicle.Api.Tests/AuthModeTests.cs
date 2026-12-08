@@ -86,7 +86,7 @@ public class AuthModeTests
             b.UseSetting("Authorization:Mode", "Local");
             if (adminPassword is not null)
                 b.UseSetting("Authorization:Local:AdminPassword", adminPassword);
-            b.UseSetting("Authorization:ApiKeys:0:Name", "scenario-builder");
+            b.UseSetting("Authorization:ApiKeys:0:Name", "mission-control");
             b.UseSetting("Authorization:ApiKeys:0:Key", "sb-chronicle-key-0123456789");
             b.UseSetting("Authorization:ApiKeys:0:Roles:0", "Integration");
         });
@@ -252,7 +252,7 @@ public class AuthModeTests
 
         client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", "sb-chronicle-key-0123456789");
         var me = JsonNode.Parse(await client.GetStringAsync("/api/me"))!;
-        Assert.Equal("scenario-builder", (string)me["user"]!);
+        Assert.Equal("mission-control", (string)me["user"]!);
         Assert.Equal(["Integration"], me["roles"]!.AsArray().Select(r => (string)r!));
         // An API key has no password to change.
         Assert.Equal(HttpStatusCode.Forbidden,

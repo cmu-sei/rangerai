@@ -1,6 +1,6 @@
 // Copyright 2017 Carnegie Mellon University. All Rights Reserved. See LICENSE.md file for terms.
 
-namespace ScenarioBuilder.Api.Domain;
+namespace MissionControl.Api.Domain;
 
 /// <summary>Stated: a person gave it, and only a proposal can change it. Proposed: the agent chose it.</summary>
 public enum Who { Stated, Proposed }

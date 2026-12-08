@@ -2,9 +2,9 @@
 
 using System.Text.Json.Nodes;
 using System.Text.RegularExpressions;
-using ScenarioBuilder.Api.Domain;
+using MissionControl.Api.Domain;
 
-namespace ScenarioBuilder.Api.Infrastructure;
+namespace MissionControl.Api.Infrastructure;
 
 /// <summary>
 /// Relays what GraySpace builds to Chronicle, until GraySpace publishes it itself. An execution's network goes to the

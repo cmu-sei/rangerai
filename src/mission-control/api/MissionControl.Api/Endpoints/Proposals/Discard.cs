@@ -1,9 +1,9 @@
 // Copyright 2017 Carnegie Mellon University. All Rights Reserved. See LICENSE.md file for terms.
 
-using ScenarioBuilder.Api.Domain;
-using ScenarioBuilder.Api.Infrastructure;
+using MissionControl.Api.Domain;
+using MissionControl.Api.Infrastructure;
 
-namespace ScenarioBuilder.Api.Endpoints.Proposals;
+namespace MissionControl.Api.Endpoints.Proposals;
 
 /// <summary>POST /scenarios/{id}/proposals/{pid}/discard — the owner declines a proposal; the answer stands.</summary>
 public class DiscardEndpoint : IEndpoint
