@@ -4,6 +4,8 @@ using System.Net;
 using System.Net.Http.Json;
 using System.Text;
 using System.Text.Json.Nodes;
+using Microsoft.Extensions.DependencyInjection;
+using ScenarioBuilder.Api.Infrastructure;
 using static ScenarioBuilder.Api.Tests.TestApi;
 
 namespace ScenarioBuilder.Api.Tests;
@@ -67,11 +69,47 @@ public class ScenarioTypeAdminTests
 
         var tabletop = await Listed(admin, TabletopType);
         Assert.Equal("Tabletop Exercise (TTX)", (string)tabletop["name"]!);
-        Assert.Equal("0.3.0", (string)tabletop["latestVersion"]!);
+        Assert.Equal("0.4.0", (string)tabletop["latestVersion"]!);
         Assert.False((bool)tabletop["draftChanged"]!);
         Assert.False((bool)tabletop["retired"]!);
         Assert.Equal(0, (int)tabletop["scenarios"]!);
         Assert.Equal([TabletopType, "ctf-competition", "experiment", "individual-lab", "multi-team-live-fire", "purple-team", SmallUnitType], await Offered(admin));
+    }
+
+    [Fact]
+    public async Task An_upgrade_brings_a_defaults_newer_version_unless_an_admin_has_made_the_scenario_type_their_own()
+    {
+        using var factory = new ApiFactory();
+        factory.Client();
+        var directory = Directory.CreateTempSubdirectory("scenario-types").FullName;
+        try
+        {
+            // The files as a later build ships them: both types a version on.
+            foreach (var id in new[] { TabletopType, "experiment" })
+            {
+                var shipped = JsonNode.Parse(File.ReadAllText(Path.Combine(ApiFactory.ScenarioTypesDirectory, $"{id}.scenario-type.json")))!.AsObject();
+                shipped["version"] = "0.9.0";
+                shipped["description"] = "As shipped later.";
+                File.WriteAllText(Path.Combine(directory, $"{id}.scenario-type.json"), shipped.ToJsonString());
+            }
+            using var scope = factory.Services.CreateScope();
+            var db = scope.ServiceProvider.GetRequiredService<BuilderDb>();
+            // An admin published the experiment themselves.
+            db.PublishedScenarioTypes.Single(p => p.ScenarioTypeId == "experiment").PublishedBy = "dev";
+            db.SaveChanges();
+            var before = db.PublishedScenarioTypes.Single(p => p.ScenarioTypeId == TabletopType).Version;
+
+            await ScenarioTypeStore.Seed(db, directory, CancellationToken.None);
+            await ScenarioTypeStore.Seed(db, directory, CancellationToken.None);   // again: nothing more
+
+            Assert.Equal([before, "0.9.0"], db.PublishedScenarioTypes.Where(p => p.ScenarioTypeId == TabletopType).OrderBy(p => p.Id).Select(p => p.Version));
+            Assert.Contains("As shipped later.", db.ScenarioTypes.Single(k => k.ScenarioTypeId == TabletopType).Draft);
+            Assert.NotEqual("0.9.0", db.PublishedScenarioTypes.Single(p => p.ScenarioTypeId == "experiment").Version);
+        }
+        finally
+        {
+            Directory.Delete(directory, recursive: true);
+        }
     }
 
     [Fact]

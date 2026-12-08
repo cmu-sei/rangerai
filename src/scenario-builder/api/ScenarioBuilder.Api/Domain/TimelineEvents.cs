@@ -131,9 +131,17 @@ public static partial class TimelineEvents
         }
 
         var taken = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var inRecord = new Dictionary<string, string>();
         foreach (var (id, _) in given)
-            if (id is not null && !taken.Add(id))
+        {
+            if (id is null)
+                continue;
+            if (!taken.Add(id))
                 return $"'{questionId}' has the event id '{id}' twice; each event's id is its own.";
+            // The record names a planned event by its id's letters and digits, so E_1 and E-1 would be one event there.
+            if (!inRecord.TryAdd(WorldParser.SlugOf(id), id))
+                return $"'{questionId}' has the event ids '{inRecord[WorldParser.SlugOf(id)]}' and '{id}', which differ only in punctuation or case; give one another id.";
+        }
 
         // Ids for events without one: the same-titled event's from before, then the next number nobody has used.
         var before = Read(previous, prefix).Where(e => !taken.Contains(e.Id)).ToList();
@@ -144,15 +152,21 @@ public static partial class TimelineEvents
             var assigned = id;
             if (assigned is null)
             {
-                var same = before.FirstOrDefault(b => string.Equals(b.Title, e.Title, StringComparison.OrdinalIgnoreCase));
+                // Neither may be an id that comes to one already in use in the record (E1 beside a given E1-).
+                var same = before.FirstOrDefault(b => string.Equals(b.Title, e.Title, StringComparison.OrdinalIgnoreCase) && !inRecord.ContainsKey(WorldParser.SlugOf(b.Id)));
                 if (same is not null)
                 {
                     before.Remove(same);
                     assigned = same.Id;
                 }
                 else
-                    assigned = $"{prefix}{++highest}";
+                {
+                    do
+                        assigned = $"{prefix}{++highest}";
+                    while (inRecord.ContainsKey(WorldParser.SlugOf(assigned)));
+                }
                 taken.Add(assigned);
+                inRecord[WorldParser.SlugOf(assigned)] = assigned;
             }
             events.Add(e with { Id = assigned });
         }
@@ -180,7 +194,8 @@ public static partial class TimelineEvents
 
     /// <summary>
     /// An offset from the start as Chronicle writes one (hh:mm:ss, or d.hh:mm:ss past a day). Takes hh:mm, hh:mm:ss,
-    /// d.hh:mm:ss, a leading + or H+/T+, and 90m, 1h, 1h30m, 45s. <paramref name="invalid"/> when there was text that isn't one.
+    /// d.hh:mm:ss, 1d 02:00 (as the pages show a time past a day), a leading + or H+/T+, and 90m, 1h, 1h30m, 45s.
+    /// <paramref name="invalid"/> when there was text that isn't one.
     /// </summary>
     public static string? Offset(string? text, out bool invalid)
     {
@@ -189,6 +204,7 @@ public static partial class TimelineEvents
             return null;
         var s = text.Trim();
         s = Lead().Replace(s, "");
+        s = Days().Replace(s, "$1.");
         TimeSpan span;
         if (Units().Match(s) is { Success: true } m && (m.Groups[1].Success || m.Groups[2].Success || m.Groups[3].Success))
             span = new TimeSpan(Int(m.Groups[1]), Int(m.Groups[2]), Int(m.Groups[3]));
@@ -231,6 +247,9 @@ public static partial class TimelineEvents
 
     [GeneratedRegex(@"^([HT]\s*)?\+\s*", RegexOptions.IgnoreCase)]
     private static partial Regex Lead();
+
+    [GeneratedRegex(@"^(\d+)\s*d\s+(?=\d{1,3}:)", RegexOptions.IgnoreCase)]
+    private static partial Regex Days();
 
     [GeneratedRegex(@"^(?:(\d+)\s*h)?\s*(?:(\d+)\s*m(?:in)?)?\s*(?:(\d+)\s*s)?$", RegexOptions.IgnoreCase)]
     private static partial Regex Units();

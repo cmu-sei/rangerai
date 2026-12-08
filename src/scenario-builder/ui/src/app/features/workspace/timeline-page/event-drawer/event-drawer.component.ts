@@ -1,4 +1,5 @@
 import { ChangeDetectionStrategy, Component, DestroyRef, ElementRef, afterNextRender, computed, effect, inject, input, output, signal, untracked } from '@angular/core';
+import { CdkTrapFocus } from '@angular/cdk/a11y';
 import { TimelineEvent } from '../../../../core/models/builder.model';
 import { AssignmentView, TimelineEventView } from '../../../../core/models/execution.model';
 import { AssignmentComponent } from '../../../../shared/execution/assignment.component';
@@ -27,7 +28,7 @@ const EMPTY: Draft = { title: '', phase: '', offset: '', channel: '', from: '', 
 @Component({
   selector: 'app-event-drawer',
   standalone: true,
-  imports: [AssignmentComponent],
+  imports: [AssignmentComponent, CdkTrapFocus],
   changeDetection: ChangeDetectionStrategy.OnPush,
   host: { '(document:keydown.escape)': 'closed.emit()' },
   templateUrl: './event-drawer.component.html',

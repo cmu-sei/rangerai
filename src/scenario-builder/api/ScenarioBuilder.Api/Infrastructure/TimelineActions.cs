@@ -21,7 +21,9 @@ public sealed record Actor(string User, bool Agent)
 /// <summary>
 /// What people do to a timeline, published to a Chronicle record (a scenario's or an execution's): give an event to
 /// exercise control, confirm an app's proposed assignment, add an event, carry one out by hand, and mark the clock's
-/// milestones. Each reads the record first, so it publishes only what changes and revises the entry it replaces.
+/// milestones. Each reads the record first, so it publishes only what changes and revises the entry it replaces. An
+/// action on an event or assignment takes the caller's audience (<see cref="Timeline.Rank"/>): an item above it is
+/// answered as one that isn't there, so nobody acts on, or learns of, what they can't see.
 /// </summary>
 public sealed class TimelineActions(ChronicleClient chronicle)
 {
@@ -34,11 +36,11 @@ public sealed class TimelineActions(ChronicleClient chronicle)
     /// Gives a planned event to exercise control: an assignment <c>as-excon-{event}</c>, confirmed. Already given and
     /// confirmed, it publishes nothing; given but not confirmed, it revises it to confirmed.
     /// </summary>
-    public async Task<JsonObject> GiveToExcon(string chronicleId, string plannedEventId, string? how, Actor actor, CancellationToken ct)
+    public async Task<JsonObject> GiveToExcon(string chronicleId, string plannedEventId, string? how, Actor actor, int audience, CancellationToken ct)
     {
         var record = await Record(chronicleId, ct);
         var items = Items(record);
-        if (!items.TryGetValue(plannedEventId, out var planned) || (string?)planned["kind"] != "plannedEvent")
+        if (!items.TryGetValue(plannedEventId, out var planned) || (string?)planned["kind"] != "plannedEvent" || Hidden(planned, audience))
             throw new TimelineException(StatusCodes.Status404NotFound, "EVENT_UNKNOWN",
                 $"The record {chronicleId} has no event {plannedEventId}. Release (or publish) the scenario first if the event is new.");
         var id = $"as-{Excon}-{plannedEventId}";
@@ -49,6 +51,9 @@ public sealed class TimelineActions(ChronicleClient chronicle)
         };
         if (items.TryGetValue(id, out var current))
         {
+            if (Hidden(current, audience))
+                throw new TimelineException(StatusCodes.Status404NotFound, "EVENT_UNKNOWN",
+                    $"The record {chronicleId} has no event {plannedEventId}. Release (or publish) the scenario first if the event is new.");
             if ((string?)current["state"] == "confirmed" && (string?)current["how"] == (string?)assignment["how"])
                 return current;
             await chronicle.Append(chronicleId, ChronicleRecordBuilder.Entry(chronicleId, "asBuilt", assignment, DateTime.UtcNow, null, actor.Author(),
@@ -65,10 +70,10 @@ public sealed class TimelineActions(ChronicleClient chronicle)
     /// One that needs approval is refused: what the app drafted is approved in that app (GHOSTS keeps a drafted workflow
     /// out of n8n until then), and confirming it here would have the app carry out something nobody approved.
     /// </summary>
-    public async Task<JsonObject> Confirm(string chronicleId, string assignmentId, Actor actor, CancellationToken ct)
+    public async Task<JsonObject> Confirm(string chronicleId, string assignmentId, Actor actor, int audience, CancellationToken ct)
     {
         var record = await Record(chronicleId, ct);
-        if (!Items(record).TryGetValue(assignmentId, out var current) || (string?)current["kind"] != "assignment")
+        if (!Items(record).TryGetValue(assignmentId, out var current) || (string?)current["kind"] != "assignment" || Hidden(current, audience))
             throw new TimelineException(StatusCodes.Status404NotFound, "ASSIGNMENT_UNKNOWN", $"The record {chronicleId} has no assignment {assignmentId}.");
         if ((string?)current["state"] == "confirmed" && (string?)current["standing"] is null or "stated")
             return current;
@@ -85,13 +90,14 @@ public sealed class TimelineActions(ChronicleClient chronicle)
 
     /// <summary>
     /// Adds an event to the record's Intent: a planned event, its id <c>pe-</c> and the event's id (or its title's words),
-    /// numbered when taken. Its objectives are the record's objective ids, or the scenario's (O1), which it maps.
+    /// numbered when taken. Its objectives are the record's objective ids, or the scenario's (O1), which it maps; only
+    /// those the caller's audience sees can be named, or are named back when one isn't found.
     /// </summary>
-    public async Task<JsonObject> AddEvent(string chronicleId, TimelineEvent e, string visibility, Actor actor, CancellationToken ct)
+    public async Task<JsonObject> AddEvent(string chronicleId, TimelineEvent e, string visibility, Actor actor, int audience, CancellationToken ct)
     {
         var record = await Record(chronicleId, ct);
         var items = Items(record);
-        var objectives = items.Values.Where(i => (string?)i["kind"] == "objective").Select(i => (string)i["id"]!).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        var objectives = items.Values.Where(i => (string?)i["kind"] == "objective" && !Hidden(i, audience)).Select(i => (string)i["id"]!).ToHashSet(StringComparer.OrdinalIgnoreCase);
         string? Objective(string given) =>
             objectives.Contains(given) ? objectives.First(o => string.Equals(o, given, StringComparison.OrdinalIgnoreCase))
             : objectives.Contains($"obj-{WorldParser.SlugOf(given)}") ? $"obj-{WorldParser.SlugOf(given)}" : null;
@@ -113,11 +119,11 @@ public sealed class TimelineActions(ChronicleClient chronicle)
     /// Says a person carried an event out by hand: an injectDelivery naming it, to whom it reached (the event's
     /// recipients unless given) and how it went.
     /// </summary>
-    public async Task<JsonObject> CarryOut(string chronicleId, string plannedEventId, string? note, IReadOnlyList<string>? to, Actor actor, DateTime at, CancellationToken ct)
+    public async Task<JsonObject> CarryOut(string chronicleId, string plannedEventId, string? note, IReadOnlyList<string>? to, Actor actor, int audience, DateTime at, CancellationToken ct)
     {
         var record = await Record(chronicleId, ct);
         var items = Items(record);
-        if (!items.TryGetValue(plannedEventId, out var planned) || (string?)planned["kind"] != "plannedEvent")
+        if (!items.TryGetValue(plannedEventId, out var planned) || (string?)planned["kind"] != "plannedEvent" || Hidden(planned, audience))
             throw new TimelineException(StatusCodes.Status404NotFound, "EVENT_UNKNOWN", $"The record {chronicleId} has no event {plannedEventId}.");
         var stem = $"delivery-{plannedEventId}";
         var id = stem;
@@ -142,11 +148,23 @@ public sealed class TimelineActions(ChronicleClient chronicle)
     /// A milestone of the execution's clock (start, pause, resume, end), as Mission Control controls it; everyone sees it.
     /// One already in the record with this id and type (published by a move whose answer was lost, or that couldn't save
     /// the clock afterwards) publishes nothing more, so the move can be asked again instead of being refused for good.
+    /// Answers when the milestone happened: the time the record already holds for it, otherwise <paramref name="at"/>.
+    /// One the clock has moved on from since (an end given up, then a pause) is revised to <paramref name="at"/>.
     /// </summary>
-    public async Task Milestone(string chronicleId, string type, string id, string? note, DateTime at, Actor actor, CancellationToken ct)
+    public async Task<DateTime> Milestone(string chronicleId, string type, string id, string? note, DateTime at, Actor actor, CancellationToken ct)
     {
-        if (Items(await Record(chronicleId, ct)).TryGetValue(id, out var existing) && (string?)existing["kind"] == "milestone" && (string?)existing["type"] == type)
-            return;
+        var record = await Record(chronicleId, ct);
+        var items = Items(record);
+        var (op, revises) = ("add", (string?)null);
+        if (items.TryGetValue(id, out var existing) && (string?)existing["kind"] == "milestone" && (string?)existing["type"] == type)
+        {
+            // Its time stands unless the clock moved again after it (the move was given up, then others made): then it happens now.
+            var recorded = When(existing);
+            var overtaken = recorded is null || items.Values.Any(i => (string?)i["kind"] == "milestone" && When(i) > recorded);
+            if (!overtaken)
+                return recorded!.Value;
+            (op, revises) = ("revise", Latest(record).GetValueOrDefault(id));
+        }
         var milestone = new JsonObject
         {
             ["kind"] = "milestone", ["id"] = id, ["at"] = at.ToUniversalTime().ToString("O"), ["type"] = type, ["visibility"] = "participant"
@@ -154,8 +172,15 @@ public sealed class TimelineActions(ChronicleClient chronicle)
         if (!string.IsNullOrWhiteSpace(note))
             milestone["note"] = note.Trim();
         await chronicle.Append(chronicleId, ChronicleRecordBuilder.Entry(chronicleId, "asRun", milestone, at, null, actor.Author(),
-            $"The execution {(type switch { "start" => "started", "pause" => "paused", "resume" => "resumed", _ => "ended" })}."), ct);
+            $"The execution {(type switch { "start" => "started", "pause" => "paused", "resume" => "resumed", _ => "ended" })}.", op, revises), ct);
+        return at;
     }
+
+    private static DateTime? When(JsonObject item) =>
+        DateTime.TryParse((string?)item["at"], null, System.Globalization.DateTimeStyles.RoundtripKind, out var at) ? at.ToUniversalTime() : null;
+
+    /// <summary>Whether the item is above what the caller's audience sees.</summary>
+    private static bool Hidden(JsonObject item, int audience) => Timeline.Rank((string?)item["visibility"]) > audience;
 
     private async Task<JsonObject> Record(string chronicleId, CancellationToken ct) =>
         await chronicle.Get(chronicleId, ct)

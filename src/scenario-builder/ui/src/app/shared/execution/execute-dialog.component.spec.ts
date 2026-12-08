@@ -1,8 +1,8 @@
 import { TestBed } from '@angular/core/testing';
 import { HttpErrorResponse } from '@angular/common/http';
 import { Router, provideRouter } from '@angular/router';
-import { of, throwError } from 'rxjs';
-import { ScenarioTimeline, TimelineEventView } from '../../core/models/execution.model';
+import { Subject, of, throwError } from 'rxjs';
+import { ExecutionView, ScenarioTimeline, TimelineEventView } from '../../core/models/execution.model';
 import { BuilderApiService } from '../../core/services/builder-api.service';
 import { ExecuteDialogComponent, ExecuteTarget } from './execute-dialog.component';
 
@@ -70,6 +70,29 @@ describe('ExecuteDialogComponent', () => {
     expect(api.createExecution).toHaveBeenCalledWith(1, 'December cohort');
     expect(created).toHaveBeenCalled();
     expect(navigate).toHaveBeenCalledWith(['/scenarios', 1, 'executions', 8]);
+  });
+
+  it('stays open while the execution is being created: Cancel, Escape and a click outside wait for the answer', async () => {
+    const { fixture, api, root } = await render();
+    const answer = new Subject<ExecutionView>();
+    api.createExecution.mockReturnValue(answer as never);
+    vi.spyOn(TestBed.inject(Router), 'navigate').mockResolvedValue(true);
+    const closed = vi.fn();
+    fixture.componentInstance.closed.subscribe(closed);
+
+    create(root).click();
+    await fixture.whenStable();
+    const cancel = Array.from(root.querySelectorAll('button')).find(b => b.textContent?.trim() === 'Cancel')!;
+    expect(cancel.disabled).toBe(true);
+    expect(root.querySelector('button[type="submit"]')?.textContent?.trim()).toBe('Creating the execution…');
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
+    root.querySelector<HTMLElement>('.sb-scrim')!.click();
+    expect(closed).not.toHaveBeenCalled();
+
+    answer.error(new HttpErrorResponse({ status: 409, error: { code: 'RELEASE_INCOMPLETE', message: 'Release it again.' } }));
+    await fixture.whenStable();
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
+    expect(closed).toHaveBeenCalledTimes(1);
   });
 
   it('says when the scenario changed since its release, and needs no network for a tabletop', async () => {

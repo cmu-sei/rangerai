@@ -17,6 +17,8 @@ export interface ExecuteTarget {
   releasedVersion?: number;
   released?: string;
   changedSinceRelease?: boolean;
+  /** The last release didn't finish, so nothing executes until one does. */
+  releaseIncomplete?: boolean;
 }
 
 interface Check {
@@ -38,7 +40,7 @@ interface Check {
   imports: [RouterLink, DialogComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
-    <app-dialog labelledBy="execute-title" (closed)="closed.emit()">
+    <app-dialog labelledBy="execute-title" (closed)="dismiss()">
       <h2 id="execute-title">Execute {{ scenario().name }}?</h2>
       <p class="lede">
         This creates a new execution of the scenario, with its own record.
@@ -59,7 +61,7 @@ interface Check {
                 <div>
                   {{ check.title }}
                   @if (check.detail || check.fix) {
-                    <small>{{ check.detail ? check.detail + ' ' : '' }}@if (check.fix; as fix) { <a [routerLink]="['/scenarios', scenario().id, fix.page]" (click)="closed.emit()">{{ fix.label }}</a> }</small>
+                    <small>{{ check.detail ? check.detail + ' ' : '' }}@if (!busy() && check.fix; as fix) { <a [routerLink]="['/scenarios', scenario().id, fix.page]" (click)="dismiss()">{{ fix.label }}</a> }</small>
                   }
                 </div>
               </li>
@@ -73,8 +75,8 @@ interface Check {
           <p class="error" role="alert">{{ e }}</p>
         }
         <div class="end">
-          <button class="sb-button ghost" type="button" (click)="closed.emit()">Cancel</button>
-          <button class="sb-button primary" type="submit" [disabled]="busy() || blocked()">Create the execution</button>
+          <button class="sb-button ghost" type="button" [disabled]="busy()" (click)="dismiss()">Cancel</button>
+          <button class="sb-button primary" type="submit" [disabled]="busy() || blocked()">{{ busy() ? 'Creating the execution…' : 'Create the execution' }}</button>
         </div>
       </form>
     </app-dialog>`
@@ -103,7 +105,9 @@ export class ExecuteDialogComponent implements OnInit {
     }
     const s = this.scenario();
     const list: Check[] = [];
-    if (s.releasedVersion) {
+    if (s.releasedVersion && s.releaseIncomplete) {
+      list.push({ tone: 'bad', title: 'The last release didn’t finish', detail: 'Its record in Chronicle may hold only part of it. Its owner releases it again first.' });
+    } else if (s.releasedVersion) {
       list.push(s.changedSinceRelease
         ? { tone: 'warn', title: `It runs version ${s.releasedVersion}`, detail: `The scenario changed after version ${s.releasedVersion} was released. Release it again to include the changes.` }
         : { tone: 'ok', title: `It runs version ${s.releasedVersion}`, detail: s.released ? `Released ${new DatePipe('en-US').transform(s.released, 'MMM d, HH:mm')}.` : undefined });
@@ -176,6 +180,13 @@ export class ExecuteDialogComponent implements OnInit {
         this.loaded.set(true);
       }
     });
+  }
+
+  /** Closes the dialog, unless the execution is being created: that can't be taken back, so it stays until it answers. */
+  protected dismiss(): void {
+    if (!this.busy()) {
+      this.closed.emit();
+    }
   }
 
   protected create(): void {

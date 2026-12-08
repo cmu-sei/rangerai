@@ -1,6 +1,6 @@
 {
   "id": "ctf-competition",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "name": "Capture the Flag Competition",
   "kind": "exercise",
   "description": "Players or teams solve challenges or attack and defend services for points on a scoreboard.",

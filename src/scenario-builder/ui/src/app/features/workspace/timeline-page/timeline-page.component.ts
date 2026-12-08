@@ -144,6 +144,11 @@ export class TimelinePageComponent {
   }
 
   protected remove(event: TimelineEventView): void {
+    // A timeline is answered with at least one event, so the last one can't be taken away, only changed.
+    if (this.stored().length <= 1) {
+      this.snackBar.open(`“${event.title}” is the timeline’s only event, and a timeline keeps at least one. Change it, or add another event first.`, 'Close');
+      return;
+    }
     if (!confirm(`Remove “${event.title}” from the timeline?`)) {
       return;
     }

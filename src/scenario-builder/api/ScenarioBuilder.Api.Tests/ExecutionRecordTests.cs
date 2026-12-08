@@ -177,7 +177,8 @@ public partial class ExecutionTests
         var (client, id) = await WithEvents(factory, app);
         chronicle.Records["harbor-blackout-x1"] = new JsonObject { ["id"] = "harbor-blackout-x1", ["history"] = new JsonArray() };
 
-        Assert.Equal("harbor-blackout-x2", (string)(await Execute(client, id, HttpStatusCode.Created))["chronicleId"]!);
+        var execution = await Execute(client, id, HttpStatusCode.Created);
+        Assert.Equal(("harbor-blackout-x2", "Harbor Blackout execution 2"), ((string)execution["chronicleId"]!, (string)execution["name"]!));   // the name's number is the record's
 
         chronicle.Records.Remove("harbor-blackout");
         Assert.Equal("SCENARIO_NOT_IN_CHRONICLE", await Code(await client.PostAsJsonAsync($"/api/scenarios/{id}/executions", new { })));
@@ -377,6 +378,42 @@ public partial class ExecutionTests
     }
 
     [Fact]
+    public async Task What_only_designers_see_is_hidden_from_exercise_control_and_cant_be_acted_on_by_it()
+    {
+        using var factory = new ApiFactory { Local = true, Roles = { ["rangeop"] = [AppRoles.RangeOperator] } };
+        var chronicle = new FakeChronicle();
+        using var app = With(factory, new FakeServer(), chronicle: chronicle);
+        var (owner, id) = await WithEvents(factory, app);
+        var execution = (int)(await Execute(owner, id, HttpStatusCode.Created))["id"]!;
+        (await owner.PutAsJsonAsync($"/api/scenarios/{id}/members/ro", new { role = "Deployer" })).EnsureSuccessStatusCode();
+        (await Clock(owner, id, execution, "start")).EnsureSuccessStatusCode();
+        chronicle.Publish("harbor-blackout-x1", "intent", JsonNode.Parse("""
+            {"kind":"plannedEvent","id":"pe-twist","title":"The twist","visibility":"designer","inject":{"channel":"email","content":"x","to":["The mole"]}}
+            """)!.AsObject(), "scenario-builder");
+        chronicle.Publish("harbor-blackout-x1", "asBuilt", JsonNode.Parse("""
+            {"kind":"assignment","id":"as-ghosts-pe-twist","of":"pe-twist","by":"ghosts","how":"Secret workflow","state":"proposed","visibility":"designer"}
+            """)!.AsObject(), "ghosts");
+        var at = $"/api/scenarios/{id}/executions/{execution}";
+
+        // A Deployer, and a Range Operator who is no member, read as exercise control: Chronicle gives them the same rung.
+        foreach (var excon in new[] { ApiFactory.SignedIn(app, "ro"), ApiFactory.SignedIn(app, "rangeop", roles: factory.Roles) })
+        {
+            Assert.DoesNotContain("pe-twist", EventsOf(await TimelineOf(excon, id, execution)).Select(e => (string)e["plannedEventId"]!));
+            Assert.Equal("EVENT_UNKNOWN", await Code(await excon.PostAsJsonAsync($"{at}/events/pe-twist/carried-out", new { })));
+            Assert.Equal("EVENT_UNKNOWN", await Code(await excon.PostAsJsonAsync($"{at}/events/pe-twist/excon", new { })));
+            Assert.Equal("ASSIGNMENT_UNKNOWN", await Code(await excon.PostAsync($"{at}/assignments/as-ghosts-pe-twist/confirm", null)));
+            Assert.Equal("VISIBILITY_INVALID", await Code(await excon.PostAsJsonAsync($"{at}/events", new { title = "Mine", visibility = "designer" })));
+        }
+        Assert.Equal("proposed", (string)chronicle.Item("harbor-blackout-x1", "as-ghosts-pe-twist")["state"]!);
+        Assert.False(chronicle.Has("harbor-blackout-x1", "delivery-pe-twist"));
+
+        // The owner is a designer: sees it, and acts on it.
+        Assert.Contains("pe-twist", EventsOf(await TimelineOf(owner, id, execution)).Select(e => (string)e["plannedEventId"]!));
+        Assert.Equal("confirmed", (string)(await Body(await owner.PostAsync($"{at}/assignments/as-ghosts-pe-twist/confirm", null)))["state"]!);
+        Assert.Equal(HttpStatusCode.Created, (await owner.PostAsJsonAsync($"{at}/events/pe-twist/carried-out", new { })).StatusCode);
+    }
+
+    [Fact]
     public async Task The_home_page_lists_every_execution_the_caller_can_see_with_its_progress()
     {
         using var factory = new ApiFactory { Local = true };
@@ -511,6 +548,7 @@ public partial class ExecutionTests
         var started = await Body(await Clock(client, id, execution, "start"));
 
         Assert.Equal("running", (string)started["clock"]!["state"]!);
+        Assert.Equal(DateTime.Parse("2026-12-07T10:00:00Z").ToUniversalTime(), ((DateTime)started["clock"]!["startedAt"]!).ToUniversalTime());   // when the record says it started
         Assert.Single(chronicle.Entries("harbor-blackout-x1"), e => (string)e["itemId"]! == "ms-start");
         (await Clock(client, id, execution, "pause")).EnsureSuccessStatusCode();
         Assert.Single(chronicle.Entries("harbor-blackout-x1"), e => (string)e["itemId"]! == "ms-pause-1");

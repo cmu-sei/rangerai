@@ -1,3 +1,4 @@
+import { Subscription } from 'rxjs';
 import { ChangeDetectionStrategy, Component, DestroyRef, OnInit, computed, inject, signal } from '@angular/core';
 import { DatePipe } from '@angular/common';
 import { Router, RouterLink } from '@angular/router';
@@ -62,11 +63,17 @@ export class HomeComponent implements OnInit {
   protected readonly createError = signal<string | null>(null);
   protected readonly executing = signal<ScenarioSummary | null>(null);
 
-  /** Now, every second while an execution runs, so its clock counts. */
+  /** Now, every second while an execution is under way, so its clock counts. */
   protected readonly now = signal(Date.now());
   /** When the executions were read: a running clock counts on from there. */
   private readAt = Date.now();
   private timer: ReturnType<typeof setInterval> | null = null;
+  /** Set when reading the executions again failed: what is shown is as of then. */
+  protected readonly stale = signal<Date | null>(null);
+  private reading = false;
+  private pending: Subscription | null = null;
+  /** When the executions were last asked for, answered or not. */
+  private askedAt = 0;
 
   protected readonly status = EXECUTION_STATUS;
   protected readonly carrierName = carrierName;
@@ -104,7 +111,11 @@ export class HomeComponent implements OnInit {
   });
 
   constructor() {
-    inject(DestroyRef).onDestroy(() => this.stopClock());
+    inject(DestroyRef).onDestroy(() => {
+      // An answer after this would start the clock again, and with it the reading.
+      this.pending?.unsubscribe();
+      this.stopClock();
+    });
   }
 
   ngOnInit(): void {
@@ -228,19 +239,43 @@ export class HomeComponent implements OnInit {
     this.executing.set(null);
   }
 
-  private loadExecutions(): void {
-    this.api.getAllExecutions().subscribe({
+  /**
+   * Reads the executions. While any is under way they are read again every REFRESH_MS, so a clock someone else paused
+   * or ended, and the events done since, show without a reload; a refresh that fails is tried again at the next.
+   */
+  private loadExecutions(refresh = false): void {
+    // Only the latest request answers: one asked before a pause or resume would bring back the state from before it.
+    this.pending?.unsubscribe();
+    this.reading = true;
+    this.askedAt = Date.now();
+    this.pending = this.api.getAllExecutions().subscribe({
       next: executions => {
+        this.reading = false;
+        this.stale.set(null);
         this.readAt = Date.now();
         this.now.set(this.readAt);
         this.executions.set(executions);
         this.stopClock();
-        if (executions.some(e => e.clock.state === 'running')) {
-          this.timer = setInterval(() => this.now.set(Date.now()), 1000);
+        if (executions.some(isUnderway)) {
+          this.timer = setInterval(() => this.tick(), 1000);
         }
       },
-      error: e => this.error.set(errorMessage(e))
+      error: e => {
+        this.reading = false;
+        if (refresh) {
+          this.stale.set(new Date(this.readAt));
+        } else {
+          this.error.set(errorMessage(e));
+        }
+      }
     });
+  }
+
+  private tick(): void {
+    this.now.set(Date.now());
+    if (!this.reading && Date.now() - this.askedAt >= REFRESH_MS) {
+      this.loadExecutions(true);
+    }
   }
 
   private stopClock(): void {
@@ -248,6 +283,9 @@ export class HomeComponent implements OnInit {
     this.timer = null;
   }
 }
+
+/** How often the executions are read again while one is under way. */
+const REFRESH_MS = 15_000;
 
 /** Released: ready to execute. */
 function ready(s: ScenarioSummary): boolean {

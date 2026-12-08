@@ -1,4 +1,5 @@
 import { ChangeDetectionStrategy, Component, DestroyRef, ElementRef, afterNextRender, computed, inject, input, output, signal } from '@angular/core';
+import { CdkTrapFocus } from '@angular/cdk/a11y';
 import { DatePipe } from '@angular/common';
 import { AssignmentView, ClockState, TimelineEventView } from '../../../core/models/execution.model';
 import { AssignmentComponent } from '../../../shared/execution/assignment.component';
@@ -13,7 +14,7 @@ import { objectiveLabel } from '../execution-view';
 @Component({
   selector: 'app-execution-drawer',
   standalone: true,
-  imports: [DatePipe, AssignmentComponent],
+  imports: [DatePipe, AssignmentComponent, CdkTrapFocus],
   changeDetection: ChangeDetectionStrategy.OnPush,
   host: { '(document:keydown.escape)': 'closed.emit()' },
   templateUrl: './execution-drawer.component.html',

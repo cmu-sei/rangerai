@@ -1,5 +1,5 @@
 <div class="drawer-bg" (click)="backdrop($event)">
-  <aside class="drawer" role="dialog" aria-modal="true" aria-labelledby="drawer-title">
+  <aside class="drawer" role="dialog" aria-modal="true" aria-labelledby="drawer-title" cdkTrapFocus>
     <header>
       <div>
         <span class="sb-label">Event · {{ event().id }}@if (event().addedDuringExecution) { · added during the execution}</span>

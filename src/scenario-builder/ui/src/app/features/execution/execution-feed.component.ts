@@ -44,7 +44,7 @@ export class ExecutionFeedComponent {
     const feed = this.feed();
     return feed.map(f => {
       const text = feedText(f);
-      return { sequence: f.sequence, kind: f.kind, time: feedTime(f, feed), title: feedTitle(f), text: text ? ` ${text.endsWith('.') ? text : text + '.'}` : '.', source: feedSource(f) };
+      return { sequence: f.sequence, kind: f.kind, time: feedTime(f), title: feedTitle(f), text: text ? ` ${text.endsWith('.') ? text : text + '.'}` : '.', source: feedSource(f) };
     });
   });
 }

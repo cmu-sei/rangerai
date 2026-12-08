@@ -56,7 +56,7 @@ public class GiveToExconEndpoint : IEndpoint
             {
                 if (await db.Scenarios.FindAsync([id], ct) is not { } scenario)
                     return ScenarioState.Missing(id);
-                return Results.Ok(await actions.GiveToExcon(scenario.Slug, plannedEventId, body?.How, ExecutionEvents.ActorOf(http), ct));
+                return Results.Ok(await actions.GiveToExcon(scenario.Slug, plannedEventId, body?.How, ExecutionEvents.ActorOf(http), ExecutionRules.Audience(http), ct));
             })
             .Requires(Need.EditScenario).ChangesExecution().WithTags(tag);
 }
@@ -74,7 +74,7 @@ public class ConfirmAssignmentEndpoint : IEndpoint
             {
                 if (await db.Scenarios.FindAsync([id], ct) is not { } scenario)
                     return ScenarioState.Missing(id);
-                return Results.Ok(await actions.Confirm(scenario.Slug, assignmentId, ExecutionEvents.ActorOf(http), ct));
+                return Results.Ok(await actions.Confirm(scenario.Slug, assignmentId, ExecutionEvents.ActorOf(http), ExecutionRules.Audience(http), ct));
             })
             .Requires(Need.EditScenario).ChangesExecution().WithTags(tag);
 }

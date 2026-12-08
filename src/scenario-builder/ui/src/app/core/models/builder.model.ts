@@ -135,6 +135,8 @@ export interface ScenarioSummary {
   released?: string;
   /** Edited after its last release: executions still run the released version until the next release. */
   changedSinceRelease?: boolean;
+  /** The last release or publish didn't finish: nothing executes until one does. */
+  releaseIncomplete?: boolean;
   /** How many executions it has had. */
   executions?: number;
 }

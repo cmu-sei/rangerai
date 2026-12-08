@@ -9,7 +9,8 @@ namespace ScenarioBuilder.Api.Infrastructure;
 
 /// <summary>
 /// Where scenario types are kept. A fresh database starts with every <c>.scenario-type.json</c> file, each published at its own version
-/// by <c>system</c>; once any scenario type exists the files are ignored, so an admin's changes are never overwritten.
+/// by <c>system</c>. After that a file brings only a scenario type the database has never had, or a newer version of a
+/// default nobody has edited, published or retired, so an admin's changes are never overwritten.
 /// </summary>
 public static class ScenarioTypeStore
 {
@@ -41,15 +42,26 @@ public static class ScenarioTypeStore
 
     /// <summary>
     /// Publishes each scenario type in <paramref name="directory"/> whose id the database has never had, so a default added
-    /// after install still arrives. One it already has is left alone: an admin may have edited, published or retired it.
+    /// after install still arrives, and each newer version of a default nobody has touched (every version of it published
+    /// by <c>system</c>, its draft the last of them, not retired), so an upgrade brings the defaults' changes. One an admin
+    /// has edited, published or retired is left alone. Versions already published stay, for the scenarios made on them.
     /// </summary>
     public static async Task Seed(BuilderDb db, string directory, CancellationToken ct)
     {
-        var existing = (await db.ScenarioTypes.Select(k => k.ScenarioTypeId).ToListAsync(ct)).ToHashSet();
+        var rows = await db.ScenarioTypes.ToDictionaryAsync(k => k.ScenarioTypeId, ct);
+        var published = (await db.PublishedScenarioTypes.OrderBy(p => p.Id).ToListAsync(ct)).ToLookup(p => p.ScenarioTypeId);
         foreach (var scenarioType in ScenarioTypeCatalog.ReadDirectory(directory))
-            if (!existing.Contains(scenarioType.Id))
+        {
+            if (!rows.TryGetValue(scenarioType.Id, out var row))
                 await Publish(db, null, scenarioType, scenarioType.Version, By, ct);
+            else if (!row.Retired && published[scenarioType.Id].ToList() is { Count: > 0 } versions && versions.All(v => v.PublishedBy == By)
+                     && row.Draft == versions[^1].Content && Newer(scenarioType.Version, versions[^1].Version))
+                await Publish(db, null, scenarioType, scenarioType.Version, By, ct);
+        }
     }
+
+    private static bool Newer(string version, string than) =>
+        Version.TryParse(version, out var a) && Version.TryParse(than, out var b) && a > b;
 
     /// <summary>Fills <paramref name="catalog"/> with every published version, oldest first, and marks the retired scenario types.</summary>
     public static async Task Load(BuilderDb db, ScenarioTypeCatalog catalog, CancellationToken ct)

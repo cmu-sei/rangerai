@@ -22,6 +22,7 @@ describe('execution labels', () => {
     expect(offsetSeconds('90m')).toBe(5400);
     expect(offsetSeconds('1h30m')).toBe(5400);
     expect(offsetSeconds('1.00:00:00')).toBe(86400);
+    expect(offsetSeconds(offsetText('1.02:00:00'))).toBe(93600);   // as a day's offset is shown, so it can be edited and saved
     expect(offsetSeconds('')).toBeNull();
     expect(offsetSeconds('later')).toBeNull();
   });

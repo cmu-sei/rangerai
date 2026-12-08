@@ -1,5 +1,5 @@
 import { FeedItem, TimelineEventView } from '../../core/models/execution.model';
-import { clockAt, feedSource, feedText, feedTitle, nowIndex, objectiveLabel, resultOf } from './execution-view';
+import { feedSource, feedText, feedTime, feedTitle, nowIndex, objectiveLabel, resultOf } from './execution-view';
 
 const event = (id: string, offset: string | undefined, extra: Partial<TimelineEventView> = {}): TimelineEventView => ({
   number: 1, id, plannedEventId: id, title: id, offset, to: [], objectiveIds: [], visibility: 'excon',
@@ -42,18 +42,11 @@ describe('execution view', () => {
     expect(nowIndex(events, { ...running, state: 'ended' }, 600)).toBe(-1);
   });
 
-  it('puts the feed’s times on the execution’s clock, leaving out the pauses', () => {
-    const feed = [
-      milestone('ms-resume-1', '2026-12-07T09:40:00Z'),
-      milestone('ms-pause-1', '2026-12-07T09:30:00Z'),
-      milestone('ms-start', '2026-12-07T09:00:00Z')
-    ];
+  it('shows a report’s time on the execution’s clock as the API says it, and the time of day before the start', () => {
+    const report: FeedItem = { sequence: 300, at: '2026-12-07T10:40:00Z', kind: 'observation', op: 'add', itemId: 'ob-1', visibility: 'participant', clockSeconds: 1200 };
 
-    expect(clockAt('2026-12-07T09:10:00Z', feed)).toBe(600);
-    expect(clockAt('2026-12-07T09:35:00Z', feed)).toBe(1800);
-    expect(clockAt('2026-12-07T09:45:30Z', feed)).toBe(2130);
-    expect(clockAt('2026-12-07T08:59:00Z', feed)).toBeNull();
-    expect(clockAt('2026-12-07T09:10:00Z', [])).toBeNull();
+    expect(feedTime(report)).toBe('00:20:00');
+    expect(feedTime({ ...report, clockSeconds: undefined })).toBe(new Date(report.at!).toTimeString().slice(0, 8));
   });
 
   it('says what each report is and who made it', () => {

@@ -33,6 +33,11 @@ public sealed class ChroniclePublisher(ChronicleClient chronicle)
             return Result(record, record["history"]!.AsArray().Count, await Register(record, doc, ct));
         }
 
+        // An execution's record ({slug}-x{n}) can carry the id a scenario's slug comes to; it is never the scenario's to write.
+        if ((string?)existing["role"] == "execution")
+            throw new ChronicleException(StatusCodes.Status409Conflict,
+                $"Chronicle's record {chronicleId} is an execution's, not this scenario's, so the scenario can't be published under that id. Rename the scenario's record by making the scenario again under another name.");
+
         var have = ChronicleRecordBuilder.ItemsOf(existing).ToDictionary(x => (string)x.Item["id"]!, x => x.Item);
         var latest = new Dictionary<string, string>();
         foreach (var e in (existing["history"] as JsonArray ?? []).OfType<JsonObject>())

@@ -41,9 +41,9 @@ const timeline = (extra: Partial<ExecutionTimeline> = {}): ExecutionTimeline => 
   next: alert,
   counts: { events: 4, assigned: 3, unassigned: 1, proposed: 1, needsApproval: 0, happened: 1, remaining: 3 },
   feed: [
-    { sequence: 7, at: '2026-12-07T09:05:01Z', kind: 'injectDelivery', op: 'add', itemId: 'r1', plannedEventId: 'pe-e1', eventTitle: phish.title,
+    { sequence: 7, at: '2026-12-07T09:05:01Z', clockSeconds: 301, kind: 'injectDelivery', op: 'add', itemId: 'r1', plannedEventId: 'pe-e1', eventTitle: phish.title,
       text: 'Delivered to 4 of 4 mailboxes', app: 'ghosts', via: 'app', visibility: 'excon' },
-    { sequence: 5, at: '2026-12-07T09:00:00Z', kind: 'milestone', op: 'add', itemId: 'ms-start', text: 'Started', app: 'scenario-builder', actor: 'jordan', via: 'person', visibility: 'participant' }
+    { sequence: 5, at: '2026-12-07T09:00:00Z', clockSeconds: 0, kind: 'milestone', op: 'add', itemId: 'ms-start', text: 'Started', app: 'scenario-builder', actor: 'jordan', via: 'person', visibility: 'participant' }
   ],
   ...extra
 });

@@ -1,7 +1,10 @@
 import { signal } from '@angular/core';
+import { CdkTrapFocus } from '@angular/cdk/a11y';
+import { By } from '@angular/platform-browser';
+import { MatSnackBar } from '@angular/material/snack-bar';
 import { TestBed } from '@angular/core/testing';
 import { of } from 'rxjs';
-import { AnsweredView, ScenarioType } from '../../../core/models/builder.model';
+import { AnsweredView, ScenarioType, TimelineEvent } from '../../../core/models/builder.model';
 import { ScenarioTimeline, TimelineEventView } from '../../../core/models/execution.model';
 import { BuilderApiService } from '../../../core/services/builder-api.service';
 import { WorkspaceStore } from '../workspace.store';
@@ -229,6 +232,31 @@ describe('TimelinePageComponent', () => {
     await fixture.whenStable();
     const removed = (api.answer.mock.calls[1] as unknown[])[2] as { id?: string }[];
     expect(removed.map(e => e.id)).toEqual(['E1', 'E3']);
+  });
+
+  it('keeps the only event: a timeline can’t be left empty, so it says so instead of failing', async () => {
+    const { fixture, api, root } = await render({ value: { ...stored, value: (stored.value as TimelineEvent[]).slice(0, 1) } });
+    const said = vi.spyOn(fixture.debugElement.injector.get(MatSnackBar), 'open');
+
+    root.querySelector<HTMLElement>('tr.event[data-id="E1"]')!.click();
+    await fixture.whenStable();
+    button(root.querySelector('.drawer')!, 'Edit event')!.click();
+    await fixture.whenStable();
+    button(root.querySelector('.drawer')!, 'Remove the event')!.click();
+    await fixture.whenStable();
+
+    expect(api.answer).not.toHaveBeenCalled();
+    expect(said).toHaveBeenCalledWith(expect.stringContaining('only event'), 'Close');
+  });
+
+  it('traps focus in the drawer, as a modal does', async () => {
+    const { fixture, root } = await render();
+
+    root.querySelector<HTMLElement>('tr.event[data-id="E2"]')!.click();
+    await fixture.whenStable();
+
+    const trap = fixture.debugElement.query(By.directive(CdkTrapFocus));
+    expect(trap?.nativeElement).toBe(root.querySelector('.drawer[aria-modal="true"]'));
   });
 
   it('writes titles only for a scenario type from before events', async () => {

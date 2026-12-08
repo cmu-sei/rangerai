@@ -18,6 +18,9 @@
   @if (running().length) {
     <section class="running" aria-labelledby="running-title">
       <span class="sb-label" id="running-title">Running now</span>
+      @if (stale(); as since) {
+        <p class="note" role="status">The executions couldn’t be read again just now. This is how they stood at {{ since | date: 'HH:mm:ss' }}; it is tried again every few seconds.</p>
+      }
       @for (e of running(); track e.id) {
         <article class="run" [attr.data-testid]="'running-' + e.id">
           <div class="run-title">
@@ -71,8 +74,10 @@
                     <li><span class="sb-dot ok"></span>{{ carrierName(by, true) }}</li>
                   }
                 </ul>
-              } @else {
+              } @else if (e.progress) {
                 <p class="note">Nobody has taken an event yet. Events wait for a person to do them by hand.</p>
+              } @else {
+                <p class="note">Not known just now.</p>
               }
             </div>
           </div>

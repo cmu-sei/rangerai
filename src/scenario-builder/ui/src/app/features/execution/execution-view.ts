@@ -70,45 +70,9 @@ export function nowIndex(events: TimelineEventView[], clock: ClockView, elapsed:
 
 const MILESTONE = /^ms-(start|pause|resume|end)\b/;
 
-/**
- * The time on the execution's clock at <paramref name="at"/>, from the milestones in its feed: what ran from the start,
- * pauses excluded. Null before the start, or when the feed has no start.
- */
-export function clockAt(at: string | undefined, feed: FeedItem[]): number | null {
-  if (!at) {
-    return null;
-  }
-  const t = Date.parse(at);
-  const moves = feed
-    .filter(f => f.kind === 'milestone' && f.at && MILESTONE.test(f.itemId))
-    .map(f => ({ type: MILESTONE.exec(f.itemId)![1], at: Date.parse(f.at!) }))
-    .sort((a, b) => a.at - b.at);
-  const start = moves.find(m => m.type === 'start');
-  if (!start || t < start.at) {
-    return null;
-  }
-  let total = 0;
-  let since: number | null = null;
-  for (const m of moves) {
-    if (m.at > t) {
-      break;
-    }
-    if (m.type === 'start' || m.type === 'resume') {
-      since ??= m.at;
-    } else if (since !== null) {
-      total += m.at - since;
-      since = null;
-    }
-  }
-  if (since !== null) {
-    total += t - since;
-  }
-  return total / 1000;
-}
-
-/** A feed entry's time: on the clock when it can say, otherwise the time of day. */
-export function feedTime(item: FeedItem, feed: FeedItem[]): string {
-  const on = clockAt(item.at, feed);
+/** A feed entry's time: on the execution's clock, as the API says it from the record's clock moves; before the start, the time of day. */
+export function feedTime(item: FeedItem): string {
+  const on = item.clockSeconds ?? null;
   if (on !== null) {
     return clockText(on);
   }

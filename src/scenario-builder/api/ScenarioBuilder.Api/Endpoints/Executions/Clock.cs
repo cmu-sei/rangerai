@@ -8,7 +8,9 @@ namespace ScenarioBuilder.Api.Endpoints.Executions;
 /// <summary>
 /// The execution's clock, moved by Start, Pause, Resume and End. Each publishes its milestone to the execution's record
 /// first (ms-start, ms-pause-{n}, ms-resume-{n}, ms-end), so the record and the clock never disagree: a Chronicle that
-/// doesn't answer leaves the clock where it was. Time paused doesn't count.
+/// doesn't answer leaves the clock where it was. Time paused doesn't count. Moves of one execution take turns, so two
+/// asked at once can't both pass on the same state; a milestone the record already holds (from a move that couldn't
+/// save the clock) moves the clock at the time the record gives it.
 /// </summary>
 public static class ExecutionClock
 {
@@ -16,16 +18,18 @@ public static class ExecutionClock
 
     public static RouteHandlerBuilder Map(RouteGroupBuilder group, string tag, Move move) =>
         group.MapPost($"/scenarios/{{id:int}}/executions/{{executionId:int}}/{move.ToString().ToLowerInvariant()}",
-                async (int id, int executionId, ClockAction? body, HttpContext http, BuilderDb db, TimelineActions actions, ChronicleClient chronicle, CancellationToken ct) =>
+                async (int id, int executionId, ClockAction? body, HttpContext http, BuilderDb db, TimelineActions actions, ChronicleClient chronicle, KeyedLocks locks, CancellationToken ct) =>
                 {
+                    using var turn = await locks.Hold(KeyedLocks.Execution(executionId), ct);
                     if (await ExecutionRules.Find(db, id, executionId, ct) is not { } run)
                         return ExecutionRules.Missing(id, executionId);
+                    // The request's filters read it before its turn came: read it again, as whoever went first left it.
+                    await db.Entry(run).ReloadAsync(ct);
                     if (run.ChronicleId is not { } chronicleId)
                         return ExecutionRules.NoRecord(run);
                     if (Refusal(run, move) is { } refused)
                         return refused;
 
-                    var now = DateTime.UtcNow;
                     var caller = Caller.From(http);
                     var (type, milestone) = move switch
                     {
@@ -34,7 +38,7 @@ public static class ExecutionClock
                         Move.Resume => ("resume", $"ms-resume-{run.Pauses}"),
                         _ => ("end", "ms-end")
                     };
-                    await actions.Milestone(chronicleId, type, milestone, body?.Note, now, new Actor(caller.User, caller.IsAgent), ct);
+                    var now = await actions.Milestone(chronicleId, type, milestone, body?.Note, DateTime.UtcNow, new Actor(caller.User, caller.IsAgent), ct);
 
                     switch (move)
                     {
@@ -61,7 +65,7 @@ public static class ExecutionClock
                             run.ClockEnded = now;
                             break;
                     }
-                    run.Updated = now;
+                    run.Updated = DateTime.UtcNow;
                     await db.SaveChangesAsync(ct);
                     return Results.Ok(await ExecutionRules.View(db, chronicle, run, ct));
                 })

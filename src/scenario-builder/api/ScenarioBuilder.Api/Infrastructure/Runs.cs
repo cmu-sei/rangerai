@@ -122,12 +122,21 @@ public sealed class RunSteps(BuilderDb db, GraySpaceClient grayspace, AsBuiltRel
 
     private const string IdLetters = "abcdefghijklmnopqrstuvwxyz0123456789";
 
-    /// <summary>Every run still on GraySpace that isn't halted, as far as each can go now.</summary>
+    /// <summary>
+    /// Every run still on GraySpace that isn't halted, as far as each can go now; then the halted and removed ones whose
+    /// last state the record hasn't heard (Chronicle didn't answer then), which no step would come back to.
+    /// </summary>
     public async Task AdvanceAll(CancellationToken ct)
     {
         var ids = await db.Runs.AsNoTracking().Where(r => r.Network && r.State != RunState.Removed && !r.Halted).Select(r => r.Id).ToListAsync(ct);
         foreach (var id in ids)
             await Advance(id, ct);
+
+        var unheard = await db.Runs.Where(r => r.Network && r.ChronicleId != null
+            && ((r.Halted && r.Relayed != "failed" && (r.State == RunState.Creating || r.State == RunState.Preparing || r.State == RunState.Deploying))
+                || (r.State == RunState.Removed && r.Relayed != null && r.Relayed != "destroyed"))).ToListAsync(ct);
+        foreach (var run in unheard)
+            await Relay(run, ct);
     }
 
     public async Task Advance(int id, CancellationToken ct)
@@ -158,6 +167,9 @@ public sealed class RunSteps(BuilderDb db, GraySpaceClient grayspace, AsBuiltRel
     /// What the execution's record should say of its network now: building while it rolls out, ready once live, failed
     /// when the rollout halted, destroyed once removed; nothing while it is being made or torn down.
     /// </summary>
+    /// <summary>What <see cref="Run.Relayed"/> holds when a first relay was sent and not answered: the record may or may not have it.</summary>
+    public const string Unconfirmed = "unconfirmed";
+
     public static string? RelayState(Run run) => run switch
     {
         { State: RunState.Removed } => run.Relayed is null ? null : "destroyed",
@@ -184,6 +196,13 @@ public sealed class RunSteps(BuilderDb db, GraySpaceClient grayspace, AsBuiltRel
         }
         catch (Exception e) when (e is ChronicleException or GraySpaceException)
         {
+            // The record may have taken it though the answer was lost: remember that something may be said there, so a
+            // network removed before the next relay is still said to be destroyed.
+            if (run.Relayed is null && e is ChronicleException)
+            {
+                run.Relayed = Unconfirmed;
+                await db.SaveChangesAsync(ct);
+            }
             log.LogWarning("Execution {Run}'s network ({State}) not relayed to Chronicle {Chronicle} yet: {Message}", run.Id, state, run.ChronicleId, e.Message);
         }
     }

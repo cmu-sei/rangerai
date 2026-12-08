@@ -187,6 +187,8 @@ export interface FeedItem {
   actor?: string;
   via?: string;
   visibility: string;
+  /** The time on the execution's clock when it happened, in seconds, pauses left out; none before the start. */
+  clockSeconds?: number;
 }
 
 /** GET /api/scenarios/{id}/executions/{executionId}/timeline */

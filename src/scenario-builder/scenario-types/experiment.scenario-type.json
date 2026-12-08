@@ -1,6 +1,6 @@
 {
   "id": "experiment",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "name": "Experiment (All-Machine)",
   "kind": "experiment",
   "description": "Every participant is a machine: AI agents or automation play each side on the range, and runs are repeated and measured to answer a question.",

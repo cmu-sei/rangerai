@@ -42,6 +42,18 @@ public class Scenario
     public DateTime? Released { get; set; }
 
     public string? ReleasedBy { get; set; }
+
+    /// <summary>
+    /// The enclave spec as it stood at the last release, for a scenario type with a network: what an execution deploys.
+    /// None for a release from before releases kept it; an execution of one deploys the enclave as it is.
+    /// </summary>
+    public string? ReleasedEnclave { get; set; }
+
+    /// <summary>
+    /// A release or publish began writing to the scenario's record and hasn't finished: the record may hold part of the
+    /// next version, so no execution is made from it until one finishes.
+    /// </summary>
+    public bool ReleasePending { get; set; }
 }
 
 /// <summary>One answered question. Open questions have no row.</summary>

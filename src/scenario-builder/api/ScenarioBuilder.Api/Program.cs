@@ -38,6 +38,8 @@ builder.Services.AddScoped<GraySpaceClient>();
 builder.Services.Configure<RunOptions>(builder.Configuration.GetSection(RunOptions.Section));
 builder.Services.AddScoped<RunSteps>();
 builder.Services.AddSingleton<RunReconciler>();
+builder.Services.AddSingleton<KeyedLocks>();
+builder.Services.AddMemoryCache();
 builder.Services.AddHostedService(sp => sp.GetRequiredService<RunReconciler>());
 
 builder.Services.Configure<ChronicleOptions>(builder.Configuration.GetSection(ChronicleOptions.Section));
