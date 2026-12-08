@@ -32,7 +32,7 @@ jobs:
     name: Build and Publish
     uses: cmu-sei/Crucible-Github-Actions/.github/workflows/docker-build.yaml@docker-v1
     with:
-      imageName: cmusei/chronicle.api
+      imageName: cmusei/chronicle-api
       dockerfilePath: src/chronicle/Chronicle.Api/Dockerfile
       versionMode: csproj
       versionFiles: src/chronicle/Chronicle.Api/Chronicle.Api.csproj

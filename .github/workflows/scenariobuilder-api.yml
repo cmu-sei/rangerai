@@ -36,7 +36,7 @@ jobs:
     name: Build and Publish
     uses: cmu-sei/Crucible-Github-Actions/.github/workflows/docker-build.yaml@docker-v1
     with:
-      imageName: cmusei/scenariobuilder.api
+      imageName: cmusei/scenariobuilder-api
       dockerfilePath: src/scenario-builder/api/ScenarioBuilder.Api/Dockerfile
       versionMode: csproj
       versionFiles: src/scenario-builder/api/ScenarioBuilder.Api/ScenarioBuilder.Api.csproj

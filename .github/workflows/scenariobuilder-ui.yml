@@ -32,7 +32,7 @@ jobs:
     name: Build and Publish
     uses: cmu-sei/Crucible-Github-Actions/.github/workflows/docker-build.yaml@docker-v1
     with:
-      imageName: cmusei/scenariobuilder.ui
+      imageName: cmusei/scenariobuilder-ui
       dockerfilePath: src/scenario-builder/ui/Dockerfile
       versionMode: npm
       versionFiles: src/scenario-builder/ui/package.json
