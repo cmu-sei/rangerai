@@ -517,15 +517,20 @@ public sealed class ApiKeyHandler(
 {
     public const string SchemeName = "ApiKey";
 
-    protected override Task<AuthenticateResult> HandleAuthenticateAsync()
+    protected override async Task<AuthenticateResult> HandleAuthenticateAsync()
     {
         var header = Request.Headers.Authorization.ToString();
         if (!header.StartsWith("Bearer ", StringComparison.OrdinalIgnoreCase))
-            return Task.FromResult(AuthenticateResult.NoResult());
+            return AuthenticateResult.NoResult();
         var settings = login.Value;
         var key = Match(settings.ApiKeys, header["Bearer ".Length..].Trim());
         if (key is null)
-            return Task.FromResult(AuthenticateResult.Fail("The bearer token isn't a valid token or API key."));
+        {
+            // The agent in the browser reaches the model through an OpenAI client, which always sends a key (a
+            // placeholder: the API holds the real one). The person's session still says who is asking.
+            var session = await Context.AuthenticateAsync(CookieAuthenticationDefaults.AuthenticationScheme);
+            return session.Succeeded ? session : AuthenticateResult.Fail("The bearer token isn't a valid token or API key.");
+        }
         var identity = new ClaimsIdentity(
             [
                 new Claim(settings.UserClaim, key.Name),
@@ -533,7 +538,7 @@ public sealed class ApiKeyHandler(
                 .. AppRoles.Of(key.Roles).Select(r => new Claim(Login.RoleClaim, r))
             ],
             SchemeName, settings.UserClaim, Login.RoleClaim);
-        return Task.FromResult(AuthenticateResult.Success(new AuthenticationTicket(new ClaimsPrincipal(identity), SchemeName)));
+        return AuthenticateResult.Success(new AuthenticationTicket(new ClaimsPrincipal(identity), SchemeName));
     }
 
     /// <summary>The key <paramref name="presented"/> is, comparing hashes in constant time and every key every time.</summary>

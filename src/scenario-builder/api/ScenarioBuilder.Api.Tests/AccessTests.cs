@@ -218,6 +218,24 @@ public class AccessTests
     }
 
     [Fact]
+    public async Task The_agents_placeholder_key_doesnt_stand_in_for_the_persons_session_or_hide_it()
+    {
+        using var factory = Factory();
+        var ask = new { model = "fake", messages = new[] { new { role = "user", content = "hi" } } };
+        var placeholder = new System.Net.Http.Headers.AuthenticationHeaderValue("Bearer", "unused");
+
+        // The agent's model client always sends a key; signed in, the session says who asks.
+        var lee = factory.Client("lee");
+        lee.DefaultRequestHeaders.Authorization = placeholder;
+        await Allowed(await lee.PostAsJsonAsync("/api/model/chat/completions", ask));
+
+        // With no session it is just a wrong key.
+        var nobody = factory.CreateClient();
+        nobody.DefaultRequestHeaders.Authorization = placeholder;
+        Assert.Equal(HttpStatusCode.Unauthorized, (await nobody.PostAsJsonAsync("/api/model/chat/completions", ask)).StatusCode);
+    }
+
+    [Fact]
     public async Task Members_are_managed_by_Owners_and_the_last_Owner_stays()
     {
         using var factory = Factory();
