@@ -9,7 +9,8 @@ namespace ScenarioBuilder.Api.Infrastructure;
 
 /// <summary>
 /// Where scenario types are kept. A fresh database starts with every <c>.scenario-type.json</c> file, each published at its own version
-/// by <c>system</c>; once any scenario type exists the files are ignored, so an admin's changes are never overwritten.
+/// by <c>system</c>. After that a file brings only a scenario type the database has never had, or a newer version of a
+/// default nobody has edited, published or retired, so an admin's changes are never overwritten.
 /// </summary>
 public static class ScenarioTypeStore
 {

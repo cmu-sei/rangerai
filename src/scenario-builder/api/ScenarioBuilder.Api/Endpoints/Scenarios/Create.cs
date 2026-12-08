@@ -22,6 +22,9 @@ public record ScenarioSummary(
     public int? ReleasedVersion { get; init; }
     public DateTime? Released { get; init; }
     public bool ChangedSinceRelease { get; init; }
+
+    /// <summary>The last release or publish didn't finish: nothing executes until one does.</summary>
+    public bool ReleaseIncomplete { get; init; }
     public int Executions { get; init; }
 
     /// <summary>The scenario, the caller's membership of it (Owner, Editor, Deployer or Participant), if any, and its executions' count.</summary>
@@ -32,6 +35,7 @@ public record ScenarioSummary(
             ReleasedVersion = s.ReleasedVersion,
             Released = s.Released,
             ChangedSinceRelease = s.Released is { } at && s.Updated > at,
+            ReleaseIncomplete = s.ReleasePending && s.ReleasedVersion is not null,
             Executions = executions
         };
 }

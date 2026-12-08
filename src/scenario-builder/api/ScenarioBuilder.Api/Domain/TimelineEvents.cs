@@ -152,15 +152,21 @@ public static partial class TimelineEvents
             var assigned = id;
             if (assigned is null)
             {
-                var same = before.FirstOrDefault(b => string.Equals(b.Title, e.Title, StringComparison.OrdinalIgnoreCase));
+                // Neither may be an id that comes to one already in use in the record (E1 beside a given E1-).
+                var same = before.FirstOrDefault(b => string.Equals(b.Title, e.Title, StringComparison.OrdinalIgnoreCase) && !inRecord.ContainsKey(WorldParser.SlugOf(b.Id)));
                 if (same is not null)
                 {
                     before.Remove(same);
                     assigned = same.Id;
                 }
                 else
-                    assigned = $"{prefix}{++highest}";
+                {
+                    do
+                        assigned = $"{prefix}{++highest}";
+                    while (inRecord.ContainsKey(WorldParser.SlugOf(assigned)));
+                }
                 taken.Add(assigned);
+                inRecord[WorldParser.SlugOf(assigned)] = assigned;
             }
             events.Add(e with { Id = assigned });
         }

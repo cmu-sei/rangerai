@@ -1,7 +1,5 @@
 // Copyright 2017 Carnegie Mellon University. All Rights Reserved. See LICENSE.md file for terms.
 
-using System.Collections.Concurrent;
-
 namespace ScenarioBuilder.Api.Infrastructure;
 
 /// <summary>
@@ -11,7 +9,8 @@ namespace ScenarioBuilder.Api.Infrastructure;
 /// </summary>
 public sealed class KeyedLocks
 {
-    private readonly ConcurrentDictionary<string, SemaphoreSlim> gates = new();
+    /// <summary>Each key's gate and how many requests hold or wait for it; a gate nobody wants is dropped.</summary>
+    private readonly Dictionary<string, (SemaphoreSlim Gate, int Wanted)> gates = [];
 
     public static string Scenario(int id) => $"scenario:{id}";
 
@@ -20,19 +19,47 @@ public sealed class KeyedLocks
     /// <summary>Waits for <paramref name="key"/>'s turn; dispose the result to end it.</summary>
     public async Task<IDisposable> Hold(string key, CancellationToken ct)
     {
-        var gate = gates.GetOrAdd(key, _ => new SemaphoreSlim(1, 1));
-        await gate.WaitAsync(ct);
-        return new Turn(gate);
+        SemaphoreSlim gate;
+        lock (gates)
+        {
+            var entry = gates.TryGetValue(key, out var found) ? found : (Gate: new SemaphoreSlim(1, 1), Wanted: 0);
+            gate = entry.Gate;
+            gates[key] = (gate, entry.Wanted + 1);
+        }
+        try
+        {
+            await gate.WaitAsync(ct);
+        }
+        catch
+        {
+            Leave(key);
+            throw;
+        }
+        return new Turn(this, key, gate);
     }
 
-    private sealed class Turn(SemaphoreSlim gate) : IDisposable
+    private void Leave(string key)
+    {
+        lock (gates)
+        {
+            var (gate, wanted) = gates[key];
+            if (wanted > 1)
+                gates[key] = (gate, wanted - 1);
+            else
+                gates.Remove(key);
+        }
+    }
+
+    private sealed class Turn(KeyedLocks locks, string key, SemaphoreSlim gate) : IDisposable
     {
         private int done;
 
         public void Dispose()
         {
-            if (Interlocked.Exchange(ref done, 1) == 0)
-                gate.Release();
+            if (Interlocked.Exchange(ref done, 1) != 0)
+                return;
+            gate.Release();
+            locks.Leave(key);
         }
     }
 }

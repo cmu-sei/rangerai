@@ -64,7 +64,7 @@ public class AddEventEndpoint : IEndpoint
                 var e = TimelineEvents.Read(events).Single();
                 if (body["id"] is null)
                     e = e with { Id = "" };
-                var item = await actions.AddEvent(chronicleId!, e, visibility, ExecutionEvents.ActorOf(http), ct);
+                var item = await actions.AddEvent(chronicleId!, e, visibility, ExecutionEvents.ActorOf(http), audience, ct);
                 var view = Timeline.ForExecution(new JsonObject { ["intent"] = new JsonArray(item.DeepClone()) }, audience, TimeSpan.Zero, false, DateTime.UtcNow)
                     .Phases.Single().Events.Single() with { AddedDuringExecution = true };
                 return Results.Json(view, statusCode: StatusCodes.Status201Created);

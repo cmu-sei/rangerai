@@ -37,13 +37,13 @@ public class PublishEndpoint : IEndpoint
                 if (caller.IsAgent)
                     return ErrorResults.Forbidden("AGENT_CANNOT_PUBLISH", "Only a person publishes the scenario to its Chronicle, on the Finish page.");
 
+                // The request's filters read it before its turn came: read it again, as whoever went first left it.
+                await db.Entry(state.Scenario).ReloadAsync(ct);
                 var enclave = await db.Enclaves.FirstOrDefaultAsync(e => e.ScenarioId == id, ct);
                 var doc = ScenarioDocument.Build(state.ScenarioType, state.Scenario, state.Decisions, enclave);
                 try
                 {
                     var scenario = state.Scenario;
-                    // The request's filters read it before its turn came: read it again, as whoever went first left it.
-                    await db.Entry(scenario).ReloadAsync(ct);
                     var unfinished = scenario.ReleasePending;
                     if (scenario.ReleasedVersion is not null)
                     {

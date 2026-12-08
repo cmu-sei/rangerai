@@ -55,7 +55,7 @@ public class CreateEndpoint : IEndpoint
                 var run = new Run
                 {
                     ScenarioId = id,
-                    Name = Named(given ?? $"{scenario.Name} execution {number}"),
+                    Name = given is null ? Numbered(scenario.Name, number) : Named(given),
                     ScenarioVersion = scenario.ReleasedVersion,
                     Network = network,
                     State = network ? RunState.Creating : RunState.Removed,
@@ -100,7 +100,7 @@ public class CreateEndpoint : IEndpoint
                 {
                     var recordId = $"{scenario.Slug}-x{number + attempt}";
                     // A name left out carries the record's number, so the two agree and no two executions share one.
-                    var name = Named(given ?? $"{scenario.Name} execution {number + attempt}");
+                    var name = given is null ? Numbered(scenario.Name, number + attempt) : Named(given);
                     try
                     {
                         await chronicle.CreateExecution(scenario.Slug, recordId, name, ct);
@@ -128,6 +128,13 @@ public class CreateEndpoint : IEndpoint
             .Requires(Need.DeployScenario).ChangesExecution().WithTags(tag);
 
     private static string Named(string name) => name.Length > NameLength ? name[..NameLength] : name;
+
+    /// <summary>The default name: the scenario's, cut short if need be so the number always fits.</summary>
+    private static string Numbered(string scenario, int number)
+    {
+        var suffix = $" execution {number}";
+        return (scenario.Length > NameLength - suffix.Length ? scenario[..(NameLength - suffix.Length)].TrimEnd() : scenario) + suffix;
+    }
 
     /// <summary>The connected deployment's core version and scope; with none deployed, the version it ships first (the deployed one, if marked).</summary>
     private static async Task<(string? Version, string? Scope)> Core(GraySpaceClient grayspace, CancellationToken ct)

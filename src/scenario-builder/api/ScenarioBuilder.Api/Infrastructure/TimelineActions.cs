@@ -90,13 +90,14 @@ public sealed class TimelineActions(ChronicleClient chronicle)
 
     /// <summary>
     /// Adds an event to the record's Intent: a planned event, its id <c>pe-</c> and the event's id (or its title's words),
-    /// numbered when taken. Its objectives are the record's objective ids, or the scenario's (O1), which it maps.
+    /// numbered when taken. Its objectives are the record's objective ids, or the scenario's (O1), which it maps; only
+    /// those the caller's audience sees can be named, or are named back when one isn't found.
     /// </summary>
-    public async Task<JsonObject> AddEvent(string chronicleId, TimelineEvent e, string visibility, Actor actor, CancellationToken ct)
+    public async Task<JsonObject> AddEvent(string chronicleId, TimelineEvent e, string visibility, Actor actor, int audience, CancellationToken ct)
     {
         var record = await Record(chronicleId, ct);
         var items = Items(record);
-        var objectives = items.Values.Where(i => (string?)i["kind"] == "objective").Select(i => (string)i["id"]!).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        var objectives = items.Values.Where(i => (string?)i["kind"] == "objective" && !Hidden(i, audience)).Select(i => (string)i["id"]!).ToHashSet(StringComparer.OrdinalIgnoreCase);
         string? Objective(string given) =>
             objectives.Contains(given) ? objectives.First(o => string.Equals(o, given, StringComparison.OrdinalIgnoreCase))
             : objectives.Contains($"obj-{WorldParser.SlugOf(given)}") ? $"obj-{WorldParser.SlugOf(given)}" : null;
@@ -148,11 +149,22 @@ public sealed class TimelineActions(ChronicleClient chronicle)
     /// One already in the record with this id and type (published by a move whose answer was lost, or that couldn't save
     /// the clock afterwards) publishes nothing more, so the move can be asked again instead of being refused for good.
     /// Answers when the milestone happened: the time the record already holds for it, otherwise <paramref name="at"/>.
+    /// One the clock has moved on from since (an end given up, then a pause) is revised to <paramref name="at"/>.
     /// </summary>
     public async Task<DateTime> Milestone(string chronicleId, string type, string id, string? note, DateTime at, Actor actor, CancellationToken ct)
     {
-        if (Items(await Record(chronicleId, ct)).TryGetValue(id, out var existing) && (string?)existing["kind"] == "milestone" && (string?)existing["type"] == type)
-            return DateTime.TryParse((string?)existing["at"], null, System.Globalization.DateTimeStyles.RoundtripKind, out var recorded) ? recorded.ToUniversalTime() : at;
+        var record = await Record(chronicleId, ct);
+        var items = Items(record);
+        var (op, revises) = ("add", (string?)null);
+        if (items.TryGetValue(id, out var existing) && (string?)existing["kind"] == "milestone" && (string?)existing["type"] == type)
+        {
+            // Its time stands unless the clock moved again after it (the move was given up, then others made): then it happens now.
+            var recorded = When(existing);
+            var overtaken = recorded is null || items.Values.Any(i => (string?)i["kind"] == "milestone" && When(i) > recorded);
+            if (!overtaken)
+                return recorded!.Value;
+            (op, revises) = ("revise", Latest(record).GetValueOrDefault(id));
+        }
         var milestone = new JsonObject
         {
             ["kind"] = "milestone", ["id"] = id, ["at"] = at.ToUniversalTime().ToString("O"), ["type"] = type, ["visibility"] = "participant"
@@ -160,9 +172,12 @@ public sealed class TimelineActions(ChronicleClient chronicle)
         if (!string.IsNullOrWhiteSpace(note))
             milestone["note"] = note.Trim();
         await chronicle.Append(chronicleId, ChronicleRecordBuilder.Entry(chronicleId, "asRun", milestone, at, null, actor.Author(),
-            $"The execution {(type switch { "start" => "started", "pause" => "paused", "resume" => "resumed", _ => "ended" })}."), ct);
+            $"The execution {(type switch { "start" => "started", "pause" => "paused", "resume" => "resumed", _ => "ended" })}.", op, revises), ct);
         return at;
     }
+
+    private static DateTime? When(JsonObject item) =>
+        DateTime.TryParse((string?)item["at"], null, System.Globalization.DateTimeStyles.RoundtripKind, out var at) ? at.ToUniversalTime() : null;
 
     /// <summary>Whether the item is above what the caller's audience sees.</summary>
     private static bool Hidden(JsonObject item, int audience) => Timeline.Rank((string?)item["visibility"]) > audience;

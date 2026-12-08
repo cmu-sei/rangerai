@@ -17,6 +17,8 @@ export interface ExecuteTarget {
   releasedVersion?: number;
   released?: string;
   changedSinceRelease?: boolean;
+  /** The last release didn't finish, so nothing executes until one does. */
+  releaseIncomplete?: boolean;
 }
 
 interface Check {
@@ -59,7 +61,7 @@ interface Check {
                 <div>
                   {{ check.title }}
                   @if (check.detail || check.fix) {
-                    <small>{{ check.detail ? check.detail + ' ' : '' }}@if (check.fix; as fix) { <a [routerLink]="['/scenarios', scenario().id, fix.page]" (click)="dismiss()">{{ fix.label }}</a> }</small>
+                    <small>{{ check.detail ? check.detail + ' ' : '' }}@if (!busy() && check.fix; as fix) { <a [routerLink]="['/scenarios', scenario().id, fix.page]" (click)="dismiss()">{{ fix.label }}</a> }</small>
                   }
                 </div>
               </li>
@@ -103,7 +105,9 @@ export class ExecuteDialogComponent implements OnInit {
     }
     const s = this.scenario();
     const list: Check[] = [];
-    if (s.releasedVersion) {
+    if (s.releasedVersion && s.releaseIncomplete) {
+      list.push({ tone: 'bad', title: 'The last release didn’t finish', detail: 'Its record in Chronicle may hold only part of it. Its owner releases it again first.' });
+    } else if (s.releasedVersion) {
       list.push(s.changedSinceRelease
         ? { tone: 'warn', title: `It runs version ${s.releasedVersion}`, detail: `The scenario changed after version ${s.releasedVersion} was released. Release it again to include the changes.` }
         : { tone: 'ok', title: `It runs version ${s.releasedVersion}`, detail: s.released ? `Released ${new DatePipe('en-US').transform(s.released, 'MMM d, HH:mm')}.` : undefined });

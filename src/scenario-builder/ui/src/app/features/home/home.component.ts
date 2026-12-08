@@ -1,3 +1,4 @@
+import { Subscription } from 'rxjs';
 import { ChangeDetectionStrategy, Component, DestroyRef, OnInit, computed, inject, signal } from '@angular/core';
 import { DatePipe } from '@angular/common';
 import { Router, RouterLink } from '@angular/router';
@@ -70,6 +71,7 @@ export class HomeComponent implements OnInit {
   /** Set when reading the executions again failed: what is shown is as of then. */
   protected readonly stale = signal<Date | null>(null);
   private reading = false;
+  private pending: Subscription | null = null;
   /** When the executions were last asked for, answered or not. */
   private askedAt = 0;
 
@@ -109,7 +111,11 @@ export class HomeComponent implements OnInit {
   });
 
   constructor() {
-    inject(DestroyRef).onDestroy(() => this.stopClock());
+    inject(DestroyRef).onDestroy(() => {
+      // An answer after this would start the clock again, and with it the reading.
+      this.pending?.unsubscribe();
+      this.stopClock();
+    });
   }
 
   ngOnInit(): void {
@@ -238,9 +244,11 @@ export class HomeComponent implements OnInit {
    * or ended, and the events done since, show without a reload; a refresh that fails is tried again at the next.
    */
   private loadExecutions(refresh = false): void {
+    // Only the latest request answers: one asked before a pause or resume would bring back the state from before it.
+    this.pending?.unsubscribe();
     this.reading = true;
     this.askedAt = Date.now();
-    this.api.getAllExecutions().subscribe({
+    this.pending = this.api.getAllExecutions().subscribe({
       next: executions => {
         this.reading = false;
         this.stale.set(null);
@@ -276,10 +284,10 @@ export class HomeComponent implements OnInit {
   }
 }
 
-/** Released: ready to execute. */
 /** How often the executions are read again while one is under way. */
 const REFRESH_MS = 15_000;
 
+/** Released: ready to execute. */
 function ready(s: ScenarioSummary): boolean {
   return s.status === 'ready' || !!s.releasedVersion;
 }
