@@ -22,6 +22,7 @@ on:
       - '.github/workflows/chronicle-ui.yml'
   release:
     types: ["published"]
+  workflow_dispatch:
 
 permissions:
   contents: read

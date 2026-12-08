@@ -26,6 +26,7 @@ on:
       - '.github/workflows/scenariobuilder-api.yml'
   release:
     types: ["published"]
+  workflow_dispatch:
 
 permissions:
   contents: read
