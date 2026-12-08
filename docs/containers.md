@@ -1,14 +1,14 @@
 # Container Images
 
-Chronicle and Mission Control each ship as two images: an API and a UI. Mission Control’s images keep the name `scenario-builder`. GitHub Actions builds them and publishes
+Chronicle and Mission Control each ship as two images: an API and a UI. Mission Control’s images keep the name `scenariobuilder`. GitHub Actions builds them and publishes
 them to Docker Hub.
 
 | Image | What it is | Port | Health check |
 |---|---|---|---|
-| `dustinupdyke/chronicle-api` | Chronicle's API | 8080 | `/health` |
-| `dustinupdyke/chronicle-ui` | Chronicle's web pages | 8080 | `/` |
-| `dustinupdyke/scenario-builder-api` | Mission Control's API | 8080 | `/api/version` |
-| `dustinupdyke/scenario-builder-ui` | Mission Control's web pages, with its agent | 8080 | `/` |
+| `cmusei/chronicle.api` | Chronicle's API | 8080 | `/health` |
+| `cmusei/chronicle.ui` | Chronicle's web pages | 8080 | `/` |
+| `cmusei/scenariobuilder.api` | Mission Control's API | 8080 | `/api/version` |
+| `cmusei/scenariobuilder.ui` | Mission Control's web pages, with its agent | 8080 | `/` |
 
 ## Which tag do I pull?
 
@@ -25,24 +25,22 @@ pulls it.
 
 ## How the builds run
 
-The workflows are `.github/workflows/chronicle.yml` and `.github/workflows/scenario-builder.yml`. Both use Crucible's
+The workflow is `.github/workflows/main.yml`. It uses Crucible's
 shared [docker-build workflow](https://github.com/cmu-sei/Crucible-Github-Actions), like the other Crucible apps.
 
 | Event | What happens |
 |---|---|
-| A pull request that changes the app | The images are built and started once to check that they come up. Nothing is published. |
-| A push to `master` that changes the app | The same check, then the images are published as `master`. |
+| A pull request to `master` | The images are built and started once to check that they come up. Nothing is published. |
+| A push to `master` | The same check, then the images are published as `master`. |
 | A published release | The images are built with the release's version and published as `1.2.3`, `1.2` and `1`. |
 
-Mission Control's images are rebuilt when Chronicle's shared libraries change, because Mission Control includes
-them.
+Every run builds all four images, whichever app the change is in.
 
 **What the repository needs.**
 
-- Two Actions secrets, `DOCKERHUB_USERNAME` and `DOCKERHUB_TOKEN`: a Docker Hub account, and an access token for it
-  with read and write rights. Without them, pull requests still build, but publishing fails.
-- The images go to that account's namespace, `dustinupdyke` by default. To publish somewhere else, set the repository
-  variable `DOCKERHUB_NAMESPACE`, for example to `cmusei`.
+- Two Actions secrets, `DOCKERHUB_USERNAME` and `DOCKERHUB_PASSWORD`: a Docker Hub account that can push to the
+  `cmusei` namespace, and its password or an access token with read and write rights. Without them, pull requests
+  still build, but publishing fails.
 
 ## Running them
 

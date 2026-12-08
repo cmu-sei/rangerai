@@ -1,0 +1,69 @@
+# The Mission Control (Scenario Builder) and Chronicle container images, an API and a UI for each, built with
+# Crucible's shared docker-build workflow (amd64 and arm64, a startup test) and published to Docker Hub as
+# cmusei/scenariobuilder.api, cmusei/scenariobuilder.ui, cmusei/chronicle.api and cmusei/chronicle.ui: the
+# branch name on pushes to master, the version on releases. Pull requests build and test the images without
+# publishing them.
+name: Build and Publish Images
+
+on:
+  pull_request:
+    branches:
+      - master
+  push:
+    branches:
+      - master
+  release:
+    types: ["published"]
+
+jobs:
+  scenariobuilder-api:
+    name: Build and Publish Scenario Builder API
+    uses: cmu-sei/Crucible-Github-Actions/.github/workflows/docker-build.yaml@docker-v1
+    with:
+      imageName: cmusei/scenariobuilder.api
+      dockerfilePath: src/scenario-builder/api/ScenarioBuilder.Api/Dockerfile
+      versionMode: csproj
+      versionFiles: src/scenario-builder/api/ScenarioBuilder.Api/ScenarioBuilder.Api.csproj
+      startupTestPath: /api/version
+    secrets:
+      DOCKERHUB_USERNAME: ${{ secrets.DOCKERHUB_USERNAME }}
+      DOCKERHUB_PASSWORD: ${{ secrets.DOCKERHUB_PASSWORD }}
+
+  scenariobuilder-ui:
+    name: Build and Publish Scenario Builder UI
+    uses: cmu-sei/Crucible-Github-Actions/.github/workflows/docker-build.yaml@docker-v1
+    with:
+      imageName: cmusei/scenariobuilder.ui
+      dockerfilePath: src/scenario-builder/ui/Dockerfile
+      versionMode: npm
+      versionFiles: src/scenario-builder/ui/package.json
+      startupTestPath: /
+    secrets:
+      DOCKERHUB_USERNAME: ${{ secrets.DOCKERHUB_USERNAME }}
+      DOCKERHUB_PASSWORD: ${{ secrets.DOCKERHUB_PASSWORD }}
+
+  chronicle-api:
+    name: Build and Publish Chronicle API
+    uses: cmu-sei/Crucible-Github-Actions/.github/workflows/docker-build.yaml@docker-v1
+    with:
+      imageName: cmusei/chronicle.api
+      dockerfilePath: src/chronicle/Chronicle.Api/Dockerfile
+      versionMode: csproj
+      versionFiles: src/chronicle/Chronicle.Api/Chronicle.Api.csproj
+      startupTestPath: /health
+    secrets:
+      DOCKERHUB_USERNAME: ${{ secrets.DOCKERHUB_USERNAME }}
+      DOCKERHUB_PASSWORD: ${{ secrets.DOCKERHUB_PASSWORD }}
+
+  chronicle-ui:
+    name: Build and Publish Chronicle UI
+    uses: cmu-sei/Crucible-Github-Actions/.github/workflows/docker-build.yaml@docker-v1
+    with:
+      imageName: cmusei/chronicle.ui
+      dockerfilePath: src/chronicle/ui/Dockerfile
+      versionMode: npm
+      versionFiles: src/chronicle/ui/package.json
+      startupTestPath: /
+    secrets:
+      DOCKERHUB_USERNAME: ${{ secrets.DOCKERHUB_USERNAME }}
+      DOCKERHUB_PASSWORD: ${{ secrets.DOCKERHUB_PASSWORD }}
