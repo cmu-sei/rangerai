@@ -3,9 +3,10 @@ import { Router } from '@angular/router';
 import { apiUrl } from '../core/address';
 import { MeService } from '../core/me.service';
 import { ThemeService } from '../core/theme.service';
+import { HelpService } from './help/help.service';
 
 /**
- * The person's pill at the end of the top bar: an initial and their name, opening on click to their roles, light or dark
+ * The person's pill at the end of the top bar: an initial and their name, opening on click to their roles, the Guide, light or dark
  * mode, Change password (Local mode) and Sign out (Local and Keycloak). In None mode it says sign-in is off. Arrow keys move through the menu; Escape, a click outside or the focus leaving
  * closes it.
  */
@@ -35,6 +36,10 @@ import { ThemeService } from '../core/theme.service';
         } @else if (off()) {
           <div class="off" role="presentation">Sign-in is off</div>
         }
+        <button type="button" class="item guide" role="menuitem" (click)="guide()">
+          <svg viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="6.2" /><path d="M6.2 6.3a1.9 1.9 0 1 1 2.6 1.8c-.5.2-.8.6-.8 1.1v.3M8 11.6v.1" /></svg>
+          Guide
+        </button>
         <button type="button" class="item theme" role="menuitem" (click)="theme.toggle()">
           @if (theme.theme() === 'dark') {
             <svg viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="3" /><path d="M8 1.5v1.6M8 12.9v1.6M1.5 8h1.6M12.9 8h1.6M3.4 3.4l1.1 1.1M11.5 11.5l1.1 1.1M3.4 12.6l1.1-1.1M11.5 4.5l1.1-1.1" /></svg>
@@ -110,6 +115,7 @@ export class ProfileMenuComponent {
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
   private readonly injector = inject(Injector);
   protected readonly theme = inject(ThemeService);
+  private readonly help = inject(HelpService);
 
   protected readonly logoutUrl = apiUrl('auth/logout');
   protected readonly open = signal(false);
@@ -126,6 +132,13 @@ export class ProfileMenuComponent {
   protected readonly label = computed(() => (this.user() ? `Account: ${this.user()}` : 'Account'));
 
   protected readonly manageUsers = computed(() => (this.me()?.permissions ?? []).includes('ManageUsers'));
+
+  /** Opens the Guide from the pill, so closing the Guide gives the focus back to it. */
+  protected guide(): void {
+    this.open.set(false);
+    this.host.nativeElement.querySelector<HTMLButtonElement>('button.pill')?.focus();
+    this.help.show();
+  }
 
   protected go(url: string): void {
     this.open.set(false);

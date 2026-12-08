@@ -2,13 +2,12 @@ import { ChangeDetectionStrategy, Component, computed, inject, input } from '@an
 import { can } from '../../../core/services/access';
 import { RouterLink, RouterLinkActive } from '@angular/router';
 import { MeService } from '../../../core/services/me.service';
-import { HelpService } from '../../help/help.service';
 import { AppSwitcherComponent } from '../app-switcher/app-switcher.component';
 import { ProfileMenuComponent } from '../profile-menu/profile-menu.component';
 
 /**
  * The thin bar across the top: the other Ranger apps, the product, where you are and the page's own navigation on the left;
- * Admin (for admins), the Guide and the person's menu on the right.
+ * Admin (for admins) and the person's menu on the right; the Guide is the menu's first item.
  */
 @Component({
   selector: 'app-top-bar',
@@ -31,9 +30,6 @@ import { ProfileMenuComponent } from '../profile-menu/profile-menu.component';
         @if (administer()) {
           <a class="admin" routerLink="/admin" routerLinkActive="active">Admin</a>
         }
-        <button type="button" class="guide" data-tour="guide" title="Guide (?)" [attr.aria-expanded]="help.open()" (click)="help.toggle()">
-          <span class="glyph" aria-hidden="true">?</span>Guide
-        </button>
         <app-profile-menu />
       </div>
     </header>`,
@@ -61,19 +57,6 @@ import { ProfileMenuComponent } from '../profile-menu/profile-menu.component';
     /* No margin after it: the first link's own padding is the gap. */
     .page::before { content: '/' / ''; color: var(--sb-faint); }
     .tools { flex: none; display: flex; align-items: center; gap: 10px; margin-left: auto; }
-    .guide {
-      display: flex; align-items: center; gap: 6px; height: 28px; padding: 0 10px 0 5px;
-      border: 1px solid var(--sb-line); border-radius: 999px; background: var(--sb-surface);
-      font: 500 var(--sb-small) var(--sb-font); color: var(--sb-muted); cursor: pointer;
-      transition: border-color 120ms, color 120ms, background 120ms;
-      &:hover, &[aria-expanded='true'] { border-color: var(--sb-person); color: var(--sb-person); background: var(--sb-person-soft); }
-      &:hover .glyph, &[aria-expanded='true'] .glyph { background: var(--sb-person); color: var(--sb-on-accent); }
-    }
-    .glyph {
-      display: grid; place-items: center; width: 18px; height: 18px; border-radius: 50%;
-      background: var(--sb-canvas); font: 600 11px/1 var(--sb-serif); color: var(--sb-ink);
-      transition: background 120ms, color 120ms;
-    }
     .admin {
       padding: 4px 8px; border-radius: var(--sb-pill); font: 500 var(--sb-small) var(--sb-font);
       color: var(--sb-muted); text-decoration: none;
@@ -85,5 +68,4 @@ export class TopBarComponent {
   readonly crumb = input<string | null>(null);
   protected readonly me = inject(MeService).me;
   protected readonly administer = computed(() => can(this.me(), 'Administer'));
-  protected readonly help = inject(HelpService);
 }
