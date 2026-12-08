@@ -10,7 +10,7 @@ on:
     branches:
       - master
     paths:
-      - 'src/scenario-builder/api/**'
+      - 'src/scenario-builder/**'
       - 'src/chronicle/Chronicle/**'
       - 'src/chronicle/Chronicle.Client/**'
       - '.dockerignore'
@@ -19,7 +19,7 @@ on:
     branches:
       - master
     paths:
-      - 'src/scenario-builder/api/**'
+      - 'src/scenario-builder/**'
       - 'src/chronicle/Chronicle/**'
       - 'src/chronicle/Chronicle.Client/**'
       - '.dockerignore'

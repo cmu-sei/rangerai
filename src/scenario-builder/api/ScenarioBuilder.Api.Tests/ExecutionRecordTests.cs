@@ -566,6 +566,16 @@ public partial class ExecutionTests
         Assert.Single(chronicle.Entries("harbor-blackout-x1"), e => (string)e["itemId"]! == "ms-start");
         (await Clock(client, id, execution, "pause")).EnsureSuccessStatusCode();
         Assert.Single(chronicle.Entries("harbor-blackout-x1"), e => (string)e["itemId"]! == "ms-pause-1");
+
+        // An end the record holds from before that pause was given up: ending now revises it to now, not back to then.
+        chronicle.Publish("harbor-blackout-x1", "asRun", JsonNode.Parse("""
+            {"kind":"milestone","id":"ms-end","at":"2026-12-07T10:30:00Z","type":"end","visibility":"participant"}
+            """)!.AsObject(), "scenario-builder");
+        var ended = await Body(await Clock(client, id, execution, "end"));
+        Assert.Equal("ended", (string)ended["clock"]!["state"]!);
+        var end = DateTime.Parse((string)chronicle.Item("harbor-blackout-x1", "ms-end")["at"]!).ToUniversalTime();
+        Assert.True(end > DateTime.Parse((string)chronicle.Item("harbor-blackout-x1", "ms-pause-1")["at"]!).ToUniversalTime());
+        Assert.Equal(2, chronicle.Entries("harbor-blackout-x1").Count(e => (string)e["itemId"]! == "ms-end"));
     }
     [Fact]
     public async Task An_event_taken_off_the_timeline_leaves_the_record_with_its_assignments_at_the_next_release()

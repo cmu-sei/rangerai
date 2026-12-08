@@ -10,16 +10,14 @@ on:
     branches:
       - master
     paths:
-      - 'src/chronicle/Chronicle/**'
-      - 'src/chronicle/Chronicle.Api/**'
+      - 'src/chronicle/**'
       - '.dockerignore'
       - '.github/workflows/chronicle-api.yml'
   push:
     branches:
       - master
     paths:
-      - 'src/chronicle/Chronicle/**'
-      - 'src/chronicle/Chronicle.Api/**'
+      - 'src/chronicle/**'
       - '.dockerignore'
       - '.github/workflows/chronicle-api.yml'
   release:

@@ -76,15 +76,15 @@ public static partial class TimelineEvents
         return events;
     }
 
+    /// <summary>How many numbers are tried for an event's id before giving up.</summary>
+    private const int IdAttempts = 1000;
+
     /// <summary>
     /// Null when <paramref name="value"/> is a list of events; otherwise what it takes, worded for the agent. Each event is a
     /// string (its title) or an object with a title and any of the other <see cref="Fields"/>. An event without an id keeps
     /// the id of the event with the same title in <paramref name="previous"/>, or is given the next unused one, so
     /// reordering, adding and removing events never changes another event's id.
     /// </summary>
-    /// <summary>How many numbers are tried for an event's id before giving up.</summary>
-    private const int IdAttempts = 1000;
-
     public static string? Validate(string questionId, JsonNode? value, JsonNode? previous, string? prefix, out JsonArray? canonical)
     {
         canonical = null;

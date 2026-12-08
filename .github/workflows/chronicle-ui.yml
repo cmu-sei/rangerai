@@ -10,14 +10,14 @@ on:
     branches:
       - master
     paths:
-      - 'src/chronicle/ui/**'
+      - 'src/chronicle/**'
       - '.dockerignore'
       - '.github/workflows/chronicle-ui.yml'
   push:
     branches:
       - master
     paths:
-      - 'src/chronicle/ui/**'
+      - 'src/chronicle/**'
       - '.dockerignore'
       - '.github/workflows/chronicle-ui.yml'
   release:

@@ -43,7 +43,7 @@ async function render(documents: DocumentView[] = [readIn], me: Me | null = { us
       provideRouter([]),
       { provide: BuilderApiService, useValue: api },
       { provide: MeService, useValue: { me: signal(me) } },
-      { provide: WorkspaceStore, useValue: { scenarioId: () => 7, progress: signal(null), yourRole: signal(role), canEdit: signal(role === 'Owner' || role === 'Editor' || !!me?.roles?.includes('Administrator') || (!me?.roles && !!me?.admin)), canOwn: signal(role === 'Owner' || !!me?.roles?.includes('Administrator') || (!me?.roles && !!me?.admin)), name: signal('Harbor Blackout'), schemaVersion: signal('0.1.0') } }
+      { provide: WorkspaceStore, useValue: { scenarioId: () => 7, progress: signal(null), yourRole: signal(role), canEdit: signal(role === 'Owner' || role === 'Editor' || !!me?.roles?.includes('Administrator') || (!me?.roles && !!me?.admin)), canOwn: signal(role === 'Owner' || !!me?.roles?.includes('Administrator') || (!me?.roles && !!me?.admin)), name: signal('Harbor Blackout'), schemaVersion: signal('0.1.0'), reloadDocument: vi.fn() } }
     ]
   });
   const fixture = TestBed.createComponent(FinishPageComponent);
@@ -171,6 +171,8 @@ describe('FinishPageComponent', () => {
     await fixture.whenStable();
 
     expect(root.querySelector('[data-testid="chronicle-version"]')!.textContent).toContain('version 3');
+    // The scenario's head reads the document again: the publish may have finished an unfinished release.
+    expect(TestBed.inject(WorkspaceStore).reloadDocument).toHaveBeenCalledTimes(1);
   });
 
   it('offers + only to admins', async () => {
