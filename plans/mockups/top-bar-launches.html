@@ -1,0 +1,217 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Top bar launches: Mission Control, GHOSTS, Chronicle</title>
+<style>
+@font-face { font-family: 'IBM Plex Sans'; font-weight: 400; src: url(fonts/ibm-plex-sans-latin-400-normal.woff2) format('woff2'); }
+@font-face { font-family: 'IBM Plex Sans'; font-weight: 600; src: url(fonts/ibm-plex-sans-latin-600-normal.woff2) format('woff2'); }
+@font-face { font-family: 'Inter'; font-weight: 600; src: url(fonts/inter-latin-600-normal.woff2) format('woff2'); }
+
+/* Each bar carries its own app's real tokens, light and dark. Only the few the bar and its figure use. */
+.light .mc { --surface:#ffffff; --canvas:#f6f7f9; --ink:#1c2230; --muted:#6b7385; --faint:#9aa1b0; --line:#e3e6eb;
+  --person:#2f5bea; --agent:#7a4fd6; --attention:#a3600a; --font:'IBM Plex Sans', sans-serif; }
+.dark .mc { --surface:#151b22; --canvas:#0f1318; --ink:#d8dee6; --muted:#8a96a6; --faint:#5f6b7a; --line:#2a333f;
+  --person:#4ea1ff; --agent:#a371f7; --attention:#d29922; --font:'IBM Plex Sans', sans-serif; }
+
+/* GHOSTS is green. Light: a pale mint sheet with a green edge. Dark: a paler sheet that glows, as its brand mark does. */
+.light .gh { --surface:#ffffff; --canvas:#f6f7f9; --ink:#1c2230; --muted:#6b7385; --faint:#9aa1b0; --line:#e3e6eb;
+  --brand-light:#3ccf7f; --brand-dark:#137a40; --font:'IBM Plex Sans', sans-serif;
+  --ghost-fill:#e3f7ec; --ghost-edge:#1f9d55; --ghost-eye:#1c2230; --ghost-glow:transparent; --wisp:#9fdcbb; }
+.dark .gh { --surface:#151b22; --canvas:#0f1318; --ink:#d8dee6; --muted:#8a96a6; --faint:#5f6b7a; --line:#2a333f;
+  --brand-light:#5fe39a; --brand-dark:#178a4a; --font:'IBM Plex Sans', sans-serif;
+  --ghost-fill:#d4f5e2; --ghost-edge:#5fe39a; --ghost-eye:#0f1318; --ghost-glow:rgb(63 220 130 / 0.45); --wisp:#2f7d52; }
+
+/* Chronicle is coral. The quill is coral; the line it writes is coral ink. */
+.light .ch { --surface:#ffffff; --canvas:#f8fafc; --ink:#0f172a; --muted:#64748b; --faint:#94a3b8; --line:#e2e8f0;
+  --coral:#f0524d; --font:'Inter', sans-serif;
+  --vane:#fef0ef; --vane-edge:#f0524d; --shaft:#b42a26; --nib:#334155; --inkline:#f0524d; }
+.dark .ch { --surface:#151b22; --canvas:#0f1318; --ink:#f0f3f6; --muted:#8a96a6; --faint:#5f6b7a; --line:#2a333f;
+  --coral:#f26b66; --font:'Inter', sans-serif;
+  --vane:#4a201f; --vane-edge:#f26b66; --shaft:#ff9a95; --nib:#d8dee6; --inkline:#f26b66; }
+
+/* ---- Page ---- */
+* { box-sizing: border-box; }
+body { margin: 0; font: 13px 'IBM Plex Sans', sans-serif; color: #1c2230; background: #e9ecf0; --slow: 1; }
+body.slow { --slow: 3; }
+.controls { display: flex; gap: 10px; align-items: center; padding: 14px 20px; }
+.controls h1 { font-size: 15px; margin: 0 12px 0 0; }
+.controls button, .controls label { font: inherit; padding: 5px 10px; border: 1px solid #cfd4dc; border-radius: 4px; background: #fff; cursor: pointer; }
+.cols { display: grid; grid-template-columns: 1fr 1fr; }
+.col { padding: 18px 20px 26px; }
+.col.light { background: #f6f7f9; }
+.col.dark { background: #0f1318; }
+.col h2 { margin: 0 0 10px; font-size: 12px; font-weight: 600; letter-spacing: .04em; text-transform: uppercase; }
+.light h2 { color: #6b7385; } .dark h2 { color: #8a96a6; }
+.frame { margin-bottom: 14px; border: 1px solid var(--line); border-radius: 8px; overflow: hidden; background: var(--canvas); }
+.frame .under { height: 30px; }
+
+/* ---- The bar, as Mission Control's ---- */
+.bar { display: flex; align-items: center; gap: 10px; height: 48px; padding: 0 16px; background: var(--surface);
+  border-bottom: 1px solid var(--line); font-family: var(--font); }
+.switch { width: 18px; height: 18px; display: grid; grid-template-columns: repeat(3, 4px); gap: 2px; place-content: center; }
+.switch i { width: 4px; height: 4px; border-radius: 1px; background: var(--muted); }
+.brand { display: flex; align-items: center; gap: 8px; font-weight: 600; color: var(--ink); }
+.mark { width: 14px; height: 14px; border-radius: 4px; flex: none; }
+.mc .mark { background: linear-gradient(135deg, var(--person) 0 50%, var(--agent) 50% 100%); }
+.gh .mark { background: linear-gradient(135deg, var(--brand-light) 0 50%, var(--brand-dark) 50% 100%); }
+.ch .mark { background: var(--coral); }
+.crumb { color: var(--muted); } .sep { color: var(--faint); }
+.avatar { margin-left: auto; width: 24px; height: 24px; border-radius: 50%; background: var(--line); }
+
+/* ---- Mission Control: the rocket, copied from top-bar.component.ts ---- */
+.launch { position: relative; flex: none; width: 8px; height: 14px; margin-left: -2px; pointer-events: none;
+  animation: stow calc(.3s * var(--slow)) calc(1.9s * var(--slow)) ease-in-out forwards; }
+.rocket { position: absolute; inset: 0; width: 8px; height: 14px; overflow: visible;
+  animation: lift calc(1.5s * var(--slow)) calc(.4s * var(--slow)) cubic-bezier(0.55, 0, 0.9, 0.4) both; }
+.rocket .body { fill: var(--person); } .rocket .fin { fill: var(--agent); } .rocket .window { fill: var(--surface); }
+.rocket .flame { fill: var(--attention); transform-origin: 4px 10.5px;
+  animation: flicker calc(.12s * var(--slow)) calc(.4s * var(--slow)) linear 12 alternate both; }
+.puff { position: absolute; bottom: -1px; width: 5px; height: 5px; border-radius: 50%; background: var(--faint); opacity: 0;
+  animation: puff calc(1s * var(--slow)) calc(.5s * var(--slow)) ease-out both; }
+.p1 { left: -3px; --dx: -4px; } .p2 { left: 1.5px; --dx: 0px; animation-delay: calc(.55s * var(--slow)); }
+.p3 { left: 6px; --dx: 4px; animation-delay: calc(.6s * var(--slow)); }
+@keyframes lift { 0% { transform: translate(0,0); opacity: 1; } 8% { transform: translate(-.4px,0); } 14% { transform: translate(.4px,0); }
+  20% { transform: translate(0,0); } 65% { opacity: 1; } 100% { transform: translate(0,-34px); opacity: 0; } }
+@keyframes stow { to { width: 0; margin-left: -8px; } }
+@keyframes flicker { from { transform: scaleY(.6); } to { transform: scaleY(1.15); } }
+@keyframes puff { 0% { opacity: 0; transform: translate(0,0) scale(.3); } 20% { opacity: .55; }
+  100% { opacity: 0; transform: translate(var(--dx), -3px) scale(1.6); } }
+
+/* ---- GHOSTS: a small ghost after the name blinks, bobs, then drifts up and away, fading as it goes ---- */
+.haunt { position: relative; flex: none; width: 10px; height: 12px; margin-left: -2px; pointer-events: none;
+  animation: stow-ghost calc(.3s * var(--slow)) calc(2.1s * var(--slow)) ease-in-out forwards; }
+.ghost { position: absolute; inset: 0; width: 10px; height: 12px; overflow: visible;
+  filter: drop-shadow(0 0 2.5px var(--ghost-glow));
+  animation: drift calc(1.7s * var(--slow)) calc(.4s * var(--slow)) cubic-bezier(.45, 0, .7, .6) both; }
+.ghost .sheet { fill: var(--ghost-fill); stroke: var(--ghost-edge); stroke-width: 1; stroke-linejoin: round;
+  transform-box: fill-box; transform-origin: 50% 0;
+  animation: sway calc(.28s * var(--slow)) calc(.7s * var(--slow)) ease-in-out 5 alternate both; }
+.ghost .eyes { fill: var(--ghost-eye); transform-box: fill-box; transform-origin: 50% 50%;
+  animation: blink calc(.22s * var(--slow)) calc(.45s * var(--slow)) ease-in-out both; }
+.wisp { position: absolute; bottom: 0; width: 3px; height: 3px; border-radius: 50%; background: var(--wisp); opacity: 0;
+  animation: wisp calc(.9s * var(--slow)) calc(.9s * var(--slow)) ease-out both; }
+.w1 { left: 1px; --dx: -3px; } .w2 { left: 5px; --dx: 1px; animation-delay: calc(1.05s * var(--slow)); }
+@keyframes drift {
+  0% { transform: translate(0,0); opacity: 1; }
+  12% { transform: translate(0,-1.5px); }
+  24% { transform: translate(0,0); }
+  55% { opacity: .9; }
+  100% { transform: translate(8px,-18px) scale(.85); opacity: 0; }
+}
+@keyframes sway { from { transform: skewX(-7deg); } to { transform: skewX(7deg); } }
+@keyframes blink { 0%, 100% { transform: scaleY(1); } 50% { transform: scaleY(.1); } }
+@keyframes wisp { 0% { opacity: 0; transform: translate(0,0) scale(.4); } 25% { opacity: .8; }
+  100% { opacity: 0; transform: translate(var(--dx), 2px) scale(1.3); } }
+@keyframes stow-ghost { to { width: 0; margin-left: -8px; } }
+
+/* ---- Chronicle: a quill writes a line under the name, lifts away, and the ink fades. Drawn over the bar, so
+   nothing in the bar moves and there is no slot to close. ---- */
+.name { position: relative; display: inline-block; }
+.inkline { position: absolute; left: 0; right: 0; bottom: -5px; width: 100%; height: 3px; overflow: visible; pointer-events: none; }
+.inkline path { fill: none; stroke: var(--inkline); stroke-width: 1.5; stroke-linecap: round; vector-effect: non-scaling-stroke;
+  stroke-dasharray: 100; stroke-dashoffset: 100;
+  animation: draw calc(.95s * var(--slow)) calc(.55s * var(--slow)) cubic-bezier(.45,.05,.55,.95) both,
+             inkfade calc(.6s * var(--slow)) calc(2.1s * var(--slow)) ease forwards; }
+.pen { position: absolute; left: 0; bottom: -4px; width: 0; height: 0; pointer-events: none;
+  animation: write calc(.95s * var(--slow)) calc(.55s * var(--slow)) cubic-bezier(.45,.05,.55,.95) both; }
+.quill { position: absolute; left: -1px; top: -13px; width: 12px; height: 14px; overflow: visible;
+  transform-origin: 1px 13px;
+  animation: quill calc(1.75s * var(--slow)) calc(.3s * var(--slow)) ease-in-out both; }
+.quill .scrawl { animation: scrawl calc(.08s * var(--slow)) calc(.55s * var(--slow)) ease-in-out 12 alternate both; }
+.quill .vane { fill: var(--vane); stroke: var(--vane-edge); stroke-width: .9; stroke-linejoin: round; }
+.quill .shaft { fill: none; stroke: var(--shaft); stroke-width: .8; stroke-linecap: round; }
+.quill .notch { fill: none; stroke: var(--surface); stroke-width: .8; stroke-linecap: round; }
+.quill .nib { fill: none; stroke: var(--nib); stroke-width: 1.3; stroke-linecap: round; }
+@keyframes draw { to { stroke-dashoffset: 0; } }
+@keyframes inkfade { to { opacity: 0; } }
+@keyframes write { from { left: 0; } to { left: 100%; } }
+@keyframes quill {
+  0% { opacity: 0; transform: translate(-2px,-5px) rotate(-8deg); }
+  14% { opacity: 1; transform: translate(0,0) rotate(0); }
+  68% { opacity: 1; transform: translate(0,0) rotate(0); }
+  100% { opacity: 0; transform: translate(5px,-12px) rotate(22deg); }
+}
+@keyframes scrawl { from { transform: translate(0,.6px); } to { transform: translate(0,-.6px); } }
+
+@media (prefers-reduced-motion: reduce) { .launch, .haunt, .pen, .inkline { display: none; } }
+
+/* ---- Close-ups: each figure, still, at 8x ---- */
+.close { display: flex; gap: 14px; margin-top: 4px; }
+.tile { flex: 1; border: 1px solid var(--line); border-radius: 8px; background: var(--surface); padding: 12px;
+  display: flex; flex-direction: column; align-items: center; gap: 8px; color: var(--muted); font-size: 12px; }
+.tile svg { width: 96px; height: 112px; overflow: visible; }
+.tile svg, .tile svg * { animation: none !important; }
+.tile svg { position: static; inset: auto; }
+.tile .ghost { filter: drop-shadow(0 0 20px var(--ghost-glow)); }
+</style>
+</head>
+<body>
+<div class="controls">
+  <h1>Top bar launches</h1>
+  <button id="replay">Replay</button>
+  <label><input type="checkbox" id="slow"> Slow motion (3x)</label>
+  <label><input type="checkbox" id="loop"> Loop every 4 s</label>
+</div>
+<div class="cols">
+  <section class="col light"><h2>Light</h2><div class="bars"></div><div class="close"></div></section>
+  <section class="col dark"><h2>Dark</h2><div class="bars"></div><div class="close"></div></section>
+</div>
+
+<template id="rocket">
+  <svg class="rocket" viewBox="0 0 8 14">
+    <path class="flame" d="M3 10.5 4 14 5 10.5Z" />
+    <path class="fin" d="M2.2 6.5 0 11 2.2 10ZM5.8 6.5 8 11 5.8 10Z" />
+    <path class="body" d="M4 0C5.9 1.8 5.9 5 5.8 10.5H2.2C2.1 5 2.1 1.8 4 0Z" />
+    <circle class="window" cx="4" cy="5" r="1" />
+  </svg>
+</template>
+<template id="ghost">
+  <svg class="ghost" viewBox="0 0 10 12">
+    <path class="sheet" d="M1 11V5A4 4 0 0 1 9 5V11Q8 9.6 7 11Q6 9.6 5 11Q4 9.6 3 11Q2 9.6 1 11Z" />
+    <g class="eyes"><ellipse cx="3.7" cy="5.4" rx=".75" ry=".95" /><ellipse cx="6.3" cy="5.4" rx=".75" ry=".95" /></g>
+  </svg>
+</template>
+<template id="quill">
+  <svg class="quill" viewBox="0 0 12 14">
+    <g class="scrawl">
+      <path class="vane" d="M2.2 11.4C3 7.6 5.8 3 11.3.7 11.2 4.6 8.6 8.6 3.4 11.6Z" />
+      <path class="notch" d="M8.9 5.9 10.3 5.6M5.2 6.4 4.6 7.6" />
+      <path class="shaft" d="M1.9 12.1 9.6 3.1" />
+      <path class="nib" d="M1 13 2 11.9" />
+    </g>
+  </svg>
+</template>
+
+<script>
+const tpl = id => document.getElementById(id).innerHTML;
+const bars = () => `
+  <div class="frame mc"><div class="bar"><span class="switch">${'<i></i>'.repeat(9)}</span>
+    <span class="brand"><span class="mark"></span>Mission Control
+      <span class="launch"><span class="puff p1"></span><span class="puff p2"></span><span class="puff p3"></span>${tpl('rocket')}</span>
+    </span><span class="sep">/</span><span class="crumb">Harbour outage tabletop</span><span class="avatar"></span></div><div class="under"></div></div>
+  <div class="frame gh"><div class="bar"><span class="switch">${'<i></i>'.repeat(9)}</span>
+    <span class="brand"><span class="mark"></span>GHOSTS
+      <span class="haunt"><span class="wisp w1"></span><span class="wisp w2"></span>${tpl('ghost')}</span>
+    </span><span class="sep">/</span><span class="crumb">NPCs</span><span class="avatar"></span></div><div class="under"></div></div>
+  <div class="frame ch"><div class="bar"><span class="switch">${'<i></i>'.repeat(9)}</span>
+    <span class="brand"><span class="mark"></span><span class="name">Chronicle
+      <svg class="inkline" viewBox="0 0 100 3" preserveAspectRatio="none"><path pathLength="100" d="M1 2C20 .8 35 2.8 52 1.6S82 .9 99 1.9" /></svg>
+      <span class="pen">${tpl('quill')}</span></span>
+    </span><span class="sep">/</span><span class="crumb">Records</span><span class="avatar"></span></div><div class="under"></div></div>`;
+const close = () => `
+  <div class="tile mc">${tpl('rocket')}Rocket</div>
+  <div class="tile gh">${tpl('ghost')}Ghost</div>
+  <div class="tile ch">${tpl('quill')}Quill</div>`;
+function render() {
+  document.querySelectorAll('.bars').forEach(el => el.innerHTML = bars());
+  document.querySelectorAll('.close').forEach(el => el.innerHTML = close());
+}
+render();
+document.getElementById('replay').onclick = render;
+document.getElementById('slow').onchange = e => { document.body.classList.toggle('slow', e.target.checked); render(); };
+let timer;
+document.getElementById('loop').onchange = e => { clearInterval(timer); if (e.target.checked) timer = setInterval(render, 4000 * (document.body.classList.contains('slow') ? 3 : 1)); };
+</script>
+</body>
+</html>
