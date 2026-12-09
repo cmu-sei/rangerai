@@ -1,20 +1,22 @@
 # Container Images
 
-Chronicle and Mission Control each ship as two images: an API and a UI. Mission Control’s images keep the name `missioncontrol`. GitHub Actions builds them and publishes
-them to Docker Hub.
+Chronicle and Mission Control each ship as two images: an API and a UI. GitHub Actions builds them and publishes
+them to Docker Hub, and to GHCR under the same names and tags (`ghcr.io/cmu-sei/rangerai/<name>`, for example
+`ghcr.io/cmu-sei/rangerai/chronicle-api`).
 
 | Image | What it is | Port | Health check |
 |---|---|---|---|
-| `cmusei/chronicle.api` | Chronicle's API | 8080 | `/health` |
-| `cmusei/chronicle.ui` | Chronicle's web pages | 8080 | `/` |
-| `cmusei/missioncontrol.api` | Mission Control's API | 8080 | `/api/version` |
-| `cmusei/missioncontrol.ui` | Mission Control's web pages, with its agent | 8080 | `/` |
+| `cmusei/chronicle-api` | Chronicle's API | 8080 | `/health` |
+| `cmusei/chronicle-ui` | Chronicle's web pages | 8080 | `/` |
+| `cmusei/mission-control-api` | Mission Control's API | 8080 | `/api/version` |
+| `cmusei/mission-control-ui` | Mission Control's web pages, with its agent | 8080 | `/` |
 
 ## Which tag do I pull?
 
 | Tag | Where it comes from | Use it for |
 |---|---|---|
-| `1.2.3` | The GitHub release `v1.2.3` | Deployments. It never changes. |
+| `1.2.3` | The GitHub release `v1.2.3` | Deployments. It doesn't change after the release. |
+| The version in the code, for example `0.1.0` | The newest commit on `master`, under the version in the API's `.csproj` | Pinning a version between releases. It follows `master` until the version in the code changes. |
 | `1.2` and `1` | The newest release in that line | Following fixes without choosing each version |
 | `master` | The newest commit on `master` | Trying what's coming. It changes all the time. |
 
@@ -32,7 +34,7 @@ shared [docker-build workflow](https://github.com/cmu-sei/Crucible-Github-Action
 | Event | What happens |
 |---|---|
 | A pull request to `master` that changes the image's source | The image is built and started once to check that it comes up. Nothing is published. |
-| A push to `master` that changes the image's source | The same check, then the image is published as `master`. |
+| A push to `master` that changes the image's source | The same check, then the image is published as `master` and as the version in the code. |
 | A published release | The images are built with the release's version and published as `1.2.3`, `1.2` and `1`. |
 
 Mission Control's API image is rebuilt when Chronicle's shared libraries change, because it includes them.

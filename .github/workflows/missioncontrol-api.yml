@@ -1,6 +1,6 @@
 # The Mission Control API container image (src/mission-control/api/MissionControl.Api/Dockerfile), built with Crucible's shared docker-build workflow
-# (amd64 and arm64, a startup test) and published to Docker Hub as cmusei/missioncontrol-api and to GHCR as
-# ghcr.io/cmu-sei/rangerai/missioncontrol-api: master and the current version (from
+# (amd64 and arm64, a startup test) and published to Docker Hub as cmusei/mission-control-api and to GHCR as
+# ghcr.io/cmu-sei/rangerai/mission-control-api: master and the current version (from
 # src/mission-control/api/MissionControl.Api/MissionControl.Api.csproj) on pushes to master, the version on releases. Pull requests build and test the image without publishing it.
 # One workflow for each image: the shared workflow names its artifacts by platform alone, so two images built in one
 # run would overwrite each other's.
@@ -37,7 +37,7 @@ jobs:
     name: Build and Publish
     uses: cmu-sei/Crucible-Github-Actions/.github/workflows/docker-build.yaml@docker-v1
     with:
-      imageName: cmusei/missioncontrol-api
+      imageName: cmusei/mission-control-api
       dockerfilePath: src/mission-control/api/MissionControl.Api/Dockerfile
       versionMode: csproj
       versionFiles: src/mission-control/api/MissionControl.Api/MissionControl.Api.csproj
@@ -48,10 +48,10 @@ jobs:
 
   # The shared workflow publishes one tag to Docker Hub: master on a push to master, the version on a release. This
   # job gives that image its other names, so Docker Hub and GHCR carry the same image under the same tags:
-  #   - a push to master: cmusei/missioncontrol-api:<version>, ghcr.io/cmu-sei/rangerai/missioncontrol-api:master and :<version>,
+  #   - a push to master: cmusei/mission-control-api:<version>, ghcr.io/cmu-sei/rangerai/mission-control-api:master and :<version>,
   #     where the version is the one in src/mission-control/api/MissionControl.Api/MissionControl.Api.csproj
   #     (so the version tag follows master until the version changes)
-  #   - a release: ghcr.io/cmu-sei/rangerai/missioncontrol-api:<version>, from the release's tag
+  #   - a release: ghcr.io/cmu-sei/rangerai/mission-control-api:<version>, from the release's tag
   # Nothing is rebuilt: the manifest list is tagged again on Docker Hub and copied to GHCR.
   publish-tags:
     name: Tag Version and Publish to GHCR
@@ -62,8 +62,8 @@ jobs:
       contents: read
       packages: write
     env:
-      HUB_IMAGE: cmusei/missioncontrol-api
-      GHCR_IMAGE: ghcr.io/cmu-sei/rangerai/missioncontrol-api
+      HUB_IMAGE: cmusei/mission-control-api
+      GHCR_IMAGE: ghcr.io/cmu-sei/rangerai/mission-control-api
     steps:
       - uses: actions/checkout@v7
 
