@@ -1,6 +1,7 @@
 # The Mission Control API container image (src/mission-control/api/MissionControl.Api/Dockerfile), built with Crucible's shared docker-build workflow
-# (amd64 and arm64, a startup test) and published to Docker Hub as cmusei/missioncontrol.api: the branch name on pushes
-# to master, the version on releases. Pull requests build and test the image without publishing it.
+# (amd64 and arm64, a startup test) and published to Docker Hub as cmusei/missioncontrol-api and to GHCR as
+# ghcr.io/cmu-sei/rangerai/missioncontrol-api: master and the current version (from
+# src/mission-control/api/MissionControl.Api/MissionControl.Api.csproj) on pushes to master, the version on releases. Pull requests build and test the image without publishing it.
 # One workflow for each image: the shared workflow names its artifacts by platform alone, so two images built in one
 # run would overwrite each other's.
 name: Build and Publish Mission Control API Image
@@ -44,3 +45,69 @@ jobs:
     secrets:
       DOCKERHUB_USERNAME: ${{ secrets.DOCKERHUB_USERNAME }}
       DOCKERHUB_PASSWORD: ${{ secrets.DOCKERHUB_PASSWORD }}
+
+  # The shared workflow publishes one tag to Docker Hub: master on a push to master, the version on a release. This
+  # job gives that image its other names, so Docker Hub and GHCR carry the same image under the same tags:
+  #   - a push to master: cmusei/missioncontrol-api:<version>, ghcr.io/cmu-sei/rangerai/missioncontrol-api:master and :<version>,
+  #     where the version is the one in src/mission-control/api/MissionControl.Api/MissionControl.Api.csproj
+  #     (so the version tag follows master until the version changes)
+  #   - a release: ghcr.io/cmu-sei/rangerai/missioncontrol-api:<version>, from the release's tag
+  # Nothing is rebuilt: the manifest list is tagged again on Docker Hub and copied to GHCR.
+  publish-tags:
+    name: Tag Version and Publish to GHCR
+    needs: build-and-publish
+    if: github.event_name != 'pull_request' && (github.ref == 'refs/heads/master' || startsWith(github.ref, 'refs/tags/'))
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+    env:
+      HUB_IMAGE: cmusei/missioncontrol-api
+      GHCR_IMAGE: ghcr.io/cmu-sei/rangerai/missioncontrol-api
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Work out the tags
+        id: tags
+        run: |
+          set -euo pipefail
+          if [[ "$GITHUB_REF" == refs/tags/* ]]; then
+            version="${GITHUB_REF_NAME#v}"
+            source="$HUB_IMAGE:$version"
+            tags=("$GHCR_IMAGE:$version")
+          else
+            version=$(sed -n 's:.*<Version>\([0-9]*\.[0-9]*\.[0-9]*\)</Version>.*:\1:p' src/mission-control/api/MissionControl.Api/MissionControl.Api.csproj | head -n1)
+            source="$HUB_IMAGE:master"
+            tags=("$HUB_IMAGE:$version" "$GHCR_IMAGE:master" "$GHCR_IMAGE:$version")
+          fi
+          if [[ ! "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            echo "::error::Expected an x.y.z version, read '$version'"
+            exit 1
+          fi
+          echo "source=$source" >> "$GITHUB_OUTPUT"
+          echo "tags=${tags[*]}" >> "$GITHUB_OUTPUT"
+
+      - uses: docker/setup-buildx-action@v4
+
+      - name: Login to Docker Hub
+        uses: docker/login-action@v4
+        with:
+          username: ${{ secrets.DOCKERHUB_USERNAME }}
+          password: ${{ secrets.DOCKERHUB_PASSWORD }}
+
+      - name: Login to GHCR
+        uses: docker/login-action@v4
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Tag and copy
+        run: |
+          set -euo pipefail
+          args=()
+          for tag in $TAGS; do args+=(-t "$tag"); done
+          docker buildx imagetools create "${args[@]}" "$SOURCE"
+        env:
+          SOURCE: ${{ steps.tags.outputs.source }}
+          TAGS: ${{ steps.tags.outputs.tags }}
