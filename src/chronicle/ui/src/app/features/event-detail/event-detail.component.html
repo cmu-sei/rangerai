@@ -44,7 +44,7 @@
           <span class="ch-label">Written by</span>
           @for (c of contributors(); track c.app.key) {
             <span class="author-pill" [style.--app]="c.app.color" [attr.data-app]="c.app.key">
-              <span class="swatch" aria-hidden="true"></span>{{ c.name }}
+              <span class="swatch" aria-hidden="true"></span>{{ c.app.label }}
               @if (c.agent) {<span class="agent-mark" title="Includes entries written by an AI agent">AI</span>}
               <span class="n">{{ c.entries }}</span>
             </span>
@@ -148,7 +148,8 @@
                         <span class="tag proposed ch-label">Proposed</span>
                       }
                       @if (row.chip; as chip) {
-                        <span class="author" [style.--app]="chip.color" [title]="'Written by ' + chip.label">{{ chip.label }}</span>
+                        <span class="author" [style.--app]="chip.color" [title]="chip.title">{{ chip.label }}</span>
+                        @if (chip.actor) {<span class="actor" [title]="chip.title">{{ chip.actor }}</span>}
                       }
                       <span class="item-id">{{ row.item.id }}</span>
                     </span>
@@ -181,7 +182,7 @@
                     </span>
                     <span class="what" [title]="r.entry.itemId">{{ r.title }}</span>
                     <span class="entry-foot">
-                      <span class="author who" [style.--app]="r.chip.color">{{ r.chip.label }}</span>
+                      <span class="author who" [style.--app]="r.chip.color" [title]="r.chip.title">{{ r.chip.label }}</span>
                       @if (r.entry.author.actor) {<span class="actor">{{ r.entry.author.actor }}</span>}
                       <span class="when">{{ r.entry.recordedAt | date: 'MMM d, HH:mm:ss' }}</span>
                     </span>

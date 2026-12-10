@@ -6,6 +6,7 @@
 // through the core: the build fails if anything does.
 
 import type { StreamFn } from "@earendil-works/pi-agent-core";
+import { MALFORMED_NOTICE, isMalformedCall } from "../core/malformed.ts";
 import { BuilderApi } from "../core/api.ts";
 import type { ProposalView as CoreProposalView } from "../core/api.ts";
 import type { EventProposal as CoreEventProposal } from "../core/execution-tools.ts";
@@ -118,6 +119,8 @@ function translate(
     case "tool_execution_end": {
       const result = e.result as { content?: { type: string; text?: string }[]; details?: { summary?: string } } | undefined;
       const error = e.isError ? (result?.content ?? []).map(c => c.text ?? "").join("") || "The tool failed." : undefined;
+      // A call the model got wrong: the person sees one plain line; the model has the detail and can send it again.
+      if (error && isMalformedCall(error)) return emit({ type: "tool", name: e.toolName, summary: "incomplete", error: MALFORMED_NOTICE });
       return emit({ type: "tool", name: e.toolName, summary: result?.details?.summary ?? e.toolName, ...(error ? { error } : {}) });
     }
   }

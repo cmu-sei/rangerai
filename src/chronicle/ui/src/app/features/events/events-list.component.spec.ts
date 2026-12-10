@@ -26,11 +26,45 @@ async function render(getChronicles = () => of([harbor, rail]), archive = vi.fn(
 
 const names = (root: HTMLElement) => Array.from(root.querySelectorAll('tbody .title')).map(t => t.textContent?.trim());
 
+/** Element.animate as a spy (jsdom has none), and the reduced-motion setting asked for. */
+function motion(reduced: boolean) {
+  const animate = vi.fn((_frames: Keyframe[], _options: KeyframeAnimationOptions) => ({ cancel: vi.fn() }) as unknown as Animation);
+  (Element.prototype as unknown as { animate: unknown }).animate = animate;
+  vi.stubGlobal('matchMedia', (query: string) => ({ matches: reduced && query.includes('reduce'), media: query, addEventListener() {}, removeEventListener() {} }));
+  return animate;
+}
+
 describe('EventsListComponent', () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    delete (Element.prototype as unknown as { animate?: unknown }).animate;
+  });
+
+  it('gives each stage its drawing and plays the drawings in one loop, until the page is left', async () => {
+    const animate = motion(false);
+    const { fixture, root } = await render();
+
+    const stages = Array.from(root.querySelectorAll('.stages li'));
+    expect(stages.every(s => s.querySelector('svg.art[aria-hidden="true"]'))).toBe(true);
+    const pieces = root.querySelectorAll('.art [data-a]').length;
+    expect(pieces).toBeGreaterThan(stages.length);
+    expect(animate).toHaveBeenCalledTimes(pieces);
+    expect(animate.mock.calls[0][1]).toEqual({ duration: 24000, iterations: Infinity });
+
+    fixture.destroy();
+    animate.mock.results.forEach(r => expect((r.value as Animation).cancel).toHaveBeenCalledOnce());
+  });
+
+  it('keeps the drawings still, as finished, when reduced motion is asked for', async () => {
+    const animate = motion(true);
+    await render();
+    expect(animate).not.toHaveBeenCalled();
+  });
+
   it('explains Chronicle above the grid of events', async () => {
     const { root } = await render();
     expect(root.querySelector('.hero h1')!.textContent).toBe('Chronicle');
-    expect(root.querySelector('.hero .deck')!.textContent).toContain('publish/subscribe service');
+    expect(root.querySelector('.hero .deck')!.textContent).toContain('publish/subscribe service for all manner of range events');
     expect(root.querySelectorAll('.stages li')).toHaveLength(4);
     expect(root.querySelector('#events-title')!.textContent).toBe('Events');
   });

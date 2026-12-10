@@ -56,6 +56,20 @@ describe("createWebAgent", () => {
     expect(events.find(e => e.type === "tool")).toMatchObject({ name: "ask_user", summary: "FUTURE_STAGE", error: expect.stringContaining("stage 1") });
   });
 
+  it("shows one plain line, not the validation errors, for a call the model got wrong", async () => {
+    const { faux, web, events } = await agent();
+    faux.setResponses([
+      fauxAssistantMessage([fauxToolCall("record_answers", { answers: [{ value: "A1", reason: "It fits." }] })], { stopReason: "toolUse" }),
+      fauxAssistantMessage("Sorry."),
+    ]);
+
+    await web.send("You decide.");
+
+    const tool = events.find(e => e.type === "tool") as Extract<WebAgentEvent, { type: "tool" }>;
+    expect(tool).toEqual({ type: "tool", name: "record_answers", summary: "incomplete",
+      error: "The assistant left something out of this step. It was told what was missing, so it can try again." });
+  });
+
   it("tells the designer when a reply hits the turn limit", async () => {
     const { faux, web, events } = await agent();
     faux.setResponses(Array.from({ length: 12 }, () => fauxAssistantMessage([fauxToolCall("get_progress", {})], { stopReason: "toolUse" })));

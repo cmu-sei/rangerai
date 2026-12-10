@@ -5,6 +5,7 @@
 import { Type } from "@earendil-works/pi-ai";
 import type { AgentTool, AgentToolResult } from "@earendil-works/pi-agent-core";
 import { ApiError } from "./api.ts";
+import { checkArguments } from "./malformed.ts";
 import type { BuilderApi, ExecutionTimeline } from "./api.ts";
 import { formatTimeline, offsetSeconds, clockText } from "./timeline-text.ts";
 import type { ToolDetails } from "./tools.ts";
@@ -53,6 +54,8 @@ const refuse = (code: string, text: string): Result =>
 function tool(def: Omit<AgentTool<any, ToolDetails>, "execute"> & { execute: (params: any) => Promise<Result> }): AgentTool<any, ToolDetails> {
   return {
     ...def,
+    // A call that doesn't fit the parameters gets one short sentence back, not the framework's list (malformed.ts)
+    prepareArguments: args => checkArguments(def, args),
     execute: async (_id, params) => {
       try {
         return await def.execute(params);

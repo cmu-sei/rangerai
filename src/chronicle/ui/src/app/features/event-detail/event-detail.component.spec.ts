@@ -54,6 +54,20 @@ describe('EventDetailComponent', () => {
     expect(Array.from(root.querySelectorAll('.entries .seq')).map(s => s.textContent)).toEqual(['#2', '#1']);
   });
 
+  it('says where each item and entry came from: the app by its name, and the person behind it', async () => {
+    const { root } = await render();
+
+    const item = root.querySelector('#world [data-item-id="port-authority"]')!;
+    expect(item.querySelector('.author')!.textContent).toBe('Mission Control');
+    expect(item.querySelector('.actor')!.textContent).toBe('designer@example.org');
+    expect(item.querySelector('.author')!.getAttribute('title')).toBe('Written by designer@example.org in Mission Control');
+
+    const entry = root.querySelector('.entries [data-seq="1"]')!;
+    expect(entry.querySelector('.author')!.textContent).toBe('Mission Control');
+    expect(entry.querySelector('.actor')!.textContent).toBe('designer@example.org');
+    expect(root.querySelector('[data-authors] .author-pill')!.textContent).toContain('Mission Control');
+  });
+
   it('asks again as another audience, and marks what only that audience sees', async () => {
     const { fixture, root, getChronicle } = await render();
 
@@ -104,7 +118,9 @@ describe('EventDetailComponent', () => {
       const row = root.querySelector('#asBuilt [data-item-id="real-web"]')!;
       expect(row.classList).toContain('fresh');
       expect(row.querySelector('.title')!.textContent).toBe('bay-web');
-      expect(row.querySelector('.author')!.textContent).toBe('grayspace');
+      expect(row.querySelector('.author')!.textContent).toBe('GraySpace');
+      expect(row.querySelector('.author')!.getAttribute('title')).toBe('Written by GraySpace');
+      expect(row.querySelector('.actor')).toBeNull();
       expect(root.querySelector('[data-part-tile="asBuilt"]')!.classList).toContain('glow');
       expect(root.querySelector('.entries [data-seq="3"]')!.classList).toContain('fresh');
     } finally {

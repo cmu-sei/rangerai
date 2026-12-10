@@ -5,6 +5,7 @@
 import { Type } from "@earendil-works/pi-ai";
 import type { AgentTool, AgentToolResult } from "@earendil-works/pi-agent-core";
 import { ApiError } from "./api.ts";
+import { checkArguments } from "./malformed.ts";
 import type { BuilderApi, PassageView, Progress, ProposalView, QuestionView } from "./api.ts";
 import { formatProgress } from "./progress-text.ts";
 
@@ -50,6 +51,8 @@ const refuse = (code: string, text: string): Result =>
 function tool(def: Omit<AgentTool<any, ToolDetails>, "execute"> & { execute: (params: any) => Promise<Result> }): AgentTool<any, ToolDetails> {
   return {
     ...def,
+    // A call that doesn't fit the parameters gets one short sentence back, not the framework's list (malformed.ts)
+    prepareArguments: args => checkArguments(def, args),
     execute: async (_id, params) => {
       try {
         return await def.execute(params);
@@ -183,7 +186,7 @@ export function createTools(ctx: ToolContext): AgentTool<any, ToolDetails>[] {
     label: "Record",
     description: "Records an answer. who \"stated\": the designer said it; quote their exact words. who \"proposed\": you chose it (after \"you decide\", or from earlier answers); give a one-sentence reason.",
     parameters: Type.Object({
-      questionId: Type.String(),
+      questionId: Type.String({ description: "The question's id: the word at the start of its line under \"Open questions\" in get_progress" }),
       value: AnswerValue(),
       who: Type.Union([Type.Literal("stated"), Type.Literal("proposed")]),
       reason: Type.Optional(Type.String()),
@@ -211,7 +214,7 @@ export function createTools(ctx: ToolContext): AgentTool<any, ToolDetails>[] {
     description: "Records several of your own answers at once, each as proposed with a one-sentence reason. Use it to fill a stage when the designer has handed you the decisions.",
     parameters: Type.Object({
       answers: Type.Array(Type.Object({
-        questionId: Type.String(),
+        questionId: Type.String({ description: "The question's id: the word at the start of its line under \"Open questions\" in get_progress" }),
         value: AnswerValue(),
         reason: Type.String({ description: "Why, in one sentence" }),
       }), { minItems: 1 }),
@@ -241,7 +244,7 @@ export function createTools(ctx: ToolContext): AgentTool<any, ToolDetails>[] {
     label: "Propose",
     description: "Proposes a change to an answer the designer stated. One of the scenario's owners or editors applies or discards it; nothing changes until then.",
     parameters: Type.Object({
-      questionId: Type.String(),
+      questionId: Type.String({ description: "The question's id: the word at the start of its line under \"Open questions\" in get_progress" }),
       value: AnswerValue(),
       reason: Type.String({ description: "Why, in one sentence" }),
     }),

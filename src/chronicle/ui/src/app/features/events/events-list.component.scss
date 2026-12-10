@@ -16,6 +16,21 @@ h1 { font: italic 400 68px / 1 var(--ch-serif); letter-spacing: -0.02em; color: 
   .by { font-size: var(--ch-small); color: var(--ch-muted); }
 }
 
+// The stages' drawings. Drawn as they finish; the animation, when it plays, starts each piece from nothing.
+.art {
+  display: block; width: 72px; height: 56px; margin-bottom: 6px; overflow: visible;
+  fill: none; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round;
+  .frame { stroke: var(--ch-line-strong); }
+  .ink { stroke: var(--ch-coral); stroke-dasharray: 1; }
+  .pole { stroke: var(--ch-slate); }
+  .solid { fill: var(--ch-coral); stroke: none; }
+  .block { fill: var(--ch-coral-soft); stroke: var(--ch-coral); }
+  .badge { fill: var(--ch-surface); stroke: var(--ch-ok); }
+  .tick { stroke: var(--ch-ok); }
+  .hole { fill: var(--ch-surface); stroke: var(--ch-line-strong); }
+  [data-a='pop'] { transform-box: fill-box; transform-origin: center; }
+}
+
 .sheet { max-width: 1000px; margin: 28px auto 32px; padding: 0 24px; }
 .head { margin-bottom: 14px; }
 h2 { margin: 0; font-size: 20px; font-weight: 600; color: var(--ch-ink); }

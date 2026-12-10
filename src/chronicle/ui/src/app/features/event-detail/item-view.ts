@@ -227,7 +227,18 @@ export function appOf(app: string): { key: string; label: string; color: string 
     ?? { key: lower, label: app, color: '#64748b' };
 }
 
-/** The chip's words: the app, and "agent" when an AI made the entry. */
+/** The chip's words: the app by its name (as it gave it, if the page doesn't know it), and "agent" when an AI made the entry. */
 export function authorLabel(author: Author): string {
-  return `${author.app}${author.via === 'agent' ? ' · agent' : ''}`;
+  return `${appOf(author.app).label}${author.via === 'agent' ? ' · agent' : ''}`;
+}
+
+/**
+ * The chip's tooltip, where an entry came from in full: the person or agent behind it, the app, and the name the app
+ * gave when that is not the app's own (ghosts-npc for GHOSTS).
+ */
+export function authorTitle(author: Author): string {
+  const app = appOf(author.app);
+  const agent = author.via === 'agent';
+  const who = author.actor ? `${agent ? 'the agent ' : ''}${author.actor} in ` : agent ? 'an agent in ' : '';
+  return `Written by ${who}${app.label}${author.app.toLowerCase() === app.key ? '' : ` (${author.app})`}`;
 }

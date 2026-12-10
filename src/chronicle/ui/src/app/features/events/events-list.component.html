@@ -2,7 +2,7 @@
   <div class="hero-inner">
     <h1 id="hero-title">Chronicle</h1>
     <p class="deck">
-      Chronicle is a publish/subscribe service for Crucible events. Apps publish entries to a shared event record
+      Chronicle is a publish/subscribe service for all manner of range events. Apps publish entries to a shared event record
       and subscribe to the updates they need.
     </p>
     <p class="lede">
@@ -12,8 +12,52 @@
       <strong>Lessons</strong> to document what should change at the next handover.
     </p>
     <ol class="stages">
-      @for (stage of stages; track stage.n) {
+      @for (stage of stages; track stage.n; let i = $index) {
         <li>
+          @switch (i) {
+            @case (0) {
+              <!-- Imagine: a world, then the intent for it (a flag to reach). -->
+              <svg class="art" viewBox="0 0 72 56" aria-hidden="true">
+                <circle class="frame" cx="24" cy="28" r="17" />
+                <path class="ink" pathLength="1" data-a="draw" data-at="0.02" d="M7 28H41" />
+                <path class="ink" pathLength="1" data-a="draw" data-at="0.07" d="M24 11C15 18 15 38 24 45C33 38 33 18 24 11" />
+                <g data-a="pop" data-at="0.14"><path class="pole" d="M54 45V13M50 45H58" /><path class="solid" d="M54 13l11 4.5-11 4.5z" /></g>
+              </svg>
+            }
+            @case (1) {
+              <!-- Build: the pieces go up, and the record says what was built. -->
+              <svg class="art" viewBox="0 0 72 56" aria-hidden="true">
+                <path class="frame" d="M6 48H58" />
+                <rect class="block" data-a="pop" data-at="0.24" x="10" y="33" width="18" height="15" rx="2" />
+                <rect class="block" data-a="pop" data-at="0.29" x="30" y="33" width="18" height="15" rx="2" />
+                <rect class="block" data-a="pop" data-at="0.34" x="20" y="16" width="18" height="15" rx="2" />
+                <g data-a="pop" data-at="0.39"><circle class="badge" cx="56" cy="16" r="8" /><path class="tick" d="M52.5 16l2.5 2.5 4.5-5" /></g>
+              </svg>
+            }
+            @case (2) {
+              <!-- Run: entries join the record one after another. -->
+              <svg class="art" viewBox="0 0 72 56" aria-hidden="true">
+                <path class="frame" d="M12 6V50" />
+                <circle class="hole" cx="12" cy="14" r="4" /><circle class="hole" cx="12" cy="28" r="4" /><circle class="hole" cx="12" cy="42" r="4" />
+                <circle class="solid" data-a="pop" data-at="0.46" data-d="0.02" cx="12" cy="14" r="4" />
+                <path class="ink" pathLength="1" data-a="draw" data-at="0.48" d="M23 14H62" />
+                <circle class="solid" data-a="pop" data-at="0.53" data-d="0.02" cx="12" cy="28" r="4" />
+                <path class="ink" pathLength="1" data-a="draw" data-at="0.55" d="M23 28H50" />
+                <circle class="solid" data-a="pop" data-at="0.60" data-d="0.02" cx="12" cy="42" r="4" />
+                <path class="ink" pathLength="1" data-a="draw" data-at="0.62" d="M23 42H57" />
+              </svg>
+            }
+            @default {
+              <!-- Remember: the lessons are written down, and a place is kept for the next time. -->
+              <svg class="art" viewBox="0 0 72 56" aria-hidden="true">
+                <path class="frame" d="M36 16C30 11 18 11 10 14V44C18 41 30 41 36 46C42 41 54 41 62 44V14C54 11 42 11 36 16ZM36 16V46" />
+                <path class="ink" pathLength="1" data-a="draw" data-at="0.70" d="M16 21C21 19.5 26 19.5 30 22" />
+                <path class="ink" pathLength="1" data-a="draw" data-at="0.74" d="M16 29C21 27.5 26 27.5 30 30" />
+                <path class="ink" pathLength="1" data-a="draw" data-at="0.78" d="M42 30C46 27.5 51 27.5 56 29" />
+                <path class="solid" data-a="pop" data-at="0.83" d="M46 11.5V24l3.5-3 3.5 3V11.5z" />
+              </svg>
+            }
+          }
           <span class="n ch-label">{{ stage.n }} <span>{{ stage.name }}</span></span>
           <span class="adds">+ {{ stage.adds }}</span>
           <span class="by">{{ stage.by }}</span>

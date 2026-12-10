@@ -1,12 +1,25 @@
-import { ChangeDetectionStrategy, Component, OnInit, computed, inject, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, DestroyRef, ElementRef, OnInit, afterNextRender, computed, inject, signal } from '@angular/core';
 import { DatePipe } from '@angular/common';
 import { Router, RouterLink } from '@angular/router';
 import { ChronicleApiService, errorMessage } from '../../core/chronicle-api.service';
 import { ChronicleSummary } from '../../core/chronicle.model';
 
 type SortKey = 'name' | 'scenarioType' | 'entries' | 'created';
+type Motion = 'draw' | 'pop';
 
-/** What Chronicle is, then every event it records as a small grid to search, sort, open and archive. */
+/** One 24-second loop for the four stages' drawings, as Mission Control's home has at twice the speed: each piece waits for its moment, plays, holds, and resets at the end. */
+const LOOP = 24000;
+const FRAMES: Record<Motion, [Keyframe, Keyframe]> = {
+  // Hidden until its moment: a line not yet drawn would still show its round end as a dot
+  draw: [{ strokeDashoffset: 1, opacity: 0 }, { strokeDashoffset: 0, opacity: 1 }],
+  pop: [{ opacity: 0, transform: 'scale(0.3)' }, { opacity: 1, transform: 'scale(1)' }]
+};
+
+/**
+ * What Chronicle is, then every event it records as a small grid to search, sort, open and archive. Each of the four
+ * stages has a small line drawing that plays left to right, one stage after another, then starts again. With reduced
+ * motion asked for, nothing plays and the drawings show their finished state.
+ */
 @Component({
   selector: 'app-events-list',
   standalone: true,
@@ -18,6 +31,8 @@ type SortKey = 'name' | 'scenarioType' | 'entries' | 'created';
 export class EventsListComponent implements OnInit {
   private readonly api = inject(ChronicleApiService);
   private readonly router = inject(Router);
+  private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
+  private animations: Animation[] = [];
 
   protected readonly stages = [
     { n: '01', name: 'Imagine', adds: 'World, Intent', by: 'Mission Control' },
@@ -51,6 +66,29 @@ export class EventsListComponent implements OnInit {
       .filter(e => !words || [e.name, e.id, e.kind, e.scenarioType?.id ?? ''].some(v => v.toLowerCase().includes(words)))
       .sort((a, b) => (ascending ? 1 : -1) * compare(value(a, key), value(b, key)));
   });
+
+  constructor() {
+    afterNextRender(() => this.play());
+    inject(DestroyRef).onDestroy(() => this.animations.forEach(a => a.cancel()));
+  }
+
+  /** Starts the stages' drawings: each piece from nothing to drawn at its place in the loop (data-at, for data-d of it). */
+  private play(): void {
+    if (typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    this.host.nativeElement.querySelectorAll<SVGElement>('.art [data-a]').forEach(el => {
+      if (typeof el.animate !== 'function') return;
+      const [from, to] = FRAMES[el.dataset['a'] as Motion];
+      const at = Number(el.dataset['at']);
+      const d = Number(el.dataset['d'] ?? 0.05);
+      this.animations.push(el.animate([
+        { ...from, offset: 0 },
+        { ...from, offset: at, easing: 'ease-out' },
+        { ...to, offset: at + d },
+        { ...to, offset: 0.95, easing: 'ease-in' },
+        { ...from, offset: 1 }
+      ], { duration: LOOP, iterations: Infinity }));
+    });
+  }
 
   ngOnInit(): void {
     this.api.getChronicles().subscribe({

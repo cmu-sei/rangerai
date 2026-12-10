@@ -14,7 +14,7 @@ describe('FooterComponent', () => {
     await fixture.whenStable();
     const root = fixture.nativeElement as HTMLElement;
 
-    expect(notices(root)).toEqual(['Ranger Chronicle. v0.1.0.', 'CERT © 2022. All rights reserved.']);
+    expect(notices(root)).toEqual(['Chronicle. v0.1.0.', 'CERT © 2022. All rights reserved.']);
     const link = root.querySelector('a')!;
     expect(link.getAttribute('href')).toBe('https://github.com/cmu-sei/rangerai');
     expect(link.getAttribute('aria-label')).toBe('Ranger on GitHub');
@@ -25,6 +25,6 @@ describe('FooterComponent', () => {
     TestBed.inject(HttpTestingController).expectOne('/api/version').flush('down', { status: 502, statusText: 'Bad Gateway' });
     await fixture.whenStable();
 
-    expect(notices(fixture.nativeElement)[0]).toBe('Ranger Chronicle.');
+    expect(notices(fixture.nativeElement)[0]).toBe('Chronicle.');
   });
 });

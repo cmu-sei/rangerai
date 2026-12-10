@@ -14,7 +14,7 @@ describe('FooterComponent', () => {
     await fixture.whenStable();
     const root = fixture.nativeElement as HTMLElement;
 
-    expect(notices(root)).toEqual(['Ranger Mission Control. v0.1.0.', 'CERT © 2022. All rights reserved.']);
+    expect(notices(root)).toEqual(['Mission Control. v0.1.0.', 'CERT © 2022. All rights reserved.']);
     const links = [...root.querySelectorAll('a')];
     expect(links.map(a => a.getAttribute('href'))).toEqual(['https://github.com/cmu-sei/rangerai']);
     expect(links[0].getAttribute('aria-label')).toBe('Ranger on GitHub');
@@ -26,6 +26,6 @@ describe('FooterComponent', () => {
     TestBed.inject(HttpTestingController).expectOne('/api/version').flush('down', { status: 502, statusText: 'Bad Gateway' });
     await fixture.whenStable();
 
-    expect(notices(fixture.nativeElement)[0]).toBe('Ranger Mission Control.');
+    expect(notices(fixture.nativeElement)[0]).toBe('Mission Control.');
   });
 });

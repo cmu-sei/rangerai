@@ -9,28 +9,31 @@ import { TopBarComponent } from './top-bar.component';
 describe('TopBarComponent', () => {
   const providers = [provideRouter([]), provideHttpClient(), provideHttpClientTesting(), { provide: MeService, useValue: { me: signal({ user: 'lee', signedIn: true }) } }];
 
-  // First here: the quill is on the first top bar of a page load only.
-  it('writes under the name once for a page load, until the ink has faded', async () => {
+  // First here: the name is written out on the first top bar of a page load only.
+  it('writes the name out once for a page load, until its last letter is done', async () => {
     TestBed.configureTestingModule({ providers });
     const first = TestBed.createComponent(TopBarComponent);
     await first.whenStable();
     const root = first.nativeElement as HTMLElement;
+    const written = root.querySelector('.brand .written')!;
+    expect(written.getAttribute('aria-hidden')).toBe('true');
+    expect(Array.from(written.querySelectorAll('tspan')).map(t => t.textContent).join('')).toBe('Chronicle');
+    expect(root.querySelector('.product')!.classList).toContain('writing');
+
+    // An earlier letter's end bubbles up and is not the end
+    written.querySelector('tspan')!.dispatchEvent(new Event('animationend', { bubbles: true }));
+    await first.whenStable();
+    expect(root.querySelector('.written')).not.toBeNull();
+
+    written.querySelector('tspan:last-of-type')!.dispatchEvent(new Event('animationend', { bubbles: true }));
+    await first.whenStable();
+    expect(root.querySelector('.written')).toBeNull();
+    expect(root.querySelector('.product')!.classList).not.toContain('writing');
     expect(root.querySelector('.brand')!.textContent!.trim()).toBe('Chronicle');
-    const writing = root.querySelector('.writing')!;
-    expect(writing.getAttribute('aria-hidden')).toBe('true');
-
-    // The quill's own end bubbles up and is not the end
-    writing.querySelector('.quill')!.dispatchEvent(new Event('animationend', { bubbles: true }));
-    await first.whenStable();
-    expect(root.querySelector('.writing')).not.toBeNull();
-
-    writing.dispatchEvent(new Event('animationend'));
-    await first.whenStable();
-    expect(root.querySelector('.writing')).toBeNull();
 
     const second = TestBed.createComponent(TopBarComponent);
     await second.whenStable();
-    expect((second.nativeElement as HTMLElement).querySelector('.writing')).toBeNull();
+    expect((second.nativeElement as HTMLElement).querySelector('.written')).toBeNull();
   });
 
   it('ends with the person, whose menu holds light or dark and Sign out', async () => {

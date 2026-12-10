@@ -4,7 +4,7 @@ import { RouterLink } from '@angular/router';
 import { Subscription } from 'rxjs';
 import { ChronicleApiService, errorMessage } from '../../core/chronicle-api.service';
 import { Audience, Author, ChronicleRecord, Entry, Item, PARTS, PartKey } from '../../core/chronicle.model';
-import { ItemView, appOf, authorLabel, titleOf, viewOf, words } from './item-view';
+import { ItemView, appOf, authorLabel, authorTitle, titleOf, viewOf, words } from './item-view';
 import { MembersPanelComponent } from './members-panel.component';
 
 /** The API leaves empty lists out, so a part with nothing in it, or a history-less view, arrives absent. */
@@ -24,6 +24,10 @@ type LiveState = 'connecting' | 'live' | 'reconnecting' | 'off';
 
 interface Chip {
   label: string;
+  /** Where the entry came from in full, for the tooltip. */
+  title: string;
+  /** The person or agent behind it, when the entry says. */
+  actor?: string;
   color: string;
   agent: boolean;
 }
@@ -120,10 +124,10 @@ export class EventDetailComponent {
 
   /** Each app that wrote to the record, with how many entries it made, most first. */
   protected readonly contributors = computed(() => {
-    const counts = new Map<string, { app: ReturnType<typeof appOf>; name: string; entries: number; agent: boolean }>();
+    const counts = new Map<string, { app: ReturnType<typeof appOf>; entries: number; agent: boolean }>();
     for (const entry of this.record()?.history ?? []) {
       const app = appOf(entry.author.app);
-      const c = counts.get(app.key) ?? { app, name: entry.author.app, entries: 0, agent: false };
+      const c = counts.get(app.key) ?? { app, entries: 0, agent: false };
       c.entries++;
       c.agent ||= entry.author.via === 'agent';
       counts.set(app.key, c);
@@ -259,7 +263,7 @@ export class EventDetailComponent {
 
   protected chip(author: Author): Chip {
     const app = appOf(author.app);
-    return { label: authorLabel(author), color: app.color, agent: author.via === 'agent' };
+    return { label: authorLabel(author), title: authorTitle(author), actor: author.actor, color: app.color, agent: author.via === 'agent' };
   }
 
   protected partLabel(key: PartKey): string {
