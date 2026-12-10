@@ -1,4 +1,4 @@
-// The agent's eight tools. They hold the rules, so a small model can't get around them: a
+// The agent's nine tools. They hold the rules, so a small model can't get around them: a
 // refusal comes back as a result with a code (which the evaluation counts) and a message that
 // says what to do instead. API refusals pass through the same way.
 
@@ -40,7 +40,8 @@ export interface ToolDetails {
 
 type Result = AgentToolResult<ToolDetails>;
 
-type Answer = string | string[] | { title: string; [field: string]: unknown }[];
+type Answer = string | string[];
+type ChangedAnswer = Answer | { title: string; [field: string]: unknown }[];
 
 const ok = (text: string, summary: string, extra: Partial<ToolDetails> = {}): Result =>
   ({ content: [{ type: "text", text }], details: { summary, ...extra } });
@@ -67,6 +68,10 @@ function tool(def: Omit<AgentTool<any, ToolDetails>, "execute"> & { execute: (pa
 /** Lower case, single spaces, no quote marks or trailing stop: how a quote is matched to what was said. */
 const plain = (text: string) => text.toLowerCase().replace(/["“”'‘’]/g, "").replace(/\s+/g, " ").replace(/[.!?]+$/, "").trim();
 
+/** A list answer written as text: one item per line, without the bullet or number a model puts in front. */
+const lines = (text: string): string[] =>
+  text.split(/\r?\n/).map(l => l.replace(/^\s*(?:[-*•]|\d+[.)])\s+/, "").trim()).filter(Boolean);
+
 const passageText = (p: PassageView) => `[${p.source.name}, passage ${p.passage} of ${p.of}]\n${p.text}`;
 
 interface ScenarioTypeQuestion {
@@ -76,10 +81,9 @@ interface ScenarioTypeQuestion {
   options?: string[];
 }
 
-/** One event of a timeline (an "events" answer), as the API takes it. A plain string is an event with only a title. */
-const EventValue = Type.Object({
-  id: Type.Optional(Type.String({ description: "Keep an existing event's id, such as E2" })),
-  title: Type.String(),
+/** The fields of one event of a timeline (an "events" answer), as the API takes them. */
+const eventFields = () => ({
+  title: Type.String({ description: "What happens, in a few words" }),
   phase: Type.Optional(Type.String()),
   offset: Type.Optional(Type.String({ description: "From the start: 00:40 or 1h30m" })),
   channel: Type.Optional(Type.String({ description: "How it arrives: Email, Chat, Phone…" })),
@@ -90,9 +94,19 @@ const EventValue = Type.Object({
   objectiveIds: Type.Optional(Type.Array(Type.String({ description: "An objective's id, such as O1" }))),
 });
 
-/** An answer: text, one of a choice's options, a list of strings, or a list of events. */
-const AnswerValue = () => Type.Union([Type.String(), Type.Array(Type.String()), Type.Array(EventValue)],
-  { description: "Text, one of a choice's options, a list of strings, or for an events question a list of events" });
+/** One event in a list of them. A plain string is an event with only a title. */
+const EventValue = Type.Object({
+  id: Type.Optional(Type.String({ description: "Keep an existing event's id, such as E2" })),
+  ...eventFields(),
+});
+
+/** An answer you record: text, one of a choice's options, or a list of strings. Events go one at a time through add_event. */
+const AnswerValue = () => Type.Union([Type.String(), Type.Array(Type.String())],
+  { description: "Text, one of a choice's options, or a list of strings. For an events question use add_event instead" });
+
+/** A whole answer to put in place of a stated one, which may be a list of events. */
+const ChangedValue = () => Type.Union([Type.String(), Type.Array(Type.String()), Type.Array(EventValue)],
+  { description: "Text, one of a choice's options, a list of strings, or for an events question the whole list of events" });
 
 export function createTools(ctx: ToolContext): AgentTool<any, ToolDetails>[] {
   let scenarioType: Promise<Map<string, { question: ScenarioTypeQuestion; stage: number }>> | undefined;
@@ -208,25 +222,34 @@ export function createTools(ctx: ToolContext): AgentTool<any, ToolDetails>[] {
     },
   });
 
+  // A list inside an item of a list is what a model server's parser most often can't read back (unreadable.ts): every
+  // call with one was refused. So each answer here is a string, and a list question's items come one per line.
   const recordAnswers = tool({
     name: "record_answers",
     label: "Record all",
-    description: "Records several of your own answers at once, each as proposed with a one-sentence reason. Use it to fill a stage when the designer has handed you the decisions.",
+    description: "Records several of your own answers at once, each as proposed with a one-sentence reason. Use it to fill a stage when the designer has handed you the decisions. Not for an events question: use add_event.",
     parameters: Type.Object({
       answers: Type.Array(Type.Object({
         questionId: Type.String({ description: "The question's id: the word at the start of its line under \"Open questions\" in get_progress" }),
-        value: AnswerValue(),
+        value: Type.String({ description: "The answer as text. For a list question, one item per line. For a choice, one of its options" }),
         reason: Type.String({ description: "Why, in one sentence" }),
       }), { minItems: 1 }),
     }),
-    execute: async (params: { answers: { questionId: string; value: Answer; reason: string }[] }) => {
+    execute: async (params: { answers: { questionId: string; value: string; reason: string }[] }) => {
       const reasonless = params.answers.filter(a => !a.reason?.trim()).map(a => a.questionId);
       if (reasonless.length) return refuse("REASON_REQUIRED", `Every answer needs a one-sentence reason; these have none: ${reasonless.join(", ")}.`);
+      const progress = await ctx.api.progress(ctx.scenarioId);
+      const known = await questions(progress.scenarioTypeId, progress.scenarioTypeVersion);
       const recorded: string[] = [];
       const refused: string[] = [];
       for (const a of params.answers) {
+        const type = known.get(a.questionId)?.question.answer;
+        if (type === "events") {
+          refused.push(`${a.questionId}: USE_ADD_EVENT. It is an events question: call add_event once for each event.`);
+          continue;
+        }
         try {
-          await ctx.api.putDecision(ctx.scenarioId, a.questionId, { value: a.value, who: "proposed", reason: a.reason });
+          await ctx.api.putDecision(ctx.scenarioId, a.questionId, { value: type === "list" ? lines(a.value) : a.value, who: "proposed", reason: a.reason });
           recorded.push(a.questionId);
         } catch (e) {
           if (!(e instanceof ApiError)) throw e;
@@ -239,16 +262,43 @@ export function createTools(ctx: ToolContext): AgentTool<any, ToolDetails>[] {
     },
   });
 
+  // A list of events in one call is the longest thing the model writes, and the one a model server most often can't
+  // read back (unreadable.ts). One event per call is flat and short; several calls fit in one reply.
+  const addEvent = tool({
+    name: "add_event",
+    label: "Add event",
+    description: "Adds one event to an events question's answer, after the events already there. Call it once for each event, in order; you may call it several times in one reply.",
+    parameters: Type.Object({
+      questionId: Type.String({ description: "The events question's id, from get_progress" }),
+      ...eventFields(),
+      reason: Type.String({ description: "Why this event, in one sentence" }),
+    }),
+    execute: async (params: { questionId: string; reason: string; title: string; [field: string]: unknown }) => {
+      const { questionId, reason, ...event } = params;
+      if (!reason?.trim()) return refuse("REASON_REQUIRED", "An event needs a one-sentence reason.");
+      const progress = await ctx.api.progress(ctx.scenarioId);
+      const found = (await questions(progress.scenarioTypeId, progress.scenarioTypeVersion)).get(questionId);
+      const eventIds = progress.open.filter(q => q.answer === "events").map(q => q.id).join(", ");
+      if (!found) return refuse("UNKNOWN_QUESTION", `There is no question '${questionId}'.${eventIds ? ` Open events questions: ${eventIds}.` : ""}`);
+      if (found.question.answer !== "events")
+        return refuse("NOT_EVENTS", `'${questionId}' isn't an events question. Record its answer with record_answers.`);
+      const before = progress.answered.find(a => a.id === questionId)?.value;
+      const events = [...(Array.isArray(before) ? before : []), event];
+      await ctx.api.putDecision(ctx.scenarioId, questionId, { value: events, who: "proposed", reason });
+      return ok(`Added "${event.title}" to ${questionId}: ${events.length} ${events.length === 1 ? "event" : "events"} now.`, `added event ${events.length} to ${questionId}`);
+    },
+  });
+
   const proposeChange = tool({
     name: "propose_change",
     label: "Propose",
     description: "Proposes a change to an answer the designer stated. One of the scenario's owners or editors applies or discards it; nothing changes until then.",
     parameters: Type.Object({
       questionId: Type.String({ description: "The question's id: the word at the start of its line under \"Open questions\" in get_progress" }),
-      value: AnswerValue(),
+      value: ChangedValue(),
       reason: Type.String({ description: "Why, in one sentence" }),
     }),
-    execute: async (params: { questionId: string; value: Answer; reason: string }) => {
+    execute: async (params: { questionId: string; value: ChangedAnswer; reason: string }) => {
       const proposal = await ctx.api.propose(ctx.scenarioId, params);
       ctx.onProposal(proposal);
       return ok(`Proposal P-${proposal.id} is waiting for an owner or editor to apply or discard it. Don't treat it as decided.`, `proposed P-${proposal.id}`);
@@ -296,5 +346,5 @@ export function createTools(ctx: ToolContext): AgentTool<any, ToolDetails>[] {
     },
   });
 
-  return [getProgress, askUser, recordAnswer, recordAnswers, proposeChange, draft, advanceStage, searchSources];
+  return [getProgress, askUser, recordAnswer, recordAnswers, addEvent, proposeChange, draft, advanceStage, searchSources];
 }

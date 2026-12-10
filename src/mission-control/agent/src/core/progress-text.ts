@@ -7,7 +7,7 @@ export function formatProgress(p: Progress): string {
   const lines = [`Stage ${p.stage}: ${p.stageTitle}`];
   if (p.delegated)
     lines.push("Delegation: on. The designer handed you every decision: don't ask. Fill all open questions with record_answers " +
-      "(each proposed, with a one-sentence reason), write any draft that's due, then advance_stage. Keep going to the end.");
+      "(each proposed, with a one-sentence reason) and add_event for the events of an events question, write any draft that's due, then advance_stage. Keep going to the end.");
 
   if (p.sources?.length)
     lines.push(`Sources: ${p.sources.map(s => `${s.name} (${s.characters.toLocaleString("en-US")} characters)`).join(", ")}. ` +
@@ -17,7 +17,8 @@ export function formatProgress(p: Progress): string {
     lines.push("Open questions, in order:");
     for (const q of p.open) {
       const type = q.answer === "choice" && q.options ? `choice: ${q.options.join(", ")}`
-        : q.answer === "events" ? "events: a list of {title, phase, offset, channel, from, to, content, expectedResponse, objectiveIds}" : q.answer;
+        : q.answer === "events" ? "events: add each with add_event, one event per call"
+        : q.answer === "list" ? "list: one item per line" : q.answer;
       lines.push(`- ${q.id} [${type}]: ${q.text} | why: ${q.why}${q.recommended ? ` | recommended: ${q.recommended}` : ""}`);
     }
   } else {

@@ -11,6 +11,7 @@ import type { EventProposal, ExecutionToolApi } from "./execution-tools.ts";
 import { executionPrompt, systemPrompt } from "./prompt.ts";
 import { prune } from "./prune.ts";
 import { createTools } from "./tools.ts";
+import { retryingUnreadable } from "./unreadable.ts";
 import type { QuestionCard, ToolApi } from "./tools.ts";
 
 export type SessionEvent =
@@ -54,7 +55,7 @@ export const EXECUTION_READ_ONLY_NOTE =
   "Answer their questions from the timeline and what has happened. Don't propose events.";
 
 /** The tools that save something: a call to one of them is progress, not a loop. */
-const SAVES = new Set(["record_answer", "record_answers", "propose_change", "draft", "advance_stage", "propose_event"]);
+const SAVES = new Set(["record_answer", "record_answers", "add_event", "propose_change", "draft", "advance_stage", "propose_event"]);
 
 export class BuilderSession {
   readonly agent: Agent;
@@ -115,7 +116,8 @@ export class BuilderSession {
         }
         return undefined;
       },
-      streamFn: options.streamFn ?? ((model, context, opts) => streamSimple(model as Model<"openai-completions">, context, opts)),
+      // A tool call the model server couldn't read is asked for again, not left as the end of the turn (unreadable.ts)
+      streamFn: retryingUnreadable(options.streamFn ?? ((model, context, opts) => streamSimple(model as Model<"openai-completions">, context, opts))),
     });
     this.agent.subscribe(event => this.emit({ type: "agent", event }));
   }

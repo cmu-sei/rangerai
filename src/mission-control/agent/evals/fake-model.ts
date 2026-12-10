@@ -41,7 +41,7 @@ export function decide(messages: any[]): Reply {
     const q = delegated[1];
     const line = lastProgress(messages).split("\n").map(l => l.match(QUESTION)).find(m => m?.[1] === q);
     const type = line?.[2] ?? "text";
-    const value = type.startsWith("choice: ") ? type.slice(8).split(", ")[0] : type === "list" ? ["fake value"] : "fake value";
+    const value = type.startsWith("choice: ") ? type.slice(8).split(", ")[0] : type.startsWith("list") ? ["fake value"] : "fake value";
     return { tool: "record_answer", args: { questionId: q, value, who: "proposed", reason: "Delegated; a placeholder value." } };
   }
 

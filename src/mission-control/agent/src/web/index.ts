@@ -7,6 +7,7 @@
 
 import type { StreamFn } from "@earendil-works/pi-agent-core";
 import { MALFORMED_NOTICE, isMalformedCall } from "../core/malformed.ts";
+import { UNREADABLE_NOTICE, isUnreadableCall } from "../core/unreadable.ts";
 import { BuilderApi } from "../core/api.ts";
 import type { ProposalView as CoreProposalView } from "../core/api.ts";
 import type { EventProposal as CoreEventProposal } from "../core/execution-tools.ts";
@@ -111,7 +112,8 @@ function translate(
     case "message_end": {
       const m = e.message as any;
       if (m.role !== "assistant") return;
-      if (m.stopReason === "error") return emit({ type: "error", message: m.errorMessage ?? "The model call failed." });
+      // Still unreadable after every attempt: one plain line, not the server's parser error
+      if (m.stopReason === "error") return emit({ type: "error", message: isUnreadableCall(m.errorMessage) ? UNREADABLE_NOTICE : m.errorMessage ?? "The model call failed." });
       const text = textOf(m);
       if (text) emit({ type: "text", id: currentId(), text, final: true });
       return;

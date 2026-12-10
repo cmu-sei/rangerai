@@ -102,18 +102,56 @@ describe("ask_user", () => {
   });
 });
 
-describe("record_answer", () => {
-  it("records a timeline's events with their details, and says they take events", async () => {
-    const events = [{ title: "Phishing email reaches the billing clerk", offset: "00:05", channel: "Email", to: ["Billing staff"], objectiveIds: ["O1"] }, { title: "Alert" }];
-    const tool = createTools(ctx).find(t => t.name === "record_answer")!;
+describe("add_event", () => {
+  const phish = { title: "Phishing email reaches the billing clerk", offset: "00:05", channel: "Email", to: ["Billing staff"], objectiveIds: ["O1"] };
 
-    const result = await run("record_answer", { questionId: "c", value: events, who: "proposed", reason: "From the plan." });
+  it("adds one event per call, after the events already there", async () => {
+    api.stage = 1;
 
-    expect(result.isError).toBeFalsy();
-    expect(api.answers.get("c")?.value).toEqual(events);
-    expect(JSON.stringify(tool.parameters)).toContain("expectedResponse");
+    const first = await run("add_event", { questionId: "e", ...phish, reason: "It opens the attack." });
+    const second = await run("add_event", { questionId: "e", title: "Alert", reason: "It tests triage." });
+
+    expect(first.isError).toBeFalsy();
+    expect(text(second)).toBe('Added "Alert" to e: 2 events now.');
+    expect(second.details.summary).toBe("added event 2 to e");
+    expect(api.answers.get("e")).toMatchObject({ value: [phish, { title: "Alert" }], who: "proposed", reason: "It tests triage." });
   });
 
+  it("is flat: no list of objects for the model to write", () => {
+    const parameters = createTools(ctx).find(t => t.name === "add_event")!.parameters as any;
+    expect(Object.keys(parameters.properties)).toEqual(expect.arrayContaining(["questionId", "title", "offset", "expectedResponse", "reason"]));
+    expect(JSON.stringify(parameters)).not.toContain('"type":"object","properties":{"id"');
+    // The tools that record no longer take a list of events at all
+    for (const name of ["record_answer", "record_answers"])
+      expect(JSON.stringify(createTools(ctx).find(t => t.name === name)!.parameters)).not.toContain("expectedResponse");
+    expect(JSON.stringify(createTools(ctx).find(t => t.name === "propose_change")!.parameters)).toContain("expectedResponse");
+  });
+
+  it("refuses a question that doesn't take events, or doesn't exist", async () => {
+    api.stage = 1;
+
+    const list = await run("add_event", { questionId: "c", title: "Alert", reason: "r" });
+    const none = await run("add_event", { questionId: "zz", title: "Alert", reason: "r" });
+
+    expect(list.details.code).toBe("NOT_EVENTS");
+    expect(text(list)).toContain("Record its answer with record_answers.");
+    expect(none.details.code).toBe("UNKNOWN_QUESTION");
+    expect(text(none)).toContain("Open events questions: e.");
+    expect(api.answers.size).toBe(0);
+  });
+
+  it("passes on the API's refusal to add to a stated answer", async () => {
+    api.stage = 1;
+    api.answers.set("e", { id: "e", stage: 1, value: [phish], who: "stated", by: "dev", via: "person", time: "t" });
+
+    const result = await run("add_event", { questionId: "e", title: "Alert", reason: "r" });
+
+    expect(result.details.code).toBe("STATED");
+    expect(api.answers.get("e")?.value).toEqual([phish]);
+  });
+});
+
+describe("record_answer", () => {
   it("needs a quote for a stated answer", async () => {
     const result = await run("record_answer", { questionId: "a", value: "A1", who: "stated", reason: "" });
 
@@ -155,6 +193,22 @@ describe("delegation", () => {
     expect(result.isError).toBeFalsy();
     expect([...api.answers.values()].map(a => [a.id, a.who, a.reason])).toEqual([["a", "proposed", "The scenario type recommends it."], ["b", "proposed", "Simplest."]]);
     expect(text(result)).toContain("Recorded 2");
+  });
+
+  it("record_answers takes a list as text, one item per line, and sends events to add_event", async () => {
+    api.stage = 1;
+
+    const result = await run("record_answers", { answers: [
+      { questionId: "c", value: "- Isolate the server\n2. Call the CISO\n\nRestore from backup", reason: "They are the decisions." },
+      { questionId: "e", value: "Phishing email at 00:05", reason: "It opens the attack." },
+    ] });
+
+    expect(api.answers.get("c")?.value).toEqual(["Isolate the server", "Call the CISO", "Restore from backup"]);
+    expect(api.answers.has("e")).toBe(false);
+    expect(text(result)).toContain("e: USE_ADD_EVENT. It is an events question: call add_event once for each event.");
+    expect(result.details.summary).toBe("recorded 1, 1 refused");
+    // No list inside an item of the list: the shape the model server can't read back
+    expect((createTools(ctx).find(t => t.name === "record_answers")!.parameters as any).properties.answers.items.properties.value.type).toBe("string");
   });
 
   it("record_answers reports what the API refused and keeps the rest", async () => {
@@ -293,8 +347,8 @@ describe("the other tools", () => {
     expect(text(result)).toContain("Stage 1 is open");
   });
 
-  it("offers no tool beyond the eight", () => {
+  it("offers no tool beyond the nine", () => {
     expect(createTools(ctx).map(t => t.name).sort()).toEqual(
-      ["advance_stage", "ask_user", "draft", "get_progress", "propose_change", "record_answer", "record_answers", "search_sources"]);
+      ["add_event", "advance_stage", "ask_user", "draft", "get_progress", "propose_change", "record_answer", "record_answers", "search_sources"]);
   });
 });

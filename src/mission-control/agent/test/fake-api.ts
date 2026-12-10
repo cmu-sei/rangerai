@@ -10,6 +10,7 @@ const QUESTIONS: QuestionView[] = [
   { id: "a", stage: 0, text: "What is A?", why: "w", recommended: "A1", answer: "text" },
   { id: "b", stage: 0, text: "Pick one", why: "w", answer: "choice", options: ["x", "y"] },
   { id: "c", stage: 1, text: "List some", why: "w", answer: "list" },
+  { id: "e", stage: 1, text: "What happens, and when?", why: "w", answer: "events" },
 ];
 
 export const SMALL_KIND = {

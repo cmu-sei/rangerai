@@ -37,7 +37,7 @@ describe("formatProgress", () => {
       draftsDue: ["executiveSummary"],
     });
 
-    expect(text).toContain("- keyEvents [events: a list of {title, phase, offset, channel, from, to, content, expectedResponse, objectiveIds}]: What happens, and when?");
+    expect(text).toContain("- keyEvents [events: add each with add_event, one event per call]: What happens, and when?");
     expect(text).toContain("  k: 00:05:00 Phish; Alert");
   });
 
