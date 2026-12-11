@@ -96,11 +96,12 @@ A scenario type with a network has a Topology page. **Deploy to GraySpace** conn
 
 ## Models
 
-The API is the only path to a model, so keys stay on the server. Models are configured under `ModelServers` in the API's `appsettings.json`:
+The API is the only path to the model, so keys stay on the server. Mission Control uses one model, set under `Model` in the API's `appsettings.json`. `Method` says how it is reached:
 
-- **gemma4:26b on Ollama**: the target local model. Give it at least a 32k context, or it silently drops the start of the conversation.
-- **A frontier model through LiteLLM**, such as Sonnet on Bedrock.
-- **fake**: a rule-driven stand-in for plumbing checks.
+- **`bedrock`**: a frontier model on AWS Bedrock, such as Sonnet, called directly with two AWS keys (or the API's own AWS identity).
+- **`local`**: a model on an Ollama server you run. gemma4:26b is the target local model. Give it at least a 32k context, or it silently drops the start of the conversation.
+
+A rule-driven stand-in, `fake`, takes the local model's place for plumbing checks.
 
 Whether gemma-4-26b can guide a designer as well as a frontier model is measured, not assumed: an evaluation runs a scripted designer against both models and scores each run on structural checks.
 

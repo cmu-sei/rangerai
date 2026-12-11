@@ -25,7 +25,11 @@ builder.Services.AddTransient<ScenarioTypeDrafter>();
 builder.Services.AddDbContext<BuilderDb>((sp, options) =>
     options.UseSqlite(sp.GetRequiredService<IConfiguration>().GetConnectionString("Builder") ?? "Data Source=mission-control.db"));
 
-builder.Services.Configure<ModelOptions>(builder.Configuration.GetSection(ModelOptions.Section));
+// The one model, and how it is reached: Model:Method is local or bedrock.
+builder.Services.AddOptions<ModelOptions>().Bind(builder.Configuration.GetSection(ModelOptions.Section))
+    .Validate(o => o.IsLocal || o.IsBedrock, $"Model:Method must be '{ModelOptions.MethodLocal}' or '{ModelOptions.MethodBedrock}'.")
+    .ValidateOnStart();
+builder.Services.AddSingleton<IBedrockModel, AwsBedrockModel>();
 builder.Services.AddHttpClient(ChatCompletionsEndpoint.Client)
     .ConfigureHttpClient((sp, client) =>
         client.Timeout = TimeSpan.FromMinutes(sp.GetRequiredService<IOptions<ModelOptions>>().Value.TimeoutMinutes));

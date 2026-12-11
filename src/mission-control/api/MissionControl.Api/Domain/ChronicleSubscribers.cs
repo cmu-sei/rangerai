@@ -16,7 +16,7 @@ public sealed record SubscriberDefinition(string Id, JsonObject Body);
 /// </summary>
 public static partial class ChronicleSubscribers
 {
-    public static List<SubscriberDefinition> Derive(JsonObject record, JsonObject doc, string model)
+    public static List<SubscriberDefinition> Derive(JsonObject record, JsonObject doc)
     {
         var world = (record["world"] as JsonArray ?? []).OfType<JsonObject>().ToList();
         var intent = (record["intent"] as JsonArray ?? []).OfType<JsonObject>().ToList();
@@ -39,7 +39,7 @@ public static partial class ChronicleSubscribers
                 item["serviceId"] = (string)newsService["id"]!;
             if (KnownEvent(id) is { } plannedEvent)
                 item["plannedEventId"] = plannedEvent;
-            subscribers.Add(new($"pandora-{slug}", Body("pandora", $"Pandora · {name}", "Content: the news site on the range", "participant", [id], ["world", "intent"], model,
+            subscribers.Add(new($"pandora-{slug}", Body("pandora", $"Pandora · {name}", "Content: the news site on the range", "participant", [id], ["world", "intent"],
                 $"You write news articles for {name}, a news website on a cyber range. Write as a careful local reporter: who, what, when, a quote from those involved. Only use facts in your context; never invent a cause the public could not know.",
                 $"What the newsroom knows:\n{{{{context}}}}\n\nWrite the article {name} runs about the planned story in your context. Give a headline on the first line, then 3 short paragraphs, under 170 words in total. No markdown symbols.",
                 360, "asBuilt", item, new JsonObject { ["app"] = "pandora", ["actor"] = id, ["via"] = "agent" },
@@ -47,7 +47,7 @@ public static partial class ChronicleSubscribers
         }
 
         subscribers.Add(new("excon-assistant", Body("excon-assistant", "Exercise Control Assistant", "Works for exercise control: sees everything", "excon", [],
-            ["world", "intent", "asBuilt", "asRun"], model,
+            ["world", "intent", "asBuilt", "asRun"],
             "You assist the exercise control cell of a cyber exercise. Be concise and specific: name hosts, accounts, times and injects from your context.",
             "The exercise record, as exercise control sees it:\n{{context}}\n\nThe exercise has just started (H+0:00). Write the controllers' brief for the first 90 minutes: what to watch for on the range, which built hosts and accounts the evidence is on, the next two injects and when, and the branch that escalates. 5 to 6 bullets, under 130 words. Plain text only: no markdown, no asterisks, no headings; start each bullet with '• '.",
             320, "asRun",
@@ -66,7 +66,7 @@ public static partial class ChronicleSubscribers
         return name.Length == 0 ? "the team" : name;
     }
 
-    private static JsonObject Body(string app, string name, string role, string audience, string[] viewers, string[] parts, string model,
+    private static JsonObject Body(string app, string name, string role, string audience, string[] viewers, string[] parts,
         string system, string task, int maxTokens, string part, JsonObject item, JsonObject author, string reason) => new()
     {
         ["app"] = app,
@@ -75,7 +75,6 @@ public static partial class ChronicleSubscribers
         ["audience"] = audience,
         ["viewers"] = new JsonArray(viewers.Select(v => (JsonNode)v).ToArray()),
         ["parts"] = new JsonArray(parts.Select(p => (JsonNode)p).ToArray()),
-        ["model"] = model,
         ["agent"] = new JsonObject
         {
             ["system"] = system,

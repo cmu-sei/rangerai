@@ -6,7 +6,10 @@ using System.Text;
 using System.Text.Json.Nodes;
 using Chronicle.Api.Services;
 using Microsoft.Extensions.Configuration;
+using Microsoft.AspNetCore.Hosting;
+using Microsoft.AspNetCore.TestHost;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
 
 namespace Chronicle.Api.Tests;
 
@@ -148,6 +151,119 @@ public class LiveTests(ApiFactory factory) : IClassFixture<ApiFactory>
         Assert.Equal(0, (int)designer["withheld"]!);
         Assert.DoesNotContain("patient-zero", (string)participant["text"]!);
         Assert.StartsWith("GET /api/chronicles/harbor-ttx?audience=participant", (string)participant["query"]!);
+    }
+
+    private const string ExconAgent = """{"system":"You brief.","task":"Record: {{context}}","maxTokens":320,"output":{"part":"asRun","item":{"kind":"observation","id":"o-brief","at":"{{now}}","by":"x","text":"{{text}}","visibility":"excon"},"author":{"app":"excon-assistant","via":"agent"}}}""";
+
+    /// <summary>Stands in for Bedrock: keeps what it was asked, and writes its words in pieces.</summary>
+    private sealed class Bedrock(params string[] pieces) : IBedrockModel
+    {
+        public (string System, string Task, int MaxTokens)? Asked { get; private set; }
+
+        public async IAsyncEnumerable<string> Write(string system, string task, int maxTokens, [System.Runtime.CompilerServices.EnumeratorCancellation] CancellationToken ct)
+        {
+            Asked = (system, task, maxTokens);
+            foreach (var piece in pieces)
+            {
+                await Task.Yield();
+                yield return piece;
+            }
+        }
+    }
+
+    /// <summary>Stands in for Ollama: keeps the request, and answers with its own line-by-line stream.</summary>
+    private sealed class Ollama(string lines) : HttpMessageHandler
+    {
+        public Uri? Url { get; private set; }
+        public JsonNode? Body { get; private set; }
+
+        protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken ct)
+        {
+            Url = request.RequestUri;
+            Body = JsonNode.Parse(await request.Content!.ReadAsStringAsync(ct));
+            return new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent(lines) };
+        }
+    }
+
+    /// <summary>Registers the exercise control agent on a new Chronicle, runs it, and returns the Chronicle's id and what it published.</summary>
+    private static async Task<(string Id, JsonNode Subscriber, string? Published)> RunAgent(HttpClient app, string? model = null)
+    {
+        var id = $"t-{Guid.NewGuid():N}";
+        Assert.Equal(HttpStatusCode.Created, (await app.PostAsync("/api/chronicles", Json(ChronicleRecord.Start(id, "Live", EventKind.Exercise, DateTimeOffset.UtcNow)))).StatusCode);
+        var named = model is null ? "" : $$""","model":"{{model}}" """;
+        var put = await app.PutAsync($"/api/chronicles/{id}/subscribers/excon", Json($$"""{"app":"excon-assistant","name":"Excon","audience":"excon"{{named}},"agent":{{ExconAgent}}}"""));
+        Assert.Equal(HttpStatusCode.OK, put.StatusCode);
+        Assert.Equal(HttpStatusCode.Accepted, (await app.PostAsync($"/api/chronicles/{id}/subscribers/excon/run", null)).StatusCode);
+        for (var i = 0; i < 100; i++)
+        {
+            var activity = JsonNode.Parse(await app.GetStringAsync($"/api/chronicles/{id}/activity?audience=excon"))!.AsArray();
+            if (activity.FirstOrDefault(a => (string?)a!["kind"] == "agent.failed") is { } failed)
+                Assert.Fail($"The agent failed: {failed["text"]}");
+            if (activity.Any(a => (string?)a!["kind"] == "agent.published"))
+            {
+                var record = JsonNode.Parse(await app.GetStringAsync($"/api/chronicles/{id}?audience=excon"))!;
+                return (id, JsonNode.Parse(await put.Content.ReadAsStringAsync())!, (string?)record["asRun"]![0]!["text"]);
+            }
+            await Task.Delay(50);
+        }
+        Assert.Fail("The agent published nothing.");
+        return default;
+    }
+
+    [Fact]
+    public async Task An_agent_writes_with_bedrock_when_that_is_the_method()
+    {
+        var bedrock = new Bedrock("## **Brief**\n", "- watch ", "the gate");
+        using var app = factory.WithWebHostBuilder(b =>
+        {
+            b.UseSetting("Model:Method", "bedrock");
+            b.UseSetting("Model:Bedrock:Model", "us.anthropic.claude-sonnet-5-5");
+            b.ConfigureTestServices(s => s.Replace(ServiceDescriptor.Singleton<IBedrockModel>(bedrock)));
+        });
+
+        // The subscriber names another model; Chronicle runs the agent, so its own model is the one used and shown.
+        var (_, subscriber, published) = await RunAgent(app.CreateClient(), model: "gemma4:26b");
+
+        Assert.Equal("Brief\n• watch the gate", published);
+        Assert.Equal("You brief.", bedrock.Asked!.Value.System);
+        Assert.StartsWith("Record: ", bedrock.Asked.Value.Task);
+        Assert.Equal(320, bedrock.Asked.Value.MaxTokens);
+        Assert.Equal("us.anthropic.claude-sonnet-5-5", (string)subscriber["model"]!);
+    }
+
+    [Fact]
+    public async Task An_agent_writes_with_ollama_when_the_method_is_local()
+    {
+        var ollama = new Ollama("""
+            {"message":{"content":"Watch "},"done":false}
+            {"message":{"content":"the gate"},"done":false}
+            {"message":{"content":""},"done":true}
+            """);
+        using var app = factory.WithWebHostBuilder(b =>
+        {
+            b.UseSetting("Model:Method", "local");
+            b.UseSetting("Model:Local:Url", "http://ollama:11434/");
+            b.UseSetting("Model:Local:Model", "gemma4:26b-32k");
+            b.ConfigureTestServices(s => s.AddHttpClient(AgentRunner.Client).ConfigurePrimaryHttpMessageHandler(() => ollama));
+        });
+
+        var (_, subscriber, published) = await RunAgent(app.CreateClient());
+
+        Assert.Equal("Watch the gate", published);
+        Assert.Equal("http://ollama:11434/api/chat", ollama.Url!.ToString());
+        Assert.Equal("gemma4:26b-32k", (string)ollama.Body!["model"]!);
+        Assert.False((bool)ollama.Body["think"]!);
+        Assert.Equal(320, (int)ollama.Body["options"]!["num_predict"]!);
+        Assert.Equal("gemma4:26b-32k", (string)subscriber["model"]!);
+    }
+
+    [Fact]
+    public void An_unknown_method_stops_the_api_from_starting()
+    {
+        using var app = factory.WithWebHostBuilder(b => b.UseSetting("Model:Method", "openai"));
+
+        var e = Assert.ThrowsAny<Exception>(() => app.CreateClient());
+        Assert.Contains("Model:Method must be 'local' or 'bedrock'", e.ToString());
     }
 
     [Fact]

@@ -51,6 +51,11 @@ public sealed class ApiFactory : WebApplicationFactory<Program>
         builder.UseSetting("Libraries:Directory", LibrariesDirectory);
         builder.UseSetting("Chronicle:PublishOnCreate", ChroniclePublishOnCreate ? "true" : "false");
         builder.UseSetting("Runs:PollSeconds", "0");   // the tests step runs themselves (RunSteps)
+        // A local model named "fake"; a test that wants Bedrock sets Model:Method and fakes IBedrockModel.
+        builder.UseSetting("Model:Method", "local");
+        builder.UseSetting("Model:Local:Url", "http://localhost:5299");
+        builder.UseSetting("Model:Local:Model", "fake");
+        builder.UseSetting("Model:Local:ApiKey", "");
         if (Local)
         {
             builder.UseSetting("Authorization:Mode", "Local");

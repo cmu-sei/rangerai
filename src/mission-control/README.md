@@ -28,7 +28,6 @@ author name in Chronicle keep that name. People only ever read "Mission Control"
 | `ui/` | Angular 22 app: the home page, a scenario's pages, an execution's page, the assistant panels |
 | `scenario-types/` | Scenario type files that seed a fresh database; after that, scenario types are made and published in Admin › Scenario Types |
 | `schema/` | JSON Schema of what `GET /api/scenarios/{id}` returns |
-| `tools/` | LiteLLM config for Sonnet on Bedrock |
 
 ### The API, for executions
 
@@ -80,29 +79,38 @@ decide who may do what. Everything an operator sets, including how Mission Contr
 
 ## Models
 
-The API is the only path to a model (`ModelServers` in `api/MissionControl.Api/appsettings.json`);
-keys stay on the server.
+Mission Control uses one model, set under `Model` in `api/MissionControl.Api/appsettings.json`. `Method` says how
+it is reached; only that method's settings are read. The API is the only path to the model, so keys stay on the
+server.
 
-- **gemma4:26b** on the Mac's Ollama at `192.168.65.254:11434`. Ollama must give it at least a 32k
+```json
+"Model": {
+  "Method": "bedrock",
+  "Bedrock": { "AccessKey": "", "SecretKey": "", "Region": "us-east-1", "Model": "us.anthropic.claude-sonnet-5-5" },
+  "Local":   { "Url": "http://192.168.65.254:11434", "Model": "gemma4:26b" }
+}
+```
+
+- **`bedrock`**: AWS Bedrock, called directly. Give the two keys (as environment variables,
+  `Model__Bedrock__AccessKey` and `Model__Bedrock__SecretKey`), or leave them empty to use what AWS's own lookup
+  finds: `AWS_ACCESS_KEY_ID` and `AWS_SECRET_ACCESS_KEY`, a profile, or a role.
+
+  ```bash
+  Model__Method=bedrock ./run.sh        # in a shell that already has AWS credentials
+  ```
+
+- **`local`**: a model server you run. `Url` is Ollama's address (any OpenAI-compatible server works; `ApiKey` is
+  its key, if it wants one). The default is **gemma4:26b** on the Mac's Ollama. Ollama must give it at least a 32k
   context, or it silently drops the start of the conversation:
 
   ```bash
   curl http://192.168.65.254:11434/api/pull   -d '{"model":"gemma4:26b"}'
   curl http://192.168.65.254:11434/api/create -d '{"model":"gemma4:26b-32k","from":"gemma4:26b","parameters":{"num_ctx":32768}}'
-  # then point the gemma4:26b entry's "Model" at gemma4:26b-32k
+  # then set Model:Local:Model to gemma4:26b-32k
   ```
 
-- **sonnet-5.5** through LiteLLM on :4000, with the AWS credentials from the environment:
-
-  ```bash
-  export LITELLM_KEY=sk-local-$(openssl rand -hex 8)    # the API reads it too
-  docker run -d --name sb-litellm -p 4000:4000 \
-    -v "$PWD/tools/litellm.yaml:/app/config.yaml:ro" \
-    -e LITELLM_MASTER_KEY="$LITELLM_KEY" -e AWS_ACCESS_KEY_ID -e AWS_SECRET_ACCESS_KEY -e AWS_SESSION_TOKEN -e AWS_REGION \
-    ghcr.io/berriai/litellm:main-stable --config /app/config.yaml
-  ```
-
-- **fake**: `node agent/evals/fake-model.ts` on :5299, a rule-driven stand-in for plumbing checks.
+- **fake**, for plumbing checks: `node agent/evals/fake-model.ts` on :5299 is a rule-driven stand-in. Run the API
+  with `Model__Method=local Model__Local__Url=http://localhost:5299 Model__Local__Model=fake`.
 
 ## Tests
 
@@ -110,7 +118,7 @@ keys stay on the server.
 dotnet test api/MissionControl.slnx                  # API rules
 cd agent && npx tsc --noEmit && npx vitest run         # agent, its building and execution tools, checks, harness
 cd ui && npm test && npm run build                     # UI (npm test builds the agent bundle first)
-node ui/e2e/smoke.mjs                                  # pages + panel in headless Chromium (API, fake model, ng serve up)
+node ui/e2e/smoke.mjs                                  # pages + panel in headless Chromium (API on the fake model, ng serve up)
 ```
 
 ## The evaluation
@@ -119,8 +127,10 @@ The question this first piece answers: can gemma-4-26b walk a designer through t
 questions as well as Sonnet 5.5? A scripted designer answers from `agent/evals/fixtures/harbor-blackout.json`
 (a fictional port outage, no adversary), and ten structural checks score each run.
 
+An API offers one model, so run one API per model (the second on another port and database) and name both:
+
 ```bash
-cd agent && npm run eval -- --models gemma4:26b,sonnet-5.5 --repeat 3
+cd agent && npm run eval -- --api http://localhost:5280,http://localhost:5281 --models gemma4:26b,us.anthropic.claude-sonnet-5-5 --repeat 3
 ```
 
 It writes `agent/evals/results/report.md`. **Pass:** gemma passes all ten checks in at least two

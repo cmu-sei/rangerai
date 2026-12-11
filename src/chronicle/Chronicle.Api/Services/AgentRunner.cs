@@ -9,23 +9,13 @@ using Chronicle.Api.Models;
 
 namespace Chronicle.Api.Services;
 
-/// <summary>The model a subscriber's agent writes with: Ollama's own API (thinking off), or any OpenAI-compatible server.</summary>
-public sealed class AgentOptions
-{
-    public string Provider { get; set; } = "ollama";
-    public string BaseUrl { get; set; } = "http://localhost:11434";
-    public string Model { get; set; } = "gemma4:26b-32k";
-    public string? ApiKey { get; set; }
-    public int MaxTokens { get; set; } = 400;
-}
-
 /// <summary>
 /// Runs a subscriber's agent in the background: it reads the subscriber's view, streams the model's words to live
 /// listeners who may see that view, then publishes what it wrote as an entry from the agent's template.
 /// </summary>
 public sealed partial class AgentRunner(
     ChronicleStore store, LiveHub hub, ActivityService activity,
-    IHttpClientFactory clients, Microsoft.Extensions.Options.IOptions<AgentOptions> options,
+    IHttpClientFactory clients, Microsoft.Extensions.Options.IOptions<ModelOptions> options, IBedrockModel bedrock,
     IHostApplicationLifetime lifetime, ILogger<AgentRunner> log)
 {
     public const string Client = "agents";
@@ -60,7 +50,7 @@ public sealed partial class AgentRunner(
 
             var task = agent.Task.Contains("{{context}}") ? agent.Task.Replace("{{context}}", context.Text) : $"{agent.Task}\n\n{context.Text}";
             var text = new StringBuilder();
-            await foreach (var piece in Stream(agent.System, task, s.Model, agent.MaxTokens ?? options.Value.MaxTokens, ct))
+            await foreach (var piece in Stream(agent.System, task, agent.MaxTokens ?? options.Value.MaxTokens, ct))
             {
                 text.Append(piece);
                 hub.Send(chronicleId, new LiveHub.Message(LiveHub.Serialize(new { type = "token", subscriberId = s.Id, runId, text = piece }), s.Audience));
@@ -114,44 +104,34 @@ public sealed partial class AgentRunner(
 
     private static string Words(Part part) => Regex.Replace(part.ToString(), "(?<=[a-z])(?=[A-Z])", " ");
 
-    private async IAsyncEnumerable<string> Stream(string system, string task, string? model, int maxTokens,
+    /// <summary>The model's words as they arrive, from the one configured model: Bedrock, or Ollama's own API with thinking off.</summary>
+    private IAsyncEnumerable<string> Stream(string system, string task, int maxTokens, CancellationToken ct) =>
+        options.Value.IsBedrock ? bedrock.Write(system, task, maxTokens, ct) : Ollama(system, task, maxTokens, ct);
+
+    private async IAsyncEnumerable<string> Ollama(string system, string task, int maxTokens,
         [System.Runtime.CompilerServices.EnumeratorCancellation] CancellationToken ct)
     {
-        var o = options.Value;
-        var openai = o.Provider.Equals("openai", StringComparison.OrdinalIgnoreCase);
+        var local = options.Value.Local;
         var messages = new JsonArray(new JsonObject { ["role"] = "system", ["content"] = system }, new JsonObject { ["role"] = "user", ["content"] = task });
-        var body = openai
-            ? new JsonObject { ["model"] = model ?? o.Model, ["stream"] = true, ["max_tokens"] = maxTokens, ["messages"] = messages }
-            : new JsonObject { ["model"] = model ?? o.Model, ["stream"] = true, ["think"] = false, ["messages"] = messages, ["options"] = new JsonObject { ["num_predict"] = maxTokens } };
-        using var request = new HttpRequestMessage(HttpMethod.Post, $"{o.BaseUrl.TrimEnd('/')}/{(openai ? "v1/chat/completions" : "api/chat")}")
+        // think: false, because Gemma's thinking otherwise eats the budget.
+        var body = new JsonObject { ["model"] = local.Model, ["stream"] = true, ["think"] = false, ["messages"] = messages, ["options"] = new JsonObject { ["num_predict"] = maxTokens } };
+        using var request = new HttpRequestMessage(HttpMethod.Post, $"{local.Url.TrimEnd('/')}/api/chat")
         {
             Content = JsonContent.Create(body)
         };
-        if (!string.IsNullOrEmpty(o.ApiKey))
-            request.Headers.Authorization = new("Bearer", o.ApiKey);
         using var response = await clients.CreateClient(Client).SendAsync(request, HttpCompletionOption.ResponseHeadersRead, ct);
         if (!response.IsSuccessStatusCode)
             throw new InvalidOperationException($"The model server answered {(int)response.StatusCode}: {await response.Content.ReadAsStringAsync(ct)}");
         using var reader = new StreamReader(await response.Content.ReadAsStreamAsync(ct));
         while (await reader.ReadLineAsync(ct) is { } line)
         {
-            if (openai)
-            {
-                if (!line.StartsWith("data:")) continue;
-                var data = line[5..].Trim();
-                if (data == "[DONE]") yield break;
-                if (JsonNode.Parse(data)?["choices"]?[0]?["delta"]?["content"]?.GetValue<string>() is { Length: > 0 } piece)
-                    yield return piece;
-            }
-            else if (line.Trim().Length > 0)
-            {
-                var chunk = JsonNode.Parse(line);
-                if (chunk?["error"] is { } error)
-                    throw new InvalidOperationException($"The model server failed: {error}");
-                if (chunk?["message"]?["content"]?.GetValue<string>() is { Length: > 0 } piece)
-                    yield return piece;
-                if (chunk?["done"]?.GetValue<bool>() == true) yield break;
-            }
+            if (line.Trim().Length == 0) continue;
+            var chunk = JsonNode.Parse(line);
+            if (chunk?["error"] is { } error)
+                throw new InvalidOperationException($"The model server failed: {error}");
+            if (chunk?["message"]?["content"]?.GetValue<string>() is { Length: > 0 } piece)
+                yield return piece;
+            if (chunk?["done"]?.GetValue<bool>() == true) yield break;
         }
     }
 

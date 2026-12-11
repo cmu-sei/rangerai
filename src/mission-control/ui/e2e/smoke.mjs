@@ -2,6 +2,7 @@
 // against the API on :5280 with the fake model (node agent/evals/fake-model.ts) behind it.
 //
 //   node ui/e2e/smoke.mjs        # with the API, the fake model and `npx ng serve` (:4310) up
+//   The API must be on the fake model: Model__Method=local Model__Local__Url=http://localhost:5299 Model__Local__Model=fake
 //   SMOKE_API=http://localhost:5291 node ui/e2e/smoke.mjs   # the page's /api calls go to another API instead
 //
 // playwright-core and its headless shell come from the GHOSTS checkout and its cache, so this

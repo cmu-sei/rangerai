@@ -5,14 +5,14 @@ using MissionControl.Api.Infrastructure;
 
 namespace MissionControl.Api.Endpoints.Model;
 
-/// <summary>GET /model/models — the configured models, in the OpenAI list shape, with each one's context window.</summary>
+/// <summary>GET /model/models — the configured model, in the OpenAI list shape, with its context window.</summary>
 public class ModelsEndpoint : IEndpoint
 {
     public RouteHandlerBuilder Register(RouteGroupBuilder group, string tag) =>
         group.MapGet("/model/models", (IOptions<ModelOptions> options) => new
             {
                 @object = "list",
-                data = options.Value.Models.Select(m => new { id = m.Name, @object = "model", context_window = m.ContextWindow })
+                data = new[] { new { id = options.Value.Name, @object = "model", context_window = options.Value.ContextWindow } }
             })
             .Requires(Need.SignedIn).WithTags(tag);
 }

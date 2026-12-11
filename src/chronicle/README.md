@@ -135,11 +135,25 @@ A run proceeds like this:
 4. It publishes the output: an add, or a revise if the item is already in the record.
 5. It emits `agent.published` (with its `sequence`), or `agent.failed`.
 
-Activity and tokens carry the subscriber's own audience as their visibility. The model is set under `Agents` in
-`appsettings.json`:
+Activity and tokens carry the subscriber's own audience as their visibility. Every agent writes with one model, set
+under `Model` in `appsettings.json`. `Method` says how it is reached; only that method's settings are read:
 
-- `Provider`: `ollama` (native `/api/chat` with `think: false`; Gemma's thinking otherwise eats the budget) or `openai` (any OpenAI-compatible `/v1/chat/completions`).
-- `BaseUrl`, `Model`, `ApiKey` and `MaxTokens`. A subscriber's `model` overrides `Model`.
+```json
+"Model": {
+  "Method": "bedrock",
+  "Bedrock": { "AccessKey": "", "SecretKey": "", "Region": "us-east-1", "Model": "us.anthropic.claude-sonnet-5-5" },
+  "Local":   { "Url": "http://192.168.65.254:11434", "Model": "gemma4:26b-32k" },
+  "MaxTokens": 400
+}
+```
+
+- `bedrock`: AWS Bedrock, called directly. Give the two keys, or leave them empty to use what AWS's own lookup finds
+  (`AWS_ACCESS_KEY_ID` and `AWS_SECRET_ACCESS_KEY`, a profile, or a role).
+- `local`: an Ollama server (its native `/api/chat` with `think: false`; Gemma's thinking otherwise eats the budget).
+- `MaxTokens`: how much an agent may write when it sets no limit of its own.
+
+A subscriber with an agent shows this model as its `model`, whatever it named: Chronicle runs the agent, so
+Chronicle's model is the one it uses.
 
 **The WebSocket** `GET /api/chronicles/{id}/live?audience=…&viewers=…` sends JSON text messages, each only if the
 audience may see it:

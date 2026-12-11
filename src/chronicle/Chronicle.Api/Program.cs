@@ -27,10 +27,17 @@ builder.Services.AddSingleton<Access>();
 builder.Services.AddScoped<RequiresFilter>();
 builder.Services.AddSingleton<LiveHub>();
 builder.Services.AddSingleton(sp => new SubscriberStore(
-    sp.GetRequiredService<IConfiguration>().GetConnectionString("Chronicle") ?? "Data Source=chronicle.db"));
+    sp.GetRequiredService<IConfiguration>().GetConnectionString("Chronicle") ?? "Data Source=chronicle.db")
+{
+    AgentModel = sp.GetRequiredService<IOptions<ModelOptions>>().Value.Name
+});
 builder.Services.AddSingleton<ActivityService>();
 builder.Services.AddSingleton<AgentRunner>();
-builder.Services.Configure<AgentOptions>(builder.Configuration.GetSection("Agents"));
+// The one model every agent writes with, and how it is reached: Model:Method is local or bedrock.
+builder.Services.AddOptions<ModelOptions>().Bind(builder.Configuration.GetSection(ModelOptions.Section))
+    .Validate(o => o.IsLocal || o.IsBedrock, $"Model:Method must be '{ModelOptions.MethodLocal}' or '{ModelOptions.MethodBedrock}'.")
+    .ValidateOnStart();
+builder.Services.AddSingleton<IBedrockModel, AwsBedrockModel>();
 builder.Services.AddHttpClient(AgentRunner.Client, c => c.Timeout = TimeSpan.FromMinutes(5));
 
 // Sign-in, as Authorization:Mode: None, Local (Chronicle's own users, in the same SQLite) or Keycloak.

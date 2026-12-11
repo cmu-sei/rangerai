@@ -1,8 +1,11 @@
 // The evaluation: each model in turn, a run at a time (never in parallel on one machine), the
 // ten checks on each run, then the report and the verdict.
 //
-//   node evals/run.ts --api http://localhost:5280 --models gemma4:26b,sonnet-5.5 --repeat 3
+//   node evals/run.ts --api http://localhost:5280,http://localhost:5281 --models gemma4:26b,us.anthropic.claude-sonnet-5-5 --repeat 3
 //   node evals/run.ts --models fake --repeat 1          # plumbing, with node evals/fake-model.ts up
+//
+// An API offers one model (its Model setting), so comparing two takes two APIs: --api lists them in
+// the order of --models. With one --api, every model is asked of it.
 //
 // Options: --fixture <file>, --out <dir>, --local <model>, --frontier <model> (default: the
 // first and second of --models), --max-prompts <n>.
@@ -19,7 +22,7 @@ import type { Fixture, Metrics } from "./types.ts";
 const { values } = parseArgs({
   options: {
     api: { type: "string", default: "http://localhost:5280" },
-    models: { type: "string", default: "gemma4:26b,sonnet-5.5" },
+    models: { type: "string", default: "gemma4:26b,us.anthropic.claude-sonnet-5-5" },
     repeat: { type: "string", default: "3" },
     fixture: { type: "string", default: "evals/fixtures/harbor-blackout.json" },
     out: { type: "string", default: "evals/results" },
@@ -29,10 +32,10 @@ const { values } = parseArgs({
   },
 });
 
-const api = values.api!.replace(/\/+$/, "");
+const apis = values.api!.split(",").map(s => s.trim().replace(/\/+$/, "")).filter(Boolean);
+const api = apis[0];
 const fixture: Fixture = JSON.parse(readFileSync(values.fixture!, "utf8"));
 const scenarioType = await (await fetch(`${api}/api/scenario-types/${fixture.scenarioType}`)).json();
-const offered = await listModels(api);
 const names = values.models!.split(",").map(s => s.trim()).filter(Boolean);
 const local = values.local ?? names[0];
 const frontier = values.frontier ?? names[1] ?? names[0];
@@ -41,15 +44,18 @@ const repeat = Number(values.repeat);
 const results: Results = {};
 const metrics: Record<string, Metrics[]> = {};
 const stamp = new Date().toISOString().replace(/[:.]/g, "-");
-for (const name of names) {
+if (apis.length > 1 && apis.length !== names.length) throw new Error(`--api names ${apis.length} APIs for ${names.length} models; give one, or one for each model.`);
+for (const [i, name] of names.entries()) {
+  const modelApi = apis[i] ?? api;
+  const offered = await listModels(modelApi);
   const model = offered.find(m => m.id === name);
-  if (!model) throw new Error(`The API offers no model '${name}'. It offers: ${offered.map(m => m.id).join(", ")}.`);
+  if (!model) throw new Error(`${modelApi} offers no model '${name}'. It offers: ${offered.map(m => m.id).join(", ")}.`);
   results[name] = [];
   metrics[name] = [];
   for (let run = 1; run <= repeat; run++) {
     const tag = `[${name} run ${run}/${repeat}]`;
     const o = await runOnce({
-      apiUrl: api,
+      apiUrl: modelApi,
       model,
       fixture,
       maxPrompts: Number(values["max-prompts"]),

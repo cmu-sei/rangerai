@@ -37,7 +37,11 @@ beforeAll(async () => {
   execFileSync("dotnet", ["build", "MissionControl.slnx", "-v", "q", "-nologo"], { cwd: apiDir, stdio: "ignore" });
   api = spawn("dotnet", ["run", "--no-build", "--no-launch-profile"], {
     cwd: `${apiDir}MissionControl.Api`,
-    env: { ...process.env, ASPNETCORE_URLS: API, ConnectionStrings__Builder: `Data Source=${db}` },
+    env: {
+      ...process.env, ASPNETCORE_URLS: API, ConnectionStrings__Builder: `Data Source=${db}`,
+      // The API offers one model: here, the fake.
+      Model__Method: "local", Model__Local__Url: "http://localhost:5299", Model__Local__Model: "fake",
+    },
     stdio: "ignore",
   });
   await waitFor(`${API}/api/scenario-types`, 60_000);

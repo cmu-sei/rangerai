@@ -121,7 +121,7 @@ public sealed class ChroniclePublisher(ChronicleClient chronicle)
     private async Task<int> Register(JsonObject record, JsonObject doc, CancellationToken ct)
     {
         var registered = 0;
-        foreach (var subscriber in ChronicleSubscribers.Derive(record, doc, chronicle.AgentModel))
+        foreach (var subscriber in ChronicleSubscribers.Derive(record, doc))
         {
             try
             {

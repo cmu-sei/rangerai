@@ -41,29 +41,29 @@ public class ModelProxyTests
         client.PostAsJsonAsync("/api/model/chat/completions", new { model, stream = true, messages = new[] { new { role = "user", content = "hi" } } });
 
     [Fact]
-    public async Task Lists_configured_models()
+    public async Task Lists_the_configured_model()
     {
         using var factory = new ApiFactory();
 
         var list = await factory.Client().GetFromJsonAsync<JsonObject>("/api/model/models");
 
         Assert.Equal("list", (string)list!["object"]!);
-        var data = list["data"]!.AsArray();
-        Assert.Equal(["gemma4:26b", "sonnet-5.5", "fake"], data.Select(m => (string)m!["id"]!).ToArray());
-        Assert.Equal(32768, (int)data[0]!["context_window"]!);
+        var model = Assert.Single(list["data"]!.AsArray())!;
+        Assert.Equal("fake", (string)model["id"]!);
+        Assert.Equal(32768, (int)model["context_window"]!);
     }
 
     [Fact]
-    public async Task Rewrites_the_model_and_posts_upstream()
+    public async Task Posts_to_the_local_server_as_it_is()
     {
         using var factory = new ApiFactory();
         var upstream = Answering();
-        using var app = With(factory, upstream, ("ModelServers:Models:0:Model", "gemma4:26b-32k"));
+        using var app = With(factory, upstream, ("Model:Local:Url", "http://ollama:11434"), ("Model:Local:Model", "gemma4:26b-32k"));
 
-        var response = await Chat(app.CreateClient(), "gemma4:26b");
+        var response = await Chat(app.CreateClient(), "gemma4:26b-32k");
 
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
-        Assert.Equal("http://192.168.65.254:11434/v1/chat/completions", upstream.Request!.RequestUri!.ToString());
+        Assert.Equal("http://ollama:11434/v1/chat/completions", upstream.Request!.RequestUri!.ToString());
         var sent = JsonNode.Parse(upstream.Body!)!;
         Assert.Equal("gemma4:26b-32k", (string)sent["model"]!);
         Assert.True((bool)sent["stream"]!);
@@ -71,18 +71,37 @@ public class ModelProxyTests
     }
 
     [Fact]
-    public async Task Adds_the_key_from_the_named_variable()
+    public async Task A_url_that_already_ends_in_v1_is_not_doubled()
     {
         using var factory = new ApiFactory();
         var upstream = Answering();
-        var variable = $"SB_TEST_KEY_{Guid.NewGuid():N}";
-        Environment.SetEnvironmentVariable(variable, "k");
-        using var app = With(factory, upstream, ("ModelServers:Models:1:ApiKeyEnv", variable));
+        using var app = With(factory, upstream, ("Model:Local:Url", "http://ollama:11434/v1/"));
 
-        await Chat(app.CreateClient(), "sonnet-5.5");
+        await Chat(app.CreateClient(), "fake");
 
-        Assert.Equal("http://localhost:4000/v1/chat/completions", upstream.Request!.RequestUri!.ToString());
-        Assert.Equal("Bearer k", upstream.Request.Headers.Authorization!.ToString());
+        Assert.Equal("http://ollama:11434/v1/chat/completions", upstream.Request!.RequestUri!.ToString());
+    }
+
+    [Fact]
+    public async Task Adds_the_local_servers_key()
+    {
+        using var factory = new ApiFactory();
+        var upstream = Answering();
+        using var app = With(factory, upstream, ("Model:Local:ApiKey", "k"));
+
+        await Chat(app.CreateClient(), "fake");
+
+        Assert.Equal("Bearer k", upstream.Request!.Headers.Authorization!.ToString());
+    }
+
+    [Fact]
+    public void An_unknown_method_stops_the_api_from_starting()
+    {
+        using var factory = new ApiFactory();
+        using var app = With(factory, Answering(), ("Model:Method", "litellm"));
+
+        var e = Assert.ThrowsAny<Exception>(() => app.CreateClient());
+        Assert.Contains("Model:Method must be 'local' or 'bedrock'", e.ToString());
     }
 
     [Fact]
@@ -120,7 +139,7 @@ public class ModelProxyTests
 
         Assert.Equal(HttpStatusCode.NotFound, response.StatusCode);
         var message = (string)(await response.Content.ReadFromJsonAsync<JsonObject>())!["error"]!["message"]!;
-        Assert.Contains("Configured: gemma4:26b, sonnet-5.5, fake", message);
+        Assert.Contains("Configured: fake.", message);
     }
 
     [Fact]
@@ -129,11 +148,11 @@ public class ModelProxyTests
         using var factory = new ApiFactory();
         using var app = With(factory, new Upstream(_ => throw new HttpRequestException("Connection refused")));
 
-        var response = await Chat(app.CreateClient(), "gemma4:26b");
+        var response = await Chat(app.CreateClient(), "fake");
 
         Assert.Equal(HttpStatusCode.BadGateway, response.StatusCode);
         var message = (string)(await response.Content.ReadFromJsonAsync<JsonObject>())!["error"]!["message"]!;
-        Assert.Contains("192.168.65.254:11434", message);
+        Assert.Contains("localhost:5299", message);
         Assert.Contains("Connection refused", message);
     }
 

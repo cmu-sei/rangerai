@@ -39,7 +39,7 @@ public class DraftStagesEndpoint : IEndpoint
             .Requires(Need.Administrator).WithTags(tag);
 
     public static IResult UnknownModel(string? model, ModelOptions options) =>
-        ErrorResults.BadRequest("MODEL_UNKNOWN", $"No model named '{model}'. Configured: {string.Join(", ", options.Models.Select(m => m.Name))}.");
+        ErrorResults.BadRequest("MODEL_UNKNOWN", $"No model named '{model}'. Configured: {options.Name}.");
 
     /// <summary>What the model is shown for format and depth: the scenario type this one started from, or else the first kind offered.</summary>
     public static ScenarioType Example(ScenarioTypeRecord row, ScenarioTypeCatalog scenarioTypes) =>

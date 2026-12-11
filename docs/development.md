@@ -16,7 +16,7 @@ The repository includes a devcontainer and an [Aspire](https://aspire.dev) AppHo
 | `mission-control-api` | <http://localhost:5280> | Mission Control .NET API |
 | `mission-control-ui` | <http://localhost:4310> | Mission Control Angular UI (proxies `/api` to :5280) |
 
-Ollama, LiteLLM and the stand-in `fake` model server (:5299) are started separately. See [Mission Control › Models](mission-control/index.md#models).
+Ollama and the stand-in `fake` model server (:5299) are started separately; AWS Bedrock needs only credentials. See [Mission Control › Models](mission-control/index.md#models).
 
 ## Tests
 

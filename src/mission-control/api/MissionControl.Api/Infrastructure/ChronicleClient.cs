@@ -11,8 +11,6 @@ public sealed class ChronicleOptions
     public const string Section = "Chronicle";
     public string Url { get; set; } = "http://localhost:5285";
     public string UiUrl { get; set; } = "http://localhost:4320";
-    /// <summary>The model the registered agents name, for display; the Chronicle's agent runner picks the one it calls.</summary>
-    public string AgentModel { get; set; } = "gemma4:26b";
     /// <summary>Whether a new scenario gets its Chronicle when it's created, so the Chronicle lists it from the start.</summary>
     public bool PublishOnCreate { get; set; } = true;
 }
@@ -87,8 +85,6 @@ public sealed class ChronicleClient(global::Chronicle.Client.ChronicleClient api
             await api.SetMembersAsync(chronicleId, members, ct);
             return true;
         });
-
-    public string AgentModel => options.Value.AgentModel;
 
     public bool PublishOnCreate => options.Value.PublishOnCreate;
 

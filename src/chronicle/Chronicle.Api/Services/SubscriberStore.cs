@@ -15,6 +15,14 @@ public sealed class SubscriberStore(string connectionString)
 {
     private readonly ConcurrentDictionary<(string Chronicle, string Id), Subscriber> all = new();
 
+    /// <summary>
+    /// The model Chronicle runs agents with. A subscriber with an agent shows this as its model, whatever it named:
+    /// Chronicle runs the agent, so Chronicle's model is the one it uses.
+    /// </summary>
+    public string? AgentModel { get; init; }
+
+    private Subscriber Labelled(Subscriber s) => s.Agent is not null && AgentModel is not null ? s with { Model = AgentModel } : s;
+
     public void Load()
     {
         using var db = Open();
@@ -34,7 +42,7 @@ public sealed class SubscriberStore(string connectionString)
         using var rows = read.ExecuteReader();
         while (rows.Read())
         {
-            var s = JsonSerializer.Deserialize<Subscriber>(rows.GetString(0), ChronicleJson.Compact)!;
+            var s = Labelled(JsonSerializer.Deserialize<Subscriber>(rows.GetString(0), ChronicleJson.Compact)!);
             all[(s.ChronicleId, s.Id)] = s;
         }
     }
@@ -48,7 +56,7 @@ public sealed class SubscriberStore(string connectionString)
     public Subscriber Put(string chronicleId, string id, SubscriberPut body)
     {
         var before = Get(chronicleId, id);
-        var subscriber = new Subscriber
+        var subscriber = Labelled(new Subscriber
         {
             Id = id,
             ChronicleId = chronicleId,
@@ -69,7 +77,7 @@ public sealed class SubscriberStore(string connectionString)
             ActivityCount = before?.ActivityCount ?? 0,
             Published = before?.Published ?? 0,
             LastSequence = before?.LastSequence
-        };
+        });
         all[(chronicleId, id)] = subscriber;
         Save(subscriber);
         return subscriber;
