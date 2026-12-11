@@ -23,12 +23,18 @@ public sealed class GraySpaceException(int status, string code, string message, 
 /// base the core) with its token as a bearer. Answers come back as GraySpace wrote them; a failed call throws
 /// <see cref="GraySpaceException"/>. One GraySpace runs several deployments, each a core and its enclaves: the
 /// connection's address is the server's, and each scenario has a deployment of its own there, named after it, which the
-/// scenario's calls go under; or it is one deployment's base URL (<c>http://host/deployments/abc</c>), which every
-/// scenario's calls then go under. An execution of a scenario has another deployment of its own on the same server,
+/// scenario's calls go under. An execution of a scenario has another deployment of its own on the same server,
 /// reached with <see cref="In"/>, and deployments are made and removed with <see cref="AtServer"/>.
 /// </summary>
-public sealed class GraySpaceClient(BuilderDb db, IHttpClientFactory clients, IHttpContextAccessor? context = null)
+public sealed class GraySpaceClient(BuilderDb db, IHttpClientFactory clients, IHttpContextAccessor? context = null, IConfiguration? configuration = null)
 {
+    /// <summary>
+    /// <c>GraySpace:SharedDeployment</c>, off unless set: the connection's address may name one deployment
+    /// (<c>http://host/deployments/abc</c>) that every scenario then uses, for development against a single simulated
+    /// deployment. Off, the connection is only ever the server's, and each scenario has a deployment of its own.
+    /// </summary>
+    public bool SharedDeployment => configuration?.GetValue<bool>("GraySpace:SharedDeployment") == true;
+
     public const string Client = "grayspace";
 
     public async Task<JsonNode?> Json(HttpMethod method, string path, JsonNode? body, CancellationToken ct)
@@ -102,16 +108,23 @@ public sealed class GraySpaceClient(BuilderDb db, IHttpClientFactory clients, IH
     private string? workbench;
 
     /// <summary>
-    /// The base URL of the deployment this request's calls go under. A connection that names a deployment
-    /// (<c>http://host/deployments/abc</c>) uses it for every scenario. A connection to the server alone gives each
-    /// scenario a deployment of its own, named after the scenario and made the first time it is needed (again, if
-    /// GraySpace no longer has it): the scenario is the request's, from its route (<c>/scenarios/{id}/…</c>) or its
-    /// <c>?scenario=</c>. 400 SCENARIO_REQUIRED when the request names none.
+    /// The base URL of the deployment this request's calls go under: the scenario's own on the connected server, named
+    /// after the scenario and made the first time it is needed (again, if GraySpace no longer has it). The scenario is
+    /// the request's, from its route (<c>/scenarios/{id}/…</c>) or its <c>?scenario=</c>; 400 SCENARIO_REQUIRED when the
+    /// request names none. A saved address that names a deployment is cut back to its server, unless
+    /// <see cref="SharedDeployment"/> is set, when every scenario uses that one.
     /// </summary>
     private async Task<string> Workbench(Domain.GraySpaceConnection connection, CancellationToken ct)
     {
         if (Split(connection.Url).Deployment is not null)
-            return connection.Url;
+        {
+            if (SharedDeployment)
+                return connection.Url;
+            // Saved by a build that connected one deployment for every scenario: the server is what is connected.
+            var server = Split(connection.Url).Server;
+            await db.Database.ExecuteSqlInterpolatedAsync($"""UPDATE "GraySpaceConnections" SET "Url" = {server} WHERE "Id" = {connection.Id}""", ct);
+            connection.Url = server;
+        }
         if (workbench is not null)
             return workbench;
         if (ScenarioOfRequest() is not { } scenarioId)

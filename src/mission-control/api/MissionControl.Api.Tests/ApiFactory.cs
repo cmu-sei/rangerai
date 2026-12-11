@@ -39,6 +39,12 @@ public sealed class ApiFactory : WebApplicationFactory<Program>
     /// <summary>In <see cref="Local"/> mode, the roles of users the tests sign in as, over the defaults.</summary>
     public Dictionary<string, string[]> Roles { get; init; } = [];
 
+    /// <summary>
+    /// <c>GraySpace:SharedDeployment</c>: on, so the tests' fake GraySpace answers under the one deployment they connect
+    /// (<c>/deployments/abc</c>). Off is how it ships: the server is connected, and each scenario gets a deployment.
+    /// </summary>
+    public bool SharedDeployment { get; init; } = true;
+
     public const string Password = "test-password-1";
 
     /// <summary>The web the API fetches URL sources from; set it before the first client.</summary>
@@ -50,6 +56,7 @@ public sealed class ApiFactory : WebApplicationFactory<Program>
         builder.UseSetting("ScenarioTypes:Directory", ScenarioTypesDirectory);
         builder.UseSetting("Libraries:Directory", LibrariesDirectory);
         builder.UseSetting("Chronicle:PublishOnCreate", ChroniclePublishOnCreate ? "true" : "false");
+        builder.UseSetting("GraySpace:SharedDeployment", SharedDeployment ? "true" : "false");
         builder.UseSetting("Runs:PollSeconds", "0");   // the tests step runs themselves (RunSteps)
         // A local model named "fake"; a test that wants Bedrock sets Model:Method and fakes IBedrockModel.
         builder.UseSetting("Model:Method", "local");

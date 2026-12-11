@@ -15,10 +15,10 @@ public record ConnectGraySpace(string? Url, string? Token, string? RouterPasswor
 
 /// <summary>
 /// PUT /grayspace — an admin connects GraySpace, or moves it, by its address and its GRAYSPACE_API_TOKEN. The address is
-/// the server's (<c>http://grayspace.local:8080</c>): each scenario then gets a deployment of its own there, named after
-/// the scenario, the first time it asks GraySpace anything, and none somebody else made is ever used. An address that
-/// names a deployment (<c>.../deployments/abc</c>) puts every scenario in that one instead. They are saved only once
-/// GraySpace answers with them (GET /deployments, or GET /deployments/{id}). It can't move to another server while
+/// the server's (<c>http://grayspace.local:8080</c>), and only ever the server's: a deployment named in it is dropped.
+/// Each scenario then gets a deployment of its own there, named after the scenario, the first time it asks GraySpace
+/// anything, and none somebody else made is ever used. They are saved only once
+/// GraySpace answers with them (GET /deployments). It can't move to another server while
 /// executions have deployments on this one. A router password given with them is saved too, and goes to GraySpace with
 /// every deployment Mission Control makes there: each scenario's and each execution's.
 /// </summary>
@@ -37,7 +37,8 @@ public class ConnectEndpoint : IEndpoint
                 if (given is not null && (given.Length < 5 || given.Any(char.IsControl)))
                     return ErrorResults.BadRequest("ROUTER_PASSWORD_INVALID", "A router password has 5 characters or more, and no control characters.");
 
-                var url = Address(body.Url!);
+                // GraySpace is connected as a server: a deployment in the address is dropped, and each scenario gets its own.
+                var url = grayspace.SharedDeployment ? Address(body.Url!) : GraySpaceClient.Split(Address(body.Url!)).Server;
                 var token = body.Token.Trim();
                 var connection = await db.GraySpaceConnections.FirstOrDefaultAsync(ct);
                 var sameServer = connection is not null && SameServer(connection.Url, url);

@@ -112,7 +112,7 @@ public class GraySpaceTests
     [Fact]
     public async Task A_server_address_gives_each_scenario_a_deployment_of_its_own_named_after_it()
     {
-        using var factory = new ApiFactory();
+        using var factory = new ApiFactory { SharedDeployment = false };
         var grayspace = new FakeGraySpace();
         var made = Making(grayspace);
         using var app = With(factory, grayspace);
@@ -145,7 +145,7 @@ public class GraySpaceTests
     [Fact]
     public async Task A_scenarios_deployment_GraySpace_no_longer_has_is_made_again_and_a_taken_ID_is_tried_again()
     {
-        using var factory = new ApiFactory();
+        using var factory = new ApiFactory { SharedDeployment = false };
         var grayspace = new FakeGraySpace();
         var made = Making(grayspace);
         using var app = With(factory, grayspace);
@@ -168,9 +168,34 @@ public class GraySpaceTests
     }
 
     [Fact]
+    public async Task A_deployment_in_the_address_or_saved_from_before_is_cut_back_to_the_server()
+    {
+        var grayspace = new FakeGraySpace();
+        var made = Making(grayspace);
+        // Saved by a build that connected one deployment for every scenario.
+        using var before = new ApiFactory();
+        grayspace.Routes["GET /api/v1/deployments/mc"] = () => Json("""{"id":"mc"}""");
+        using (var old = With(before, grayspace))
+            (await Connect(Client(old), $"{Server}/deployments/mc")).EnsureSuccessStatusCode();
+
+        using var factory = new ApiFactory(before.Database) { SharedDeployment = false };
+        using var app = With(factory, grayspace);
+        var admin = Client(app);
+        var id = await CreateScenario(admin, scenarioTypeId: SmallUnitType);
+        (await admin.GetAsync($"/api/grayspace/offers?scenario={id}")).EnsureSuccessStatusCode();   // no reconnect needed
+        var status = await admin.GetFromJsonAsync<JsonObject>("/api/grayspace");
+        var named = await Connect(admin, $"{Server}/deployments/mc/");
+
+        Assert.Equal(Server, (string)status!["url"]!);
+        Assert.Equal(Server, (string)JsonNode.Parse(await named.Content.ReadAsStringAsync())!["url"]!);
+        Assert.Equal((string)(await admin.GetFromJsonAsync<JsonObject>($"/api/scenarios/{id}"))!["name"]!, (string)made.Values.Single()["name"]!);
+        Assert.DoesNotContain(grayspace.Calls, c => c.Route.StartsWith("GET /deployments/mc/"));
+    }
+
+    [Fact]
     public async Task A_router_password_goes_with_each_deployment_it_makes_is_kept_and_never_comes_back()
     {
-        using var factory = new ApiFactory();
+        using var factory = new ApiFactory { SharedDeployment = false };
         var grayspace = new FakeGraySpace();
         var made = Making(grayspace);
         using var app = With(factory, grayspace);

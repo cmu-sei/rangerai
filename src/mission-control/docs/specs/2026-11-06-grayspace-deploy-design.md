@@ -146,7 +146,10 @@ instances. Now the connection is to the server (`https://host/grayspace`), and n
 - **Which scenario** a call is for comes from its route (`/api/scenarios/{id}/…`) or, for `/api/grayspace/offers` and
   `/api/grayspace/base/*`, from `?scenario=`. Without one: 400 `SCENARIO_REQUIRED` (offers say so part by part).
 - **An execution still has another deployment,** of its own, as before, named after the execution.
-- **An address that names a deployment** (`.../deployments/abc`) still puts every scenario in that one.
+- **The connection is only ever the server.** A deployment in the address (`.../deployments/abc`) is dropped at
+  connect, and one saved from before is cut back to its server on the next GraySpace call, with no reconnect. Only
+  `GraySpace:SharedDeployment=true` (off by default; the API tests and a single simulated deployment use it) lets the
+  address name one deployment for every scenario.
 - Moving to another server forgets the scenarios' deployments: they were on the old one.
 
 A scenario's deployment has no core until someone deploys one there, so the routes that describe "the deployed core"
