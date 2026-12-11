@@ -92,82 +92,102 @@ public class GraySpaceTests
         Assert.True((bool)JsonNode.Parse(await connected.Content.ReadAsStringAsync())!["answering"]!);
     }
 
+    /// <summary>A GraySpace server that makes deployments: it lists what it has, and remembers each POST's body by its ID.</summary>
+    private static Dictionary<string, JsonObject> Making(FakeGraySpace grayspace)
+    {
+        var made = new Dictionary<string, JsonObject>();
+        grayspace.Routes["GET /api/v1/deployments"] = () => Json("""[{"id":"abc","default":true,"description":"Somebody's"}]""");
+        grayspace.Routes["POST /api/v1/deployments"] = () =>
+        {
+            var body = grayspace.BodyOf("POST /api/v1/deployments");
+            var id = (string)body["id"]!;
+            made[id] = body;
+            grayspace.Routes[$"GET /api/v1/deployments/{id}"] = () => Json(new JsonObject { ["id"] = id, ["worker"] = new JsonObject { ["state"] = "running" } }.ToJsonString());
+            grayspace.Routes[$"GET /deployments/{id}/api/v1/enclaves"] = () => Json("[]");
+            return Json(body.ToJsonString(), HttpStatusCode.Created);
+        };
+        return made;
+    }
+
     [Fact]
-    public async Task A_server_address_connects_a_deployment_Mission_Control_makes_and_never_somebody_elses()
+    public async Task A_server_address_gives_each_scenario_a_deployment_of_its_own_named_after_it()
     {
         using var factory = new ApiFactory();
         var grayspace = new FakeGraySpace();
-        var listed = """[{"id":"abc","default":true,"description":"Somebody's"}]""";
-        grayspace.Routes["GET /api/v1/deployments"] = () => Json(listed);
-        grayspace.Routes["POST /api/v1/deployments"] = () => Json("""{"id":"mc"}""", HttpStatusCode.Created);
-        grayspace.Routes["GET /api/v1/deployments/mc"] = () => Json("""{"id":"mc","default":false}""");
+        var made = Making(grayspace);
         using var app = With(factory, grayspace);
         var admin = Client(app);
 
         var connected = await Connect(admin, $"{Server}/");
-        var made = grayspace.BodyOf("POST /api/v1/deployments");
-        // Connected again, it takes the one it made, whatever its ID.
-        listed = """[{"id":"abc","default":true},{"id":"mcx7","description":"Mission Control"}]""";
-        grayspace.Routes["GET /api/v1/deployments/mcx7"] = () => Json("""{"id":"mcx7","default":false}""");
-        var again = await Connect(admin, Server);
+        var nothingYet = made.Count;
+        var first = await CreateScenario(admin, scenarioTypeId: SmallUnitType);
+        var second = await CreateScenario(admin, scenarioTypeId: SmallUnitType);
+        var offers = await admin.GetAsync($"/api/grayspace/offers?scenario={first}");
+        await admin.GetAsync($"/api/grayspace/offers?scenario={first}");   // again: the one it has
+        await admin.GetAsync($"/api/grayspace/offers?scenario={second}");
+        var unnamed = await admin.GetAsync("/api/grayspace/offers");
 
         Assert.Equal(HttpStatusCode.OK, connected.StatusCode);
-        Assert.Equal($"{Server}/deployments/mc", (string)JsonNode.Parse(await connected.Content.ReadAsStringAsync())!["url"]!);
-        Assert.Equal(("mc", "Mission Control"), ((string)made["id"]!, (string)made["description"]!));
-        Assert.Equal(["GET /api/v1/deployments", "POST /api/v1/deployments", "GET /api/v1/deployments/mc"], grayspace.Calls.Take(3).Select(c => c.Route));
-        Assert.Equal($"{Server}/deployments/mcx7", (string)JsonNode.Parse(await again.Content.ReadAsStringAsync())!["url"]!);
-        Assert.Single(grayspace.Calls, c => c.Route == "POST /api/v1/deployments");
+        Assert.Equal(Server, (string)JsonNode.Parse(await connected.Content.ReadAsStringAsync())!["url"]!);
+        Assert.Equal(0, nothingYet);   // connecting makes nothing
+        Assert.Equal(HttpStatusCode.OK, offers.StatusCode);
+        Assert.Equal(2, made.Count);
+        Assert.All(made.Keys, id => Assert.Matches("^s[a-z0-9]{3}$", id));
+        var names = made.Values.Select(b => (string)b["name"]!).ToList();
+        var scenarios = (await admin.GetFromJsonAsync<JsonArray>("/api/scenarios"))!.Select(x => (string)x!["name"]!).ToList();
+        Assert.Equal(scenarios.Order(), names.Order());
+        Assert.Contains(made.Values, b => (string)b["description"]! == $"Mission Control scenario {first}");
+        Assert.DoesNotContain(grayspace.Calls, c => c.Route.Contains("/deployments/abc/"));   // never somebody else's
+        // Offers answer part by part: with no scenario named, each part says so, and nothing is made.
+        Assert.Contains("?scenario=", (string)JsonNode.Parse(await unnamed.Content.ReadAsStringAsync())!["problems"]!["capabilities"]!);
     }
 
     [Fact]
-    public async Task A_taken_deployment_ID_is_tried_again_with_another()
+    public async Task A_scenarios_deployment_GraySpace_no_longer_has_is_made_again_and_a_taken_ID_is_tried_again()
     {
         using var factory = new ApiFactory();
         var grayspace = new FakeGraySpace();
-        var posts = 0;
-        grayspace.Routes["GET /api/v1/deployments"] = () => Json("[]");
-        grayspace.Routes["POST /api/v1/deployments"] = () => posts++ == 0 ? Json("""{"detail":"taken"}""", HttpStatusCode.Conflict) : Json("{}", HttpStatusCode.Created);
+        var made = Making(grayspace);
         using var app = With(factory, grayspace);
         var admin = Client(app);
+        (await Connect(admin, Server)).EnsureSuccessStatusCode();
+        var id = await CreateScenario(admin, scenarioTypeId: SmallUnitType);
+        (await admin.GetAsync($"/api/grayspace/offers?scenario={id}")).EnsureSuccessStatusCode();
+        var before = made.Keys.Single();
 
-        var refused = await Connect(admin, Server);   // made, but the fake has no GET for the new ID: nothing is saved
-        var id = (string)grayspace.BodyOf("POST /api/v1/deployments")["id"]!;
+        grayspace.Routes.Remove($"GET /api/v1/deployments/{before}");   // removed on GraySpace
+        var make = grayspace.Routes["POST /api/v1/deployments"];
+        var refusals = 1;
+        grayspace.Routes["POST /api/v1/deployments"] = () => refusals-- > 0 ? Json("""{"detail":"taken"}""", HttpStatusCode.Conflict) : make();
+        var again = await admin.GetAsync($"/api/grayspace/offers?scenario={id}");
 
-        Assert.Equal(2, posts);
-        Assert.Matches("^mc[a-z0-9]{2}$", id);
-        Assert.NotEqual(HttpStatusCode.OK, refused.StatusCode);
-        Assert.False((bool)(await admin.GetFromJsonAsync<JsonObject>("/api/grayspace"))!["connected"]!);
+        Assert.Equal(HttpStatusCode.OK, again.StatusCode);
+        Assert.Equal(2, made.Count);
+        Assert.Equal(3, grayspace.Calls.Count(c => c.Route == "POST /api/v1/deployments"));
+        Assert.Contains(grayspace.Calls, c => c.Route == $"GET /deployments/{made.Keys.Single(k => k != before)}/api/v1/enclaves");
     }
 
     [Fact]
-    public async Task A_router_password_goes_with_the_deployment_it_makes_is_kept_and_never_comes_back()
+    public async Task A_router_password_goes_with_each_deployment_it_makes_is_kept_and_never_comes_back()
     {
         using var factory = new ApiFactory();
         var grayspace = new FakeGraySpace();
-        var listed = "[]";
-        grayspace.Routes["GET /api/v1/deployments"] = () => Json(listed);
-        grayspace.Routes["POST /api/v1/deployments"] = () => Json("""{"id":"mc"}""", HttpStatusCode.Created);
-        grayspace.Routes["GET /api/v1/deployments/mc"] = () => Json("""{"id":"mc","default":false}""");
-        grayspace.Routes["PATCH /api/v1/deployments/mc"] = () => Json("""{"id":"mc"}""");
+        var made = Making(grayspace);
         using var app = With(factory, grayspace);
         var admin = Client(app);
 
         var tooShort = await admin.PutAsJsonAsync("/api/grayspace", new { url = Server, token = Token, routerPassword = "abc" });
         var connected = await admin.PutAsJsonAsync("/api/grayspace", new { url = Server, token = Token, routerPassword = "r0uter-pw" });
-        listed = """[{"id":"mc","description":"Mission Control"}]""";
-        var kept = await Connect(admin, Server);   // no password given: the saved one stays, and GraySpace isn't told again
-        var patchesBefore = grayspace.Calls.Count(c => c.Route == "PATCH /api/v1/deployments/mc");
-        var changed = await admin.PutAsJsonAsync("/api/grayspace", new { url = Server, token = Token, routerPassword = "an0ther-pw" });
+        var kept = await Connect(admin, Server);   // no password given: the saved one stays
+        var id = await CreateScenario(admin, scenarioTypeId: SmallUnitType);
+        (await admin.GetAsync($"/api/grayspace/offers?scenario={id}")).EnsureSuccessStatusCode();
 
         Assert.Equal("ROUTER_PASSWORD_INVALID", await Code(tooShort));
-        Assert.Equal("r0uter-pw", (string)grayspace.BodyOf("POST /api/v1/deployments")["router_password"]!);
         var view = await connected.Content.ReadAsStringAsync();
         Assert.DoesNotContain("r0uter-pw", view);
         Assert.True((bool)JsonNode.Parse(view)!["routerPassword"]!);
         Assert.True((bool)JsonNode.Parse(await kept.Content.ReadAsStringAsync())!["routerPassword"]!);
-        Assert.Equal(0, patchesBefore);
-        Assert.Equal(HttpStatusCode.OK, changed.StatusCode);
-        Assert.Equal("an0ther-pw", (string)grayspace.BodyOf("PATCH /api/v1/deployments/mc")["router_password"]!);
+        Assert.Equal("r0uter-pw", (string)made.Values.Single()["router_password"]!);
     }
 
     [Fact]

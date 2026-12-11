@@ -250,7 +250,7 @@ export class GraySpacePageComponent {
   }
 
   private loadOffers(): void {
-    this.api.getGraySpaceOffers().subscribe({
+    this.api.getGraySpaceOffers(this.store.scenarioId()).subscribe({
       next: o => {
         this.offers.set(o);
         this.connectionError.set(null);
@@ -276,7 +276,7 @@ export class GraySpacePageComponent {
   /** GraySpace's latest core job; again every 2 s while it runs, and the offers again once it finishes, for the core it left. */
   protected refreshBase(): void {
     clearTimeout(this.baseTimer);
-    this.api.followBase().subscribe({
+    this.api.followBase(this.store.scenarioId()).subscribe({
       next: f => {
         const wasRunning = this.baseRunning();
         this.baseFollow.set(f);
@@ -343,21 +343,21 @@ export class GraySpacePageComponent {
         if (!this.baseRunning()) {
           const [version, scope] = [this.chosenVersion(), this.chosenScope()];
           this.quick.set(`Checking core ${version} (${scope})…`);
-          const check = await this.call(this.api.getBasePreflight(version, scope));
+          const check = await this.call(this.api.getBasePreflight(this.store.scenarioId(), version, scope));
           this.preflight.set(check);
           if (!check.ready) {
             this.quick.set('The core check found errors: see Core.');
             return;
           }
           this.quick.set(`Deploying core ${version} (${scope})…`);
-          await this.call(this.api.baseAction('deploy', version, scope));
+          await this.call(this.api.baseAction(this.store.scenarioId(), 'deploy', version, scope));
         }
-        const job = await this.waitFor(() => this.api.followBase(), f => this.baseFollow.set(f), 'Deploying the core');
+        const job = await this.waitFor(() => this.api.followBase(this.store.scenarioId()), f => this.baseFollow.set(f), 'Deploying the core');
         if (job?.state !== 'succeeded') {
           this.quick.set(`The core deploy ${job?.state ?? 'stopped'}${job?.stage ? ` at ${job.stage}` : ''}: see Core for its log.`);
           return;
         }
-        this.offers.set(await this.call(this.api.getGraySpaceOffers()));
+        this.offers.set(await this.call(this.api.getGraySpaceOffers(this.store.scenarioId())));
       }
 
       const existing = this.follow()?.instance;
@@ -429,29 +429,29 @@ export class GraySpacePageComponent {
   }
 
   protected checkBase(): void {
-    this.baseStep('preflight', this.api.getBasePreflight(this.chosenVersion(), this.chosenScope()), p => this.preflight.set(p));
+    this.baseStep('preflight', this.api.getBasePreflight(this.store.scenarioId(), this.chosenVersion(), this.chosenScope()), p => this.preflight.set(p));
   }
 
   protected deployBase(): void {
-    this.baseStep('deploy-base', this.api.baseAction('deploy', this.chosenVersion(), this.chosenScope()), () => {
+    this.baseStep('deploy-base', this.api.baseAction(this.store.scenarioId(), 'deploy', this.chosenVersion(), this.chosenScope()), () => {
       this.preflight.set(null);
       this.refreshBase();
     });
   }
 
   protected configureBase(): void {
-    this.baseStep('configure-base', this.api.baseAction('configure'), () => this.refreshBase());
+    this.baseStep('configure-base', this.api.baseAction(this.store.scenarioId(), 'configure'), () => this.refreshBase());
   }
 
   protected destroyBase(): void {
     if (!confirm('Destroy the core on GraySpace? Its routers and services are taken down for everyone. GraySpace refuses while any instance is live.')) {
       return;
     }
-    this.baseStep('destroy-base', this.api.destroyBase(), () => this.refreshBase());
+    this.baseStep('destroy-base', this.api.destroyBase(this.store.scenarioId()), () => this.refreshBase());
   }
 
   protected baseJob(action: 'cancel' | 'retry'): void {
-    this.baseStep(`base-${action}`, this.api.baseJobAction(action), () => this.refreshBase());
+    this.baseStep(`base-${action}`, this.api.baseJobAction(this.store.scenarioId(), action), () => this.refreshBase());
   }
 
   /** Runs one core step; a refusal's message shows under Core. */

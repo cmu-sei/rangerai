@@ -22,11 +22,12 @@ public sealed class GraySpaceException(int status, string code, string message, 
 /// Calls the connected GraySpace's Terrain API (1.7.0 and the enclave-only builds after it, through 1.26, which calls the
 /// base the core) with its token as a bearer. Answers come back as GraySpace wrote them; a failed call throws
 /// <see cref="GraySpaceException"/>. One GraySpace runs several deployments, each a core and its enclaves: the
-/// connection's address is one deployment's base URL (<c>http://host/deployments/abc</c>), which every call goes under.
-/// A run of a scenario has a deployment of its own on the same server, reached with <see cref="In"/>, and deployments
-/// are made and removed with <see cref="AtServer"/>.
+/// connection's address is the server's, and each scenario has a deployment of its own there, named after it, which the
+/// scenario's calls go under; or it is one deployment's base URL (<c>http://host/deployments/abc</c>), which every
+/// scenario's calls then go under. An execution of a scenario has another deployment of its own on the same server,
+/// reached with <see cref="In"/>, and deployments are made and removed with <see cref="AtServer"/>.
 /// </summary>
-public sealed class GraySpaceClient(BuilderDb db, IHttpClientFactory clients)
+public sealed class GraySpaceClient(BuilderDb db, IHttpClientFactory clients, IHttpContextAccessor? context = null)
 {
     public const string Client = "grayspace";
 
@@ -83,7 +84,106 @@ public sealed class GraySpaceClient(BuilderDb db, IHttpClientFactory clients)
     public async Task<string> Text(HttpMethod method, string path, JsonNode? body, CancellationToken ct)
     {
         var connection = await Connection(ct);
-        return await Send(connection.Url, connection.Token, method, path, body, ct);
+        return await Send(await Workbench(connection, ct), connection.Token, method, path, body, ct);
+    }
+
+    /// <summary>The description that marks a deployment as a scenario's.</summary>
+    public static string ScenarioMarker(int scenarioId) => $"Mission Control scenario {scenarioId}";
+
+    /// <summary>How many deployment IDs GraySpace may have taken before a scenario's deployment gives up.</summary>
+    private const int IdAttempts = 10;
+
+    /// <summary>How long a new deployment's worker is waited for before its calls go ahead and say so themselves.</summary>
+    private static readonly TimeSpan WorkerWait = TimeSpan.FromSeconds(30);
+
+    /// <summary>One scenario's deployment is made at a time: a page asks for several things at once, and all need the one.</summary>
+    private static readonly SemaphoreSlim Making = new(1, 1);
+
+    private string? workbench;
+
+    /// <summary>
+    /// The base URL of the deployment this request's calls go under. A connection that names a deployment
+    /// (<c>http://host/deployments/abc</c>) uses it for every scenario. A connection to the server alone gives each
+    /// scenario a deployment of its own, named after the scenario and made the first time it is needed (again, if
+    /// GraySpace no longer has it): the scenario is the request's, from its route (<c>/scenarios/{id}/…</c>) or its
+    /// <c>?scenario=</c>. 400 SCENARIO_REQUIRED when the request names none.
+    /// </summary>
+    private async Task<string> Workbench(Domain.GraySpaceConnection connection, CancellationToken ct)
+    {
+        if (Split(connection.Url).Deployment is not null)
+            return connection.Url;
+        if (workbench is not null)
+            return workbench;
+        if (ScenarioOfRequest() is not { } scenarioId)
+            throw new GraySpaceException(StatusCodes.Status400BadRequest, "SCENARIO_REQUIRED",
+                "Each scenario has its own GraySpace deployment: say which scenario, as ?scenario= and its ID.");
+
+        await Making.WaitAsync(ct);
+        try
+        {
+            var scenario = await db.Scenarios.AsNoTracking().Where(s => s.Id == scenarioId).Select(s => new { s.Name, s.GraySpaceDeployment }).FirstOrDefaultAsync(ct)
+                ?? throw new GraySpaceException(StatusCodes.Status404NotFound, "SCENARIO_NOT_FOUND", $"There is no scenario {scenarioId}.");
+            var id = scenario.GraySpaceDeployment is { Length: > 0 } made && await Ready(connection, made, ct) ? made : null;
+            for (var attempt = 0; id is null; attempt++)
+            {
+                if (attempt == IdAttempts)
+                    throw new GraySpaceException(StatusCodes.Status409Conflict, "DEPLOYMENT_IDS_TAKEN",
+                        $"GraySpace had {IdAttempts} deployment IDs taken in a row. Try again.");
+                // s and three letters or digits; an execution's starts with r.
+                var candidate = "s" + System.Security.Cryptography.RandomNumberGenerator.GetString("abcdefghijklmnopqrstuvwxyz0123456789", 3);
+                try
+                {
+                    await Send(connection.Url, connection.Token, HttpMethod.Post, "deployments",
+                        NewDeployment(candidate, scenario.Name, ScenarioMarker(scenarioId), connection.RouterPassword), ct);
+                }
+                catch (GraySpaceException e) when (e.Upstream == StatusCodes.Status409Conflict)
+                {
+                    continue;   // somebody else's: another ID
+                }
+                // Written apart from the request's own changes, which it saves when it is ready to.
+                await db.Database.ExecuteSqlInterpolatedAsync($"""UPDATE "Scenarios" SET "GraySpaceDeployment" = {candidate} WHERE "Id" = {scenarioId}""", ct);
+                await Ready(connection, candidate, ct);
+                id = candidate;
+            }
+            return workbench = DeploymentUrl(connection.Url, id);
+        }
+        finally
+        {
+            Making.Release();
+        }
+    }
+
+    /// <summary>
+    /// Whether the server still has <paramref name="deployment"/>, having waited while its worker starts (a new
+    /// deployment answers 503 until then). A worker that never starts is left for the call itself to report.
+    /// </summary>
+    private async Task<bool> Ready(Domain.GraySpaceConnection connection, string deployment, CancellationToken ct)
+    {
+        for (var until = DateTime.UtcNow + WorkerWait; ; await Task.Delay(TimeSpan.FromSeconds(1), ct))
+        {
+            JsonNode? detail;
+            try
+            {
+                detail = Parse(await Send(connection.Url, connection.Token, HttpMethod.Get, $"deployments/{Uri.EscapeDataString(deployment)}", null, ct));
+            }
+            catch (GraySpaceException e) when (e.Upstream == StatusCodes.Status404NotFound)
+            {
+                return false;
+            }
+            if ((string?)detail?["worker"]?["state"] != "starting" || DateTime.UtcNow > until)
+                return true;
+        }
+    }
+
+    /// <summary>The scenario a request is about: its <c>?scenario=</c>, else the ID in a <c>/scenarios/{id}</c> route.</summary>
+    private int? ScenarioOfRequest()
+    {
+        if (context?.HttpContext is not { } http)
+            return null;
+        if (int.TryParse(http.Request.Query["scenario"], out var asked))
+            return asked;
+        return http.Request.Path.Value?.Contains("/scenarios/", StringComparison.OrdinalIgnoreCase) == true
+            && http.Request.RouteValues.TryGetValue("id", out var value) && int.TryParse(value?.ToString(), out var id) ? id : null;
     }
 
     /// <summary>

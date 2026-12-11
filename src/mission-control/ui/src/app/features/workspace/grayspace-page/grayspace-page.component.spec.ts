@@ -394,13 +394,13 @@ describe('GraySpacePageComponent', () => {
     button(root, 'Check').click();
     await fixture.whenStable();
 
-    expect(api.getBasePreflight).toHaveBeenCalledWith('grayspace/2026.11', 'tier1');
+    expect(api.getBasePreflight).toHaveBeenCalledWith(7, 'grayspace/2026.11', 'tier1');
     expect(base.textContent).toContain('Proxmox answers');
     api.followBase.mockReturnValue(of({ job: { id: 'job-b1', kind: 'deploy_base', state: 'running', stage: 'terraform' }, log: 'terraform apply\n' }));
     button(root, 'Deploy core').click();
     await fixture.whenStable();
 
-    expect(api.baseAction).toHaveBeenCalledWith('deploy', 'grayspace/2026.11', 'tier1');
+    expect(api.baseAction).toHaveBeenCalledWith(7, 'deploy', 'grayspace/2026.11', 'tier1');
     expect(base.textContent).toContain('deploy_base job job-b1: running at terraform');
     expect(base.querySelector('.log')?.textContent).toContain('terraform apply');
     expect(button(root, 'Configure core').disabled).toBe(true);
@@ -453,8 +453,8 @@ describe('GraySpacePageComponent', () => {
       button(root, 'Deploy everything').click();
       await vi.waitFor(() => expect(quick(root)).toContain('Deployed'));
 
-      expect(api.getBasePreflight).toHaveBeenCalledWith('grayspace/2026.10', 'tier1');
-      expect(api.baseAction).toHaveBeenCalledWith('deploy', 'grayspace/2026.10', 'tier1');
+      expect(api.getBasePreflight).toHaveBeenCalledWith(7, 'grayspace/2026.10', 'tier1');
+      expect(api.baseAction).toHaveBeenCalledWith(7, 'deploy', 'grayspace/2026.10', 'tier1');
       const spec = api.putEnclave.mock.calls.at(-1)![1];
       expect(spec.sites).toEqual([{ name: 'site-1', attach: { isp: 'Lumen' }, segments: [{ name: 'lan' }] }]);
       expect(spec.hosts).toEqual([{ name: 'host-1', image: 'alpine-3.22', segment: 'lan', roles: [] }]);

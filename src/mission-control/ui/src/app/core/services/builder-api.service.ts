@@ -206,31 +206,32 @@ export class BuilderApiService {
     return this.http.delete<void>(`${this.base}/grayspace`);
   }
 
-  getGraySpaceOffers(): Observable<GraySpaceOffers> {
-    return this.http.get<GraySpaceOffers>(`${this.base}/grayspace/offers`);
+  /** What GraySpace offers a scenario, read in the scenario's own deployment (made, and named after it, the first time). */
+  getGraySpaceOffers(scenario: number): Observable<GraySpaceOffers> {
+    return this.http.get<GraySpaceOffers>(`${this.base}/grayspace/offers`, { params: { scenario } });
   }
 
   /** As an admin: whether GraySpace's site can deploy a core version at a scope. */
-  getBasePreflight(version: string, scope: string): Observable<GsPreflight> {
-    return this.http.get<GsPreflight>(`${this.base}/grayspace/base/preflight`, { params: { version, scope } });
+  getBasePreflight(scenario: number, version: string, scope: string): Observable<GsPreflight> {
+    return this.http.get<GsPreflight>(`${this.base}/grayspace/base/preflight`, { params: { scenario, version, scope } });
   }
 
   /** As an admin: deploy a core version at a scope, or configure the deployed core again. GraySpace runs either as a job. */
-  baseAction(action: 'deploy' | 'configure', version?: string, scope?: string): Observable<unknown> {
-    return this.http.post(`${this.base}/grayspace/base/${action}`, action === 'deploy' ? { version, scope } : null);
+  baseAction(scenario: number, action: 'deploy' | 'configure', version?: string, scope?: string): Observable<unknown> {
+    return this.http.post(`${this.base}/grayspace/base/${action}`, action === 'deploy' ? { version, scope } : null, { params: { scenario } });
   }
 
   /** As an admin: destroy the core. GraySpace refuses while any instance is live. */
-  destroyBase(): Observable<unknown> {
-    return this.http.delete(`${this.base}/grayspace/base`);
+  destroyBase(scenario: number): Observable<unknown> {
+    return this.http.delete(`${this.base}/grayspace/base`, { params: { scenario } });
   }
 
-  followBase(): Observable<BaseJobView> {
-    return this.http.get<BaseJobView>(`${this.base}/grayspace/base/job`);
+  followBase(scenario: number): Observable<BaseJobView> {
+    return this.http.get<BaseJobView>(`${this.base}/grayspace/base/job`, { params: { scenario } });
   }
 
-  baseJobAction(action: 'cancel' | 'retry'): Observable<unknown> {
-    return this.http.post(`${this.base}/grayspace/base/job/${action}`, null);
+  baseJobAction(scenario: number, action: 'cancel' | 'retry'): Observable<unknown> {
+    return this.http.post(`${this.base}/grayspace/base/job/${action}`, null, { params: { scenario } });
   }
 
   getEnclave(id: number): Observable<EnclaveView> {

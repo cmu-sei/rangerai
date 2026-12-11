@@ -50,6 +50,13 @@ public class Scenario
     public string? ReleasedEnclave { get; set; }
 
     /// <summary>
+    /// The ID of the scenario's own deployment on the connected GraySpace server, named after the scenario: where its
+    /// enclave is drafted, checked and tried. Made the first time the scenario asks GraySpace anything; none before, or
+    /// when the connection names one deployment for every scenario. An execution has another, of its own.
+    /// </summary>
+    public string? GraySpaceDeployment { get; set; }
+
+    /// <summary>
     /// A release or publish began writing to the scenario's record and hasn't finished: the record may hold part of the
     /// next version, so no execution is made from it until one finishes.
     /// </summary>

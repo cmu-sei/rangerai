@@ -45,6 +45,7 @@ public static class ScenarioTable
         Columns.Add(db, "Scenarios", "ReleasedBy", "TEXT NULL");
         Columns.Add(db, "Scenarios", "ReleasePending", "INTEGER NOT NULL DEFAULT 0");
         Columns.Add(db, "Scenarios", "ReleasedEnclave", "TEXT NULL");
+        Columns.Add(db, "Scenarios", "GraySpaceDeployment", "TEXT NULL");
         // The password GraySpace gives the core's containers in the deployments Mission Control makes.
         Columns.Add(db, "GraySpaceConnections", "RouterPassword", "TEXT NULL");
     }

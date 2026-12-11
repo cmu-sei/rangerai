@@ -132,25 +132,36 @@ its own. GraySpace needed no change: its control plane already creates and remov
 Not yet: As Built relays to Chronicle only for the connected deployment's instance, not a run's; and a run has no
 Player view (`player` in the draft).
 
-## Connecting Makes Mission Control's Own Deployment
+## A Deployment per Scenario
 
 2026-12-11. Connecting with the server's address used to take GraySpace's default deployment, and was refused when the
-server had none, or several and no default. Now a server address never takes a deployment somebody else made: Mission
-Control makes one of its own (`POST /api/v1/deployments`, ID `mc`, or `mc` and two letters or digits when that is taken,
-with the description `Mission Control`), or takes the one with that description it made before. Nothing is deployed in
-it by connecting. An address that names a deployment (`.../deployments/abc`) still connects that one.
+server had none. Every scenario then shared that one deployment, so a second scenario met the first one's core and
+instances. Now the connection is to the server (`https://host/grayspace`), and nothing is made by connecting:
 
-The deployment Mission Control makes never has a core, so the routes that describe "the deployed core" are pointed at
-the one an execution would deploy (the first shipped version, at tier1) while none is deployed: `GET /capabilities` and
-`GET /attachment-points` take `?version=&scope=`, and `POST /enclaves/{slug}/validate` takes `?core=&scope=`. Without
-them GraySpace answers 409 for the first two, and checks the enclave against no core at all.
+- **Each scenario has a deployment of its own,** named after the scenario, with the ID `s` and three letters or digits
+  and the description `Mission Control scenario {id}`. It is made the first time the scenario asks GraySpace anything
+  (opening Deploy to GraySpace does), recorded as the scenario's `GraySpaceDeployment`, and made again if GraySpace no
+  longer has it. Offers, drafting, validate, save, plan, the core steps and the trial instance all run there. A new
+  deployment's worker is waited for, up to 30 s.
+- **Which scenario** a call is for comes from its route (`/api/scenarios/{id}/…`) or, for `/api/grayspace/offers` and
+  `/api/grayspace/base/*`, from `?scenario=`. Without one: 400 `SCENARIO_REQUIRED` (offers say so part by part).
+- **An execution still has another deployment,** of its own, as before, named after the execution.
+- **An address that names a deployment** (`.../deployments/abc`) still puts every scenario in that one.
+- Moving to another server forgets the scenarios' deployments: they were on the old one.
+
+A scenario's deployment has no core until someone deploys one there, so the routes that describe "the deployed core"
+are pointed at the one an execution would deploy (the first shipped version, at tier1) while none is deployed:
+`GET /capabilities` and `GET /attachment-points` take `?version=&scope=`, and `POST /enclaves/{slug}/validate` takes
+`?core=&scope=`. Without them GraySpace answers 409 for the first two, and checks the enclave against no core at all.
 
 **Router password.** A core's preflight fails unless its deployment has a `router_password` (the root password of the
 core's containers) or the GraySpace site sets `TF_VAR_router_password`. An admin gives one with the address and token
 (`routerPassword` on `PUT /api/grayspace`, 5 characters or more, no control characters). It is saved with the token,
-never sent back (the status says only whether one is saved), and goes with every `POST /api/v1/deployments`: Mission
-Control's own and each execution's. Left out on a reconnect to the same server, the saved one is kept. Changed, it is
-patched onto Mission Control's own deployment too, unless something is deployed there.
+never sent back (the status says only whether one is saved), and goes with every `POST /api/v1/deployments`: each
+scenario's and each execution's. Left out on a reconnect to the same server, the saved one is kept. A deployment made
+before a change keeps the password it was made with.
 
 Checked against contract 1.35.0 (`openapi/grayspace-v1.json`): every route, query and body Mission Control sends is in
 it, and 1.27 to 1.35 only added to what it uses.
+
+Not yet: nothing removes a scenario's deployment (scenarios aren't deleted either); remove it in GraySpace.

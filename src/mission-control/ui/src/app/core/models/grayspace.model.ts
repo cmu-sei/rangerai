@@ -2,8 +2,8 @@
 // which the builder API passes through. Only the fields the Deploy to GraySpace page reads are typed.
 
 /**
- * GET /api/grayspace. The token is never in it. The address is a deployment's base URL (http://host/deployments/mc):
- * the deployment Mission Control made for itself, unless an admin named another.
+ * GET /api/grayspace. The token is never in it. The address is the GraySpace server's: each scenario has a deployment of
+ * its own there, named after it. An address that names a deployment (http://host/deployments/abc) is one every scenario shares.
  */
 export interface GraySpaceStatus {
   connected: boolean;
