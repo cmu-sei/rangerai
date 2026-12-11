@@ -165,8 +165,20 @@ GraySpace can't match to a shipped version (409, as while one is being deployed)
 **Draft from scenario always drafts.** A scenario with no Network Segments or Hosts answered gets a small office: one
 NAT site with a `lan` segment, a domain controller, a file server and two workstations. `NOTHING_TO_DRAFT` is gone.
 
-**Deploy everything** now starts with the enclave: an empty draft is drafted from the scenario as above, then saved to
-GraySpace, so it is there while the core deploys; then the core, then the instance.
+**Deploy everything is one GraySpace rollout** (`POST /api/scenarios/{id}/enclave/deploy`, a Deployer). The page used
+to run the steps itself (deploy the core, wait, then create the instance), so leaving the page while the core deployed
+left a core with no instance. Now the API drafts an empty enclave from the scenario, saves it to GraySpace, writes the
+scenario deployment's draft (`PUT /draft`: the core if none is deployed, one instance with the enclave's prefix, and the
+Player view) and deploys it (`POST /deploy`). GraySpace carries the rollout through with nobody on the page; its job
+and the instance it will build are recorded, and the page follows them whenever it is open. 409 `DEPLOY_BUSY` while a
+core job or a rollout is running there; nothing to change answers 200 with a note.
+
+**Player view.** A scenario has one unless the box at the top of the page (Create a Player view, ticked by default;
+`GET/PUT /api/scenarios/{id}/enclave/player`) is cleared. A deployment Mission Control makes for it, the scenario's or
+an execution's, is made with GraySpace's Player option (`options.player`), and its draft carries a view named after
+the scenario or execution with one team, Participants, that sees every site and host of the enclave instance
+(`assign: enclave:<prefix>`) and none of the core's. A GraySpace that refuses the option (no Crucible connection) still
+deploys the network, with no view; Deploy everything says why.
 
 **Router password.** A core's preflight fails unless its deployment has a `router_password` (the root password of the
 core's containers) or the GraySpace site sets `TF_VAR_router_password`. An admin gives one with the address and token

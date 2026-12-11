@@ -57,6 +57,12 @@ public class Scenario
     public string? GraySpaceDeployment { get; set; }
 
     /// <summary>
+    /// Whether the scenario's network gets a Crucible Player view: on unless someone turns it off on the Topology page.
+    /// GraySpace makes the view when it deploys, for the scenario's deployment and for each execution's.
+    /// </summary>
+    public bool PlayerView { get; set; } = true;
+
+    /// <summary>
     /// A release or publish began writing to the scenario's record and hasn't finished: the record may hold part of the
     /// next version, so no execution is made from it until one finishes.
     /// </summary>

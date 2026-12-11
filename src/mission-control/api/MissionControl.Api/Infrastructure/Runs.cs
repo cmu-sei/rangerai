@@ -240,7 +240,8 @@ public sealed class RunSteps(BuilderDb db, GraySpaceClient grayspace, AsBuiltRel
             }
             try
             {
-                await grayspace.CreateDeployment(run.Deployment, run.Name, Marker(run), ct);
+                var player = await db.Scenarios.AsNoTracking().Where(x => x.Id == run.ScenarioId).Select(x => x.PlayerView).FirstOrDefaultAsync(ct);
+                await grayspace.CreateDeployment(run.Deployment, run.Name, Marker(run), ct, player);
                 Moved(run, RunState.Preparing);
                 return;
             }
@@ -288,6 +289,9 @@ public sealed class RunSteps(BuilderDb db, GraySpaceClient grayspace, AsBuiltRel
             ["base"] = new JsonObject { ["version"] = run.CoreVersion, ["scope"] = run.CoreScope },
             ["enclaves"] = new JsonArray(new JsonObject { ["slug"] = run.Enclave, ["version"] = run.EnclaveVersion, ["prefix"] = run.Prefix })
         };
+        // The Player view, when the deployment was made with GraySpace's Player option (the scenario wants one, and GraySpace could).
+        if (await grayspace.HasPlayer(run.Deployment, ct))
+            draft["player"] = GraySpaceClient.PlayerDraft(run.Name, run.Prefix);
         await grayspace.In(run.Deployment, HttpMethod.Put, "draft", draft, ct);
         var accepted = await grayspace.In(run.Deployment, HttpMethod.Post, "deploy", null, ct);
         run.JobId = (string?)accepted?["job"]?["id"];

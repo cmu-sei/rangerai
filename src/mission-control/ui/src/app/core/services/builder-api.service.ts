@@ -6,7 +6,7 @@ import {
 } from '../models/builder.model';
 import {
   BaseJobView, EnclaveAnswer, EnclaveView, FollowView, GraySpaceOffers, GraySpaceStatus, GsInstance, GsJob, GsPreflight, GsPutEnclaveResult, GsValidateResult,
-  EnclaveSpec
+  EnclaveSpec, DeployAnswer
 } from '../models/grayspace.model';
 import {
   AddedEvent, AssignmentItem, DeliveryItem, ExecutionTimeline, ExecutionView, ScenarioReleased, ScenarioTimeline, TimelineEventView
@@ -267,6 +267,23 @@ export class BuilderApiService {
   /** No version means the draft, saved first; a prefix other than the spec's runs a second copy. */
   createInstance(id: number, prefix: string, version: string): Observable<EnclaveAnswer> {
     return this.http.post<EnclaveAnswer>(`${this.base}/scenarios/${id}/enclave/instance`, { prefix: prefix || null, version: version || null });
+  }
+
+  /**
+   * Deploy everything: one GraySpace rollout in the scenario's own deployment (the core if none is deployed, an
+   * instance of the enclave, and the Player view). GraySpace carries it through; followEnclave follows it.
+   */
+  deployEverything(id: number, coreVersion: string, coreScope: string): Observable<DeployAnswer> {
+    return this.http.post<DeployAnswer>(`${this.base}/scenarios/${id}/enclave/deploy`, { coreVersion: coreVersion || null, coreScope: coreScope || null });
+  }
+
+  /** Whether the scenario's network gets a Crucible Player view when it deploys. */
+  getPlayerView(id: number): Observable<{ enabled: boolean }> {
+    return this.http.get<{ enabled: boolean }>(`${this.base}/scenarios/${id}/enclave/player`);
+  }
+
+  setPlayerView(id: number, enabled: boolean): Observable<{ enabled: boolean }> {
+    return this.http.put<{ enabled: boolean }>(`${this.base}/scenarios/${id}/enclave/player`, { enabled });
   }
 
   followEnclave(id: number): Observable<FollowView> {

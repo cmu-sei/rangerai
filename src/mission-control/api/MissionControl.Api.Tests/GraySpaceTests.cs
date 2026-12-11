@@ -275,6 +275,67 @@ public class GraySpaceTests
     }
 
     [Fact]
+    public async Task Deploy_everything_is_one_rollout_in_the_scenarios_deployment_core_instance_and_Player_view()
+    {
+        using var factory = new ApiFactory { SharedDeployment = false };
+        var grayspace = new FakeGraySpace();
+        var made = Making(grayspace);
+        using var app = With(factory, grayspace);
+        var admin = Client(app);
+        (await Connect(admin, Server)).EnsureSuccessStatusCode();
+        var id = await CreateScenario(admin, scenarioTypeId: SmallUnitType);
+        (await admin.GetAsync($"/api/grayspace/offers?scenario={id}")).EnsureSuccessStatusCode();
+        var dep = made.Keys.Single();
+        var at = $"/deployments/{dep}/api/v1";
+        grayspace.Routes[$"GET /api/v1/deployments/{dep}"] = () => Json(new JsonObject { ["id"] = dep, ["options"] = new JsonObject { ["player"] = true } }.ToJsonString());
+        grayspace.Routes[$"GET {at}/core"] = () => Json("""{"version":null,"status":"not_deployed"}""");
+        grayspace.Routes[$"GET {at}/core/versions"] = () => Json("""[{"name":"grayspace/2026.11"}]""");
+        grayspace.Routes[$"GET {at}/capabilities?version=grayspace%2F2026.11&scope=tier1"] = () =>
+            Json("""{"images":[{"name":"ubuntu-24.04","type":"lxc","os_family":"ubuntu","memory":1024}],"roles":[],"dns":{"tlds":["com"]},"cas":[],"isps":[{"name":"Lumen","locations":["Chicago"]}]}""");
+        grayspace.Routes[$"GET {at}/attachment-points?version=grayspace%2F2026.11&scope=tier1"] = () => Json("""[{"router":"lum-chi","isp":"Lumen","location":"Chicago"}]""");
+        string? slug = null;
+        grayspace.Routes[$"PUT {at}/draft"] = () => Json("{}");
+        grayspace.Routes[$"POST {at}/deploy"] = () => Json("""{"job":{"id":"job-r1","kind":"rollout","state":"queued"}}""", HttpStatusCode.Accepted);
+        var name = (string)(await admin.GetFromJsonAsync<JsonObject>($"/api/scenarios/{id}"))!["name"]!;
+        slug = (string)(await admin.GetFromJsonAsync<JsonObject>($"/api/scenarios/{id}/enclave"))!["spec"]!["slug"]!;
+        grayspace.Routes[$"PUT {at}/enclaves/{slug}"] = () => Json("""{"version":"sha256:aa","created":true,"findings":[]}""");
+
+        var answer = await admin.PostAsync($"/api/scenarios/{id}/enclave/deploy", null);
+        var body = JsonNode.Parse(await answer.Content.ReadAsStringAsync())!;
+
+        Assert.Equal(HttpStatusCode.OK, answer.StatusCode);
+        Assert.Equal("job-r1", (string)body["enclave"]!["jobId"]!);
+        // The blank scenario's enclave was drafted (a small office), saved, and put in the draft with a core and a Player view.
+        var stored = grayspace.BodyOf($"PUT {at}/enclaves/{slug}");
+        Assert.Equal(3, stored["hosts"]!.AsArray().Count);
+        var draft = grayspace.BodyOf($"PUT {at}/draft");
+        var prefix = (string)stored["prefix"]!;
+        Assert.Equal(("grayspace/2026.11", "tier1"), ((string)draft["core"]!["version"]!, (string)draft["core"]!["scope"]!));
+        Assert.Equal((slug, "sha256:aa", prefix), ((string)draft["enclaves"]![0]!["slug"]!, (string)draft["enclaves"]![0]!["version"]!, (string)draft["enclaves"]![0]!["prefix"]!));
+        Assert.Equal(name, (string)draft["player"]!["view_name"]!);
+        Assert.Equal($"enclave:{prefix}", (string)draft["player"]!["assign"]![0]!["scope"]!);
+        Assert.True((bool)made[dep]["options"]!["player"]!);   // asked for when the deployment was made
+        Assert.Equal(prefix, (string)body["enclave"]!["instanceId"]!);
+
+        // The page follows it before the instance exists; and a rollout still running is said so.
+        grayspace.Routes[$"GET {at}/jobs/job-r1"] = () => Json("""{"id":"job-r1","kind":"rollout","state":"running"}""");
+        grayspace.Routes[$"GET {at}/jobs/job-r1/log?follow=false"] = () => Json("\"core\"");
+        var followed = await admin.GetAsync($"/api/scenarios/{id}/enclave/instance");
+        grayspace.Routes[$"POST {at}/deploy"] = () => Json("""{"detail":"Job job-r1 (rollout) is running; wait for it or cancel it"}""", HttpStatusCode.Conflict);
+        var busy = await admin.PostAsync($"/api/scenarios/{id}/enclave/deploy", null);
+        Assert.Equal(HttpStatusCode.OK, followed.StatusCode);
+        Assert.Equal("DEPLOY_BUSY", await Code(busy));
+
+        // Turned off, the next deploy sends no view.
+        (await admin.PutAsJsonAsync($"/api/scenarios/{id}/enclave/player", new { enabled = false })).EnsureSuccessStatusCode();
+        grayspace.Routes[$"PATCH /api/v1/deployments/{dep}"] = () => Json("{}");
+        grayspace.Routes[$"POST {at}/deploy"] = () => Json("""{"job":{"id":"job-r2","kind":"rollout","state":"queued"}}""", HttpStatusCode.Accepted);
+        (await admin.PostAsync($"/api/scenarios/{id}/enclave/deploy", null)).EnsureSuccessStatusCode();
+        Assert.Null(grayspace.BodyOf($"PUT {at}/draft")["player"]);
+        Assert.False((bool)grayspace.BodyOf($"PATCH /api/v1/deployments/{dep}")["options"]!["player"]!);
+    }
+
+    [Fact]
     public async Task Status_asks_the_saved_GraySpace_whether_it_answers_now()
     {
         using var factory = new ApiFactory();

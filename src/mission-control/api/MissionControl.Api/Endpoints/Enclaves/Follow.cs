@@ -17,7 +17,16 @@ public class FollowEndpoint : IEndpoint
             {
                 if (await EnclaveRules.Find(db, id, ct) is not { } enclave)
                     return ScenarioState.Missing(id);
-                var instance = enclave.InstanceId is { } instanceId ? await grayspace.Get($"instances/{Uri.EscapeDataString(instanceId)}", ct) : null;
+                JsonNode? instance = null;
+                if (enclave.InstanceId is { } instanceId)
+                    try
+                    {
+                        instance = await grayspace.Get($"instances/{Uri.EscapeDataString(instanceId)}", ct);
+                    }
+                    catch (GraySpaceException e) when (e.Upstream == StatusCodes.Status404NotFound)
+                    {
+                        // A rollout names its instance before it builds it: the core comes first.
+                    }
                 JsonNode? job = null;
                 string? log = null;
                 if (enclave.JobId is { } jobId)

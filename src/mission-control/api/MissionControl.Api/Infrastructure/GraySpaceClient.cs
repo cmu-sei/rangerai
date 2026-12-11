@@ -139,7 +139,7 @@ public sealed class GraySpaceClient(BuilderDb db, IHttpClientFactory clients, IH
         await Making.WaitAsync(ct);
         try
         {
-            var scenario = await db.Scenarios.AsNoTracking().Where(s => s.Id == scenarioId).Select(s => new { s.Name, s.GraySpaceDeployment }).FirstOrDefaultAsync(ct)
+            var scenario = await db.Scenarios.AsNoTracking().Where(s => s.Id == scenarioId).Select(s => new { s.Name, s.GraySpaceDeployment, s.PlayerView }).FirstOrDefaultAsync(ct)
                 ?? throw new GraySpaceException(StatusCodes.Status404NotFound, "SCENARIO_NOT_FOUND", $"There is no scenario {scenarioId}.");
             var id = scenario.GraySpaceDeployment is { Length: > 0 } made && await Ready(connection, made, ct) ? made : null;
             for (var attempt = 0; id is null; attempt++)
@@ -151,8 +151,7 @@ public sealed class GraySpaceClient(BuilderDb db, IHttpClientFactory clients, IH
                 var candidate = "s" + System.Security.Cryptography.RandomNumberGenerator.GetString("abcdefghijklmnopqrstuvwxyz0123456789", 3);
                 try
                 {
-                    await Send(connection.Url, connection.Token, HttpMethod.Post, "deployments",
-                        NewDeployment(candidate, scenario.Name, ScenarioMarker(scenarioId), connection.RouterPassword), ct);
+                    await Create(connection, candidate, scenario.Name, ScenarioMarker(scenarioId), scenario.PlayerView, ct);
                 }
                 catch (GraySpaceException e) when (e.Upstream == StatusCodes.Status409Conflict)
                 {
@@ -209,21 +208,79 @@ public sealed class GraySpaceClient(BuilderDb db, IHttpClientFactory clients, IH
     /// it, and the connection's router password when one is saved, without which GraySpace's preflight refuses to
     /// deploy a core there (unless the site sets its own).
     /// </summary>
-    public static JsonObject NewDeployment(string id, string name, string description, string? routerPassword)
+    public static JsonObject NewDeployment(string id, string name, string description, string? routerPassword, bool player = false)
     {
         var body = new JsonObject { ["id"] = id, ["name"] = name, ["description"] = description };
         if (routerPassword is { Length: > 0 })
             body["router_password"] = routerPassword;
+        if (player)
+            body["options"] = new JsonObject { ["player"] = true };
         return body;
     }
 
-    /// <summary>Makes a deployment on the connected server, with the connection's router password.</summary>
-    public async Task<JsonNode?> CreateDeployment(string id, string name, string description, CancellationToken ct)
+    /// <summary>
+    /// Makes a deployment on the connected server, with the connection's router password and, when
+    /// <paramref name="player"/>, GraySpace's Player option, which a Player view needs. A GraySpace that refuses the
+    /// option (it has no Crucible connection, say) is asked again without it: the network still deploys, with no view.
+    /// </summary>
+    public async Task<JsonNode?> CreateDeployment(string id, string name, string description, CancellationToken ct, bool player = false)
     {
         var connection = await Connection(ct);
-        return Parse(await Send(Split(connection.Url).Server, connection.Token, HttpMethod.Post, "deployments",
-            NewDeployment(id, name, description, connection.RouterPassword), ct));
+        return Parse(await Create(connection, id, name, description, player, ct));
     }
+
+    private async Task<string> Create(Domain.GraySpaceConnection connection, string id, string name, string description, bool player, CancellationToken ct)
+    {
+        var server = Split(connection.Url).Server;
+        try
+        {
+            return await Send(server, connection.Token, HttpMethod.Post, "deployments", NewDeployment(id, name, description, connection.RouterPassword, player), ct);
+        }
+        catch (GraySpaceException e) when (player && e.Upstream is >= 400 and < 500 and not StatusCodes.Status409Conflict and not 401 and not 403)
+        {
+            return await Send(server, connection.Token, HttpMethod.Post, "deployments", NewDeployment(id, name, description, connection.RouterPassword), ct);
+        }
+    }
+
+    /// <summary>Whether <paramref name="deployment"/> on the connected server has GraySpace's Player option, so a draft may carry a Player view.</summary>
+    public async Task<bool> HasPlayer(string deployment, CancellationToken ct)
+    {
+        try
+        {
+            return (await AtServer(HttpMethod.Get, $"deployments/{Uri.EscapeDataString(deployment)}", null, ct))?["options"]?["player"] is JsonValue v && v.TryGetValue(out bool on) && on;
+        }
+        catch (GraySpaceException e) when (e.Upstream == StatusCodes.Status404NotFound)
+        {
+            return false;
+        }
+    }
+
+    /// <summary>
+    /// Turns the Player option of the request's deployment (<see cref="Workbench"/>) on or off, if it isn't already,
+    /// and waits for its worker, which GraySpace restarts. Returns whether it is on afterwards.
+    /// </summary>
+    public async Task<bool> SetPlayer(bool wanted, CancellationToken ct)
+    {
+        var connection = await Connection(ct);
+        if (Split(await Workbench(connection, ct)).Deployment is not { } deployment)
+            return false;
+        if (await HasPlayer(deployment, ct) == wanted)
+            return wanted;
+        await AtServer(HttpMethod.Patch, $"deployments/{Uri.EscapeDataString(deployment)}", new JsonObject { ["options"] = new JsonObject { ["player"] = wanted } }, ct);
+        await Ready(connection, deployment, ct);
+        return wanted;
+    }
+
+    /// <summary>
+    /// A draft's Player view for one enclave instance: a view named <paramref name="name"/> with one team,
+    /// Participants, that sees every site and host of the instance, and none of the core's.
+    /// </summary>
+    public static JsonObject PlayerDraft(string name, string prefix) => new()
+    {
+        ["view_name"] = name,
+        ["teams"] = new JsonArray(new JsonObject { ["name"] = "Participants" }),
+        ["assign"] = new JsonArray(new JsonObject { ["scope"] = $"enclave:{prefix}", ["teams"] = new JsonArray("Participants") })
+    };
 
     /// <summary>A call to the connected server itself, outside any deployment: to list, create or remove deployments.</summary>
     public async Task<JsonNode?> AtServer(HttpMethod method, string path, JsonNode? body, CancellationToken ct)

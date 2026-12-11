@@ -37,10 +37,14 @@
           @if (store.canEdit() && store.canDeploy()) {
             <button class="sb-button primary" type="button" data-testid="deploy-everything" [disabled]="!canDeployAll()" (click)="deployAll()">Deploy everything</button>
           }
+          <label>
+            <input type="checkbox" data-testid="player-view" [checked]="playerView()" [disabled]="!store.canEdit()" (change)="setPlayerView($any($event.target).checked)" />
+            Create a Player view
+          </label>
           <span class="aside">
             @if (!baseDeployed()) { Core {{ chosenVersion() }} ({{ chosenScope() }}), then }
             @if (spec()?.sites?.length || spec()?.hosts?.length) { this enclave as drafted, } @else { an enclave drafted from the scenario (a small office if it has no network yet), }
-            then an instance of it.
+            then an instance of it@if (playerView()) {, then its Player view}. GraySpace carries it through: you can leave this page.
           </span>
           @if (quick(); as q) {
             <p class="state" role="status" data-testid="deploy-status">{{ q }}</p>

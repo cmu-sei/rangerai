@@ -172,10 +172,9 @@ export class GraySpacePageComponent {
     return !['connection', 'core', 'deploy', 'runs'].includes(decision);
   }
 
-  /** Deploy everything runs when nothing else is, and, with no core deployed, only for an admin on a GraySpace that runs core jobs. */
+  /** Deploy everything runs when nothing else of the page's is, and there is a core to build on: one deployed, or a version to deploy. */
   protected readonly canDeployAll = computed(() =>
-    this.connected() && !this.busy() && !this.quickRunning() && !this.running() && !this.baseRunning() &&
-    (this.baseDeployed() || (this.admin() && !!this.server()?.core_jobs && !!this.chosenVersion())));
+    this.connected() && !this.busy() && !this.quickRunning() && !this.running() && (this.baseDeployed() || !!this.chosenVersion()));
 
   /** Every place a site or an internet host can join the core: an ISP, a location, or an exact router. */
   protected readonly attachOptions = computed<AttachOption[]>(() => {
@@ -218,6 +217,7 @@ export class GraySpacePageComponent {
   }
 
   private load(id: number): void {
+    this.loadPlayerView();
     this.api.getEnclave(id).subscribe({
       next: e => {
         this.enclave.set(e);
@@ -247,6 +247,10 @@ export class GraySpacePageComponent {
       },
       error: e => this.connectionError.set(errorMessage(e))
     });
+  }
+
+  private loadPlayerView(): void {
+    this.api.getPlayerView(this.store.scenarioId()).subscribe({ next: p => this.playerView.set(p.enabled), error: () => undefined });
   }
 
   private loadOffers(): void {
@@ -332,67 +336,52 @@ export class GraySpacePageComponent {
   }
 
   /**
-   * Deploys whatever is missing, in order, each with its default: the enclave as drafted, or drafted from the scenario
-   * if the draft is empty (a small office when the scenario has no network yet), saved to GraySpace; then the core (the chosen
-   * version and scope, checked first) if none is deployed; then an instance of the enclave, followed to the end.
-   * Pressed again, it carries on.
+   * Deploys whatever is missing, as one GraySpace rollout in the scenario's own deployment: the enclave as drafted, or
+   * drafted from the scenario if the draft is empty (a small office when the scenario has no network yet); the core
+   * (the chosen version and scope) if none is deployed; an instance of the enclave; and the Player view when the box
+   * is ticked. GraySpace carries the rollout through, so leaving the page doesn't stop it: the page follows it while
+   * it is open, and picks it up again when it is opened later.
    */
   protected async deployAll(): Promise<void> {
     this.quickRunning.set(true);
+    const id = this.store.scenarioId();
     try {
-      // The enclave first, so GraySpace has it from the start: a core takes a while to deploy.
-      const live = this.follow()?.instance;
-      if (!live || live.state === 'destroyed') {
-        const draft = this.spec();
-        if (draft && !draft.sites?.length && !draft.hosts?.length) {
-          // As Draft from scenario does: the scenario's segments and hosts, or a small office when it has none.
-          this.quick.set('Drafting the enclave from the scenario…');
-          this.enclave.set(await this.call(this.api.draftEnclave(this.store.scenarioId())));
-        }
-        this.quick.set('Saving the enclave to GraySpace…');
-        this.enclave.set((await this.call(this.api.saveEnclave(this.store.scenarioId()))).enclave);
+      // A core job somebody started on its own: GraySpace starts no rollout until it is done.
+      if (this.baseRunning()) {
+        await this.waitFor(() => this.api.followBase(id), f => this.baseFollow.set(f), 'Deploying the core');
       }
-
-      if (!this.baseDeployed()) {
-        if (!this.baseRunning()) {
-          const [version, scope] = [this.chosenVersion(), this.chosenScope()];
-          this.quick.set(`Checking core ${version} (${scope})…`);
-          const check = await this.call(this.api.getBasePreflight(this.store.scenarioId(), version, scope));
-          this.preflight.set(check);
-          if (!check.ready) {
-            this.quick.set('The core check found errors: see Core.');
-            return;
-          }
-          this.quick.set(`Deploying core ${version} (${scope})…`);
-          await this.call(this.api.baseAction(this.store.scenarioId(), 'deploy', version, scope));
-        }
-        const job = await this.waitFor(() => this.api.followBase(this.store.scenarioId()), f => this.baseFollow.set(f), 'Deploying the core');
-        if (job?.state !== 'succeeded') {
-          this.quick.set(`The core deploy ${job?.state ?? 'stopped'}${job?.stage ? ` at ${job.stage}` : ''}: see Core for its log.`);
-          return;
-        }
-        this.offers.set(await this.call(this.api.getGraySpaceOffers(this.store.scenarioId())));
-      }
-
-      const existing = this.follow()?.instance;
-      if (existing && existing.state !== 'destroyed' && !this.running()) {
-        this.quick.set(`This scenario's instance ${existing.id} is already ${existing.state}: see Deploy.`);
+      this.quick.set('Starting the deployment…');
+      const answer = await this.call(this.api.deployEverything(id, this.chosenVersion(), this.chosenScope()));
+      this.enclave.set(answer.enclave);
+      const player = answer.playerProblem ? ` ${answer.playerProblem}` : '';
+      if (!answer.graySpace?.job) {
+        this.quick.set(`${answer.note ?? 'Nothing to deploy.'}${player}`);
+        this.refresh();
         return;
       }
-      if (!existing || existing.state === 'destroyed') {
-        this.quick.set('Creating the instance…');
-        this.enclave.set((await this.call(this.api.createInstance(this.store.scenarioId(), '', ''))).enclave);
-      }
-      const job = await this.waitFor(() => this.api.followEnclave(this.store.scenarioId()), f => this.follow.set(f), 'Creating the instance');
+      const job = await this.waitFor(() => this.api.followEnclave(id), f => this.follow.set(f), 'Deploying');
+      this.offers.set(await this.call(this.api.getGraySpaceOffers(id)));
+      this.refreshBase();
       const instance = this.follow()?.instance;
-      this.quick.set(job?.state === 'succeeded'
-        ? `Deployed: instance ${instance?.id} is ${instance?.state}.`
-        : `The instance's job ${job?.state ?? 'stopped'}${job?.stage ? ` at ${job.stage}` : ''}: see Deploy for its log.`);
+      this.quick.set((job?.state === 'succeeded'
+        ? `Deployed: instance ${instance?.id ?? answer.enclave.instanceId} is ${instance?.state ?? 'built'}.`
+        : `The deployment ${job?.state ?? 'stopped'}${job?.stage ? ` at ${job.stage}` : ''}: see Deploy for its log.`) + player);
     } catch (e) {
       this.quick.set(errorMessage(e));
     } finally {
       this.quickRunning.set(false);
     }
+  }
+
+  /** Whether the scenario's network gets a Player view when it deploys: on unless someone turned it off. */
+  protected readonly playerView = signal(true);
+
+  protected setPlayerView(enabled: boolean): void {
+    this.playerView.set(enabled);
+    this.api.setPlayerView(this.store.scenarioId(), enabled).subscribe({
+      next: p => this.playerView.set(p.enabled),
+      error: e => { this.playerView.set(!enabled); this.quick.set(errorMessage(e)); }
+    });
   }
 
   /** Follows a job until it finishes, every 2 s, showing where it is; its last state, or none when there's no job. */

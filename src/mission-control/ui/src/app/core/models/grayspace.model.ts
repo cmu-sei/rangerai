@@ -195,6 +195,15 @@ export interface EnclaveView {
 }
 
 /** What GraySpace answered an enclave action, and the enclave after it. */
+/** POST /api/scenarios/{id}/enclave/deploy: the rollout GraySpace started (none when nothing had to change), and anything worth saying. */
+export interface DeployAnswer {
+  enclave: EnclaveView;
+  graySpace?: { job?: GsJob } | null;
+  note?: string | null;
+  /** Why the scenario's Player view couldn't be made, when it has one and GraySpace refused. */
+  playerProblem?: string | null;
+}
+
 export interface EnclaveAnswer<T = unknown> {
   enclave: EnclaveView;
   graySpace?: T;

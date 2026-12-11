@@ -4,7 +4,7 @@ import { TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
 import { NEVER, Observable, Subject, of, throwError } from 'rxjs';
 import { AnsweredView, Me, ScenarioType, ScenarioTypeQuestion } from '../../../core/models/builder.model';
-import { BaseJobView, EnclaveView, FollowView, GraySpaceOffers, GraySpaceStatus, EnclaveSpec } from '../../../core/models/grayspace.model';
+import { BaseJobView, DeployAnswer, EnclaveView, FollowView, GraySpaceOffers, GraySpaceStatus, EnclaveSpec } from '../../../core/models/grayspace.model';
 import { BuilderApiService } from '../../../core/services/builder-api.service';
 import { MeService } from '../../../core/services/me.service';
 import { WorkspaceStore } from '../workspace.store';
@@ -74,6 +74,11 @@ async function render(
     validateEnclave: vi.fn(() => of({
       enclave, graySpace: { valid: false, version: 'sha256:aa', findings: [{ code: 'NO_SITES', severity: 'warning', path: 'sites', message: 'The enclave has no sites' }] }
     })),
+    deployEverything: vi.fn((): Observable<DeployAnswer> => of({
+      enclave: { ...enclave, instanceId: 'cyberant', jobId: 'job-r1' }, graySpace: { job: { id: 'job-r1', kind: 'rollout', state: 'queued' } }
+    })),
+    getPlayerView: vi.fn(() => of({ enabled: true })),
+    setPlayerView: vi.fn((_id: number, enabled: boolean) => of({ enabled })),
     saveEnclave: vi.fn(() => of({ enclave: { ...enclave, version: 'sha256:abcdef0123456789' }, graySpace: { slug: 'cyber-antigen', version: 'sha256:abcdef0123456789', created: true, findings: [] } })),
     planEnclave: vi.fn(),
     createInstance: vi.fn(() => of({ enclave: failedJob.enclave, graySpace: { instance: 'cyberant', job: { id: 'job-1' } } })),
@@ -451,47 +456,54 @@ describe('GraySpacePageComponent', () => {
     };
     const quick = (root: HTMLElement) => root.querySelector('.quick')?.textContent ?? '';
 
-    it('from nothing: drafts the enclave from the scenario, checks and deploys the default core, and creates the instance', async () => {
-      const { root, api } = await render(undefined, undefined, nothing, office);
-      api.getGraySpaceOffers.mockReturnValue(of({ ...offers, server }));
-      api.followBase.mockReturnValue(of({ job: { id: 'job-b1', kind: 'deploy_base', state: 'succeeded', finished: '2026-11-06T21:00:00Z' } }));
+    it('starts one rollout with the chosen core and follows it to the end', async () => {
+      const { root, api } = await render(undefined, undefined, nothing);
       api.followEnclave.mockReturnValue(of(ready));
 
       button(root, 'Deploy everything').click();
       await vi.waitFor(() => expect(quick(root)).toContain('Deployed'));
 
-      expect(api.getBasePreflight).toHaveBeenCalledWith(7, 'grayspace/2026.10', 'tier1');
-      expect(api.baseAction).toHaveBeenCalledWith(7, 'deploy', 'grayspace/2026.10', 'tier1');
-      expect(api.draftEnclave).toHaveBeenCalledWith(7);
-      expect(api.saveEnclave).toHaveBeenCalledWith(7);
-      expect(api.createInstance).toHaveBeenCalledWith(7, '', '');
+      expect(api.deployEverything).toHaveBeenCalledWith(7, 'grayspace/2026.10', 'tier1');
+      // GraySpace does the rest: the page starts no core job and no instance of its own.
+      expect(api.baseAction).not.toHaveBeenCalled();
+      expect(api.createInstance).not.toHaveBeenCalled();
       expect(quick(root)).toContain('instance cyberant is ready');
     });
 
-    it('with a core deployed, goes straight to the enclave and its instance', async () => {
-      const { root, api } = await render(undefined, undefined, undefined, office);
-      api.followEnclave.mockReturnValue(of(ready));
+    it('says where a failed rollout stopped, and why there is no Player view', async () => {
+      const { root, api } = await render();
+      api.deployEverything.mockReturnValue(of({
+        enclave: failedJob.enclave, graySpace: { job: { id: 'job-r1', kind: 'rollout', state: 'queued' } }, playerProblem: 'No Player view: no Crucible connection.'
+      }));
+      const stopped: FollowView = {
+        enclave: failedJob.enclave,
+        job: { id: 'job-r1', kind: 'rollout', state: 'failed', stage: 'base', finished: '2026-11-06T21:00:00Z' }
+      };
+      api.followEnclave.mockReturnValue(of(stopped));
 
       button(root, 'Deploy everything').click();
-      await vi.waitFor(() => expect(quick(root)).toContain('Deployed'));
+      await vi.waitFor(() => expect(quick(root)).toContain('failed at base'));
 
-      expect(api.getBasePreflight).not.toHaveBeenCalled();
-      expect(api.baseAction).not.toHaveBeenCalled();
-      expect(api.createInstance).toHaveBeenCalledWith(7, '', '');
+      expect(quick(root)).toContain('No Player view');
     });
 
-    it('stops at a failed core deploy, says where, and creates no instance: the enclave is already saved', async () => {
-      const { root, api } = await render(undefined, undefined, nothing, office);
-      api.followBase.mockReturnValue(of({
-        job: { id: 'job-b1', kind: 'deploy_base', state: 'failed', stage: 'init', error: 'terraform init -input=false exited 2', finished: '2026-11-06T21:00:00Z' }
-      }));
+    it('with everything deployed already, says so', async () => {
+      const { root, api } = await render();
+      api.deployEverything.mockReturnValue(of({ enclave: failedJob.enclave, graySpace: null, note: 'Everything is already deployed.' }));
 
       button(root, 'Deploy everything').click();
-      await vi.waitFor(() => expect(quick(root)).toContain('failed at init'));
+      await vi.waitFor(() => expect(quick(root)).toContain('already deployed'));
+    });
 
-      expect(api.createInstance).not.toHaveBeenCalled();
-      expect(api.saveEnclave).toHaveBeenCalledWith(7);
-      expect(api.saveEnclave.mock.invocationCallOrder[0]).toBeLessThan(api.baseAction.mock.invocationCallOrder[0]);
+    it('has a Player view ticked by default, and saves it when it is changed', async () => {
+      const { root, api, fixture } = await render();
+      const box = root.querySelector<HTMLInputElement>('[data-testid="player-view"]')!;
+
+      expect(box.checked).toBe(true);
+      box.click();
+      fixture.detectChanges();
+
+      expect(api.setPlayerView).toHaveBeenCalledWith(7, false);
     });
   });
 
