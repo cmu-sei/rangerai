@@ -15,7 +15,9 @@ public record DeployEverything(string? CoreVersion, string? CoreScope);
 /// <summary>
 /// POST /scenarios/{id}/enclave/deploy — Deploy everything, as one GraySpace rollout in the scenario's own deployment:
 /// the core if none is deployed, then an instance of the enclave, then the Player view when the scenario has one. An
-/// empty enclave is first drafted from the scenario (a small office when it has no network yet); the enclave is saved
+/// empty enclave is first drafted from the scenario (a small office when it has no network yet); a host whose roles
+/// can't run on its image is moved to one they can; GraySpace checks the enclave, and one it can't build stops there
+/// (422 ENCLAVE_INVALID, with its findings) before anything is deployed; the enclave is saved
 /// to GraySpace as a version; the deployment's draft is written (<c>PUT /draft</c>) and deployed (<c>POST /deploy</c>).
 /// GraySpace carries the rollout through on its own, so nobody has to stay on the page; its job and the instance it
 /// will build (the enclave's prefix) are recorded for the page to follow. 409 DEPLOY_BUSY while a core job or a rollout
@@ -37,14 +39,17 @@ public class DeployEndpoint : IEndpoint
 
                 // Nothing drafted yet: from the scenario, as Draft from scenario does.
                 var spec = EnclaveRules.Spec(enclave);
+                var capabilities = await grayspace.ForCore("capabilities", ct) as JsonObject ?? [];
                 if (spec["sites"] is not JsonArray { Count: > 0 } && spec["hosts"] is not JsonArray { Count: > 0 })
                 {
-                    var capabilities = await grayspace.ForCore("capabilities", ct) as JsonObject ?? [];
                     var points = await grayspace.AttachmentPoints(ct);
                     var doc = ScenarioDocument.Build(state.ScenarioType, state.Scenario, state.Decisions);
-                    enclave.Spec = EnclaveDrafter.Draft(doc, spec, capabilities, points, options.Value).ToJsonString();
-                    spec = EnclaveRules.Spec(enclave);
+                    spec = EnclaveDrafter.Draft(doc, spec, capabilities, points, options.Value);
                 }
+                // Whatever is drafted, nobody should have to fix it by hand to deploy it: a host whose roles can't run on
+                // its image goes onto one they can.
+                var repairs = EnclaveDrafter.Repair(spec, capabilities);
+                enclave.Spec = spec.ToJsonString();
                 if (EnclaveRules.Slug(enclave) is not { } slug)
                     return EnclaveRules.Unnamed();
                 if ((string?)spec["prefix"] is not { } given || given.Trim().Length == 0)
@@ -54,6 +59,24 @@ public class DeployEndpoint : IEndpoint
                 await EnclaveRules.Save(grayspace, enclave, slug, ct);
                 EnclaveRules.Touch(db, enclave, http);
                 await db.SaveChangesAsync(ct);
+
+                // GraySpace's own check, before anything is built: an enclave it can't build stops here, saying why,
+                // not after the core has deployed.
+                try
+                {
+                    var query = await grayspace.Undeployed("core", ct);
+                    var check = await grayspace.Json(HttpMethod.Post,
+                        $"enclaves/{Uri.EscapeDataString(slug)}/validate{query}{(query.Length == 0 ? "?" : "&")}instance={Uri.EscapeDataString(prefix)}", spec, ct);
+                    var errors = (check?["findings"] as JsonArray ?? []).OfType<JsonObject>().Where(f => (string?)f["severity"] == "error").ToList();
+                    if (errors.Count > 0)
+                        return Results.Json(new GraySpaceError("ENCLAVE_INVALID",
+                            $"GraySpace can't build this enclave, so nothing was deployed: {string.Join("; ", errors.Select(f => $"{(string?)f["path"]}: {(string?)f["message"]}"))}",
+                            check!["findings"]!.DeepClone()), statusCode: StatusCodes.Status422UnprocessableEntity);
+                }
+                catch (GraySpaceException)
+                {
+                    // It wouldn't check: the rollout does, and says so in its log.
+                }
 
                 var (deployedVersion, deployedScope, deployed) = await grayspace.CoreTarget(ct);
                 var version = deployed ? deployedVersion : body?.CoreVersion?.Trim() is { Length: > 0 } v ? v : deployedVersion;
@@ -108,7 +131,7 @@ public class DeployEndpoint : IEndpoint
                 EnclaveRules.Touch(db, enclave, http);
                 await db.SaveChangesAsync(ct);
                 await relay.Building(state.Scenario.Slug, EnclaveRules.Spec(enclave), enclave.Version, enclave.InstanceId, ct);
-                return Results.Ok(new DeployAnswer(EnclaveView.From(enclave), accepted, null, noPlayer));
+                return Results.Ok(new DeployAnswer(EnclaveView.From(enclave), accepted, repairs.Count == 0 ? null : string.Join(" ", repairs), noPlayer));
             })
             .AddEndpointFilter<GraySpaceFilter>().Requires(Need.DeployScenario).WithTags(tag);
 }

@@ -74,6 +74,42 @@ public static partial class EnclaveDrafter
         "lan: staff workstations with GHOSTS clients, Ubuntu, 2"
     ];
 
+    /// <summary>
+    /// Puts each host whose roles can't run on its image onto one they can, by what GraySpace's capabilities say a role
+    /// runs on (its <c>os_families</c> and <c>image_types</c>): a domain controller on a container moves to a VM. The
+    /// nearest image is taken: the same kind and OS family where that works, and a desktop image only for a host
+    /// already on one. A host no image suits is left for GraySpace's check to name. Returns what it moved, in words.
+    /// </summary>
+    public static List<string> Repair(JsonObject spec, JsonObject capabilities)
+    {
+        var images = (capabilities["images"] as JsonArray ?? []).OfType<JsonObject>().Where(i => (string?)i["name"] is not null).ToList();
+        var roles = (capabilities["roles"] as JsonArray ?? []).OfType<JsonObject>().Where(r => (string?)r["name"] is not null).ToDictionary(r => (string)r["name"]!, r => r);
+        static bool Among(JsonNode? allowed, string? value) => allowed is not JsonArray { Count: > 0 } list || list.Any(a => (string?)a == value);
+        static bool IsDesktop(JsonObject i) => (i["features"] as JsonArray ?? []).Any(f => (string?)f == "desktop");
+        bool Runs(string role, JsonObject image) => !roles.TryGetValue(role, out var r)
+            || (Among(r["os_families"], (string?)image["os_family"]) && Among(r["image_types"], (string?)image["type"]));
+
+        var moved = new List<string>();
+        foreach (var host in (spec["hosts"] as JsonArray ?? []).OfType<JsonObject>())
+        {
+            var hostRoles = (host["roles"] as JsonArray ?? []).Select(r => (string?)r).OfType<string>().ToList();
+            if (images.FirstOrDefault(i => (string?)i["name"] == (string?)host["image"]) is not { } current)
+                continue;
+            var failing = hostRoles.Where(r => !Runs(r, current)).ToList();
+            if (failing.Count == 0)
+                continue;
+            var better = images.Where(i => hostRoles.All(r => Runs(r, i)) && ((string?)i["type"] != "oci" || (string?)current["type"] == "oci"))
+                .OrderByDescending(i => ((string?)i["type"] == (string?)current["type"] ? 2 : 0) + ((string?)i["os_family"] == (string?)current["os_family"] ? 2 : 0)
+                    + ((string?)i["os_family"] == "ubuntu" ? 1 : 0) - (IsDesktop(i) && !IsDesktop(current) ? 3 : 0))
+                .FirstOrDefault();
+            if (better is null)
+                continue;
+            host["image"] = (string)better["name"]!;
+            moved.Add($"{(string?)host["name"]} moved from {(string?)current["name"]} to {(string?)better["name"]}: {string.Join(" and ", failing)} can't run on {(string?)current["name"]}.");
+        }
+        return moved;
+    }
+
     /// <param name="doc">The scenario's pull document.</param>
     /// <param name="current">The enclave as it is: its slug, prefix and description are kept.</param>
     /// <param name="capabilities">GraySpace's <c>GET /capabilities</c>.</param>
@@ -148,10 +184,15 @@ public static partial class EnclaveDrafter
         // ---- Hosts ----
         var images = (capabilities["images"] as JsonArray ?? []).OfType<JsonObject>().ToList();
         var roles = (capabilities["roles"] as JsonArray ?? []).OfType<JsonObject>().ToDictionary(r => (string)r["name"]!, r => r);
-        var lxc = images.FirstOrDefault(i => (string?)i["type"] == "lxc" && (string?)i["os_family"] == "ubuntu") ?? images.FirstOrDefault(i => (string?)i["type"] == "lxc");
-        var vm = images.FirstOrDefault(i => (string?)i["type"] == "vm") ?? lxc;
+        bool Desktop(JsonObject i) => (i["features"] as JsonArray ?? []).Any(f => (string?)f == "desktop");
+        // A server's image: Ubuntu's plain LXC image, never the desktop one, which is a workstation's.
+        var lxc = images.FirstOrDefault(i => (string?)i["type"] == "lxc" && (string?)i["os_family"] == "ubuntu" && !Desktop(i))
+            ?? images.FirstOrDefault(i => (string?)i["type"] == "lxc" && !Desktop(i))
+            ?? images.FirstOrDefault(i => (string?)i["type"] == "lxc");
+        var vm = images.FirstOrDefault(i => (string?)i["type"] == "vm" && (string?)i["os_family"] == "ubuntu") ?? images.FirstOrDefault(i => (string?)i["type"] == "vm") ?? lxc;
         var pandora = images.FirstOrDefault(i => ((string?)i["name"] ?? "").Contains("pandora", StringComparison.OrdinalIgnoreCase));
-        var desktop = images.FirstOrDefault(i => (string?)i["type"] == "lxc" && (i["features"] as JsonArray ?? []).Any(f => (string?)f == "desktop"));
+        var desktop = images.FirstOrDefault(i => (string?)i["type"] == "lxc" && (string?)i["os_family"] == "ubuntu" && Desktop(i))
+            ?? images.FirstOrDefault(i => (string?)i["type"] == "lxc" && Desktop(i));
         var hosts = new JsonArray();
         var hostByName = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
         var usedRoles = new HashSet<string>();
@@ -166,6 +207,7 @@ public static partial class EnclaveDrafter
         List<string> Fits(string text, JsonObject? image)
         {
             var family = (string?)image?["os_family"];
+            var type = (string?)image?["type"];
             var wanted = new List<string>();
             var t = text.ToLowerInvariant();
             if (t.Contains("domain controller") || t.Contains("active directory") || t.Contains("directory and dns")) wanted.AddRange(["ad-dc", "dns"]);
@@ -175,7 +217,9 @@ public static partial class EnclaveDrafter
             if (t.Contains("website") || t.Contains("web site") || t.Contains("web server") || t.Contains("hmi") || t.Contains("portal")) wanted.Add("web");
             if (t.Contains("ghosts")) wanted.Add("ghosts-client");
             return wanted.Distinct().Where(r => roles.TryGetValue(r, out var role)
-                && (family is null || (role["os_families"] as JsonArray ?? []).Count == 0 || (role["os_families"] as JsonArray)!.Any(f => (string?)f == family))).ToList();
+                && (family is null || (role["os_families"] as JsonArray ?? []).Count == 0 || (role["os_families"] as JsonArray)!.Any(f => (string?)f == family))
+                // A role may run only on some kinds of image: a domain controller on a VM, not a container.
+                && (type is null || (role["image_types"] as JsonArray ?? []).Count == 0 || (role["image_types"] as JsonArray)!.Any(f => (string?)f == type))).ToList();
         }
 
         bool Public(IEnumerable<ParsedService> on) => on.Any(s => s.Address is not null && s.ServiceType is "Website" or "Email" or "Remote access" or "News website");
@@ -185,6 +229,9 @@ public static partial class EnclaveDrafter
             var on = services.Where(s => s.Host == h.Hostname).ToList();
             var image = h.Virtual || Regex.IsMatch(h.Role, @"\b(hmi|engineering workstation)\b", RegexOptions.IgnoreCase) ? vm : lxc;
             var roleText = $"{h.Role} {string.Join(' ', on.Select(s => $"{s.Name} {s.ServiceType}"))}";
+            // A VM when that is what its roles run on, as a domain controller's does.
+            if (image != vm && Fits(roleText, vm).Count > Fits(roleText, image).Count)
+                image = vm;
             // A user's workstation gets GraySpace's desktop image, unless that would cost it a role the LXC image takes.
             if (image == lxc && desktop is not null && Workstation().IsMatch(h.Role)
                 && Fits(roleText, desktop).Count >= Fits(roleText, lxc).Count)

@@ -349,6 +349,59 @@ public class ChronicleTests
     }
 
     [Fact]
+    public async Task A_role_goes_on_an_image_it_runs_on_and_servers_never_on_the_desktop_image()
+    {
+        var capabilities = JsonNode.Parse("""
+            {"images":[{"name":"grayspace-desktop","type":"lxc","os_family":"ubuntu","features":["desktop"]},
+                       {"name":"grayspace-rocky-vm","type":"vm","os_family":"rocky","features":[]},
+                       {"name":"grayspace-ubuntu-lxc","type":"lxc","os_family":"ubuntu","features":[]},
+                       {"name":"grayspace-ubuntu-vm","type":"vm","os_family":"ubuntu","features":[]}],
+             "roles":[{"name":"ad-dc","os_families":["ubuntu","debian"],"image_types":["vm"]},{"name":"dns","os_families":["ubuntu"],"image_types":null},
+                      {"name":"file","os_families":["ubuntu"],"image_types":null},{"name":"ghosts-client","os_families":["ubuntu"],"image_types":null}]}
+            """)!.AsObject();
+        var current = new JsonObject { ["slug"] = "beep-boop", ["prefix"] = "beepboop" };
+
+        var spec = EnclaveDrafter.Draft([], current, capabilities, [], new EnclaveDraftOptions());   // a blank scenario: the small office
+        await Task.CompletedTask;
+
+        var hosts = spec["hosts"]!.AsArray().ToDictionary(h => (string)h!["name"]!, h => h!);
+        Assert.Equal("grayspace-ubuntu-vm", (string)hosts["dc01"]["image"]!);   // ad-dc runs on VMs only
+        Assert.Equal(["ad-dc", "dns"], hosts["dc01"]["roles"]!.AsArray().Select(r => (string)r!));
+        Assert.Equal("grayspace-ubuntu-lxc", (string)hosts["files01"]["image"]!);
+        Assert.Equal("grayspace-desktop", (string)hosts["staff-ws"]["image"]!);   // workstations are what the desktop image is for
+        Assert.Equal(["ghosts-client"], hosts["staff-ws"]["roles"]!.AsArray().Select(r => (string)r!));
+    }
+
+    [Fact]
+    public void An_enclave_drafted_onto_the_wrong_images_is_repaired_and_one_that_is_right_is_left_alone()
+    {
+        var capabilities = JsonNode.Parse("""
+            {"images":[{"name":"ghosts-pandora","type":"oci","os_family":"oci","features":[]},
+                       {"name":"grayspace-desktop","type":"lxc","os_family":"ubuntu","features":["desktop"]},
+                       {"name":"grayspace-rocky-vm","type":"vm","os_family":"rocky","features":[]},
+                       {"name":"grayspace-ubuntu-lxc","type":"lxc","os_family":"ubuntu","features":[]},
+                       {"name":"grayspace-ubuntu-vm","type":"vm","os_family":"ubuntu","features":[]}],
+             "roles":[{"name":"ad-dc","os_families":["ubuntu","debian"],"image_types":["vm"]},{"name":"dns","os_families":["ubuntu"],"image_types":null},
+                      {"name":"file","os_families":["ubuntu"],"image_types":null},{"name":"ghosts-client","os_families":["ubuntu"],"image_types":null}]}
+            """)!.AsObject();
+        // As an earlier drafter left it: every host on the desktop image, the domain controller too.
+        var spec = JsonNode.Parse("""
+            {"hosts":[{"name":"dc01","image":"grayspace-desktop","roles":["ad-dc","dns"]},
+                      {"name":"files01","image":"grayspace-desktop","roles":["file"]},
+                      {"name":"staff-ws","image":"grayspace-desktop","roles":["ghosts-client"],"count":2}]}
+            """)!.AsObject();
+
+        var moved = EnclaveDrafter.Repair(spec, capabilities);
+        var again = EnclaveDrafter.Repair(spec, capabilities);
+
+        Assert.Equal("grayspace-ubuntu-vm", (string)spec["hosts"]![0]!["image"]!);
+        Assert.Equal("grayspace-desktop", (string)spec["hosts"]![1]!["image"]!);   // it can run there: left as somebody made it
+        Assert.Equal("grayspace-desktop", (string)spec["hosts"]![2]!["image"]!);
+        Assert.Contains("dc01 moved from grayspace-desktop to grayspace-ubuntu-vm", Assert.Single(moved));
+        Assert.Empty(again);
+    }
+
+    [Fact]
     public async Task What_GraySpace_builds_is_relayed_to_the_Chronicle_once()
     {
         using var factory = new ApiFactory();

@@ -326,6 +326,16 @@ public class GraySpaceTests
         Assert.Equal(HttpStatusCode.OK, followed.StatusCode);
         Assert.Equal("DEPLOY_BUSY", await Code(busy));
 
+        // An enclave GraySpace can't build stops before anything is deployed, saying why.
+        var deploys = grayspace.Calls.Count(c => c.Route == $"POST {at}/deploy");
+        grayspace.Routes[$"POST {at}/enclaves/{slug}/validate?core=grayspace%2F2026.11&scope=tier1&instance={prefix}"] = () =>
+            Json("""{"valid":false,"findings":[{"code":"NO_ADDRESSES","severity":"error","path":"sites[0]","message":"No free address at Lumen"}]}""");
+        var invalid = await admin.PostAsync($"/api/scenarios/{id}/enclave/deploy", null);
+        Assert.Equal((HttpStatusCode.UnprocessableEntity, "ENCLAVE_INVALID"), (invalid.StatusCode, await Code(invalid)));
+        Assert.Contains("No free address at Lumen", await invalid.Content.ReadAsStringAsync());
+        Assert.Equal(deploys, grayspace.Calls.Count(c => c.Route == $"POST {at}/deploy"));
+        grayspace.Routes.Remove($"POST {at}/enclaves/{slug}/validate?core=grayspace%2F2026.11&scope=tier1&instance={prefix}");
+
         // Turned off, the next deploy sends no view.
         (await admin.PutAsJsonAsync($"/api/scenarios/{id}/enclave/player", new { enabled = false })).EnsureSuccessStatusCode();
         grayspace.Routes[$"PATCH /api/v1/deployments/{dep}"] = () => Json("{}");

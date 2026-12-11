@@ -365,7 +365,7 @@ export class GraySpacePageComponent {
       const instance = this.follow()?.instance;
       this.quick.set((job?.state === 'succeeded'
         ? `Deployed: instance ${instance?.id ?? answer.enclave.instanceId} is ${instance?.state ?? 'built'}.`
-        : `The deployment ${job?.state ?? 'stopped'}${job?.stage ? ` at ${job.stage}` : ''}: see Deploy for its log.`) + player);
+        : `The deployment ${job?.state ?? 'stopped'}${job?.stage ? ` at ${job.stage}` : ''}: see Deploy for its log.`) + player + (answer.note ? ` ${answer.note}` : ''));
     } catch (e) {
       this.quick.set(errorMessage(e));
     } finally {
