@@ -75,10 +75,58 @@ public static partial class EnclaveDrafter
     ];
 
     /// <summary>
+    /// Makes every name in the spec one GraySpace takes: a site's, a segment's and a host's are lowercase letters,
+    /// digits and hyphens ("IT Network" becomes <c>it-network</c>), at most 24 characters (40 for a host), and no two
+    /// alike. What names them elsewhere follows: a host's segment, and the DNS records and certificates that name a
+    /// host. Returns what it renamed, in words.
+    /// </summary>
+    public static List<string> Names(JsonObject spec)
+    {
+        var renamed = new List<string>();
+        Dictionary<string, string> Fix(IEnumerable<JsonObject> named, int limit, string what)
+        {
+            var map = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+            var taken = new HashSet<string>();
+            foreach (var item in named)
+            {
+                var name = (string?)item["name"] ?? "";
+                var label = WorldParser.SlugOf(name.Length == 0 ? what : name, limit);
+                for (var n = 2; !taken.Add(label); n++)
+                {
+                    var suffix = $"-{n}";
+                    var stem = WorldParser.SlugOf(name.Length == 0 ? what : name, limit - suffix.Length);
+                    label = stem + suffix;
+                }
+                if (label != name)
+                {
+                    item["name"] = label;
+                    renamed.Add($"{what} \"{name}\" is {label} on GraySpace.");
+                }
+                map.TryAdd(name, label);
+            }
+            return map;
+        }
+
+        var sites = (spec["sites"] as JsonArray ?? []).OfType<JsonObject>().ToList();
+        Fix(sites, 24, "site");
+        var segments = Fix(sites.SelectMany(site => (site["segments"] as JsonArray ?? []).OfType<JsonObject>()), 24, "segment");
+        var hosts = (spec["hosts"] as JsonArray ?? []).OfType<JsonObject>().ToList();
+        var hostNames = Fix(hosts, 40, "host");
+        foreach (var host in hosts)
+            if ((string?)host["segment"] is { } on && segments.TryGetValue(on, out var segment))
+                host["segment"] = segment;
+        foreach (var named in (spec["dns"]?["records"] as JsonArray ?? []).Concat(spec["tls"] as JsonArray ?? []).OfType<JsonObject>())
+            if ((string?)named["host"] is { } of && hostNames.TryGetValue(of, out var hostName))
+                named["host"] = hostName;
+        return renamed;
+    }
+
+    /// <summary>
     /// Puts each host whose roles can't run on its image onto one they can, by what GraySpace's capabilities say a role
     /// runs on (its <c>os_families</c> and <c>image_types</c>): a domain controller on a container moves to a VM. The
     /// nearest image is taken: the same kind and OS family where that works, and a desktop image only for a host
-    /// already on one. A host no image suits is left for GraySpace's check to name. Returns what it moved, in words.
+    /// already on one. A host no image suits is left for GraySpace's check to name. Names GraySpace won't take are made
+    /// ones it will first (<see cref="Names"/>). Returns what it changed, in words.
     /// </summary>
     public static List<string> Repair(JsonObject spec, JsonObject capabilities)
     {
@@ -89,7 +137,7 @@ public static partial class EnclaveDrafter
         bool Runs(string role, JsonObject image) => !roles.TryGetValue(role, out var r)
             || (Among(r["os_families"], (string?)image["os_family"]) && Among(r["image_types"], (string?)image["type"]));
 
-        var moved = new List<string>();
+        var moved = Names(spec);
         foreach (var host in (spec["hosts"] as JsonArray ?? []).OfType<JsonObject>())
         {
             var hostRoles = (host["roles"] as JsonArray ?? []).Select(r => (string?)r).OfType<string>().ToList();
@@ -339,7 +387,7 @@ public static partial class EnclaveDrafter
         if (usedRoles.Contains("ghosts-client"))
             roleVars["ghosts-client"] = new JsonObject { ["client_url"] = options.Ghosts.ClientUrl, ["api_url"] = options.Ghosts.ApiUrl };
 
-        return new JsonObject
+        var drafted = new JsonObject
         {
             ["apiVersion"] = (string?)current["apiVersion"] ?? "grayspace/v1",
             ["kind"] = "Enclave",
@@ -354,6 +402,9 @@ public static partial class EnclaveDrafter
             ["conditions"] = new JsonObject { ["links"] = new JsonObject() },
             ["role_vars"] = roleVars
         };
+        // Answers are written for people ("IT Network"): the names GraySpace takes are made from them.
+        Names(drafted);
+        return drafted;
     }
 
     /// <summary>The domain a name is registered under: its last two labels (www.kbwa.org → kbwa.org).</summary>

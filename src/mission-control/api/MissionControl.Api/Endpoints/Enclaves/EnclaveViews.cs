@@ -57,7 +57,11 @@ public static partial class EnclaveRules
     /// <summary>Stores the draft on GraySpace as a version (the same one again when nothing changed) and records it.</summary>
     public static async Task<JsonNode?> Save(GraySpaceClient grayspace, Enclave enclave, string slug, CancellationToken ct)
     {
-        var result = await grayspace.Json(HttpMethod.Put, $"enclaves/{Uri.EscapeDataString(slug)}", Spec(enclave), ct);
+        // Names written for people ("IT Network") go to GraySpace as names it takes, and stay that way in the draft.
+        var spec = Spec(enclave);
+        if (EnclaveDrafter.Names(spec).Count > 0)
+            enclave.Spec = spec.ToJsonString();
+        var result = await grayspace.Json(HttpMethod.Put, $"enclaves/{Uri.EscapeDataString(slug)}", spec, ct);
         enclave.Version = (string?)result?["version"];
         return result;
     }

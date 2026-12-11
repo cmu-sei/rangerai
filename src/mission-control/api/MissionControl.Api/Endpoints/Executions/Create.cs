@@ -76,6 +76,20 @@ public class CreateEndpoint : IEndpoint
                     if (prefix is null)
                         return ErrorResults.BadRequest("PREFIX_REQUIRED", "Give the enclave a hostname prefix under Enclave first; the execution's network takes it.");
 
+                    // An execution deploys with nobody to fix it: hosts go on images their roles run on, and names
+                    // become ones GraySpace takes, as Deploy everything does.
+                    var repaired = EnclaveRules.Spec(enclave);
+                    JsonObject? capabilities = null;
+                    try
+                    {
+                        capabilities = await grayspace.ForCore("capabilities", ct) as JsonObject;
+                    }
+                    catch (GraySpaceException)
+                    {
+                        // GraySpace won't say what it offers: the names are still made right.
+                    }
+                    if ((capabilities is null ? EnclaveDrafter.Names(repaired) : EnclaveDrafter.Repair(repaired, capabilities)).Count > 0)
+                        enclave.Spec = repaired.ToJsonString();
                     await EnclaveRules.Save(grayspace, enclave, slug, ct);
                     if (ReferenceEquals(enclave, draft))
                     {

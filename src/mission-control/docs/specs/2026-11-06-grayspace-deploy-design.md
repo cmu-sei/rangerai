@@ -173,6 +173,14 @@ Player view) and deploys it (`POST /deploy`). GraySpace carries the rollout thro
 and the instance it will build are recorded, and the page follows them whenever it is open. 409 `DEPLOY_BUSY` while a
 core job or a rollout is running there; nothing to change answers 200 with a note.
 
+**Nobody fixes an enclave by hand to deploy it.** Before an enclave goes to GraySpace (Deploy everything, Save,
+Validate, and an execution), `EnclaveDrafter.Names` makes every site, segment and host name one GraySpace takes
+(lowercase letters, digits and hyphens: "IT Network" is `it-network`), with what refers to them following. Deploy
+everything and an execution also run `EnclaveDrafter.Repair`: a host whose roles can't run on its image, by the
+role's `os_families` and `image_types`, moves to one they can (a domain controller to a VM). Deploy everything then has
+GraySpace validate the enclave and stops with 422 `ENCLAVE_INVALID` and the findings, before anything is built, when
+GraySpace still can't build it. The drafter itself now keeps servers off the desktop image and respects `image_types`.
+
 **Player view.** A scenario has one unless the box at the top of the page (Create a Player view, ticked by default;
 `GET/PUT /api/scenarios/{id}/enclave/player`) is cleared. A deployment Mission Control makes for it, the scenario's or
 an execution's, is made with GraySpace's Player option (`options.player`), and its draft carries a view named after

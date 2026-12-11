@@ -373,6 +373,31 @@ public class ChronicleTests
     }
 
     [Fact]
+    public void Names_written_for_people_become_names_GraySpace_takes_and_what_refers_to_them_follows()
+    {
+        var spec = JsonNode.Parse("""
+            {"sites":[{"name":"KBWA Corp","segments":[{"name":"IT Network"},{"name":"DMZ"}]},{"name":"Plant","segments":[{"name":"it network"}]}],
+             "hosts":[{"name":"DC01","segment":"IT Network","image":"x"},{"name":"Jump Host #1","segment":"DMZ","image":"x"},{"name":"files01","segment":"it network","image":"x"}],
+             "dns":{"records":[{"name":"dc.kbwa.org","type":"A","host":"DC01"}]},"tls":[{"host":"Jump Host #1","names":["jump.kbwa.org"]}]}
+            """)!.AsObject();
+
+        var renamed = EnclaveDrafter.Names(spec);
+        var again = EnclaveDrafter.Names(spec);
+
+        var label = new System.Text.RegularExpressions.Regex("^[a-z0-9]([a-z0-9-]*[a-z0-9])?$");
+        var segments = spec["sites"]!.AsArray().SelectMany(x => x!["segments"]!.AsArray()).Select(x => (string)x!["name"]!).ToList();
+        Assert.Equal(["it-network", "dmz", "it-network-2"], segments);
+        Assert.Equal(["kbwa-corp", "plant"], spec["sites"]!.AsArray().Select(x => (string)x!["name"]!));
+        Assert.Equal(["dc01", "jump-host-1", "files01"], spec["hosts"]!.AsArray().Select(x => (string)x!["name"]!));
+        Assert.All(segments, n => Assert.Matches(label, n));
+        Assert.Equal(["it-network", "dmz", "it-network"], spec["hosts"]!.AsArray().Select(x => (string)x!["segment"]!));
+        Assert.Equal("dc01", (string)spec["dns"]!["records"]![0]!["host"]!);
+        Assert.Equal("jump-host-1", (string)spec["tls"]![0]!["host"]!);
+        Assert.NotEmpty(renamed);
+        Assert.Empty(again);
+    }
+
+    [Fact]
     public void An_enclave_drafted_onto_the_wrong_images_is_repaired_and_one_that_is_right_is_left_alone()
     {
         var capabilities = JsonNode.Parse("""

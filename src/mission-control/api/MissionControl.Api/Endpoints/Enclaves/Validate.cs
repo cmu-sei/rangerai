@@ -15,8 +15,16 @@ public class ValidateEndpoint : IEndpoint
                     return ScenarioState.Missing(id);
                 if (EnclaveRules.Slug(enclave) is not { } slug)
                     return EnclaveRules.Unnamed();
-                var result = await grayspace.Json(HttpMethod.Post, $"enclaves/{Uri.EscapeDataString(slug)}/validate{await grayspace.Undeployed("core", ct)}", EnclaveRules.Spec(enclave), ct);
+                var result = await grayspace.Json(HttpMethod.Post, $"enclaves/{Uri.EscapeDataString(slug)}/validate{await grayspace.Undeployed("core", ct)}", Named(enclave), ct);
                 return Results.Ok(new EnclaveAnswer(EnclaveView.From(enclave), result));
             })
             .AddEndpointFilter<GraySpaceFilter>().Requires(Need.EditScenario).WithTags(tag);
+
+    /// <summary>The spec as it would be saved: with the names GraySpace takes.</summary>
+    private static System.Text.Json.Nodes.JsonObject Named(MissionControl.Api.Domain.Enclave enclave)
+    {
+        var spec = EnclaveRules.Spec(enclave);
+        MissionControl.Api.Domain.EnclaveDrafter.Names(spec);
+        return spec;
+    }
 }
