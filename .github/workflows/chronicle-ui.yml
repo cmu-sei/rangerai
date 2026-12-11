@@ -38,6 +38,8 @@ jobs:
       versionMode: npm
       versionFiles: src/chronicle/ui/package.json
       startupTestPath: /
+      # The image carries the commit it was built from; the footer shows it
+      buildArgs: COMMIT=${{ github.sha }}
     secrets:
       DOCKERHUB_USERNAME: ${{ secrets.DOCKERHUB_USERNAME }}
       DOCKERHUB_PASSWORD: ${{ secrets.DOCKERHUB_PASSWORD }}

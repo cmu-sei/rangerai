@@ -5,7 +5,10 @@ WORKDIR /src
 COPY src/chronicle/Chronicle/ src/chronicle/Chronicle/
 COPY src/chronicle/Chronicle.Client/ src/chronicle/Chronicle.Client/
 COPY src/mission-control/api/MissionControl.Api/ src/mission-control/api/MissionControl.Api/
-RUN dotnet publish src/mission-control/api/MissionControl.Api/MissionControl.Api.csproj -c Release -o /app
+# The commit the image is built from: GET /api/version reports it beside the release number, so the footer shows
+# which build is running even while the number stays the same.
+ARG COMMIT=""
+RUN dotnet publish src/mission-control/api/MissionControl.Api/MissionControl.Api.csproj -c Release -o /app -p:SourceRevisionId="$COMMIT"
 
 FROM mcr.microsoft.com/dotnet/aspnet:11.0 AS prod
 WORKDIR /app

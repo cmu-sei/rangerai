@@ -18,8 +18,11 @@ COPY --from=build /src/mission-control/ui/dist/ui/browser /usr/share/nginx/html
 # APP_BASEHREF (e.g. /mission-control) puts the UI under a path when the container starts. nginx runs as an
 # unprivileged user, so the script needs to be able to rewrite index.html and add the link.
 COPY --chmod=755 src/mission-control/ui/nginx-basehref.sh /docker-entrypoint.d/40-basehref.sh
+# The commit this image is built from, as build.json beside index.html: the footer shows it as the UI's build.
+ARG COMMIT=""
 USER root
-RUN chown -R 101:0 /usr/share/nginx/html && chmod -R g+w /usr/share/nginx/html
+RUN printf '{"commit":"%.7s"}\n' "$COMMIT" > /usr/share/nginx/html/build.json \
+    && chown -R 101:0 /usr/share/nginx/html && chmod -R g+w /usr/share/nginx/html
 USER 101
 ENV APP_BASEHREF=""
 EXPOSE 8080

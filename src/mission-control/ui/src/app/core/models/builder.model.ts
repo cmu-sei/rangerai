@@ -294,6 +294,8 @@ export interface Me {
 
 export interface ApiVersion {
   version: string;
+  /** The commit the API's image was built from; absent on a development build. */
+  commit?: string | null;
 }
 
 /** One document's Liquid source in a library. */

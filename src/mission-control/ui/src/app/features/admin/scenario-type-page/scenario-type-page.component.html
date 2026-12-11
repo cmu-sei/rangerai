@@ -64,14 +64,16 @@
           </section>
 
           <section class="card model">
-            <label class="field inline">
-              Model
-              <select class="sb-field" (change)="model.set(value($event))">
-                @for (m of models(); track m) {
-                  <option [value]="m" [selected]="m === model()">{{ m }}</option>
-                }
-              </select>
-            </label>
+            @if (models().length > 1) {
+              <label class="field inline">
+                Model
+                <select class="sb-field" (change)="model.set(value($event))">
+                  @for (m of models(); track m) {
+                    <option [value]="m" [selected]="m === model()">{{ m }}</option>
+                  }
+                </select>
+              </label>
+            }
             <button class="sb-button" type="button" [disabled]="dirty() || !model()" (click)="draftAll(model())">
               {{ k.stages.length ? 'Redraft every stage' : 'Draft with the model' }}
             </button>

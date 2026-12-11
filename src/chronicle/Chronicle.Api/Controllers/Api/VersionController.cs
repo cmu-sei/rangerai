@@ -7,7 +7,8 @@ using Microsoft.AspNetCore.Mvc;
 namespace Chronicle.Api.Controllers.Api;
 
 /// <summary>The API's release number.</summary>
-public sealed record VersionView(string Version);
+/// <summary>The release number, and the commit this build was made from (seven characters), when the build was told it.</summary>
+public sealed record VersionView(string Version, string? Commit);
 
 /// <summary>
 /// GET /api/version — the API's release number (<c>Version</c> in the csproj), shown in the UI's footer, as Scenario
@@ -17,12 +18,15 @@ public sealed record VersionView(string Version);
 [AllowAnonymous]
 public sealed class VersionController : ApiControllerBase
 {
-    // The informational version carries "+<commit>" from source link; the footer wants the number alone.
-    private static readonly string Number =
+    // The informational version is "<number>+<commit>" when the build was given the commit (the image's COMMIT
+    // build argument, as SourceRevisionId), and the number alone otherwise.
+    private static readonly string[] Parts =
         (typeof(Program).Assembly.GetCustomAttribute<AssemblyInformationalVersionAttribute>()?.InformationalVersion ?? "0.0.0")
-            .Split('+')[0];
+            .Split('+', 2);
+
+    private static readonly VersionView View = new(Parts[0], Parts.Length > 1 && Parts[1].Length > 0 ? Parts[1][..Math.Min(7, Parts[1].Length)] : null);
 
     [HttpGet]
     [ProducesResponseType<VersionView>(StatusCodes.Status200OK)]
-    public VersionView Get() => new(Number);
+    public VersionView Get() => View;
 }

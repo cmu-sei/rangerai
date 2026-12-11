@@ -1,6 +1,6 @@
 <header class="head">
   <span class="title">Agent</span>
-  @if (agent.models().length) {
+  @if (agent.models().length > 1) {
     <select class="model" aria-label="Model" [value]="agent.model()" [disabled]="agent.busy()" (change)="picked($event)">
       @for (model of agent.models(); track model.id) {
         <option [value]="model.id" [selected]="model.id === agent.model()">{{ model.id }}</option>

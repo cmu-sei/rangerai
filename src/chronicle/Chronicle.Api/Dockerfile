@@ -4,7 +4,10 @@ FROM mcr.microsoft.com/dotnet/sdk:11.0 AS build
 WORKDIR /src
 COPY src/chronicle/Chronicle/ src/chronicle/Chronicle/
 COPY src/chronicle/Chronicle.Api/ src/chronicle/Chronicle.Api/
-RUN dotnet publish src/chronicle/Chronicle.Api/Chronicle.Api.csproj -c Release -o /app
+# The commit the image is built from: GET /api/version reports it beside the release number, so the footer shows
+# which build is running even while the number stays the same.
+ARG COMMIT=""
+RUN dotnet publish src/chronicle/Chronicle.Api/Chronicle.Api.csproj -c Release -o /app -p:SourceRevisionId="$COMMIT"
 
 FROM mcr.microsoft.com/dotnet/aspnet:11.0 AS prod
 WORKDIR /app

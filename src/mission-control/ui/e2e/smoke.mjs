@@ -55,10 +55,9 @@ try {
   const stage0 = scenarioType.stages[0].questions;
   step('create a scenario with context');
 
-  // 2. Pick the fake model.
-  await page.waitForSelector('select.model', WAIT);
-  await page.selectOption('select.model', 'fake');
-  step('pick model fake');
+  // 2. The API offers one model (the fake), so there is nothing to pick: wait for the panel.
+  await page.waitForSelector('.input textarea', WAIT);
+  step('the agent panel is ready');
 
   // 3. Send "hello"; the fake asks the first question.
   await page.fill('.input textarea', 'hello');
