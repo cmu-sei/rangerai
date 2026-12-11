@@ -229,12 +229,49 @@ public class GraySpaceTests
         var route = "POST /deployments/abc/api/v1/enclaves/harbor-blackout/validate?core=grayspace%2F2026.11&scope=tier1";
         grayspace.Routes[route] = () => Json("""{"valid":true,"findings":[]}""");
 
+        grayspace.Routes["GET /deployments/abc/api/v1/capabilities"] = () => Json("""{"detail":"name one with ?version="}""", HttpStatusCode.Conflict);
+        grayspace.Routes["GET /deployments/abc/api/v1/capabilities?version=grayspace%2F2026.11&scope=tier1"] = () =>
+            Json("""{"base":{"name":"grayspace/2026.11","scope":"tier1"},"images":[{"name":"alpine"}],"roles":[],"dns":{"tlds":["com"]},"cas":[{"name":"root"}],"isps":[{"name":"Lumen","locations":["Chicago"]}]}""");
+        grayspace.Routes["GET /deployments/abc/api/v1/core/preview?version=grayspace%2F2026.11&scope=tier1"] = () =>
+            Json("""{"type":"FeatureCollection","features":[{"properties":{"kind":"link","id":"l1"}}]}""");
+
         var validated = await client.PostAsync($"/api/scenarios/{id}/enclave/validate", null);
         var offers = (await client.GetFromJsonAsync<JsonObject>("/api/grayspace/offers"))!;
+
+        // The page's sections fill from the shipped version: sites (ISPs), DNS and CAs, and link conditions (the map).
+        Assert.Equal("Lumen", (string)offers["capabilities"]!["isps"]![0]!["name"]!);
+        Assert.Equal("com", (string)offers["capabilities"]!["dns"]!["tlds"]![0]!);
+        Assert.Equal("alpine", (string)offers["server"]!["images"]![0]!["name"]!);
+        Assert.Null(offers["capabilities"]!["core"]);   // none is deployed
+        Assert.Equal("link", (string)offers["map"]!["features"]![0]!["properties"]!["kind"]!);
+        Assert.DoesNotContain(offers["problems"]!.AsObject(), p => p.Key is "capabilities" or "map" or "attachmentPoints" or "server");
 
         Assert.Equal(HttpStatusCode.OK, validated.StatusCode);
         Assert.Contains(grayspace.Calls, c => c.Route == route);
         Assert.Equal("lum-chi", (string)offers["attachmentPoints"]![0]!["router"]!);
+    }
+
+    [Fact]
+    public async Task A_core_GraySpace_cant_match_to_a_shipped_version_is_asked_about_by_name()
+    {
+        using var factory = new ApiFactory();
+        var grayspace = new FakeGraySpace();
+        // A core still being deployed: it has a version, and GraySpace won't describe "the deployed one" yet.
+        grayspace.Routes["GET /deployments/abc/api/v1/core"] = () => Json("""{"version":{"name":"grayspace/2026.11","scope":"tier1"},"status":"unknown"}""");
+        var refused = () => Json("""{"detail":"The deployed core version is unknown or not a shipped version; name one with ?version="}""", HttpStatusCode.Conflict);
+        grayspace.Routes["GET /deployments/abc/api/v1/capabilities"] = refused;
+        grayspace.Routes["GET /deployments/abc/api/v1/attachment-points"] = refused;
+        grayspace.Routes["GET /deployments/abc/api/v1/capabilities?version=grayspace%2F2026.11&scope=tier1"] = () => Json(Capabilities126);
+        grayspace.Routes["GET /deployments/abc/api/v1/attachment-points?version=grayspace%2F2026.11&scope=tier1"] = () => Json("""[{"router":"lum-chi","isp":"Lumen","location":"Chicago"}]""");
+        using var app = With(factory, grayspace);
+        var (client, id) = await Ready(app);
+
+        var offers = (await client.GetFromJsonAsync<JsonObject>($"/api/grayspace/offers?scenario={id}"))!;
+        var drafted = await client.PostAsync($"/api/scenarios/{id}/enclave/draft", null);
+
+        Assert.Equal("lum-chi", (string)offers["attachmentPoints"]![0]!["router"]!);
+        Assert.NotEqual(HttpStatusCode.Conflict, drafted.StatusCode);   // nothing to draft yet, or drafted: never GraySpace's 409
+        Assert.DoesNotContain("name one with ?version=", await drafted.Content.ReadAsStringAsync());
     }
 
     [Fact]
@@ -336,17 +373,21 @@ public class GraySpaceTests
         grayspace.Routes["GET /deployments/abc/api/v1/capabilities"] = () => Json(
             """{"detail":"The deployed base version is unknown or not a shipped version; name one with ?version="}""", HttpStatusCode.Conflict);
         grayspace.Routes["GET /deployments/abc/api/v1/core/versions"] = () => Json("""[{"name":"grayspace/2026.11","deployed":false}]""");
-        grayspace.Routes["GET /deployments/abc/api/v1/capabilities?version=grayspace%2F2026.11"] = capabilities;
+        grayspace.Routes["GET /deployments/abc/api/v1/core"] = () => Json("""{"version":null,"status":"not_deployed"}""");
+        grayspace.Routes["GET /deployments/abc/api/v1/capabilities?version=grayspace%2F2026.11&scope=tier1"] = capabilities;
         using var app = With(factory, grayspace);
         var (client, _) = await Ready(app);
 
         var offers = (await client.GetFromJsonAsync<JsonObject>("/api/grayspace/offers"))!;
 
-        Assert.Equal("192.168.0.0/16", (string)offers["server"]!["slice_pool"]!);
-        Assert.Null(offers["server"]!["core"]);
-        Assert.Null(offers["server"]!["base"]);
-        Assert.Null(offers["capabilities"]);
-        Assert.Contains("name one with ?version=", (string)offers["problems"]!["capabilities"]!);
+        // What the version it would deploy offers, for the server and for the page's sections alike; no core is named.
+        foreach (var part in new[] { "server", "capabilities" })
+        {
+            Assert.Equal("192.168.0.0/16", (string)offers[part]!["slice_pool"]!);
+            Assert.Null(offers[part]!["core"]);
+            Assert.Null(offers[part]!["base"]);
+        }
+        Assert.DoesNotContain(offers["problems"]!.AsObject(), p => p.Key == "capabilities");
     }
 
     [Fact]

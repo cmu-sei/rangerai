@@ -332,13 +332,27 @@ export class GraySpacePageComponent {
   }
 
   /**
-   * Deploys whatever is missing, in order, each with its default: the core (the chosen version and scope, checked
-   * first) if none is deployed; then the enclave as drafted, or one NAT site with one segment and one host on the
-   * smallest image if the draft is empty; then an instance of it, followed to the end. Pressed again, it carries on.
+   * Deploys whatever is missing, in order, each with its default: the enclave as drafted, or drafted from the scenario
+   * if the draft is empty (a small office when the scenario has no network yet), saved to GraySpace; then the core (the chosen
+   * version and scope, checked first) if none is deployed; then an instance of the enclave, followed to the end.
+   * Pressed again, it carries on.
    */
   protected async deployAll(): Promise<void> {
     this.quickRunning.set(true);
     try {
+      // The enclave first, so GraySpace has it from the start: a core takes a while to deploy.
+      const live = this.follow()?.instance;
+      if (!live || live.state === 'destroyed') {
+        const draft = this.spec();
+        if (draft && !draft.sites?.length && !draft.hosts?.length) {
+          // As Draft from scenario does: the scenario's segments and hosts, or a small office when it has none.
+          this.quick.set('Drafting the enclave from the scenario…');
+          this.enclave.set(await this.call(this.api.draftEnclave(this.store.scenarioId())));
+        }
+        this.quick.set('Saving the enclave to GraySpace…');
+        this.enclave.set((await this.call(this.api.saveEnclave(this.store.scenarioId()))).enclave);
+      }
+
       if (!this.baseDeployed()) {
         if (!this.baseRunning()) {
           const [version, scope] = [this.chosenVersion(), this.chosenScope()];
@@ -366,11 +380,6 @@ export class GraySpacePageComponent {
         return;
       }
       if (!existing || existing.state === 'destroyed') {
-        const spec = this.spec();
-        if (spec && !spec.sites?.length && !spec.hosts?.length) {
-          this.quick.set('Drafting one site with one host…');
-          await this.call(this.api.putEnclave(this.store.scenarioId(), this.defaultEnclave(spec)));
-        }
         this.quick.set('Creating the instance…');
         this.enclave.set((await this.call(this.api.createInstance(this.store.scenarioId(), '', ''))).enclave);
       }
@@ -384,15 +393,6 @@ export class GraySpacePageComponent {
     } finally {
       this.quickRunning.set(false);
     }
-  }
-
-  /** The empty draft's default: one NAT site on the first attach point, with one segment, and one host on it. */
-  private defaultEnclave(current: EnclaveSpec): EnclaveSpec {
-    const spec = structuredClone(current);
-    spec.sites = [{ name: 'site-1', attach: this.attachOptions()[0]?.attach ?? {}, segments: [{ name: 'lan' }] }];
-    spec.hosts = [{ name: 'host-1', image: this.smallestImage()?.name ?? '', segment: 'lan', roles: [] }];
-    this.enclave.update(e => e && { ...e, spec });
-    return spec;
   }
 
   /** Follows a job until it finishes, every 2 s, showing where it is; its last state, or none when there's no job. */

@@ -157,6 +157,17 @@ are pointed at the one an execution would deploy (the first shipped version, at 
 `GET /capabilities` and `GET /attachment-points` take `?version=&scope=`, and `POST /enclaves/{slug}/validate` takes
 `?core=&scope=`. Without them GraySpace answers 409 for the first two, and checks the enclave against no core at all.
 
+With no core deployed, offers are what that version would offer: `capabilities` and `server` alike (its images, roles,
+DNS, CAs and ISPs, with no `core` named), its attachment points, and its map from `GET /core/preview?version=&scope=`.
+The page's Sites, Hosts, Role Settings, DNS and Certificates and Network Conditions sections fill from them. A core
+GraySpace can't match to a shipped version (409, as while one is being deployed) is asked about again by name.
+
+**Draft from scenario always drafts.** A scenario with no Network Segments or Hosts answered gets a small office: one
+NAT site with a `lan` segment, a domain controller, a file server and two workstations. `NOTHING_TO_DRAFT` is gone.
+
+**Deploy everything** now starts with the enclave: an empty draft is drafted from the scenario as above, then saved to
+GraySpace, so it is there while the core deploys; then the core, then the instance.
+
 **Router password.** A core's preflight fails unless its deployment has a `router_password` (the root password of the
 core's containers) or the GraySpace site sets `TF_VAR_router_password`. An admin gives one with the address and token
 (`routerPassword` on `PUT /api/grayspace`, 5 characters or more, no control characters). It is saved with the token,

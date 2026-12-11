@@ -42,8 +42,6 @@ public sealed class EnclaveDraftOptions
 /// </summary>
 public static partial class EnclaveDrafter
 {
-    public sealed class NothingToDraftException(string message) : Exception(message);
-
     private static readonly Dictionary<string, string[]> Regions = new(StringComparer.OrdinalIgnoreCase)
     {
         ["pacific northwest"] = ["Portland", "Seattle", "Vancouver"],
@@ -65,6 +63,17 @@ public static partial class EnclaveDrafter
         "the", "and", "into", "from", "with", "network", "networks", "segment", "access", "remote", "corporate", "its", "for", "that", "this", "their", "where"
     };
 
+    /// <summary>The network of a scenario with no Network Segments or Hosts answered: one office LAN.</summary>
+    public static readonly string[] DefaultSegments = ["lan: the organization's office network"];
+
+    /// <summary>Its hosts, written as stage 3's Hosts answer is: a domain controller, a file server and two staff workstations.</summary>
+    public static readonly string[] DefaultHosts =
+    [
+        "lan: dc01, domain controller and DNS, Ubuntu, 1",
+        "lan: files01, file share, Ubuntu, 1",
+        "lan: staff workstations with GHOSTS clients, Ubuntu, 2"
+    ];
+
     /// <param name="doc">The scenario's pull document.</param>
     /// <param name="current">The enclave as it is: its slug, prefix and description are kept.</param>
     /// <param name="capabilities">GraySpace's <c>GET /capabilities</c>.</param>
@@ -73,9 +82,11 @@ public static partial class EnclaveDrafter
     {
         var net = doc["network"] as JsonObject ?? [];
         var segmentLines = Texts(net["segments"]).ToList();
-        var parsedHosts = WorldParser.Hosts(Texts(net["hosts"]), segmentLines.Select(l => Split(l).Name).ToList());
-        if (segmentLines.Count == 0 && parsedHosts.Count == 0)
-            throw new NothingToDraftException("Answer Network Segments and Hosts in stage 3 first; the enclave is drafted from them.");
+        var hostLines = Texts(net["hosts"]).ToList();
+        // A scenario that says nothing about its network yet still gets one worth deploying: a small office.
+        if (segmentLines.Count == 0 && hostLines.Count == 0)
+            (segmentLines, hostLines) = (DefaultSegments.ToList(), DefaultHosts.ToList());
+        var parsedHosts = WorldParser.Hosts(hostLines, segmentLines.Select(l => Split(l).Name).ToList());
         var services = WorldParser.Services(Texts(net["services"]));
         var chronicleId = (string?)doc["slug"] ?? (string?)current["slug"] ?? "scenario";
         var org = FriendlyOrganization(doc);

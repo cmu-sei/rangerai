@@ -43,7 +43,20 @@ public class OffersEndpoint : IEndpoint
                     }
                 }
 
-                var capabilities = await Ask("capabilities", () => grayspace.Capabilities(null, ct));
+                // With no core deployed, as in a scenario's new deployment, everything is what the core an execution
+                // would deploy offers: its images, roles, DNS, CAs and ISPs, its attachment points and its map.
+                (string? Version, string? Scope, bool Deployed) target = (null, null, true);
+                try
+                {
+                    target = await grayspace.CoreTarget(ct);
+                }
+                catch (GraySpaceException)
+                {
+                    // The core won't say: each part asks as it would have, and says so itself.
+                }
+                var capabilities = await Ask("capabilities", async () => GraySpaceClient.CoreNames(await grayspace.ForCore("capabilities", ct)));
+                if (!target.Deployed && capabilities is JsonObject shippedOnly)
+                    shippedOnly["core"] = shippedOnly["base"] = null;
                 var versions = await CorePart("versions", "versions");
                 var server = capabilities;
                 if (server is null)
@@ -60,7 +73,22 @@ public class OffersEndpoint : IEndpoint
                 if (problems.TryGetValue("core", out var coreProblem))
                     problems["base"] = coreProblem;
                 return Results.Ok(new OffersView(server, capabilities, core, versions,
-                    await Ask("attachmentPoints", async () => await grayspace.AttachmentPoints(ct)), await Part("map", "map"), await Part("enclaves", "enclaves"), problems));
+                    await Ask("attachmentPoints", async () => await grayspace.AttachmentPoints(ct)), await Ask("map", Map), await Part("enclaves", "enclaves"), problems));
+
+                // The deployed core's map; with none deployed, the map of the version an execution would deploy.
+                async Task<JsonNode?> Map()
+                {
+                    if (!target.Deployed && target.Version is { } version)
+                        try
+                        {
+                            return await grayspace.Get($"core/preview?version={Uri.EscapeDataString(version)}&scope={target.Scope ?? GraySpaceClient.DefaultScope}", ct);
+                        }
+                        catch (GraySpaceException)
+                        {
+                            // A GraySpace without the preview: its map, such as it is.
+                        }
+                    return await grayspace.Get("map", ct);
+                }
             })
             .AddEndpointFilter<GraySpaceFilter>().Requires(Need.SignedIn).WithTags(tag);
 }

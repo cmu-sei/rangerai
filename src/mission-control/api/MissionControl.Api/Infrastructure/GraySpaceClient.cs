@@ -79,7 +79,12 @@ public sealed class GraySpaceClient(BuilderDb db, IHttpClientFactory clients, IH
     /// </summary>
     public async Task<JsonNode?> Capabilities(string? version, CancellationToken ct)
     {
-        var capabilities = await Get(version is null ? "capabilities" : $"capabilities?version={Uri.EscapeDataString(version)}", ct);
+        return CoreNames(await Get(version is null ? "capabilities" : $"capabilities?version={Uri.EscapeDataString(version)}", ct));
+    }
+
+    /// <summary>Capabilities with the core names contract 1.26 added, taken from the base ones when an older GraySpace wrote only those.</summary>
+    public static JsonNode? CoreNames(JsonNode? capabilities)
+    {
         if (capabilities is JsonObject o)
             foreach (var (core, base_) in new[] { ("core", "base"), ("core_jobs", "base_jobs"), ("core_jobs_unavailable_reason", "base_jobs_unavailable_reason") })
                 if (!o.ContainsKey(core) && o.TryGetPropertyValue(base_, out var value))
@@ -254,11 +259,13 @@ public sealed class GraySpaceClient(BuilderDb db, IHttpClientFactory clients, IH
         var deployed = core?["version"];
         var name = deployed is JsonObject o ? (string?)o["name"] : deployed is JsonValue value && value.TryGetValue(out string? text) ? text : null;
         var scope = (deployed as JsonObject)?["scope"] is JsonValue sv && sv.TryGetValue(out string? sc) ? sc : (string?)(core?["scope"] as JsonValue);
-        if ((string?)core?["status"] != "not_deployed" && name is { Length: > 0 })
-            return (name, scope, true);
+        // A core is deployed unless GraySpace says none is; one from before versions were recorded has no name.
+        var isDeployed = (string?)core?["status"] != "not_deployed";
+        if (name is { Length: > 0 })
+            return (name, scope, isDeployed);
         var versions = (await Core(HttpMethod.Get, "versions", null, ct) as JsonArray ?? []).OfType<JsonObject>().ToList();
         var shipped = versions.FirstOrDefault(x => x["deployed"]?.GetValue<bool>() == true) ?? versions.FirstOrDefault();
-        return ((string?)shipped?["name"], null, false);
+        return ((string?)shipped?["name"], isDeployed ? scope : null, isDeployed);
     }
 
     /// <summary>The scope a core deploys at when nobody chose one: the smaller.</summary>
@@ -283,6 +290,43 @@ public sealed class GraySpaceClient(BuilderDb db, IHttpClientFactory clients, IH
     }
 
     /// <summary>
+    /// A route that describes a core (<c>capabilities</c>, <c>attachment-points</c>): the deployed one, or with none
+    /// deployed the one an execution would deploy (<see cref="Undeployed"/>). GraySpace answers 409 when it has a core
+    /// it can't match to a version it ships, as while one is still being deployed, or when it wouldn't say what its core
+    /// is: it is then asked again for the version the core names, or the first it ships.
+    /// </summary>
+    public async Task<JsonNode?> ForCore(string path, CancellationToken ct)
+    {
+        var query = await Undeployed("version", ct);
+        try
+        {
+            return await Get(path + query, ct);
+        }
+        catch (GraySpaceException e) when (e.Upstream == StatusCodes.Status409Conflict && query.Length == 0)
+        {
+            string? version = null, scope = null;
+            try
+            {
+                (version, scope, _) = await CoreTarget(ct);
+            }
+            catch (GraySpaceException)
+            {
+                // The core won't say: the versions it ships still may.
+            }
+            try
+            {
+                version ??= (await Core(HttpMethod.Get, "versions", null, ct) as JsonArray ?? []).Select(v => (string?)v?["name"]).FirstOrDefault(n => n is not null);
+            }
+            catch (GraySpaceException)
+            {
+            }
+            if (version is null)
+                throw;
+            return await Get($"{path}?version={Uri.EscapeDataString(version)}&scope={scope ?? DefaultScope}", ct);
+        }
+    }
+
+    /// <summary>
     /// Where sites and internet hosts can join the core: GET /attachment-points, as GraySpace wrote it, for the
     /// deployed core, or with none deployed the one an execution would deploy. A GraySpace
     /// without that route (it was dropped after 1.7.0) gets the core's routers from GET /map instead, each with its
@@ -292,7 +336,7 @@ public sealed class GraySpaceClient(BuilderDb db, IHttpClientFactory clients, IH
     {
         try
         {
-            return await Get($"attachment-points{await Undeployed("version", ct)}", ct) as JsonArray ?? [];
+            return await ForCore("attachment-points", ct) as JsonArray ?? [];
         }
         catch (GraySpaceException e) when (e.Status == StatusCodes.Status404NotFound)
         {

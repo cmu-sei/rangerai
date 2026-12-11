@@ -436,16 +436,23 @@ describe('GraySpacePageComponent', () => {
     const server = { ...offers.server!, images: [...offers.server!.images, alpine] };
     const nothing: GraySpaceOffers = {
       server, versions: [{ name: 'grayspace/2026.10', deployed: false }],
-      core: { version: null, status: 'not_deployed', routers: { expected: 0 }, bgp: {} }, problems: {}
+      core: { version: null, status: 'not_deployed', routers: { expected: 0 }, bgp: {} }, problems: {},
+      // With no core deployed the API still gives what the shipped version would offer.
+      attachmentPoints: offers.attachmentPoints, map: offers.map
     };
     const ready: FollowView = {
       enclave: failedJob.enclave, instance: { id: 'cyberant', state: 'ready' },
       job: { id: 'job-1', kind: 'create_instance', state: 'succeeded', finished: '2026-11-06T21:10:00Z' }
     };
+    // What the API drafts for a scenario with no network yet: a small office.
+    const office: EnclaveSpec = {
+      ...newSpec(), sites: [{ name: 'office', attach: { isp: 'Lumen' }, segments: [{ name: 'lan' }] }],
+      hosts: [{ name: 'dc01', image: 'ubuntu-24.04', segment: 'lan', roles: [] }]
+    };
     const quick = (root: HTMLElement) => root.querySelector('.quick')?.textContent ?? '';
 
-    it('from nothing: checks and deploys the default core, drafts one site and host, and creates the instance', async () => {
-      const { root, api } = await render(undefined, undefined, nothing);
+    it('from nothing: drafts the enclave from the scenario, checks and deploys the default core, and creates the instance', async () => {
+      const { root, api } = await render(undefined, undefined, nothing, office);
       api.getGraySpaceOffers.mockReturnValue(of({ ...offers, server }));
       api.followBase.mockReturnValue(of({ job: { id: 'job-b1', kind: 'deploy_base', state: 'succeeded', finished: '2026-11-06T21:00:00Z' } }));
       api.followEnclave.mockReturnValue(of(ready));
@@ -455,15 +462,14 @@ describe('GraySpacePageComponent', () => {
 
       expect(api.getBasePreflight).toHaveBeenCalledWith(7, 'grayspace/2026.10', 'tier1');
       expect(api.baseAction).toHaveBeenCalledWith(7, 'deploy', 'grayspace/2026.10', 'tier1');
-      const spec = api.putEnclave.mock.calls.at(-1)![1];
-      expect(spec.sites).toEqual([{ name: 'site-1', attach: { isp: 'Lumen' }, segments: [{ name: 'lan' }] }]);
-      expect(spec.hosts).toEqual([{ name: 'host-1', image: 'alpine-3.22', segment: 'lan', roles: [] }]);
+      expect(api.draftEnclave).toHaveBeenCalledWith(7);
+      expect(api.saveEnclave).toHaveBeenCalledWith(7);
       expect(api.createInstance).toHaveBeenCalledWith(7, '', '');
       expect(quick(root)).toContain('instance cyberant is ready');
     });
 
     it('with a core deployed, goes straight to the enclave and its instance', async () => {
-      const { root, api } = await render();
+      const { root, api } = await render(undefined, undefined, undefined, office);
       api.followEnclave.mockReturnValue(of(ready));
 
       button(root, 'Deploy everything').click();
@@ -474,8 +480,8 @@ describe('GraySpacePageComponent', () => {
       expect(api.createInstance).toHaveBeenCalledWith(7, '', '');
     });
 
-    it('stops at a failed core deploy, says where, and creates nothing', async () => {
-      const { root, api } = await render(undefined, undefined, nothing);
+    it('stops at a failed core deploy, says where, and creates no instance: the enclave is already saved', async () => {
+      const { root, api } = await render(undefined, undefined, nothing, office);
       api.followBase.mockReturnValue(of({
         job: { id: 'job-b1', kind: 'deploy_base', state: 'failed', stage: 'init', error: 'terraform init -input=false exited 2', finished: '2026-11-06T21:00:00Z' }
       }));
@@ -484,7 +490,8 @@ describe('GraySpacePageComponent', () => {
       await vi.waitFor(() => expect(quick(root)).toContain('failed at init'));
 
       expect(api.createInstance).not.toHaveBeenCalled();
-      expect(api.putEnclave).not.toHaveBeenCalled();
+      expect(api.saveEnclave).toHaveBeenCalledWith(7);
+      expect(api.saveEnclave.mock.invocationCallOrder[0]).toBeLessThan(api.baseAction.mock.invocationCallOrder[0]);
     });
   });
 

@@ -39,7 +39,7 @@
           }
           <span class="aside">
             @if (!baseDeployed()) { Core {{ chosenVersion() }} ({{ chosenScope() }}), then }
-            @if (spec()?.sites?.length || spec()?.hosts?.length) { this enclave as drafted, } @else { one site with one {{ smallestImage()?.name }} host, }
+            @if (spec()?.sites?.length || spec()?.hosts?.length) { this enclave as drafted, } @else { an enclave drafted from the scenario (a small office if it has no network yet), }
             then an instance of it.
           </span>
           @if (quick(); as q) {

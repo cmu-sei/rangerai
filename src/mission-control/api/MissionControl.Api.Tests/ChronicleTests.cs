@@ -327,7 +327,7 @@ public class ChronicleTests
     }
 
     [Fact]
-    public async Task With_no_network_answers_there_is_nothing_to_draft()
+    public async Task With_no_network_answers_the_draft_is_a_small_office_ready_to_deploy()
     {
         using var factory = new ApiFactory();
         using var app = With(factory, new FakeChronicle());
@@ -337,7 +337,15 @@ public class ChronicleTests
 
         var response = await client.PostAsync($"/api/scenarios/{id}/enclave/draft", null);
 
-        Assert.Equal((HttpStatusCode.UnprocessableEntity, "NOTHING_TO_DRAFT"), (response.StatusCode, await Code(response)));
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        var spec = JsonNode.Parse(await response.Content.ReadAsStringAsync())!["spec"]!;
+        var site = Assert.Single(spec["sites"]!.AsArray())!;
+        Assert.Equal("lan", (string)Assert.Single(site["segments"]!.AsArray())!["name"]!);
+        var hosts = spec["hosts"]!.AsArray();
+        Assert.Equal(3, hosts.Count);
+        Assert.All(hosts, h => Assert.Equal("lan", (string)h!["segment"]!));
+        Assert.All(hosts, h => Assert.False(string.IsNullOrEmpty((string?)h!["image"])));
+        Assert.Contains(hosts, h => (int?)h!["count"] == 2);
     }
 
     [Fact]
