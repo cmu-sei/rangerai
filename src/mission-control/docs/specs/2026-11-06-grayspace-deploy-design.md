@@ -131,3 +131,26 @@ its own. GraySpace needed no change: its control plane already creates and remov
 
 Not yet: As Built relays to Chronicle only for the connected deployment's instance, not a run's; and a run has no
 Player view (`player` in the draft).
+
+## Connecting Makes Mission Control's Own Deployment
+
+2026-12-11. Connecting with the server's address used to take GraySpace's default deployment, and was refused when the
+server had none, or several and no default. Now a server address never takes a deployment somebody else made: Mission
+Control makes one of its own (`POST /api/v1/deployments`, ID `mc`, or `mc` and two letters or digits when that is taken,
+with the description `Mission Control`), or takes the one with that description it made before. Nothing is deployed in
+it by connecting. An address that names a deployment (`.../deployments/abc`) still connects that one.
+
+The deployment Mission Control makes never has a core, so the routes that describe "the deployed core" are pointed at
+the one an execution would deploy (the first shipped version, at tier1) while none is deployed: `GET /capabilities` and
+`GET /attachment-points` take `?version=&scope=`, and `POST /enclaves/{slug}/validate` takes `?core=&scope=`. Without
+them GraySpace answers 409 for the first two, and checks the enclave against no core at all.
+
+**Router password.** A core's preflight fails unless its deployment has a `router_password` (the root password of the
+core's containers) or the GraySpace site sets `TF_VAR_router_password`. An admin gives one with the address and token
+(`routerPassword` on `PUT /api/grayspace`, 5 characters or more, no control characters). It is saved with the token,
+never sent back (the status says only whether one is saved), and goes with every `POST /api/v1/deployments`: Mission
+Control's own and each execution's. Left out on a reconnect to the same server, the saved one is kept. Changed, it is
+patched onto Mission Control's own deployment too, unless something is deployed there.
+
+Checked against contract 1.35.0 (`openapi/grayspace-v1.json`): every route, query and body Mission Control sends is in
+it, and 1.27 to 1.35 only added to what it uses.

@@ -216,6 +216,13 @@ public class GraySpaceConnection
     /// <summary>GraySpace's GRAYSPACE_API_TOKEN, sent as Authorization: Bearer. It never leaves the API.</summary>
     public string Token { get; set; } = string.Empty;
 
+    /// <summary>
+    /// The root password of the core's containers (routers, core DNS and CAs), given to GraySpace as
+    /// <c>router_password</c> with every deployment Mission Control makes; a core's preflight fails without one unless
+    /// the GraySpace site sets its own. Null sends none. It never leaves the API.
+    /// </summary>
+    public string? RouterPassword { get; set; }
+
     public string ConnectedBy { get; set; } = string.Empty;
     public DateTime Connected { get; set; }
 }

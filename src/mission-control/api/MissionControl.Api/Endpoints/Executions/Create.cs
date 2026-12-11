@@ -83,7 +83,7 @@ public class CreateEndpoint : IEndpoint
                         await db.SaveChangesAsync(ct);
                     }
 
-                    var (deployedVersion, deployedScope) = await Core(grayspace, ct);
+                    var (deployedVersion, deployedScope, _) = await grayspace.CoreTarget(ct);
                     var version = body?.CoreVersion?.Trim() is { Length: > 0 } v ? v : deployedVersion;
                     if (version is null)
                         return ErrorResults.Conflict("NO_CORE_VERSION", "GraySpace ships no core version to deploy, and none was given.");
@@ -92,7 +92,7 @@ public class CreateEndpoint : IEndpoint
                     run.EnclaveVersion = enclave.Version;
                     run.Prefix = prefix;
                     run.CoreVersion = version;
-                    run.CoreScope = scope ?? deployedScope ?? "tier1";
+                    run.CoreScope = scope ?? deployedScope ?? GraySpaceClient.DefaultScope;
                 }
 
                 // The execution's own record, seeded from the scenario's as it stands at its release.
@@ -134,19 +134,5 @@ public class CreateEndpoint : IEndpoint
     {
         var suffix = $" execution {number}";
         return (scenario.Length > NameLength - suffix.Length ? scenario[..(NameLength - suffix.Length)].TrimEnd() : scenario) + suffix;
-    }
-
-    /// <summary>The connected deployment's core version and scope; with none deployed, the version it ships first (the deployed one, if marked).</summary>
-    private static async Task<(string? Version, string? Scope)> Core(GraySpaceClient grayspace, CancellationToken ct)
-    {
-        var core = await grayspace.Core(HttpMethod.Get, "", null, ct);
-        var deployed = core?["version"];
-        var name = deployed is JsonObject o ? (string?)o["name"] : deployed is JsonValue value && value.TryGetValue(out string? text) ? text : null;
-        var scope = (deployed as JsonObject)?["scope"] is JsonValue sv && sv.TryGetValue(out string? sc) ? sc : (string?)(core?["scope"] as JsonValue);
-        if ((string?)core?["status"] != "not_deployed" && name is { Length: > 0 })
-            return (name, scope);
-        var versions = (await grayspace.Core(HttpMethod.Get, "versions", null, ct) as JsonArray ?? []).OfType<JsonObject>().ToList();
-        var shipped = versions.FirstOrDefault(x => x["deployed"]?.GetValue<bool>() == true) ?? versions.FirstOrDefault();
-        return ((string?)shipped?["name"], null);
     }
 }

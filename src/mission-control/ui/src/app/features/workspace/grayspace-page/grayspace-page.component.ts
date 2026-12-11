@@ -113,6 +113,7 @@ export class GraySpacePageComponent {
   protected readonly connectingTo = signal<string | null>(null);
   protected readonly draftUrl = signal('');
   protected readonly draftToken = signal('');
+  protected readonly draftRouterPassword = signal('');
   protected readonly reuseSlug = signal('');
   protected readonly instancePrefix = signal('');
   protected readonly instanceVersion = signal('');
@@ -296,12 +297,13 @@ export class GraySpacePageComponent {
     this.busy.set('connect');
     this.connectingTo.set(url);
     this.connectionError.set(null);
-    this.connecting = this.api.connectGraySpace(url, this.draftToken()).subscribe({
+    this.connecting = this.api.connectGraySpace(url, this.draftToken(), this.draftRouterPassword()).subscribe({
       next: s => {
         this.busy.set(null);
         this.connectingTo.set(null);
         this.status.set(s);
         this.draftToken.set('');
+        this.draftRouterPassword.set('');
         this.loadOffers();
         this.refresh();
         this.refreshBase();

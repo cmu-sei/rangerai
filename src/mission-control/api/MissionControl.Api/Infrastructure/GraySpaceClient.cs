@@ -86,6 +86,27 @@ public sealed class GraySpaceClient(BuilderDb db, IHttpClientFactory clients)
         return await Send(connection.Url, connection.Token, method, path, body, ct);
     }
 
+    /// <summary>
+    /// What POST /deployments takes for a deployment Mission Control makes: its ID, name and the description that marks
+    /// it, and the connection's router password when one is saved, without which GraySpace's preflight refuses to
+    /// deploy a core there (unless the site sets its own).
+    /// </summary>
+    public static JsonObject NewDeployment(string id, string name, string description, string? routerPassword)
+    {
+        var body = new JsonObject { ["id"] = id, ["name"] = name, ["description"] = description };
+        if (routerPassword is { Length: > 0 })
+            body["router_password"] = routerPassword;
+        return body;
+    }
+
+    /// <summary>Makes a deployment on the connected server, with the connection's router password.</summary>
+    public async Task<JsonNode?> CreateDeployment(string id, string name, string description, CancellationToken ct)
+    {
+        var connection = await Connection(ct);
+        return Parse(await Send(Split(connection.Url).Server, connection.Token, HttpMethod.Post, "deployments",
+            NewDeployment(id, name, description, connection.RouterPassword), ct));
+    }
+
     /// <summary>A call to the connected server itself, outside any deployment: to list, create or remove deployments.</summary>
     public async Task<JsonNode?> AtServer(HttpMethod method, string path, JsonNode? body, CancellationToken ct)
     {
@@ -110,7 +131,47 @@ public sealed class GraySpaceClient(BuilderDb db, IHttpClientFactory clients)
     private static JsonNode? Parse(string text) => text.Length == 0 ? null : JsonNode.Parse(text);
 
     /// <summary>
-    /// Where sites and internet hosts can join the core: GET /attachment-points, as GraySpace wrote it. A GraySpace
+    /// The core the connected deployment has, or, with none deployed (as in the deployment Mission Control makes for
+    /// itself), the one an execution would deploy: the first version GraySpace ships, at tier1. No version when it
+    /// ships none.
+    /// </summary>
+    public async Task<(string? Version, string? Scope, bool Deployed)> CoreTarget(CancellationToken ct)
+    {
+        var core = await Core(HttpMethod.Get, "", null, ct);
+        var deployed = core?["version"];
+        var name = deployed is JsonObject o ? (string?)o["name"] : deployed is JsonValue value && value.TryGetValue(out string? text) ? text : null;
+        var scope = (deployed as JsonObject)?["scope"] is JsonValue sv && sv.TryGetValue(out string? sc) ? sc : (string?)(core?["scope"] as JsonValue);
+        if ((string?)core?["status"] != "not_deployed" && name is { Length: > 0 })
+            return (name, scope, true);
+        var versions = (await Core(HttpMethod.Get, "versions", null, ct) as JsonArray ?? []).OfType<JsonObject>().ToList();
+        var shipped = versions.FirstOrDefault(x => x["deployed"]?.GetValue<bool>() == true) ?? versions.FirstOrDefault();
+        return ((string?)shipped?["name"], null, false);
+    }
+
+    /// <summary>The scope a core deploys at when nobody chose one: the smaller.</summary>
+    public const string DefaultScope = "tier1";
+
+    /// <summary>
+    /// The query that points a route at <see cref="CoreTarget"/> when no core is deployed, as <paramref name="name"/>
+    /// (<c>version</c>, or <c>core</c> for validate) and <c>scope</c>; empty with a core deployed, which every route
+    /// describes by default, when GraySpace ships no version, or when it won't say what its core is.
+    /// </summary>
+    public async Task<string> Undeployed(string name, CancellationToken ct)
+    {
+        try
+        {
+            var (version, scope, deployed) = await CoreTarget(ct);
+            return deployed || version is null ? "" : $"?{name}={Uri.EscapeDataString(version)}&scope={scope ?? DefaultScope}";
+        }
+        catch (GraySpaceException)
+        {
+            return "";   // the core didn't say: the route answers for itself, as it would have
+        }
+    }
+
+    /// <summary>
+    /// Where sites and internet hosts can join the core: GET /attachment-points, as GraySpace wrote it, for the
+    /// deployed core, or with none deployed the one an execution would deploy. A GraySpace
     /// without that route (it was dropped after 1.7.0) gets the core's routers from GET /map instead, each with its
     /// ISP, ASN, location and coordinates.
     /// </summary>
@@ -118,7 +179,7 @@ public sealed class GraySpaceClient(BuilderDb db, IHttpClientFactory clients)
     {
         try
         {
-            return await Get("attachment-points", ct) as JsonArray ?? [];
+            return await Get($"attachment-points{await Undeployed("version", ct)}", ct) as JsonArray ?? [];
         }
         catch (GraySpaceException e) when (e.Status == StatusCodes.Status404NotFound)
         {

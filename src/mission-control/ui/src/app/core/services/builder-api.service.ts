@@ -198,8 +198,8 @@ export class BuilderApiService {
   }
 
   /** As an admin: connect GraySpace by its address and GRAYSPACE_API_TOKEN. The API saves them once GraySpace accepts the token. */
-  connectGraySpace(url: string, token: string): Observable<GraySpaceStatus> {
-    return this.http.put<GraySpaceStatus>(`${this.base}/grayspace`, { url, token });
+  connectGraySpace(url: string, token: string, routerPassword = ''): Observable<GraySpaceStatus> {
+    return this.http.put<GraySpaceStatus>(`${this.base}/grayspace`, routerPassword ? { url, token, routerPassword } : { url, token });
   }
 
   disconnectGraySpace(): Observable<void> {

@@ -1,7 +1,10 @@
 // The builder API's GraySpace views (camelCase), and GraySpace's own JSON as its Terrain API writes it (snake_case; 1.7.0 through 1.26, which calls the base the core),
 // which the builder API passes through. Only the fields the Deploy to GraySpace page reads are typed.
 
-/** GET /api/grayspace. The token is never in it. The address is a deployment's base URL (http://host/deployments/abc). */
+/**
+ * GET /api/grayspace. The token is never in it. The address is a deployment's base URL (http://host/deployments/mc):
+ * the deployment Mission Control made for itself, unless an admin named another.
+ */
 export interface GraySpaceStatus {
   connected: boolean;
   url?: string;
@@ -10,6 +13,8 @@ export interface GraySpaceStatus {
   /** Whether the connected GraySpace answered just now, and why not when it didn't. */
   answering?: boolean;
   problem?: string;
+  /** Whether a router password is saved; the password itself is never in it. */
+  routerPassword?: boolean;
 }
 
 export interface GsImage {

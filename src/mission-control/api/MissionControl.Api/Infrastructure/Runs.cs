@@ -240,8 +240,7 @@ public sealed class RunSteps(BuilderDb db, GraySpaceClient grayspace, AsBuiltRel
             }
             try
             {
-                await grayspace.AtServer(HttpMethod.Post, "deployments",
-                    new JsonObject { ["id"] = run.Deployment, ["name"] = run.Name, ["description"] = Marker(run) }, ct);
+                await grayspace.CreateDeployment(run.Deployment, run.Name, Marker(run), ct);
                 Moved(run, RunState.Preparing);
                 return;
             }

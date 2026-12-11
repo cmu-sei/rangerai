@@ -23,7 +23,7 @@ public class DraftEndpoint : IEndpoint
                     return ScenarioState.Missing(id);
                 if (await EnclaveRules.Find(db, id, ct) is not { } enclave)
                     return ScenarioState.Missing(id);
-                var capabilities = await grayspace.Get("capabilities", ct) as JsonObject ?? [];
+                var capabilities = await grayspace.Get($"capabilities{await grayspace.Undeployed("version", ct)}", ct) as JsonObject ?? [];
                 var points = await grayspace.AttachmentPoints(ct);
                 var doc = ScenarioDocument.Build(state.ScenarioType, state.Scenario, state.Decisions);
                 try

@@ -274,7 +274,7 @@ describe('GraySpacePageComponent', () => {
     button(root, 'Connect').click();
     await fixture.whenStable();
 
-    expect(api.connectGraySpace).toHaveBeenCalledWith('http://gs.local:8000', 's3cret');
+    expect(api.connectGraySpace).toHaveBeenCalledWith('http://gs.local:8000', 's3cret', '');
     expect(api.getGraySpaceOffers).toHaveBeenCalled();
     expect(root.querySelector('.pill')?.textContent).toContain('Connected to http://gs.local:8000');
     expect((section(root, 'Connection').querySelectorAll<HTMLInputElement>('input')[1]).value).toBe('');
@@ -302,7 +302,7 @@ describe('GraySpacePageComponent', () => {
     await fixture.whenStable();
     button(root, 'Connect').click();
     await fixture.whenStable();
-    expect(api.connectGraySpace).toHaveBeenLastCalledWith('http://gs.local:8000', 's3cret');
+    expect(api.connectGraySpace).toHaveBeenLastCalledWith('http://gs.local:8000', 's3cret', '');
     expect(attempts[0].observed).toBe(false);
 
     attempts[1].error(new HttpErrorResponse({ status: 502, error: { code: 'GRAYSPACE_UNREACHABLE', message: 'GraySpace at http://gs.local:8000 didn’t answer.' } }));

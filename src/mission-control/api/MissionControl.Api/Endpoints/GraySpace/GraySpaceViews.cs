@@ -6,11 +6,14 @@ using MissionControl.Api.Infrastructure;
 
 namespace MissionControl.Api.Endpoints.GraySpace;
 
-/// <summary>Where GraySpace is connected, and whether it answered just now (why not, if it didn't). The token is never in it.</summary>
-public record GraySpaceView(bool Connected, string? Url, string? ConnectedBy, DateTime? Since, bool Answering, string? Problem)
+/// <summary>
+/// Where GraySpace is connected, and whether it answered just now (why not, if it didn't). The token and the router
+/// password are never in it; only whether a router password is saved.
+/// </summary>
+public record GraySpaceView(bool Connected, string? Url, string? ConnectedBy, DateTime? Since, bool Answering, string? Problem, bool RouterPassword)
 {
     public static GraySpaceView From(GraySpaceConnection? c, bool answering = false, string? problem = null) =>
-        new(c is not null, c?.Url, c?.ConnectedBy, c?.Connected, answering, problem);
+        new(c is not null, c?.Url, c?.ConnectedBy, c?.Connected, answering, problem, c?.RouterPassword is { Length: > 0 });
 }
 
 /// <summary>A GraySpace call that didn't succeed: the builder's code and message, and GraySpace's own detail (its findings, if any).</summary>
