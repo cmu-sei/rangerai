@@ -1,0 +1,797 @@
+[
+ {
+  "router": "lum-sfr",
+  "isp": "Lumen",
+  "asn": 3356,
+  "location": "San Francisco",
+  "latitude": 37.7749,
+  "longitude": -122.4194,
+  "customer_net": "8.8.8.0/24",
+  "free_static_addresses": 17,
+  "address_space": {
+   "public_block": "6.0.0.0/16",
+   "free_addresses": 65486,
+   "largest_free_prefix": "6.0.128.0/17"
+  }
+ },
+ {
+  "router": "lum-mex",
+  "isp": "Lumen",
+  "asn": 3356,
+  "location": "Mexico City",
+  "latitude": 19.4326,
+  "longitude": -99.1332,
+  "customer_net": "200.38.194.0/24",
+  "free_static_addresses": 18,
+  "address_space": {
+   "public_block": "6.0.0.0/16",
+   "free_addresses": 65486,
+   "largest_free_prefix": "6.0.128.0/17"
+  }
+ },
+ {
+  "router": "lum-chi",
+  "isp": "Lumen",
+  "asn": 3356,
+  "location": "Chicago",
+  "latitude": 41.8781,
+  "longitude": -87.6298,
+  "customer_net": "209.151.130.0/24",
+  "free_static_addresses": 18,
+  "address_space": {
+   "public_block": "6.0.0.0/16",
+   "free_addresses": 65486,
+   "largest_free_prefix": "6.0.128.0/17"
+  }
+ },
+ {
+  "router": "lum-nyc",
+  "isp": "Lumen",
+  "asn": 3356,
+  "location": "New York",
+  "latitude": 40.7128,
+  "longitude": -74.006,
+  "customer_net": "216.239.34.0/24",
+  "free_static_addresses": 17,
+  "address_space": {
+   "public_block": "6.0.0.0/16",
+   "free_addresses": 65486,
+   "largest_free_prefix": "6.0.128.0/17"
+  }
+ },
+ {
+  "router": "lum-ash",
+  "isp": "Lumen",
+  "asn": 3356,
+  "location": "Ashburn",
+  "latitude": 39.0437,
+  "longitude": -77.4874,
+  "customer_net": "156.154.100.0/24",
+  "free_static_addresses": 17,
+  "address_space": {
+   "public_block": "6.0.0.0/16",
+   "free_addresses": 65486,
+   "largest_free_prefix": "6.0.128.0/17"
+  }
+ },
+ {
+  "router": "lum-lim",
+  "isp": "Lumen",
+  "asn": 3356,
+  "location": "Lima",
+  "latitude": -12.0464,
+  "longitude": -77.0428,
+  "customer_net": "200.48.243.0/24",
+  "free_static_addresses": 18,
+  "address_space": {
+   "public_block": "6.0.0.0/16",
+   "free_addresses": 65486,
+   "largest_free_prefix": "6.0.128.0/17"
+  }
+ },
+ {
+  "router": "lum-brs",
+  "isp": "Lumen",
+  "asn": 3356,
+  "location": "Brasilia",
+  "latitude": -15.7939,
+  "longitude": -47.8828,
+  "customer_net": "200.223.128.0/24",
+  "free_static_addresses": 18,
+  "address_space": {
+   "public_block": "6.0.0.0/16",
+   "free_addresses": 65486,
+   "largest_free_prefix": "6.0.128.0/17"
+  }
+ },
+ {
+  "router": "lum-lon",
+  "isp": "Lumen",
+  "asn": 3356,
+  "location": "London",
+  "latitude": 51.5074,
+  "longitude": -0.1278,
+  "customer_net": "193.0.14.0/24",
+  "free_static_addresses": 18,
+  "address_space": {
+   "public_block": "6.0.0.0/16",
+   "free_addresses": 65486,
+   "largest_free_prefix": "6.0.128.0/17"
+  }
+ },
+ {
+  "router": "lum-fra",
+  "isp": "Lumen",
+  "asn": 3356,
+  "location": "Frankfurt",
+  "latitude": 50.1109,
+  "longitude": 8.6821,
+  "customer_net": "213.242.111.0/24",
+  "free_static_addresses": 18,
+  "address_space": {
+   "public_block": "6.0.0.0/16",
+   "free_addresses": 65486,
+   "largest_free_prefix": "6.0.128.0/17"
+  }
+ },
+ {
+  "router": "lum-hel",
+  "isp": "Lumen",
+  "asn": 3356,
+  "location": "Helsinki",
+  "latitude": 60.1699,
+  "longitude": 24.9384,
+  "customer_net": "194.156.121.0/24",
+  "free_static_addresses": 18,
+  "address_space": {
+   "public_block": "6.0.0.0/16",
+   "free_addresses": 65486,
+   "largest_free_prefix": "6.0.128.0/17"
+  }
+ },
+ {
+  "router": "lum-dub",
+  "isp": "Lumen",
+  "asn": 3356,
+  "location": "Dubai",
+  "latitude": 25.2048,
+  "longitude": 55.2708,
+  "customer_net": "212.77.192.0/24",
+  "free_static_addresses": 18,
+  "address_space": {
+   "public_block": "6.0.0.0/16",
+   "free_addresses": 65486,
+   "largest_free_prefix": "6.0.128.0/17"
+  }
+ },
+ {
+  "router": "lum-alg",
+  "isp": "Lumen",
+  "asn": 3356,
+  "location": "Algiers",
+  "latitude": 36.7538,
+  "longitude": 3.0588,
+  "customer_net": "41.222.192.0/24",
+  "free_static_addresses": 18,
+  "address_space": {
+   "public_block": "6.0.0.0/16",
+   "free_addresses": 65486,
+   "largest_free_prefix": "6.0.128.0/17"
+  }
+ },
+ {
+  "router": "lum-joh",
+  "isp": "Lumen",
+  "asn": 3356,
+  "location": "Johannesburg",
+  "latitude": -26.2041,
+  "longitude": 28.0473,
+  "customer_net": "41.150.128.0/24",
+  "free_static_addresses": 18,
+  "address_space": {
+   "public_block": "6.0.0.0/16",
+   "free_addresses": 65486,
+   "largest_free_prefix": "6.0.128.0/17"
+  }
+ },
+ {
+  "router": "lum-man",
+  "isp": "Lumen",
+  "asn": 3356,
+  "location": "Manila",
+  "latitude": 14.5995,
+  "longitude": 120.9842,
+  "customer_net": "202.137.96.0/24",
+  "free_static_addresses": 18,
+  "address_space": {
+   "public_block": "6.0.0.0/16",
+   "free_addresses": 65486,
+   "largest_free_prefix": "6.0.128.0/17"
+  }
+ },
+ {
+  "router": "lum-sin",
+  "isp": "Lumen",
+  "asn": 3356,
+  "location": "Singapore",
+  "latitude": 1.2953,
+  "longitude": 103.8363,
+  "customer_net": "203.127.192.0/24",
+  "free_static_addresses": 18,
+  "address_space": {
+   "public_block": "6.0.0.0/16",
+   "free_addresses": 65486,
+   "largest_free_prefix": "6.0.128.0/17"
+  }
+ },
+ {
+  "router": "lum-tok",
+  "isp": "Lumen",
+  "asn": 3356,
+  "location": "Tokyo",
+  "latitude": 35.6762,
+  "longitude": 139.6503,
+  "customer_net": "210.138.175.0/24",
+  "free_static_addresses": 18,
+  "address_space": {
+   "public_block": "6.0.0.0/16",
+   "free_addresses": 65486,
+   "largest_free_prefix": "6.0.128.0/17"
+  }
+ },
+ {
+  "router": "lum-seo",
+  "isp": "Lumen",
+  "asn": 3356,
+  "location": "Seoul",
+  "latitude": 37.5665,
+  "longitude": 126.978,
+  "customer_net": "203.254.80.0/24",
+  "free_static_addresses": 18,
+  "address_space": {
+   "public_block": "6.0.0.0/16",
+   "free_addresses": 65486,
+   "largest_free_prefix": "6.0.128.0/17"
+  }
+ },
+ {
+  "router": "are-sfr",
+  "isp": "Arelion",
+  "asn": 1299,
+  "location": "San Francisco",
+  "latitude": 37.7749,
+  "longitude": -122.4194,
+  "customer_net": "108.162.192.0/24",
+  "free_static_addresses": 17,
+  "address_space": {
+   "public_block": "7.0.0.0/16",
+   "free_addresses": 65452,
+   "largest_free_prefix": "7.0.128.0/17"
+  }
+ },
+ {
+  "router": "are-den",
+  "isp": "Arelion",
+  "asn": 1299,
+  "location": "Denver",
+  "latitude": 39.7392,
+  "longitude": -104.9903,
+  "customer_net": "198.54.100.0/24",
+  "free_static_addresses": 17,
+  "address_space": {
+   "public_block": "7.0.0.0/16",
+   "free_addresses": 65452,
+   "largest_free_prefix": "7.0.128.0/17"
+  }
+ },
+ {
+  "router": "are-chi",
+  "isp": "Arelion",
+  "asn": 1299,
+  "location": "Chicago",
+  "latitude": 41.8781,
+  "longitude": -87.6298,
+  "customer_net": "199.7.83.0/24",
+  "free_static_addresses": 18,
+  "address_space": {
+   "public_block": "7.0.0.0/16",
+   "free_addresses": 65452,
+   "largest_free_prefix": "7.0.128.0/17"
+  }
+ },
+ {
+  "router": "are-ash",
+  "isp": "Arelion",
+  "asn": 1299,
+  "location": "Ashburn",
+  "latitude": 39.0437,
+  "longitude": -77.4874,
+  "customer_net": "198.41.0.0/24",
+  "free_static_addresses": 17,
+  "address_space": {
+   "public_block": "7.0.0.0/16",
+   "free_addresses": 65452,
+   "largest_free_prefix": "7.0.128.0/17"
+  }
+ },
+ {
+  "router": "are-bog",
+  "isp": "Arelion",
+  "asn": 1299,
+  "location": "Bogota",
+  "latitude": 4.711,
+  "longitude": -74.0721,
+  "customer_net": "200.13.238.0/24",
+  "free_static_addresses": 18,
+  "address_space": {
+   "public_block": "7.0.0.0/16",
+   "free_addresses": 65452,
+   "largest_free_prefix": "7.0.128.0/17"
+  }
+ },
+ {
+  "router": "are-san",
+  "isp": "Arelion",
+  "asn": 1299,
+  "location": "Santiago",
+  "latitude": -33.4489,
+  "longitude": -70.6693,
+  "customer_net": "200.29.16.0/24",
+  "free_static_addresses": 18,
+  "address_space": {
+   "public_block": "7.0.0.0/16",
+   "free_addresses": 65452,
+   "largest_free_prefix": "7.0.128.0/17"
+  }
+ },
+ {
+  "router": "are-par",
+  "isp": "Arelion",
+  "asn": 1299,
+  "location": "Paris",
+  "latitude": 48.8566,
+  "longitude": 2.3522,
+  "customer_net": "213.186.33.0/24",
+  "free_static_addresses": 18,
+  "address_space": {
+   "public_block": "7.0.0.0/16",
+   "free_addresses": 65452,
+   "largest_free_prefix": "7.0.128.0/17"
+  }
+ },
+ {
+  "router": "are-lis",
+  "isp": "Arelion",
+  "asn": 1299,
+  "location": "Lisbon",
+  "latitude": 38.7223,
+  "longitude": -9.1393,
+  "customer_net": "91.196.216.0/24",
+  "free_static_addresses": 18,
+  "address_space": {
+   "public_block": "7.0.0.0/16",
+   "free_addresses": 65452,
+   "largest_free_prefix": "7.0.128.0/17"
+  }
+ },
+ {
+  "router": "are-hel",
+  "isp": "Arelion",
+  "asn": 1299,
+  "location": "Helsinki",
+  "latitude": 60.1699,
+  "longitude": 24.9384,
+  "customer_net": "9.9.9.0/24",
+  "free_static_addresses": 17,
+  "address_space": {
+   "public_block": "7.0.0.0/16",
+   "free_addresses": 65452,
+   "largest_free_prefix": "7.0.128.0/17"
+  }
+ },
+ {
+  "router": "are-mos",
+  "isp": "Arelion",
+  "asn": 1299,
+  "location": "Moscow",
+  "latitude": 55.7558,
+  "longitude": 37.6173,
+  "customer_net": "94.142.136.0/24",
+  "free_static_addresses": 18,
+  "address_space": {
+   "public_block": "7.0.0.0/16",
+   "free_addresses": 65452,
+   "largest_free_prefix": "7.0.128.0/17"
+  }
+ },
+ {
+  "router": "are-dji",
+  "isp": "Arelion",
+  "asn": 1299,
+  "location": "Djibouti",
+  "latitude": 11.589,
+  "longitude": 43.1456,
+  "customer_net": "102.132.227.0/24",
+  "free_static_addresses": 18,
+  "address_space": {
+   "public_block": "7.0.0.0/16",
+   "free_addresses": 65452,
+   "largest_free_prefix": "7.0.128.0/17"
+  }
+ },
+ {
+  "router": "are-mum",
+  "isp": "Arelion",
+  "asn": 1299,
+  "location": "Mumbai",
+  "latitude": 19.076,
+  "longitude": 72.8777,
+  "customer_net": "116.206.32.0/24",
+  "free_static_addresses": 18,
+  "address_space": {
+   "public_block": "7.0.0.0/16",
+   "free_addresses": 65452,
+   "largest_free_prefix": "7.0.128.0/17"
+  }
+ },
+ {
+  "router": "are-che",
+  "isp": "Arelion",
+  "asn": 1299,
+  "location": "Chennai",
+  "latitude": 13.0827,
+  "longitude": 80.2707,
+  "customer_net": "111.93.125.0/24",
+  "free_static_addresses": 18,
+  "address_space": {
+   "public_block": "7.0.0.0/16",
+   "free_addresses": 65452,
+   "largest_free_prefix": "7.0.128.0/17"
+  }
+ },
+ {
+  "router": "are-hkg",
+  "isp": "Arelion",
+  "asn": 1299,
+  "location": "Hong Kong",
+  "latitude": 22.3193,
+  "longitude": 114.1694,
+  "customer_net": "114.114.114.0/24",
+  "free_static_addresses": 18,
+  "address_space": {
+   "public_block": "7.0.0.0/16",
+   "free_addresses": 65452,
+   "largest_free_prefix": "7.0.128.0/17"
+  }
+ },
+ {
+  "router": "are-seo",
+  "isp": "Arelion",
+  "asn": 1299,
+  "location": "Seoul",
+  "latitude": 37.5665,
+  "longitude": 126.978,
+  "customer_net": "118.221.112.0/24",
+  "free_static_addresses": 17,
+  "address_space": {
+   "public_block": "7.0.0.0/16",
+   "free_addresses": 65452,
+   "largest_free_prefix": "7.0.128.0/17"
+  }
+ },
+ {
+  "router": "are-man",
+  "isp": "Arelion",
+  "asn": 1299,
+  "location": "Manila",
+  "latitude": 14.5995,
+  "longitude": 120.9842,
+  "customer_net": "122.53.116.0/24",
+  "free_static_addresses": 18,
+  "address_space": {
+   "public_block": "7.0.0.0/16",
+   "free_addresses": 65452,
+   "largest_free_prefix": "7.0.128.0/17"
+  }
+ },
+ {
+  "router": "are-ade",
+  "isp": "Arelion",
+  "asn": 1299,
+  "location": "Adelaide",
+  "latitude": -34.9285,
+  "longitude": 138.6007,
+  "customer_net": "125.7.128.0/24",
+  "free_static_addresses": 18,
+  "address_space": {
+   "public_block": "7.0.0.0/16",
+   "free_addresses": 65452,
+   "largest_free_prefix": "7.0.128.0/17"
+  }
+ },
+ {
+  "router": "ntt-chi",
+  "isp": "NTT",
+  "asn": 2914,
+  "location": "Chicago",
+  "latitude": 41.8781,
+  "longitude": -87.6298,
+  "customer_net": "129.250.3.0/24",
+  "free_static_addresses": 18,
+  "address_space": {
+   "public_block": "26.0.0.0/16",
+   "free_addresses": 65456,
+   "largest_free_prefix": "26.0.128.0/17"
+  }
+ },
+ {
+  "router": "ntt-ash",
+  "isp": "NTT",
+  "asn": 2914,
+  "location": "Ashburn",
+  "latitude": 39.0437,
+  "longitude": -77.4874,
+  "customer_net": "205.251.192.0/24",
+  "free_static_addresses": 18,
+  "address_space": {
+   "public_block": "26.0.0.0/16",
+   "free_addresses": 65456,
+   "largest_free_prefix": "26.0.128.0/17"
+  }
+ },
+ {
+  "router": "ntt-lis",
+  "isp": "NTT",
+  "asn": 2914,
+  "location": "Lisbon",
+  "latitude": 38.7223,
+  "longitude": -9.1393,
+  "customer_net": "212.119.33.0/24",
+  "free_static_addresses": 18,
+  "address_space": {
+   "public_block": "26.0.0.0/16",
+   "free_addresses": 65456,
+   "largest_free_prefix": "26.0.128.0/17"
+  }
+ },
+ {
+  "router": "ntt-lim",
+  "isp": "NTT",
+  "asn": 2914,
+  "location": "Lima",
+  "latitude": -12.0464,
+  "longitude": -77.0428,
+  "customer_net": "200.60.101.0/24",
+  "free_static_addresses": 18,
+  "address_space": {
+   "public_block": "26.0.0.0/16",
+   "free_addresses": 65456,
+   "largest_free_prefix": "26.0.128.0/17"
+  }
+ },
+ {
+  "router": "ntt-brs",
+  "isp": "NTT",
+  "asn": 2914,
+  "location": "Brasilia",
+  "latitude": -15.7939,
+  "longitude": -47.8828,
+  "customer_net": "156.154.101.0/24",
+  "free_static_addresses": 17,
+  "address_space": {
+   "public_block": "26.0.0.0/16",
+   "free_addresses": 65456,
+   "largest_free_prefix": "26.0.128.0/17"
+  }
+ },
+ {
+  "router": "ntt-kyv",
+  "isp": "NTT",
+  "asn": 2914,
+  "location": "Kyiv",
+  "latitude": 50.4501,
+  "longitude": 30.5234,
+  "customer_net": "93.178.204.0/24",
+  "free_static_addresses": 18,
+  "address_space": {
+   "public_block": "26.0.0.0/16",
+   "free_addresses": 65456,
+   "largest_free_prefix": "26.0.128.0/17"
+  }
+ },
+ {
+  "router": "ntt-mos",
+  "isp": "NTT",
+  "asn": 2914,
+  "location": "Moscow",
+  "latitude": 55.7558,
+  "longitude": 37.6173,
+  "customer_net": "193.232.192.0/24",
+  "free_static_addresses": 17,
+  "address_space": {
+   "public_block": "26.0.0.0/16",
+   "free_addresses": 65456,
+   "largest_free_prefix": "26.0.128.0/17"
+  }
+ },
+ {
+  "router": "ntt-lag",
+  "isp": "NTT",
+  "asn": 2914,
+  "location": "Lagos",
+  "latitude": 6.5935,
+  "longitude": 3.3516,
+  "customer_net": "41.217.160.0/24",
+  "free_static_addresses": 18,
+  "address_space": {
+   "public_block": "26.0.0.0/16",
+   "free_addresses": 65456,
+   "largest_free_prefix": "26.0.128.0/17"
+  }
+ },
+ {
+  "router": "ntt-dub",
+  "isp": "NTT",
+  "asn": 2914,
+  "location": "Dubai",
+  "latitude": 25.2048,
+  "longitude": 55.2708,
+  "customer_net": "163.121.128.0/24",
+  "free_static_addresses": 18,
+  "address_space": {
+   "public_block": "26.0.0.0/16",
+   "free_addresses": 65456,
+   "largest_free_prefix": "26.0.128.0/17"
+  }
+ },
+ {
+  "router": "ntt-che",
+  "isp": "NTT",
+  "asn": 2914,
+  "location": "Chennai",
+  "latitude": 13.0827,
+  "longitude": 80.2707,
+  "customer_net": "111.68.96.0/24",
+  "free_static_addresses": 18,
+  "address_space": {
+   "public_block": "26.0.0.0/16",
+   "free_addresses": 65456,
+   "largest_free_prefix": "26.0.128.0/17"
+  }
+ },
+ {
+  "router": "ntt-krs",
+  "isp": "NTT",
+  "asn": 2914,
+  "location": "Krasnoyarsk",
+  "latitude": 56.0153,
+  "longitude": 92.8932,
+  "customer_net": "77.88.8.0/24",
+  "free_static_addresses": 17,
+  "address_space": {
+   "public_block": "26.0.0.0/16",
+   "free_addresses": 65456,
+   "largest_free_prefix": "26.0.128.0/17"
+  }
+ },
+ {
+  "router": "ntt-hkg",
+  "isp": "NTT",
+  "asn": 2914,
+  "location": "Hong Kong",
+  "latitude": 22.3193,
+  "longitude": 114.1694,
+  "customer_net": "223.5.5.0/24",
+  "free_static_addresses": 17,
+  "address_space": {
+   "public_block": "26.0.0.0/16",
+   "free_addresses": 65456,
+   "largest_free_prefix": "26.0.128.0/17"
+  }
+ },
+ {
+  "router": "ntt-sin",
+  "isp": "NTT",
+  "asn": 2914,
+  "location": "Singapore",
+  "latitude": 1.2953,
+  "longitude": 103.8363,
+  "customer_net": "203.116.0.0/24",
+  "free_static_addresses": 18,
+  "address_space": {
+   "public_block": "26.0.0.0/16",
+   "free_addresses": 65456,
+   "largest_free_prefix": "26.0.128.0/17"
+  }
+ },
+ {
+  "router": "ntt-dar",
+  "isp": "NTT",
+  "asn": 2914,
+  "location": "Darwin",
+  "latitude": -12.4634,
+  "longitude": 130.8456,
+  "customer_net": "14.200.0.0/24",
+  "free_static_addresses": 18,
+  "address_space": {
+   "public_block": "26.0.0.0/16",
+   "free_addresses": 65456,
+   "largest_free_prefix": "26.0.128.0/17"
+  }
+ },
+ {
+  "router": "ntt-per",
+  "isp": "NTT",
+  "asn": 2914,
+  "location": "Perth",
+  "latitude": -31.9505,
+  "longitude": 115.8605,
+  "customer_net": "150.107.64.0/24",
+  "free_static_addresses": 18,
+  "address_space": {
+   "public_block": "26.0.0.0/16",
+   "free_addresses": 65456,
+   "largest_free_prefix": "26.0.128.0/17"
+  }
+ },
+ {
+  "router": "ntt-syd",
+  "isp": "NTT",
+  "asn": 2914,
+  "location": "Sydney",
+  "latitude": -33.8688,
+  "longitude": 151.2093,
+  "customer_net": "203.49.208.0/24",
+  "free_static_addresses": 18,
+  "address_space": {
+   "public_block": "26.0.0.0/16",
+   "free_addresses": 65456,
+   "largest_free_prefix": "26.0.128.0/17"
+  }
+ },
+ {
+  "router": "ntt-seo",
+  "isp": "NTT",
+  "asn": 2914,
+  "location": "Seoul",
+  "latitude": 37.5665,
+  "longitude": 126.978,
+  "customer_net": "210.155.128.0/24",
+  "free_static_addresses": 18,
+  "address_space": {
+   "public_block": "26.0.0.0/16",
+   "free_addresses": 65456,
+   "largest_free_prefix": "26.0.128.0/17"
+  }
+ },
+ {
+  "router": "ntt-tok",
+  "isp": "NTT",
+  "asn": 2914,
+  "location": "Tokyo",
+  "latitude": 35.6762,
+  "longitude": 139.6503,
+  "customer_net": "202.12.27.0/24",
+  "free_static_addresses": 18,
+  "address_space": {
+   "public_block": "26.0.0.0/16",
+   "free_addresses": 65456,
+   "largest_free_prefix": "26.0.128.0/17"
+  }
+ },
+ {
+  "router": "ntt-vla",
+  "isp": "NTT",
+  "asn": 2914,
+  "location": "Vladivostok",
+  "latitude": 43.1155,
+  "longitude": 131.8855,
+  "customer_net": "212.109.192.0/24",
+  "free_static_addresses": 18,
+  "address_space": {
+   "public_block": "26.0.0.0/16",
+   "free_addresses": 65456,
+   "largest_free_prefix": "26.0.128.0/17"
+  }
+ }
+]

@@ -87,6 +87,7 @@ public class AccessTests
         await Allowed(await admin.PutAsJsonAsync("/api/plugins/cite", new { url = "https://cite.local" }));
         await Refused(await lee.PutAsJsonAsync("/api/plugins/cite", new { url = "https://cite.local" }), "NOT_ADMIN");
         await Refused(await lee.PutAsJsonAsync("/api/grayspace", new { url = "http://gs.invalid", token = "t" }), "NOT_ADMIN");
+        await Refused(await lee.GetAsync("/api/grayspace/calls"), "NOT_ADMIN");   // what was said to GraySpace is an administrator's to read
         // The agent acting for an Administrator still doesn't manage the app.
         await Refused(await factory.Client(agent: true).GetAsync("/api/admin/libraries"), "NOT_ADMIN");
     }

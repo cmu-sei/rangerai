@@ -59,6 +59,10 @@ public partial class ExecutionTests
 
         private int jobs;
 
+        /// <summary>What GraySpace's check of an enclave answers: nothing wrong, unless a test says otherwise.</summary>
+        public string Validation { get; set; } = """{"valid":true,"findings":[]}""";
+        public HttpStatusCode ValidationStatus { get; set; } = HttpStatusCode.OK;
+
         public JsonObject BodyOf(string route) => JsonNode.Parse(Calls.Last(c => c.Route == route).Body!)!.AsObject();
 
         /// <summary>Ends a job, and does what it did to its deployment.</summary>
@@ -145,6 +149,8 @@ public partial class ExecutionTests
                     return Json($$"""{"detail":"Deployment '{{id}}' isn't running (starting)"}""", HttpStatusCode.ServiceUnavailable);
                 return InRun(id, d, method, rest, body);
             }
+            if (method == "POST" && path.StartsWith("/deployments/abc/api/v1/enclaves/") && path.Split('?')[0].EndsWith("/validate"))
+                return Json(Validation, ValidationStatus);
             if (method == "PUT" && path.StartsWith("/deployments/abc/api/v1/enclaves/"))
                 return Json("""{"version":"sha256:aa","created":true,"findings":[]}""");
             return Json("""{"detail":"Not Found"}""", HttpStatusCode.NotFound);
@@ -554,6 +560,28 @@ public partial class ExecutionTests
         Assert.Equal(("grayspace/2026.11", "tier1"), ((string)shipped["network"]!["coreVersion"]!, (string)shipped["network"]!["coreScope"]!));
         Assert.Equal(("grayspace/2026.10", "full"), ((string)asked["network"]!["coreVersion"]!, (string)asked["network"]!["coreScope"]!));
         Assert.Equal("SCOPE_INVALID", await Code(wrong));
+    }
+
+    [Fact]
+    public async Task An_execution_whose_network_GraySpace_cant_build_or_wont_check_is_refused_and_nothing_is_made()
+    {
+        using var factory = new ApiFactory();
+        var grayspace = new FakeServer
+        {
+            Validation = """{"valid":false,"findings":[{"code":"NO_STATIC_ADDRESSES","severity":"error","path":"sites[0].attach","message":"The routers matching have at most 0 free static addresses; 1 needed"}]}"""
+        };
+        using var app = With(factory, grayspace);
+        var (client, id) = await Ready(app);
+
+        var refused = await client.PostAsJsonAsync($"/api/scenarios/{id}/executions", new { });
+        grayspace.ValidationStatus = HttpStatusCode.InternalServerError;
+        var unchecked_ = await client.PostAsJsonAsync($"/api/scenarios/{id}/executions", new { });
+
+        Assert.Equal((HttpStatusCode.UnprocessableEntity, "ENCLAVE_INVALID"), (refused.StatusCode, await Code(refused)));
+        Assert.Contains("0 free static addresses", await refused.Content.ReadAsStringAsync());
+        Assert.Equal((HttpStatusCode.BadGateway, "ENCLAVE_UNCHECKED"), (unchecked_.StatusCode, await Code(unchecked_)));
+        Assert.Empty((await client.GetFromJsonAsync<JsonArray>($"/api/scenarios/{id}/executions"))!);
+        Assert.DoesNotContain(grayspace.Calls, c => c.Route == "POST /api/v1/deployments");
     }
 
     [Fact]

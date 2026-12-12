@@ -195,6 +195,26 @@ export interface EnclaveView {
 }
 
 /** What GraySpace answered an enclave action, and the enclave after it. */
+/** GET /api/grayspace/calls: one call Mission Control made to GraySpace, with what it sent and what came back (secrets blanked). */
+export interface GraySpaceCall {
+  id: number;
+  at: string;
+  method: string;
+  url: string;
+  deployment?: string | null;
+  scenario?: number | null;
+  /** GraySpace's HTTP status; none when it didn't answer. */
+  status?: number | null;
+  milliseconds: number;
+  request?: string | null;
+  response?: string | null;
+  error?: string | null;
+  /** The same for every call one press or request made; also answered in the X-Operation-Id header. */
+  operation?: string | null;
+  /** Which try this was, for a call that was repeated. */
+  attempt?: number;
+}
+
 /** POST /api/scenarios/{id}/enclave/deploy: the rollout GraySpace started (none when nothing had to change), and anything worth saying. */
 export interface DeployAnswer {
   enclave: EnclaveView;
@@ -202,6 +222,10 @@ export interface DeployAnswer {
   note?: string | null;
   /** Why the scenario's Player view couldn't be made, when it has one and GraySpace refused. */
   playerProblem?: string | null;
+  /** started: GraySpace named the rollout. nothing: everything was already deployed. unknown: GraySpace was asked and didn't say. */
+  outcome?: 'started' | 'nothing' | 'unknown';
+  /** What ties this deploy's calls together in the GraySpace calls panel and the API's log. */
+  operation?: string | null;
 }
 
 export interface EnclaveAnswer<T = unknown> {

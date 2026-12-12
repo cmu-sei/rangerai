@@ -559,6 +559,41 @@
   }
 </section>
 
+<!-- For an administrator, closed until wanted: every call to GraySpace for this scenario, with what was sent and what came back. -->
+@if (admin() && status()?.connected) {
+  <details class="gs-calls" data-testid="gs-calls" (toggle)="$any($event.target).open && loadCalls()">
+    <summary>GraySpace calls</summary>
+    <p class="aside">
+      What Mission Control asked GraySpace for this scenario and its executions, and what GraySpace answered, newest first. Secrets are blanked.
+      The last 500 calls are kept in memory; a restart of Mission Control empties them.
+      <button class="sb-button ghost" type="button" (click)="loadCalls()">Refresh</button>
+    </p>
+    @if (callsError(); as problem) {
+      <p class="state" role="alert">{{ problem }}</p>
+    }
+    @if (calls(); as list) {
+      @if (!list.length) {
+        <p class="aside">No calls yet.</p>
+      }
+      @for (c of list; track c.id) {
+        <details class="gs-call" [class.failed]="!c.status || c.status >= 400">
+          <summary>
+            <span>{{ c.at | date: 'HH:mm:ss' }}</span>
+            <code>{{ c.method }} {{ callPath(c) }}</code>
+            <span>{{ c.status ?? 'no answer' }}</span>
+            <span>{{ c.milliseconds }} ms</span>
+            @if ((c.attempt ?? 1) > 1) { <span>try {{ c.attempt }}</span> }
+            @if (c.operation) { <code title="Every call one press made has the same reference">{{ c.operation }}</code> }
+          </summary>
+          @if (c.error) { <p class="state">{{ c.error }}</p> }
+          @if (c.request) { <h4>Sent</h4><pre class="log">{{ pretty(c.request) }}</pre> }
+          @if (c.response) { <h4>Answered</h4><pre class="log">{{ pretty(c.response) }}</pre> }
+        </details>
+      }
+    }
+  </details>
+}
+
 <ng-template #missing let-part="part">
   <p class="aside">
     @if (offers()?.problems?.[part]; as problem) {

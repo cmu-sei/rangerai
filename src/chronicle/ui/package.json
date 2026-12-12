@@ -4,7 +4,7 @@
   "scripts": {
     "ng": "ng",
     "start": "node scripts/serve.mjs",
-    "prebuild": "node scripts/check-addresses.mjs",
+    "prebuild": "node scripts/check-addresses.mjs && node scripts/build-info.mjs",
     "build": "ng build",
     "pretest": "node scripts/check-addresses.mjs",
     "test": "ng test --watch=false"

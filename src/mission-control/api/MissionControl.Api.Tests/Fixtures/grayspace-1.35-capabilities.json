@@ -1,0 +1,530 @@
+{
+ "base": {
+  "name": "grayspace/2026.11",
+  "csv_sha256": "bb233d80cbeb2913b9ce0b00ccb9cdc264e74cd535b239d992d77cf49de4b4e6",
+  "scope": "tier1"
+ },
+ "images": [
+  {
+   "name": "ghosts-pandora",
+   "type": "oci",
+   "os_family": "oci",
+   "os_version": null,
+   "source": "docker.io/dustinupdyke/ghosts-pandora:latest",
+   "cores": 1,
+   "memory": 512,
+   "disk": 8,
+   "features": [
+    "tls-kestrel"
+   ],
+   "description": "GHOSTS Pandora web and social media server (configured with env)",
+   "entrypoint": "cd /app && exec dotnet Ghosts.Pandora.dll",
+   "origin": "shipped"
+  },
+  {
+   "name": "grayspace-alpine",
+   "type": "lxc",
+   "os_family": "alpine",
+   "os_version": "3.24",
+   "source": "https://github.com/cmu-sei/grayspace/releases/download/images-2026.11/grayspace-alpine-3.24-1.tar.zst",
+   "cores": 1,
+   "memory": 256,
+   "disk": 4,
+   "features": [],
+   "description": "GraySpace Alpine: Routers; core services and enclave edges",
+   "entrypoint": null,
+   "origin": "shipped"
+  },
+  {
+   "name": "grayspace-debian-lxc",
+   "type": "lxc",
+   "os_family": "debian",
+   "os_version": "13",
+   "source": "https://github.com/cmu-sei/grayspace/releases/download/images-2026.12/grayspace-debian-lxc-13-1.tar.zst",
+   "cores": 1,
+   "memory": 1024,
+   "disk": 8,
+   "features": [],
+   "description": "GraySpace Debian container: The packages of the roles it supports; services off",
+   "entrypoint": null,
+   "origin": "shipped"
+  },
+  {
+   "name": "grayspace-debian-vm",
+   "type": "vm",
+   "os_family": "debian",
+   "os_version": "13",
+   "source": "https://github.com/cmu-sei/grayspace/releases/download/images-2026.12/grayspace-debian-vm-13-1.qcow2",
+   "cores": 2,
+   "memory": 2048,
+   "disk": 16,
+   "features": [],
+   "description": "GraySpace Debian VM: QEMU guest agent; the packages of the roles it supports; services off",
+   "entrypoint": null,
+   "origin": "shipped"
+  },
+  {
+   "name": "grayspace-desktop",
+   "type": "lxc",
+   "os_family": "ubuntu",
+   "os_version": "24.04",
+   "source": "https://github.com/cmu-sei/grayspace/releases/download/images-2026.12/grayspace-desktop-24.04-2.tar.zst",
+   "cores": 2,
+   "memory": 2048,
+   "disk": 16,
+   "features": [
+    "desktop"
+   ],
+   "description": "GraySpace Ubuntu desktop: Fluxbox; Firefox and admin tools in the browser (noVNC)",
+   "entrypoint": null,
+   "origin": "shipped"
+  },
+  {
+   "name": "grayspace-kali-desktop",
+   "type": "lxc",
+   "os_family": "kali",
+   "os_version": "2026.3",
+   "source": "https://github.com/cmu-sei/grayspace/releases/download/images-2026.12/grayspace-kali-desktop-2026.3-1.tar.zst",
+   "cores": 2,
+   "memory": 4096,
+   "disk": 24,
+   "features": [
+    "desktop"
+   ],
+   "description": "GraySpace Kali desktop: kali-linux-headless; Burp Suite; Wireshark; Fluxbox and Firefox ESR in the browser (noVNC)",
+   "entrypoint": null,
+   "origin": "shipped"
+  },
+  {
+   "name": "grayspace-rocky-lxc",
+   "type": "lxc",
+   "os_family": "rocky",
+   "os_version": "10",
+   "source": "https://github.com/cmu-sei/grayspace/releases/download/images-2026.12/grayspace-rocky-lxc-10-1.tar.zst",
+   "cores": 1,
+   "memory": 1024,
+   "disk": 8,
+   "features": [],
+   "description": "GraySpace Rocky Linux container: The packages of the roles it supports; services off",
+   "entrypoint": null,
+   "origin": "shipped"
+  },
+  {
+   "name": "grayspace-rocky-vm",
+   "type": "vm",
+   "os_family": "rocky",
+   "os_version": "10",
+   "source": "https://github.com/cmu-sei/grayspace/releases/download/images-2026.12/grayspace-rocky-vm-10-1.qcow2",
+   "cores": 2,
+   "memory": 2048,
+   "disk": 16,
+   "features": [],
+   "description": "GraySpace Rocky Linux VM: QEMU guest agent; SELinux enforcing; the packages of the roles it supports; services off; needs an x86-64-v3 CPU",
+   "entrypoint": null,
+   "origin": "shipped"
+  },
+  {
+   "name": "grayspace-ubuntu-lxc",
+   "type": "lxc",
+   "os_family": "ubuntu",
+   "os_version": "24.04",
+   "source": "https://github.com/cmu-sei/grayspace/releases/download/images-2026.12/grayspace-ubuntu-lxc-24.04-2.tar.zst",
+   "cores": 1,
+   "memory": 1024,
+   "disk": 8,
+   "features": [],
+   "description": "GraySpace Ubuntu container: The packages of the roles it supports; services off",
+   "entrypoint": null,
+   "origin": "shipped"
+  },
+  {
+   "name": "grayspace-ubuntu-vm",
+   "type": "vm",
+   "os_family": "ubuntu",
+   "os_version": "24.04",
+   "source": "https://github.com/cmu-sei/grayspace/releases/download/images-2026.11/grayspace-ubuntu-vm-24.04-1.qcow2",
+   "cores": 2,
+   "memory": 2048,
+   "disk": 16,
+   "features": [],
+   "description": "GraySpace Ubuntu VM: QEMU guest agent; the packages of the roles it supports; services off",
+   "entrypoint": null,
+   "origin": "shipped"
+  }
+ ],
+ "roles": [
+  {
+   "name": "ad-dc",
+   "description": "A Samba Active Directory domain controller for the site",
+   "os_families": [
+    "ubuntu",
+    "debian"
+   ],
+   "image_types": [
+    "vm"
+   ],
+   "variables": {
+    "realm": {
+     "description": "The Kerberos realm / DNS domain of the directory, e.g. corp.meridian-bank.com",
+     "required": true,
+     "default": null
+    },
+    "domain": {
+     "description": "The NetBIOS domain name, e.g. MERIDIAN",
+     "required": true,
+     "default": null
+    },
+    "admin_password": {
+     "description": "Password of the domain Administrator",
+     "required": true,
+     "default": null
+    }
+   }
+  },
+  {
+   "name": "dns",
+   "description": "A site DNS server, authoritative for an internal zone and forwarding everything else to the host's resolver: BIND, or on a domain controller (with ad-dc) Samba's DNS, which holds port 53 there",
+   "os_families": [
+    "ubuntu",
+    "debian",
+    "rocky"
+   ],
+   "image_types": null,
+   "variables": {
+    "zone": {
+     "description": "The internal zone (default <prefix>.internal); every host of the site gets an A record in it",
+     "required": false,
+     "default": null
+    }
+   }
+  },
+  {
+   "name": "file",
+   "description": "A Samba file share",
+   "os_families": [
+    "ubuntu",
+    "debian",
+    "rocky"
+   ],
+   "image_types": null,
+   "variables": {
+    "share_name": {
+     "description": "Name of the share",
+     "required": false,
+     "default": "shared"
+    },
+    "guest_ok": {
+     "description": "Allow guest access",
+     "required": false,
+     "default": true
+    }
+   }
+  },
+  {
+   "name": "ghosts-client",
+   "description": "A GHOSTS client (Universal on Linux, the Windows client on Windows), installed from client_url and configured to report to api_url under a hostname-based identity. GraySpace ships no GHOSTS binaries.",
+   "os_families": [
+    "ubuntu",
+    "debian",
+    "rocky",
+    "kali",
+    "windows"
+   ],
+   "image_types": null,
+   "variables": {
+    "client_url": {
+     "description": "URL of the client release archive (.tar.gz or .zip) the host downloads over the management network",
+     "required": true,
+     "default": null
+    },
+    "api_url": {
+     "description": "The GHOSTS API root, e.g. http://ghosts-api:5000/api",
+     "required": true,
+     "default": null
+    },
+    "api_host": {
+     "description": "An address that must stay reachable over the management network (the GHOSTS API); a host route is added for it",
+     "required": false,
+     "default": null
+    },
+    "executable": {
+     "description": "The client program inside the archive (default Ghosts.Client.Universal, or Ghosts.Client.Windows.exe on Windows)",
+     "required": false,
+     "default": null
+    },
+    "timeline": {
+     "description": "A GHOSTS timeline (JSON object) to write as config/timeline.json",
+     "required": false,
+     "default": null
+    }
+   }
+  },
+  {
+   "name": "mail",
+   "description": "Postfix and Dovecot (SMTP and IMAP) for an enclave domain, with local mailboxes",
+   "os_families": [
+    "ubuntu",
+    "debian",
+    "rocky"
+   ],
+   "image_types": null,
+   "variables": {
+    "domain": {
+     "description": "The mail domain (default the first DNS domain of the enclave)",
+     "required": false,
+     "default": null
+    },
+    "users": {
+     "description": "Mailboxes to create: a list of {name, password}",
+     "required": false,
+     "default": []
+    }
+   }
+  },
+  {
+   "name": "web",
+   "description": "nginx serving a placeholder site; HTTPS too when the enclave issues the host a certificate",
+   "os_families": [
+    "ubuntu",
+    "debian",
+    "rocky"
+   ],
+   "image_types": null,
+   "variables": {
+    "site_title": {
+     "description": "Title of the placeholder page (default the host's name)",
+     "required": false,
+     "default": null
+    }
+   }
+  }
+ ],
+ "host_features": [],
+ "enclave_features": [
+  "nat-site",
+  "published-host",
+  "internet-host",
+  "routed-site",
+  "dual-homed-site",
+  "oci-host",
+  "vm-host",
+  "link-conditions",
+  "crucible-player"
+ ],
+ "slice_features": [
+  "nat-site",
+  "published-host",
+  "internet-host",
+  "routed-site",
+  "dual-homed-site",
+  "oci-host",
+  "vm-host",
+  "link-conditions",
+  "crucible-player"
+ ],
+ "jobs": true,
+ "jobs_unavailable_reason": null,
+ "base_jobs": true,
+ "crucible": false,
+ "base_jobs_unavailable_reason": null,
+ "management_subnet": "10.0.0.0/16",
+ "enclave_pool": "192.168.0.0/16",
+ "slice_pool": "192.168.0.0/16",
+ "dns": {
+  "tlds": [
+   "ai",
+   "ar",
+   "au",
+   "br",
+   "cn",
+   "com",
+   "gov",
+   "io",
+   "jp",
+   "kr",
+   "mil",
+   "mx",
+   "net",
+   "org",
+   "ru",
+   "sg"
+  ],
+  "hosting": [
+   {
+    "hostname": "dns-aws",
+    "ip": "205.251.192.123",
+    "router": "ntt-ash",
+    "isp": "NTT"
+   },
+   {
+    "hostname": "dns-namecheap",
+    "ip": "198.54.100.10",
+    "router": "are-den",
+    "isp": "Arelion"
+   },
+   {
+    "hostname": "dns-ovh",
+    "ip": "213.186.33.99",
+    "router": "are-par",
+    "isp": "Arelion"
+   },
+   {
+    "hostname": "dns-cloudflare",
+    "ip": "108.162.192.9",
+    "router": "are-sfr",
+    "isp": "Arelion"
+   },
+   {
+    "hostname": "dns-alibaba",
+    "ip": "223.5.5.5",
+    "router": "ntt-hkg",
+    "isp": "NTT"
+   }
+  ],
+  "resolvers": [
+   {
+    "hostname": "dns-google",
+    "ip": "8.8.8.8",
+    "router": "lum-sfr",
+    "isp": "Lumen"
+   },
+   {
+    "hostname": "dns-quad9",
+    "ip": "9.9.9.9",
+    "router": "are-hel",
+    "isp": "Arelion"
+   },
+   {
+    "hostname": "dns-krnic",
+    "ip": "118.221.112.10",
+    "router": "are-seo",
+    "isp": "Arelion"
+   },
+   {
+    "hostname": "dns-yandex",
+    "ip": "77.88.8.8",
+    "router": "ntt-krs",
+    "isp": "NTT"
+   }
+  ]
+ },
+ "cas": [
+  {
+   "hostname": "ca-cyberlock",
+   "name": "CyberLock",
+   "ip": "194.169.218.10",
+   "router": "lum-fra",
+   "isp": "Lumen"
+  }
+ ],
+ "isps": [
+  {
+   "name": "Lumen",
+   "asn": 3356,
+   "locations": [
+    "Algiers",
+    "Ashburn",
+    "Brasilia",
+    "Cairo",
+    "Chicago",
+    "Djibouti",
+    "Dubai",
+    "Fortaleza",
+    "Frankfurt",
+    "Helsinki",
+    "Hong Kong",
+    "Johannesburg",
+    "Kansas City",
+    "Lagos",
+    "Lima",
+    "London",
+    "Manila",
+    "Mexico City",
+    "Moscow",
+    "Mumbai",
+    "New York",
+    "Portland",
+    "San Francisco",
+    "Seoul",
+    "Singapore",
+    "Tokyo"
+   ]
+  },
+  {
+   "name": "Arelion",
+   "asn": 1299,
+   "locations": [
+    "Adelaide",
+    "Ashburn",
+    "Bogota",
+    "Cairo",
+    "Chennai",
+    "Chicago",
+    "Delhi",
+    "Denver",
+    "Djibouti",
+    "Dubai",
+    "Fortaleza",
+    "Frankfurt",
+    "Helsinki",
+    "Hong Kong",
+    "Lagos",
+    "Lisbon",
+    "London",
+    "Los Angeles",
+    "Manila",
+    "Moscow",
+    "Mumbai",
+    "Paris",
+    "Perth",
+    "San Francisco",
+    "Santiago",
+    "Seoul",
+    "Singapore",
+    "Sydney"
+   ]
+  },
+  {
+   "name": "NTT",
+   "asn": 2914,
+   "locations": [
+    "Ashburn",
+    "Brasilia",
+    "Buenos Aires",
+    "Cairo",
+    "Chennai",
+    "Chicago",
+    "Darwin",
+    "Delhi",
+    "Djibouti",
+    "Dubai",
+    "Hong Kong",
+    "Johannesburg",
+    "Krasnoyarsk",
+    "Kyiv",
+    "Lagos",
+    "Lima",
+    "Lisbon",
+    "Los Angeles",
+    "Manila",
+    "Moscow",
+    "Perth",
+    "Portland",
+    "Santiago",
+    "Seoul",
+    "Singapore",
+    "Sydney",
+    "Tokyo",
+    "Vladivostok"
+   ]
+  }
+ ],
+ "capacity": null,
+ "core": {
+  "name": "grayspace/2026.11",
+  "csv_sha256": "bb233d80cbeb2913b9ce0b00ccb9cdc264e74cd535b239d992d77cf49de4b4e6",
+  "scope": "tier1"
+ },
+ "core_jobs": true,
+ "core_jobs_unavailable_reason": null
+}

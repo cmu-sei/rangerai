@@ -8,3 +8,6 @@
 /coverage
 npm-debug.log
 .DS_Store
+
+# Written by scripts/build-info.mjs: the commit the working tree is at
+/public/build.json

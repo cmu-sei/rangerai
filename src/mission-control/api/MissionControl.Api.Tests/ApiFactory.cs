@@ -57,6 +57,7 @@ public sealed class ApiFactory : WebApplicationFactory<Program>
         builder.UseSetting("Libraries:Directory", LibrariesDirectory);
         builder.UseSetting("Chronicle:PublishOnCreate", ChroniclePublishOnCreate ? "true" : "false");
         builder.UseSetting("GraySpace:SharedDeployment", SharedDeployment ? "true" : "false");
+        builder.UseSetting("GraySpace:RetryDelayMilliseconds", "1");   // retries are made, without the wait between
         builder.UseSetting("Runs:PollSeconds", "0");   // the tests step runs themselves (RunSteps)
         // A local model named "fake"; a test that wants Bedrock sets Model:Method and fakes IBedrockModel.
         builder.UseSetting("Model:Method", "local");

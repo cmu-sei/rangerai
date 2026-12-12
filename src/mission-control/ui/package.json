@@ -5,7 +5,7 @@
     "ng": "ng",
     "prestart": "node scripts/check-addresses.mjs && node scripts/agent-web.mjs",
     "start": "node scripts/serve.mjs",
-    "prebuild": "node scripts/check-addresses.mjs && node scripts/agent-web.mjs",
+    "prebuild": "node scripts/check-addresses.mjs && node scripts/agent-web.mjs && node scripts/build-info.mjs",
     "build": "ng build",
     "pretest": "node scripts/check-addresses.mjs && node scripts/agent-web.mjs",
     "test": "ng test --watch=false"

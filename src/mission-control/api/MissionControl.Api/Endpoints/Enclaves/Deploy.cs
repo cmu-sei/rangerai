@@ -20,15 +20,19 @@ public record DeployEverything(string? CoreVersion, string? CoreScope);
 /// (422 ENCLAVE_INVALID, with its findings) before anything is deployed; the enclave is saved
 /// to GraySpace as a version; the deployment's draft is written (<c>PUT /draft</c>) and deployed (<c>POST /deploy</c>).
 /// GraySpace carries the rollout through on its own, so nobody has to stay on the page; its job and the instance it
-/// will build (the enclave's prefix) are recorded for the page to follow. 409 DEPLOY_BUSY while a core job or a rollout
-/// is running there; 200 with no job when everything is already deployed.
+/// will build (the enclave's prefix) are recorded for the page to follow. A rollout already running there is followed,
+/// not started again; 409 DEPLOY_BUSY while a core job runs there; 200 with no job when everything is already
+/// deployed; 202 with outcome unknown when GraySpace was asked to deploy and didn't say whether it had.
 /// </summary>
 public class DeployEndpoint : IEndpoint
 {
     public RouteHandlerBuilder Register(RouteGroupBuilder group, string tag) =>
         group.MapPost("/scenarios/{id:int}/enclave/deploy", async (int id, DeployEverything? body, HttpContext http, BuilderDb db, ScenarioTypeCatalog scenarioTypes,
-                GraySpaceClient grayspace, AsBuiltRelay relay, IOptions<EnclaveDraftOptions> options, CancellationToken ct) =>
+                GraySpaceClient grayspace, AsBuiltRelay relay, IOptions<EnclaveDraftOptions> options, KeyedLocks locks, CancellationToken ct) =>
             {
+                // One deploy of a scenario at a time: a second click, tab or person waits for the first, then finds
+                // its rollout running and follows it.
+                using var turn = await locks.Hold(KeyedLocks.Scenario(id), ct);
                 if (await ScenarioState.Load(db, scenarioTypes, id, ct) is not { } state)
                     return ScenarioState.Missing(id);
                 if (await EnclaveRules.Find(db, id, ct) is not { } enclave)
@@ -37,46 +41,32 @@ public class DeployEndpoint : IEndpoint
                 if (scope is not (null or "full" or "tier1"))
                     return ErrorResults.BadRequest("SCOPE_INVALID", "A core's scope is full or tier1.");
 
-                // Nothing drafted yet: from the scenario, as Draft from scenario does.
+                // Whatever the enclave and its scenario say, or don't, there is something to deploy: a name and prefix
+                // GraySpace takes, a network drafted from the scenario when the enclave has none (a small office when
+                // the scenario has none either), and everything put right that takes no decision of the author's.
                 var spec = EnclaveRules.Spec(enclave);
+                var repairs = EnclaveRules.Identify(spec, state.Scenario);
                 var capabilities = await grayspace.ForCore("capabilities", ct) as JsonObject ?? [];
-                if (spec["sites"] is not JsonArray { Count: > 0 } && spec["hosts"] is not JsonArray { Count: > 0 })
-                {
-                    var points = await grayspace.AttachmentPoints(ct);
-                    var doc = ScenarioDocument.Build(state.ScenarioType, state.Scenario, state.Decisions);
-                    spec = EnclaveDrafter.Draft(doc, spec, capabilities, points, options.Value);
-                }
-                // Whatever is drafted, nobody should have to fix it by hand to deploy it: a host whose roles can't run on
-                // its image goes onto one they can.
-                var repairs = EnclaveDrafter.Repair(spec, capabilities);
+                var points = await grayspace.AttachmentPoints(ct);
+                var doc = ScenarioDocument.Build(state.ScenarioType, state.Scenario, state.Decisions);
+                repairs.AddRange(EnclaveDrafter.Complete(ref spec, doc, capabilities, points, options.Value));
                 enclave.Spec = spec.ToJsonString();
-                if (EnclaveRules.Slug(enclave) is not { } slug)
-                    return EnclaveRules.Unnamed();
-                if ((string?)spec["prefix"] is not { } given || given.Trim().Length == 0)
-                    return ErrorResults.BadRequest("PREFIX_REQUIRED", "Give the enclave a hostname prefix under Enclave first; its instance takes it.");
-                var prefix = given.Trim();
+                var slug = (string)spec["slug"]!;
+                var prefix = (string)spec["prefix"]!;
+
+                // The draft is kept here whatever comes next, for its author to see and change.
+                EnclaveRules.Touch(db, enclave, http);
+                await db.SaveChangesAsync(ct);
+
+                // An enclave GraySpace can't build stops here, saying why, before it is saved there or anything is
+                // deployed. What GraySpace's check finds that leaves one thing to do is done, and said in the note.
+                if (await EnclaveRules.Unbuildable(grayspace, spec, capabilities, slug, prefix, ct, repairs, options.Value) is { } unbuildable)
+                    return unbuildable;
+                enclave.Spec = spec.ToJsonString();
 
                 await EnclaveRules.Save(grayspace, enclave, slug, ct);
                 EnclaveRules.Touch(db, enclave, http);
                 await db.SaveChangesAsync(ct);
-
-                // GraySpace's own check, before anything is built: an enclave it can't build stops here, saying why,
-                // not after the core has deployed.
-                try
-                {
-                    var query = await grayspace.Undeployed("core", ct);
-                    var check = await grayspace.Json(HttpMethod.Post,
-                        $"enclaves/{Uri.EscapeDataString(slug)}/validate{query}{(query.Length == 0 ? "?" : "&")}instance={Uri.EscapeDataString(prefix)}", spec, ct);
-                    var errors = (check?["findings"] as JsonArray ?? []).OfType<JsonObject>().Where(f => (string?)f["severity"] == "error").ToList();
-                    if (errors.Count > 0)
-                        return Results.Json(new GraySpaceError("ENCLAVE_INVALID",
-                            $"GraySpace can't build this enclave, so nothing was deployed: {string.Join("; ", errors.Select(f => $"{(string?)f["path"]}: {(string?)f["message"]}"))}",
-                            check!["findings"]!.DeepClone()), statusCode: StatusCodes.Status422UnprocessableEntity);
-                }
-                catch (GraySpaceException)
-                {
-                    // It wouldn't check: the rollout does, and says so in its log.
-                }
 
                 var (deployedVersion, deployedScope, deployed) = await grayspace.CoreTarget(ct);
                 var version = deployed ? deployedVersion : body?.CoreVersion?.Trim() is { Length: > 0 } v ? v : deployedVersion;
@@ -110,34 +100,83 @@ public class DeployEndpoint : IEndpoint
                     noPlayer = $"No Player view: {e.Message}";
                 }
 
+                var note = repairs.Count == 0 ? null : string.Join(" ", repairs);
+                async Task<IResult> Started(JsonNode? job, string? said)
+                {
+                    enclave.InstanceId = prefix;
+                    enclave.JobId = (string?)job?["id"];
+                    EnclaveRules.Touch(db, enclave, http);
+                    await db.SaveChangesAsync(ct);
+                    await relay.Building(state.Scenario.Slug, EnclaveRules.Spec(enclave), enclave.Version, enclave.InstanceId, ct);
+                    return Results.Ok(new DeployAnswer(EnclaveView.From(enclave), new JsonObject { ["job"] = job?.DeepClone() },
+                        string.Join(" ", new[] { said, note }.Where(t => t is not null)) is { Length: > 0 } both ? both : null, noPlayer, "started", grayspace.Operation));
+                }
+
+                // Writing the draft starts nothing, and says the same thing however often it is said: a failure here
+                // is a plain failure. Asking to deploy is the one step whose outcome can be unknown.
+                await grayspace.Json(HttpMethod.Put, "draft", draft, ct);
                 JsonNode? accepted;
                 try
                 {
-                    await grayspace.Json(HttpMethod.Put, "draft", draft, ct);
                     accepted = await grayspace.Json(HttpMethod.Post, "deploy", null, ct);
                 }
                 catch (GraySpaceException e) when (e.Upstream == StatusCodes.Status409Conflict && e.Message.Contains("nothing to change", StringComparison.OrdinalIgnoreCase))
                 {
-                    return Results.Ok(new DeployAnswer(EnclaveView.From(enclave), null, "Everything is already deployed.", noPlayer));
+                    return Results.Ok(new DeployAnswer(EnclaveView.From(enclave), null, "Everything is already deployed.", noPlayer, "nothing", grayspace.Operation));
                 }
                 catch (GraySpaceException e) when (e.Upstream == StatusCodes.Status409Conflict && e.Detail is JsonValue)
                 {
-                    // A core job or a rollout is running there: GraySpace names it.
+                    // A rollout is running there: this one's, asked for a moment ago from another click, tab or
+                    // person. It is followed, not refused.
+                    if (await Running(grayspace, ct) is { } running)
+                        return await Started(running, "A deployment was already running here: this is that one.");
+                    // A core job somebody started on its own: GraySpace names it.
                     return Results.Json(new GraySpaceError("DEPLOY_BUSY", e.Message, e.Detail), statusCode: StatusCodes.Status409Conflict);
                 }
+                catch (GraySpaceException e) when (e.OutcomeUnknown || e.Upstream >= 500 || e.Code == "GRAYSPACE_UNEXPECTED")
+                {
+                    // GraySpace was asked and didn't say it had started: it may have. If a rollout is there, it did.
+                    var running = await Running(grayspace, ct);
+                    if (running is not null)
+                        return await Started(running, "GraySpace didn't answer when asked to deploy, but the deployment is running.");
+                    enclave.InstanceId = prefix;
+                    EnclaveRules.Touch(db, enclave, http);
+                    await db.SaveChangesAsync(ct);
+                    return Results.Json(new DeployAnswer(EnclaveView.From(enclave), null,
+                        $"GraySpace didn't answer when asked to deploy ({e.Message}), so Mission Control can't say whether the deployment started. Nothing is lost: "
+                        + "wait a minute, then press Deploy everything again. It follows a deployment that is running and builds only what is missing.",
+                        noPlayer, "unknown", grayspace.Operation), statusCode: StatusCodes.Status202Accepted);
+                }
 
-                enclave.InstanceId = prefix;
-                enclave.JobId = EnclaveRules.JobOf(accepted);
-                EnclaveRules.Touch(db, enclave, http);
-                await db.SaveChangesAsync(ct);
-                await relay.Building(state.Scenario.Slug, EnclaveRules.Spec(enclave), enclave.Version, enclave.InstanceId, ct);
-                return Results.Ok(new DeployAnswer(EnclaveView.From(enclave), accepted, repairs.Count == 0 ? null : string.Join(" ", repairs), noPlayer));
+                // Started means GraySpace named the job: an answer without one is looked up, not taken on trust.
+                var job = accepted?["job"] is JsonObject named && named["id"] is JsonValue ? named : await Running(grayspace, ct);
+                if (job is null)
+                    return Results.Json(new DeployAnswer(EnclaveView.From(enclave), null,
+                        "GraySpace accepted the deployment without naming its job, and none is running. Press Deploy everything again: it builds only what is missing.",
+                        noPlayer, "unknown", grayspace.Operation), statusCode: StatusCodes.Status202Accepted);
+                return await Started(job, null);
             })
             .AddEndpointFilter<GraySpaceFilter>().Requires(Need.DeployScenario).WithTags(tag);
+
+    /// <summary>The rollout queued or running in the scenario's deployment, if there is one.</summary>
+    private static async Task<JsonNode?> Running(GraySpaceClient grayspace, CancellationToken ct)
+    {
+        try
+        {
+            return await grayspace.Get("jobs?kind=rollout&state=queued&state=running&limit=1", ct) is JsonArray { Count: > 0 } jobs && jobs[0] is JsonObject job && job["id"] is JsonValue
+                ? job : null;
+        }
+        catch (GraySpaceException)
+        {
+            return null;   // it won't say: nothing is taken as running
+        }
+    }
 }
 
 /// <summary>What Deploy everything started: the enclave, GraySpace's rollout job (none when nothing had to change), and anything worth saying.</summary>
-public record DeployAnswer(EnclaveView Enclave, JsonNode? GraySpace, string? Note, string? PlayerProblem);
+/// <param name="Outcome">started: GraySpace named the rollout; nothing: everything was already deployed; unknown: GraySpace was asked and didn't say.</param>
+/// <param name="Operation">What ties this deploy's calls to GraySpace together in the call log and the application log.</param>
+public record DeployAnswer(EnclaveView Enclave, JsonNode? GraySpace, string? Note, string? PlayerProblem, string Outcome = "started", string? Operation = null);
 
 /// <summary>Whether the scenario's network gets a Player view.</summary>
 public record PlayerViewSetting(bool Enabled);

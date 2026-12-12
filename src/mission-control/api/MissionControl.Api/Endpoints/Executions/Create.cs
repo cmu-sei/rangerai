@@ -30,7 +30,8 @@ public class CreateEndpoint : IEndpoint
 
     public RouteHandlerBuilder Register(RouteGroupBuilder group, string tag) =>
         group.MapPost("/scenarios/{id:int}/executions", async (int id, CreateExecution? body, HttpContext http, ScenarioTypeCatalog scenarioTypes, BuilderDb db,
-                GraySpaceClient grayspace, ChronicleClient chronicle, RunReconciler reconciler, KeyedLocks locks, CancellationToken ct) =>
+                GraySpaceClient grayspace, ChronicleClient chronicle, RunReconciler reconciler, KeyedLocks locks,
+                Microsoft.Extensions.Options.IOptions<EnclaveDraftOptions> options, CancellationToken ct) =>
             {
                 using var turn = await locks.Hold(KeyedLocks.Scenario(id), ct);
                 if (await ScenarioState.Load(db, scenarioTypes, id, ct) is not { } state)
@@ -70,25 +71,35 @@ public class CreateEndpoint : IEndpoint
                         return ScenarioState.Missing(id);
                     // The network is the released one. A release from before releases kept the enclave has only the draft.
                     var enclave = scenario.ReleasedEnclave is { } kept && kept != draft.Spec ? new Enclave { ScenarioId = id, Spec = kept } : draft;
-                    if (EnclaveRules.Slug(enclave) is not { } slug)
-                        return EnclaveRules.Unnamed();
-                    var prefix = (string?)EnclaveRules.Spec(enclave)["prefix"] is { } p && p.Trim().Length > 0 ? p.Trim() : null;
-                    if (prefix is null)
-                        return ErrorResults.BadRequest("PREFIX_REQUIRED", "Give the enclave a hostname prefix under Enclave first; the execution's network takes it.");
-
-                    // An execution deploys with nobody to fix it: hosts go on images their roles run on, and names
-                    // become ones GraySpace takes, as Deploy everything does.
+                    // An execution deploys with nobody to fix it: the enclave gets a name and prefix GraySpace takes,
+                    // a network when it has none, hosts on images their roles run on, as Deploy everything does.
                     var repaired = EnclaveRules.Spec(enclave);
+                    var made = EnclaveRules.Identify(repaired, scenario);
+                    var slug = (string)repaired["slug"]!;
+                    var prefix = (string)repaired["prefix"]!;
                     JsonObject? capabilities = null;
                     try
                     {
                         capabilities = await grayspace.ForCore("capabilities", ct) as JsonObject;
+                        if (capabilities is not null)
+                            made.AddRange(EnclaveDrafter.Complete(ref repaired, ScenarioDocument.Build(state.ScenarioType, state.Scenario, state.Decisions), capabilities,
+                                await grayspace.AttachmentPoints(ct), options.Value));
                     }
                     catch (GraySpaceException)
                     {
-                        // GraySpace won't say what it offers: the names are still made right.
+                        // GraySpace won't say what it offers: the names are still made right, and its check decides.
+                        capabilities = null;
                     }
-                    if ((capabilities is null ? EnclaveDrafter.Names(repaired) : EnclaveDrafter.Repair(repaired, capabilities)).Count > 0)
+                    if (capabilities is null)
+                        made.AddRange(EnclaveDrafter.Names(repaired));
+                    if (made.Count > 0)
+                        enclave.Spec = repaired.ToJsonString();
+                    // An execution's network is built with nobody watching: one GraySpace can't build is refused now,
+                    // before it is saved there. What GraySpace's check finds that leaves one thing to do is done.
+                    var heeded = new List<string>();
+                    if (await EnclaveRules.Unbuildable(grayspace, repaired, capabilities, slug, prefix, ct, heeded, options.Value) is { } unbuildable)
+                        return unbuildable;
+                    if (heeded.Count > 0)
                         enclave.Spec = repaired.ToJsonString();
                     await EnclaveRules.Save(grayspace, enclave, slug, ct);
                     if (ReferenceEquals(enclave, draft))

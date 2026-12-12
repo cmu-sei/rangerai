@@ -373,6 +373,21 @@ public class ChronicleTests
     }
 
     [Fact]
+    public void An_answer_that_says_there_is_no_network_drafts_the_small_office_not_a_site_named_after_it()
+    {
+        var doc = JsonNode.Parse("""{"name":"Continent","network":{"segments":["None: no network segments in this tabletop"],"hosts":["N/A"]}}""")!.AsObject();
+        var named = JsonNode.Parse("""{"name":"Continent","network":{"segments":["No-fly zone ops: the air cell"],"hosts":[]}}""")!.AsObject();
+        var current = new JsonObject { ["slug"] = "continent", ["prefix"] = "continen" };
+
+        var spec = EnclaveDrafter.Draft(doc, current, [], [], new EnclaveDraftOptions());
+        var kept = EnclaveDrafter.Draft(named, current.DeepClone().AsObject(), [], [], new EnclaveDraftOptions());
+
+        Assert.Equal("lan", (string)Assert.Single(Assert.Single(spec["sites"]!.AsArray())!["segments"]!.AsArray())!["name"]!);
+        Assert.Equal(3, spec["hosts"]!.AsArray().Count);
+        Assert.Equal("no-fly-zone-ops", (string)kept["sites"]![0]!["segments"]![0]!["name"]!);   // a real segment whose name starts with No
+    }
+
+    [Fact]
     public void Names_written_for_people_become_names_GraySpace_takes_and_what_refers_to_them_follows()
     {
         var spec = JsonNode.Parse("""

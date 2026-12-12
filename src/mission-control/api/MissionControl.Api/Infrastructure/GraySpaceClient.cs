@@ -16,6 +16,9 @@ public sealed class GraySpaceException(int status, string code, string message, 
 
     /// <summary>The status GraySpace answered with; null when it didn't answer, or the call never reached it.</summary>
     public int? Upstream { get; } = upstream;
+
+    /// <summary>GraySpace was asked to change something and didn't answer: it may have, or may not.</summary>
+    public bool OutcomeUnknown { get; init; }
 }
 
 /// <summary>
@@ -26,7 +29,8 @@ public sealed class GraySpaceException(int status, string code, string message, 
 /// scenario's calls go under. An execution of a scenario has another deployment of its own on the same server,
 /// reached with <see cref="In"/>, and deployments are made and removed with <see cref="AtServer"/>.
 /// </summary>
-public sealed class GraySpaceClient(BuilderDb db, IHttpClientFactory clients, IHttpContextAccessor? context = null, IConfiguration? configuration = null)
+public sealed class GraySpaceClient(BuilderDb db, IHttpClientFactory clients, IHttpContextAccessor? context = null, IConfiguration? configuration = null,
+    GraySpaceCallLog? log = null, ILogger<GraySpaceClient>? logger = null)
 {
     /// <summary>
     /// <c>GraySpace:SharedDeployment</c>, off unless set: the connection's address may name one deployment
@@ -210,7 +214,8 @@ public sealed class GraySpaceClient(BuilderDb db, IHttpClientFactory clients, IH
     /// </summary>
     public static JsonObject NewDeployment(string id, string name, string description, string? routerPassword, bool player = false)
     {
-        var body = new JsonObject { ["id"] = id, ["name"] = name, ["description"] = description };
+        // A scenario's name is whatever its author typed: GraySpace gets it on one line, short enough to show.
+        var body = new JsonObject { ["id"] = id, ["name"] = Domain.EnclaveDrafter.OneLine(name, 80) is { Length: > 0 } shown ? shown : id, ["description"] = description };
         if (routerPassword is { Length: > 0 })
             body["router_password"] = routerPassword;
         if (player)
@@ -277,7 +282,7 @@ public sealed class GraySpaceClient(BuilderDb db, IHttpClientFactory clients, IH
     /// </summary>
     public static JsonObject PlayerDraft(string name, string prefix) => new()
     {
-        ["view_name"] = name,
+        ["view_name"] = Domain.EnclaveDrafter.OneLine(name, 80) is { Length: > 0 } shown ? shown : prefix,
         ["teams"] = new JsonArray(new JsonObject { ["name"] = "Participants" }),
         ["assign"] = new JsonArray(new JsonObject { ["scope"] = $"enclave:{prefix}", ["teams"] = new JsonArray("Participants") })
     };
@@ -303,7 +308,31 @@ public sealed class GraySpaceClient(BuilderDb db, IHttpClientFactory clients, IH
     public static string DeploymentUrl(string connected, string deployment) =>
         $"{Split(connected).Server}/deployments/{Uri.EscapeDataString(deployment)}";
 
-    private static JsonNode? Parse(string text) => text.Length == 0 ? null : JsonNode.Parse(text);
+    private static JsonNode? Parse(string text)
+    {
+        try
+        {
+            return text.Trim().Length == 0 ? null : JsonNode.Parse(text);
+        }
+        catch (System.Text.Json.JsonException)
+        {
+            // A proxy's error page, or an answer cut short: not something to act on as if GraySpace had said it.
+            throw new GraySpaceException(StatusCodes.Status502BadGateway, "GRAYSPACE_UNEXPECTED",
+                "GraySpace's answer wasn't one Mission Control can read (not JSON, or cut short). Nothing was taken from it.");
+        }
+    }
+
+    /// <summary>How often a call that is safe to repeat is made before giving up, and how long the first wait between is.</summary>
+    public int Attempts => Math.Clamp(configuration?.GetValue<int?>("GraySpace:Attempts") ?? 3, 1, 5);
+    public TimeSpan RetryDelay => TimeSpan.FromMilliseconds(Math.Clamp(configuration?.GetValue<int?>("GraySpace:RetryDelayMilliseconds") ?? 400, 0, 5000));
+
+    /// <summary>
+    /// What ties this client's calls together: the request that made them (its trace identifier, also answered in the
+    /// X-Operation-Id header), or, for work no request made, an identifier of the client's own. Every call in the call
+    /// log and the application log carries it, and GraySpace is sent it as X-Request-ID.
+    /// </summary>
+    public string Operation => context?.HttpContext?.TraceIdentifier ?? own;
+    private readonly string own = "mc-" + Guid.NewGuid().ToString("N")[..12];
 
     /// <summary>
     /// The core the connected deployment has, or, with none deployed (as in the deployment Mission Control makes for
@@ -450,23 +479,58 @@ public sealed class GraySpaceClient(BuilderDb db, IHttpClientFactory clients, IH
     /// <summary>One call to the GraySpace at <paramref name="url"/>: Connect tries an address and token with it before saving them.</summary>
     public async Task<string> Send(string url, string token, HttpMethod method, string path, JsonNode? body, CancellationToken ct)
     {
-        using var request = new HttpRequestMessage(method, $"{url}/api/v1/{path}");
-        request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", token);
-        if (body is not null)
-            request.Content = new StringContent(body.ToJsonString(), Encoding.UTF8, "application/json");
+        // A call that changes nothing, or that says the same thing however often it is said (GraySpace's PUTs: an
+        // enclave's version is its content's, and a draft replaces the draft), is tried again when GraySpace is busy or
+        // the line drops. A POST, PATCH or DELETE is sent once: said twice it could be done twice.
+        var repeatable = method == HttpMethod.Get || method == HttpMethod.Put || (method == HttpMethod.Post && path.Split('?')[0].EndsWith("/validate"));
+        var attempts = repeatable ? Attempts : 1;
+        var called = $"{url}/api/v1/{path}";
+        var sent = body?.ToJsonString();
+        var scenario = ScenarioOfRequest();
+        if (context?.HttpContext?.Response is { HasStarted: false } answer)
+            answer.Headers["X-Operation-Id"] = Operation;
 
         int status;
         string text;
-        try
+        for (var attempt = 1; ; attempt++)
         {
-            using var response = await clients.CreateClient(Client).SendAsync(request, ct);
-            status = (int)response.StatusCode;
-            text = await response.Content.ReadAsStringAsync(ct);
-        }
-        catch (Exception e) when (e is HttpRequestException || (e is TaskCanceledException && !ct.IsCancellationRequested))
-        {
-            throw new GraySpaceException(StatusCodes.Status502BadGateway, "GRAYSPACE_UNREACHABLE",
-                $"GraySpace at {url} didn't answer ({e.Message}). Check the address, and that the builder's API can reach it.");
+            using var request = new HttpRequestMessage(method, called);
+            request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", token);
+            // GraySpace doesn't promise to keep it, but a proxy's or its own access log that does can be matched to ours.
+            request.Headers.TryAddWithoutValidation("X-Request-ID", $"{Operation}.{attempt}");
+            if (sent is not null)
+                request.Content = new StringContent(sent, Encoding.UTF8, "application/json");
+
+            // Every attempt is kept for an administrator to read back (GraySpaceCallLog): what was asked, and what came back.
+            var at = DateTime.UtcNow;
+            var clock = System.Diagnostics.Stopwatch.StartNew();
+            TimeSpan? wait = null;
+            try
+            {
+                using var response = await clients.CreateClient(Client).SendAsync(request, ct);
+                status = (int)response.StatusCode;
+                text = await response.Content.ReadAsStringAsync(ct);
+                log?.Add(at, method.Method, called, scenario, status, clock.ElapsedMilliseconds, sent, text, null, Operation, attempt);
+                logger?.LogInformation("GraySpace {Method} {Url} answered {Status} in {Milliseconds} ms (operation {Operation}, attempt {Attempt}, scenario {Scenario})",
+                    method.Method, called, status, clock.ElapsedMilliseconds, Operation, attempt, scenario);
+                if (attempt < attempts && status is 429 or 502 or 504)
+                    wait = response.Headers.RetryAfter?.Delta is { } asked && asked <= TimeSpan.FromSeconds(5) ? asked : RetryDelay * attempt;
+            }
+            catch (Exception e) when (e is HttpRequestException || (e is TaskCanceledException && !ct.IsCancellationRequested))
+            {
+                log?.Add(at, method.Method, called, scenario, null, clock.ElapsedMilliseconds, sent, null, e.Message, Operation, attempt);
+                logger?.LogWarning("GraySpace {Method} {Url} gave no answer after {Milliseconds} ms: {Error} (operation {Operation}, attempt {Attempt}, scenario {Scenario})",
+                    method.Method, called, clock.ElapsedMilliseconds, e.Message, Operation, attempt, scenario);
+                if (attempt >= attempts)
+                    // No answer isn't a refusal: what was asked of GraySpace may have been done all the same.
+                    throw new GraySpaceException(StatusCodes.Status502BadGateway, "GRAYSPACE_UNREACHABLE",
+                        $"GraySpace at {url} didn't answer ({e.Message}). Check the address, and that the builder's API can reach it.")
+                    { OutcomeUnknown = !repeatable };
+                (status, text, wait) = (0, "", RetryDelay * attempt);
+            }
+            if (wait is null)
+                break;
+            await Task.Delay(wait.Value, ct);
         }
 
         if (status is >= 200 and < 300)

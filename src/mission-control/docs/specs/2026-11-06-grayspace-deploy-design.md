@@ -199,3 +199,57 @@ Checked against contract 1.35.0 (`openapi/grayspace-v1.json`): every route, quer
 it, and 1.27 to 1.35 only added to what it uses.
 
 Not yet: nothing removes a scenario's deployment (scenarios aren't deleted either); remove it in GraySpace.
+
+## Only Enclaves GraySpace Can Build
+
+Deploy everything and a new execution never send GraySpace an enclave it can't build. Three steps, in order:
+
+1. **Repair** (`EnclaveDrafter.Repair`). Whatever takes no decision of the author's is put right, and said in the answer's note: names, a missing or unknown image, roles GraySpace lacks or that can't run on the host's image, a host on no segment or a missing one, more of a host than GraySpace makes (500) or its segment holds (245), hostnames that collide with a copy of another host or a site's router, domains under a TLD the core doesn't serve, records and certificates naming hosts that aren't there, an unknown CA or hosting server, and a role's required settings.
+2. **Mission Control's check** (`EnclaveChecker`). GraySpace's model and planner rules that need no deployment, against `GET /capabilities`. A problem here answers 422 `ENCLAVE_INVALID`, and nothing is sent, not even the enclave's version.
+3. **GraySpace's check** (`POST /enclaves/{slug}/validate`). It knows what is taken and what room there is. An error answers 422 `ENCLAVE_INVALID`; a check that fails to run answers 502 `ENCLAVE_UNCHECKED`. Either way nothing is deployed.
+
+A scenario with no network answers drafts a small office; one with segments and no hosts gets that office on its first segment. Sites and internet hosts attach by the static addresses each router has left, so many sites don't crowd one router.
+
+`ValidTopologyTests` holds this in place: scenario answers as people leave them and enclaves broken by hand, each checked against GraySpace's published schema, `EnclaveChecker`, and, with `GRAYSPACE_LIVE_URL` (a deployment's base URL) and `GRAYSPACE_LIVE_TOKEN` set, GraySpace's own validate. The live tests also hold `EnclaveChecker` to GraySpace: what it refuses, GraySpace refuses by the same code. They only read and validate; nothing is saved or deployed.
+
+What no check knows before the build: whether Proxmox starts every guest and it answers SSH in time.
+
+### What GraySpace's Check Finds
+
+Some things only a deployment knows. When GraySpace's check finds one that leaves a single thing to do, Mission Control does it (`EnclaveDrafter.Heed`), repairs, and asks again, up to three times; the answer's note says what changed. A site or internet host on a router with no address left moves to the router GraySpace suggests, or stops publishing its hosts; a domain or record the deployment already has is left out; a segment with no range left goes; a host with more copies than fit has fewer. Anything else is refused as before. The check now runs before the enclave is saved to GraySpace, so a refused enclave leaves no version there.
+
+### Answers as People Write Them
+
+The drafter reads answers without their markdown (list markers, emphasis, headings, table rows), takes any answer that opens with "None", "N/A" or "No network…" as no answer, and makes no host from a line that names nothing. Hosts are published only where a router has the addresses; a name served twice is one record and one certificate; mailboxes are only names a mail server can make; a directory's NetBIOS name is letters and digits, fifteen at most. The scenario's name reaches GraySpace (deployment, Player view, enclave description) on one line, cut to a length it can show.
+
+## Posting to GraySpace: What Is Guaranteed, and What Is Not
+
+**Always something to deploy.** Deploy everything and a new execution give the enclave what it lacks before anything is sent (`EnclaveRules.Identify`, `EnclaveDrafter.Complete`): API version and kind; a name and hostname prefix GraySpace takes, from the scenario's slug; a network drafted from the scenario when the enclave has none, a small office when the scenario has none either; a site when it has only hosts, the office's hosts when it has only sites; a place in the core to join for a site or internet host whose own isn't there. Saved junk (a list where an object belongs, numbers for sites) is dropped. What is left to refuse is a GraySpace with nothing to build from (no images, nowhere to attach) or with no room.
+
+**Reading GraySpace's answers.** A 2xx is not taken as success on its own. A check counts only with its `findings`; a save only with its `version`; a deploy only with its job, looked up when the answer doesn't name it. An answer that isn't JSON is `GRAYSPACE_UNEXPECTED`, and nothing is taken from it.
+
+**Sending.** Each call has a 30 s timeout. Calls that change nothing (GET, validate) and GraySpace's PUTs (an enclave's version is its content's; a draft replaces the draft) are tried up to three times on a dropped line, 429, 502 or 504, waiting 0.4 s then 0.8 s or what `Retry-After` asks, up to 5 s (`GraySpace:Attempts`, `GraySpace:RetryDelayMilliseconds`). POST, PATCH and DELETE are sent once.
+
+**Deploy is asked once.** Its outcome is one of three, in the answer's `outcome`:
+
+- `started`: GraySpace named the rollout, or didn't answer and a rollout is found queued or running there.
+- `nothing`: GraySpace said the draft matches what is deployed.
+- `unknown` (202): GraySpace didn't answer, or answered 5xx, and wouldn't say what is running. Nothing is retried. Pressing Deploy everything again settles it: a running rollout is followed, a finished one answers `nothing`, and otherwise it starts.
+
+One deploy of a scenario runs at a time (the scenario's lock, shared with making an execution), so ten presses make one rollout and ten followers.
+
+**From GraySpace, verified in its source (1.35), not promised by its contract:** `POST /deploy` answers 409 while a rollout or core job is active and 409 "nothing to change" when the draft is deployed; `PUT /enclaves/{slug}` returns the same version for the same content; `GET /jobs` lists newest first and filters by `kind` and `state`. GraySpace has no idempotency key for `POST /deploy` or `POST /deployments`: Mission Control relies on the 409s and on choosing the deployment's ID itself. It sends `X-Request-ID`; GraySpace doesn't say it records it.
+
+**Not guaranteed:** that Proxmox builds what GraySpace planned; that a GraySpace other than 1.35 behaves the same; evidence across a restart of Mission Control's API (the call log is in memory; the application log keeps each call's method, URL, status, time, operation and attempt, without bodies).
+
+## Looking Into a Deploy That Went Wrong
+
+1. Get the reference. The page shows it with a refusal or an unknown outcome ("Reference 0HN7…"); every answer to a request that called GraySpace carries it as `X-Operation-Id`; a deploy's answer has it as `operation`.
+2. As an administrator, open **GraySpace calls** at the foot of the scenario's GraySpace page (or `GET /api/grayspace/calls?scenario={id}`). Each press's calls share its reference. Read them oldest first:
+   - `GET capabilities`, `attachment-points`: what GraySpace offered.
+   - `POST …/validate`: the enclave as sent, and GraySpace's findings. No validate call means Mission Control refused it itself; the 422's `detail` lists why.
+   - `PUT …/enclaves/{slug}`: the version saved. `PUT …/draft`: what was to be deployed. `POST …/deploy`: the rollout's job.
+   - "try 2", "try 3": the call was repeated, and the try before shows why (its status, or no answer).
+3. Read what was observed, not more. A status is what GraySpace answered. "no answer" with an error means nothing came back: it says nothing about whether GraySpace did what was asked. For a deploy with no answer, look for a `GET …/jobs?kind=rollout…` after it: a job there means it started.
+4. In the API's log, search the reference: one line per call, with the same fields and no bodies, kept as long as the log is.
+5. On GraySpace, the rollout's own log is under the deployment's Jobs (`/d/{deployment}/jobs`); the deployment is named after the scenario and its ID is in every call's URL.

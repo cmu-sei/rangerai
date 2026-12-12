@@ -1,10 +1,10 @@
 import { signal } from '@angular/core';
-import { HttpErrorResponse } from '@angular/common/http';
+import { HttpErrorResponse, HttpHeaders } from '@angular/common/http';
 import { TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
 import { NEVER, Observable, Subject, of, throwError } from 'rxjs';
 import { AnsweredView, Me, ScenarioType, ScenarioTypeQuestion } from '../../../core/models/builder.model';
-import { BaseJobView, DeployAnswer, EnclaveView, FollowView, GraySpaceOffers, GraySpaceStatus, EnclaveSpec } from '../../../core/models/grayspace.model';
+import { BaseJobView, DeployAnswer, GraySpaceCall, EnclaveView, FollowView, GraySpaceOffers, GraySpaceStatus, EnclaveSpec } from '../../../core/models/grayspace.model';
 import { BuilderApiService } from '../../../core/services/builder-api.service';
 import { MeService } from '../../../core/services/me.service';
 import { WorkspaceStore } from '../workspace.store';
@@ -78,6 +78,12 @@ async function render(
       enclave: { ...enclave, instanceId: 'cyberant', jobId: 'job-r1' }, graySpace: { job: { id: 'job-r1', kind: 'rollout', state: 'queued' } }
     })),
     getPlayerView: vi.fn(() => of({ enabled: true })),
+    getGraySpaceCalls: vi.fn((): Observable<GraySpaceCall[]> => of([
+      { id: 2, at: '2026-12-11T22:39:45Z', method: 'POST', url: 'http://gs.local:8000/deployments/s4o0/api/v1/deploy', deployment: 's4o0', scenario: 7, status: 409,
+        milliseconds: 12, response: '{"detail":"Job job-r1 (rollout) is running"}' },
+      { id: 1, at: '2026-12-11T22:39:44Z', method: 'PUT', url: 'http://gs.local:8000/deployments/s4o0/api/v1/draft', deployment: 's4o0', scenario: 7, status: 200,
+        milliseconds: 30, request: '{"enclaves":[{"slug":"cyber-antigen","prefix":"cyberant"}]}' }
+    ])),
     setPlayerView: vi.fn((_id: number, enabled: boolean) => of({ enabled })),
     saveEnclave: vi.fn(() => of({ enclave: { ...enclave, version: 'sha256:abcdef0123456789' }, graySpace: { slug: 'cyber-antigen', version: 'sha256:abcdef0123456789', created: true, findings: [] } })),
     planEnclave: vi.fn(),
@@ -493,6 +499,59 @@ describe('GraySpacePageComponent', () => {
 
       button(root, 'Deploy everything').click();
       await vi.waitFor(() => expect(quick(root)).toContain('already deployed'));
+    });
+
+    it('says so when GraySpace did not say whether the deployment started, with the reference to look it up by', async () => {
+      const { root, api } = await render();
+      api.deployEverything.mockReturnValue(of({
+        enclave: failedJob.enclave, graySpace: null, outcome: 'unknown', operation: '0HN7:00000042',
+        note: 'GraySpace didn’t answer when asked to deploy, so Mission Control can’t say whether the deployment started.'
+      }));
+
+      button(root, 'Deploy everything').click();
+      await vi.waitFor(() => expect(quick(root)).toContain('can’t say whether the deployment started'));
+
+      expect(quick(root)).toContain('Reference 0HN7:00000042');
+      expect(quick(root)).not.toContain('Deployed');
+    });
+
+    it('does not call a deploy failed when Mission Control itself gave no answer', async () => {
+      const { root, api } = await render();
+      api.deployEverything.mockReturnValue(throwError(() => new HttpErrorResponse({ status: 0 })));
+
+      button(root, 'Deploy everything').click();
+      await vi.waitFor(() => expect(quick(root)).toContain('can’t say whether the deployment started'));
+
+      expect(quick(root)).toContain('safe to press again');
+    });
+
+    it('gives the reference with a refusal', async () => {
+      const { root, api } = await render();
+      api.deployEverything.mockReturnValue(throwError(() => new HttpErrorResponse({
+        status: 422, error: { code: 'ENCLAVE_INVALID', message: 'GraySpace can’t build this enclave, so nothing was deployed: hosts: no room.' },
+        headers: new HttpHeaders({ 'X-Operation-Id': '0HN7:00000043' })
+      })));
+
+      button(root, 'Deploy everything').click();
+      await vi.waitFor(() => expect(quick(root)).toContain('nothing was deployed'));
+
+      expect(quick(root)).toContain('Reference 0HN7:00000043');
+    });
+
+    it('keeps the GraySpace calls closed, and reads them when an administrator opens them', async () => {
+      const { root, api, fixture } = await render();
+      const panel = root.querySelector<HTMLDetailsElement>('[data-testid="gs-calls"]')!;
+
+      expect(panel.open).toBe(false);
+      expect(api.getGraySpaceCalls).not.toHaveBeenCalled();
+      panel.open = true;
+      panel.dispatchEvent(new Event('toggle'));
+      fixture.detectChanges();
+
+      expect(api.getGraySpaceCalls).toHaveBeenCalledWith(7);
+      expect(panel.textContent).toContain('POST /deployments/s4o0/api/v1/deploy');
+      expect(panel.textContent).toContain('409');
+      expect(panel.textContent).toContain('"prefix": "cyberant"');
     });
 
     it('has a Player view ticked by default, and saves it when it is changed', async () => {

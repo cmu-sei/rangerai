@@ -6,7 +6,7 @@ import { Observable, Subscription, firstValueFrom } from 'rxjs';
 import { AnswerValue } from '../../../core/models/builder.model';
 import {
   BaseJobView, EnclaveAnswer, EnclaveView, FollowView, GraySpaceOffers, GraySpaceStatus, GsAttach, GsFinding, GsHost, GsJob, GsPreflight,
-  GsPutEnclaveResult, GsRole, GsServer, GsValidateResult, EnclaveSpec
+  GsPutEnclaveResult, GsRole, GsServer, GsValidateResult, EnclaveSpec, GraySpaceCall
 } from '../../../core/models/grayspace.model';
 import { BuilderApiService, errorMessage } from '../../../core/services/builder-api.service';
 import { can } from '../../../core/services/access';
@@ -355,7 +355,8 @@ export class GraySpacePageComponent {
       this.enclave.set(answer.enclave);
       const player = answer.playerProblem ? ` ${answer.playerProblem}` : '';
       if (!answer.graySpace?.job) {
-        this.quick.set(`${answer.note ?? 'Nothing to deploy.'}${player}`);
+        // Nothing to do, or GraySpace didn't say whether it started: the answer's note says which, and what to do.
+        this.quick.set(`${answer.note ?? 'Nothing to deploy.'}${player}${answer.outcome === 'unknown' && answer.operation ? ` (Reference ${answer.operation}.)` : ''}`);
         this.refresh();
         return;
       }
@@ -367,9 +368,45 @@ export class GraySpacePageComponent {
         ? `Deployed: instance ${instance?.id ?? answer.enclave.instanceId} is ${instance?.state ?? 'built'}.`
         : `The deployment ${job?.state ?? 'stopped'}${job?.stage ? ` at ${job.stage}` : ''}: see Deploy for its log.`) + player + (answer.note ? ` ${answer.note}` : ''));
     } catch (e) {
-      this.quick.set(errorMessage(e));
+      const reference = e instanceof HttpErrorResponse ? e.headers?.get('X-Operation-Id') : null;
+      // No answer from Mission Control is not a failed deployment: it may have started before the line dropped.
+      this.quick.set(e instanceof HttpErrorResponse && (e.status === 0 || e.status === 504)
+        ? 'Mission Control didn’t answer, so this page can’t say whether the deployment started. Nothing is lost: reload the page in a minute. '
+          + 'A deployment that is running shows under Deploy, and Deploy everything is safe to press again: it builds only what is missing.'
+        : errorMessage(e) + (reference ? ` (Reference ${reference}.)` : ''));
+      this.refresh();
     } finally {
       this.quickRunning.set(false);
+    }
+  }
+
+  /** What Mission Control said to GraySpace for this scenario, and what it answered: read when the panel is opened. */
+  protected readonly calls = signal<GraySpaceCall[] | null>(null);
+  protected readonly callsError = signal<string | null>(null);
+
+  protected loadCalls(): void {
+    this.api.getGraySpaceCalls(this.store.scenarioId()).subscribe({
+      next: c => { this.calls.set(c); this.callsError.set(null); },
+      error: e => this.callsError.set(errorMessage(e))
+    });
+  }
+
+  /** A call's address without the server: its deployment and route. */
+  protected callPath(call: GraySpaceCall): string {
+    const path = call.url.replace(/^[a-z]+:\/\/[^/]+/i, '');
+    const at = path.indexOf('/deployments/');
+    return at >= 0 ? path.slice(at) : path;
+  }
+
+  /** A body as text to read: JSON indented, anything else as it came. */
+  protected pretty(body: string | null | undefined): string {
+    if (!body) {
+      return '';
+    }
+    try {
+      return JSON.stringify(JSON.parse(body), null, 2);
+    } catch {
+      return body;
     }
   }
 

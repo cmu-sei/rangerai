@@ -44,7 +44,11 @@ public class GraySpaceTests
         {
             var route = $"{request.Method.Method} {request.RequestUri!.PathAndQuery}";
             Calls.Add((route, request.Headers.Authorization?.ToString(), request.Content is null ? null : await request.Content.ReadAsStringAsync(ct)));
-            return Routes.TryGetValue(route, out var answer) ? answer() : Json("""{"detail":"Not Found"}""", HttpStatusCode.NotFound);
+            if (Routes.TryGetValue(route, out var answer))
+                return answer();
+            // GraySpace's check of an enclave finds nothing wrong, unless a test says what it finds.
+            return request.Method == HttpMethod.Post && request.RequestUri.AbsolutePath.EndsWith("/validate")
+                ? Json("""{"valid":true,"findings":[]}""") : Json("""{"detail":"Not Found"}""", HttpStatusCode.NotFound);
         }
 
         public JsonObject BodyOf(string route) => JsonNode.Parse(Calls.Last(c => c.Route == route).Body!)!.AsObject();
@@ -213,6 +217,7 @@ public class GraySpaceTests
         Assert.True((bool)JsonNode.Parse(view)!["routerPassword"]!);
         Assert.True((bool)JsonNode.Parse(await kept.Content.ReadAsStringAsync())!["routerPassword"]!);
         Assert.Equal("r0uter-pw", (string)made.Values.Single()["router_password"]!);
+        Assert.DoesNotContain("r0uter-pw", await admin.GetStringAsync("/api/grayspace/calls"));   // blanked in the call log
     }
 
     [Fact]
@@ -291,7 +296,7 @@ public class GraySpaceTests
         grayspace.Routes[$"GET {at}/core"] = () => Json("""{"version":null,"status":"not_deployed"}""");
         grayspace.Routes[$"GET {at}/core/versions"] = () => Json("""[{"name":"grayspace/2026.11"}]""");
         grayspace.Routes[$"GET {at}/capabilities?version=grayspace%2F2026.11&scope=tier1"] = () =>
-            Json("""{"images":[{"name":"ubuntu-24.04","type":"lxc","os_family":"ubuntu","memory":1024}],"roles":[],"dns":{"tlds":["com"]},"cas":[],"isps":[{"name":"Lumen","locations":["Chicago"]}]}""");
+            Json("""{"images":[{"name":"ubuntu-24.04","type":"lxc","os_family":"ubuntu","memory":1024},{"name":"grayspace-alpine","type":"lxc","os_family":"alpine","memory":256}],"roles":[],"dns":{"tlds":["com"]},"cas":[],"isps":[{"name":"Lumen","locations":["Chicago"]}]}""");
         grayspace.Routes[$"GET {at}/attachment-points?version=grayspace%2F2026.11&scope=tier1"] = () => Json("""[{"router":"lum-chi","isp":"Lumen","location":"Chicago"}]""");
         string? slug = null;
         grayspace.Routes[$"PUT {at}/draft"] = () => Json("{}");
@@ -334,7 +339,43 @@ public class GraySpaceTests
         Assert.Equal((HttpStatusCode.UnprocessableEntity, "ENCLAVE_INVALID"), (invalid.StatusCode, await Code(invalid)));
         Assert.Contains("No free address at Lumen", await invalid.Content.ReadAsStringAsync());
         Assert.Equal(deploys, grayspace.Calls.Count(c => c.Route == $"POST {at}/deploy"));
+        // One GraySpace won't check isn't deployed either.
+        grayspace.Routes[$"POST {at}/enclaves/{slug}/validate?core=grayspace%2F2026.11&scope=tier1&instance={prefix}"] = () => Json("""{"detail":"boom"}""", HttpStatusCode.InternalServerError);
+        var unchecked_ = await admin.PostAsync($"/api/scenarios/{id}/enclave/deploy", null);
+        Assert.Equal((HttpStatusCode.BadGateway, "ENCLAVE_UNCHECKED"), (unchecked_.StatusCode, await Code(unchecked_)));
+        Assert.Equal(deploys, grayspace.Calls.Count(c => c.Route == $"POST {at}/deploy"));
         grayspace.Routes.Remove($"POST {at}/enclaves/{slug}/validate?core=grayspace%2F2026.11&scope=tier1&instance={prefix}");
+
+        // What GraySpace finds that leaves one thing to do is done, and it is asked again: the deploy goes ahead, saying what changed.
+        var asked = 0;
+        grayspace.Routes[$"POST {at}/enclaves/{slug}/validate?core=grayspace%2F2026.11&scope=tier1&instance={prefix}"] = () => asked++ == 0
+            ? Json("""{"valid":false,"findings":[{"code":"NO_STATIC_ADDRESSES","severity":"error","path":"sites[0].attach","message":"lum-chi has no free static address","suggestion":{"router":"ntt-chi"}}]}""")
+            : Json("""{"valid":true,"findings":[]}""");
+        grayspace.Routes[$"POST {at}/deploy"] = () => Json("""{"job":{"id":"job-r2","kind":"rollout","state":"queued"}}""", HttpStatusCode.Accepted);
+        var heeded = await admin.PostAsync($"/api/scenarios/{id}/enclave/deploy", null);
+        Assert.Equal(HttpStatusCode.OK, heeded.StatusCode);
+        Assert.Equal(2, asked);
+        Assert.Contains("ntt-chi", (string)JsonNode.Parse(await heeded.Content.ReadAsStringAsync())!["note"]!);
+        Assert.Equal("ntt-chi", (string)grayspace.BodyOf($"PUT {at}/enclaves/{slug}")["sites"]![0]!["attach"]!["router"]!);
+        grayspace.Routes.Remove($"POST {at}/enclaves/{slug}/validate?core=grayspace%2F2026.11&scope=tier1&instance={prefix}");
+        stored = grayspace.BodyOf($"PUT {at}/enclaves/{slug}");
+
+        // A site saved as joining an ISP this core doesn't have joins one it does: nobody has to know which there are.
+        var elsewhere = stored.DeepClone().AsObject();
+        elsewhere["sites"]![0]!["attach"] = new JsonObject { ["isp"] = "Comcast" };
+        (await admin.PutAsJsonAsync($"/api/scenarios/{id}/enclave", new { spec = elsewhere })).EnsureSuccessStatusCode();
+        grayspace.Routes[$"POST {at}/deploy"] = () => Json("""{"job":{"id":"job-r3","kind":"rollout","state":"queued"}}""", HttpStatusCode.Accepted);
+        var moved = await admin.PostAsync($"/api/scenarios/{id}/enclave/deploy", null);
+        Assert.Equal(HttpStatusCode.OK, moved.StatusCode);
+        Assert.Equal("""{"isp":"Lumen","location":"Chicago"}""", grayspace.BodyOf($"PUT {at}/enclaves/{slug}")["sites"]![0]!["attach"]!.ToJsonString());
+
+        // An administrator reads back what was said to GraySpace for this scenario, with no secret in it.
+        var calls = (await admin.GetFromJsonAsync<JsonArray>($"/api/grayspace/calls?scenario={id}"))!;
+        var put = calls.First(c => (string)c!["method"]! == "PUT" && ((string)c["url"]!).EndsWith("/draft"))!;
+        Assert.Equal((200, dep, id), ((int)put["status"]!, (string)put["deployment"]!, (int)put["scenario"]!));
+        Assert.Contains("\"prefix\"", (string)put["request"]!);
+        Assert.Contains(calls, c => (int?)c!["status"] == 409);
+        Assert.DoesNotContain(Token, calls.ToJsonString());
 
         // Turned off, the next deploy sends no view.
         (await admin.PutAsJsonAsync($"/api/scenarios/{id}/enclave/player", new { enabled = false })).EnsureSuccessStatusCode();
@@ -360,7 +401,7 @@ public class GraySpaceTests
 
         Assert.True((bool)answering["answering"]!);
         Assert.Null(answering["problem"]);
-        Assert.Equal(3, grayspace.Calls.Count(c => c.Route == Deployment && c.Auth == $"Bearer {Token}"));   // Connect, then each status
+        Assert.Equal(5, grayspace.Calls.Count(c => c.Route == Deployment && c.Auth == $"Bearer {Token}"));   // Connect, a status, then three tries of the status nothing answered
         Assert.True((bool)silent["connected"]!);
         Assert.False((bool)silent["answering"]!);
         Assert.Contains($"GraySpace at {Server} didn't answer (Connection refused)", (string)silent["problem"]!);

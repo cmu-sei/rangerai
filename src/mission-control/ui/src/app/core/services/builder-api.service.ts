@@ -6,7 +6,7 @@ import {
 } from '../models/builder.model';
 import {
   BaseJobView, EnclaveAnswer, EnclaveView, FollowView, GraySpaceOffers, GraySpaceStatus, GsInstance, GsJob, GsPreflight, GsPutEnclaveResult, GsValidateResult,
-  EnclaveSpec, DeployAnswer
+  EnclaveSpec, DeployAnswer, GraySpaceCall
 } from '../models/grayspace.model';
 import {
   AddedEvent, AssignmentItem, DeliveryItem, ExecutionTimeline, ExecutionView, ScenarioReleased, ScenarioTimeline, TimelineEventView
@@ -275,6 +275,11 @@ export class BuilderApiService {
    */
   deployEverything(id: number, coreVersion: string, coreScope: string): Observable<DeployAnswer> {
     return this.http.post<DeployAnswer>(`${this.base}/scenarios/${id}/enclave/deploy`, { coreVersion: coreVersion || null, coreScope: coreScope || null });
+  }
+
+  /** As an admin: the calls Mission Control made to GraySpace for a scenario, newest first. Kept in the API's memory. */
+  getGraySpaceCalls(scenario: number): Observable<GraySpaceCall[]> {
+    return this.http.get<GraySpaceCall[]>(`${this.base}/grayspace/calls`, { params: { scenario } });
   }
 
   /** Whether the scenario's network gets a Crucible Player view when it deploys. */

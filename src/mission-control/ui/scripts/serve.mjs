@@ -10,6 +10,9 @@ import { createRequire } from 'node:module';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
+// The footer's UI build, in development: the commit the working tree is at when the server starts.
+await import('./build-info.mjs');
+
 const require = createRequire(import.meta.url);
 const ui = join(dirname(fileURLToPath(import.meta.url)), '..');
 const base = (process.env.MISSION_CONTROL_BASE_PATH ?? '').trim().replace(/^\/+|\/+$/g, '');

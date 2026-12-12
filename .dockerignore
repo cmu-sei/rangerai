@@ -14,3 +14,5 @@
 **/*.db-wal
 docs/
 site/
+# Written for development (scripts/build-info.mjs); the image writes its own from COMMIT
+**/ui/public/build.json

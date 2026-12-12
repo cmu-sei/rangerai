@@ -38,6 +38,7 @@ builder.Services.AddHttpClient(SourceText.WebClient, client => client.Timeout = 
 
 builder.Services.AddHttpClient(GraySpaceClient.Client, client => client.Timeout = TimeSpan.FromSeconds(30));
 builder.Services.AddHttpContextAccessor();
+builder.Services.AddSingleton<GraySpaceCallLog>();
 builder.Services.AddScoped<GraySpaceClient>();
 // Each execution of a scenario with a network is its own GraySpace deployment; the reconciler steps them through deploy and teardown.
 builder.Services.Configure<RunOptions>(builder.Configuration.GetSection(RunOptions.Section));

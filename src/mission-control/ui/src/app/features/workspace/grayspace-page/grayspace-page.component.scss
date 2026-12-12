@@ -479,3 +479,19 @@ table {
   padding: 0;
   border: 0;
 }
+
+// The administrator's call log: closed until wanted; each call a row that opens to what was sent and answered.
+.gs-calls {
+  margin-top: 16px;
+
+  .gs-call > summary {
+    display: flex;
+    gap: 12px;
+    padding: 4px 0;
+    cursor: pointer;
+  }
+
+  .gs-call.failed > summary {
+    color: var(--sb-error);
+  }
+}
