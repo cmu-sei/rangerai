@@ -29,6 +29,7 @@ public partial class ExecutionTests
     {
         public sealed class Deployment
         {
+            public string Name { get; set; } = "";
             public string Description = "";
             public string Core = "not_deployed";
             public List<string> Instances = [];
@@ -121,7 +122,7 @@ public partial class ExecutionTests
                         Taken.Add(id);
                     if (Taken.Contains(id) || Deployments.ContainsKey(id))
                         return Json($$"""{"detail":"Deployment '{{id}}' exists"}""", HttpStatusCode.Conflict);
-                    Deployments[id] = new Deployment { Description = (string?)asked["description"] ?? "", Starting = StartSlowly };
+                    Deployments[id] = new Deployment { Name = (string?)asked["name"] ?? "", Description = (string?)asked["description"] ?? "", Starting = StartSlowly };
                     return Json($$"""{"id":"{{id}}"}""", HttpStatusCode.Created);
                 }
             }
@@ -310,6 +311,11 @@ public partial class ExecutionTests
         var mine = (string)runs[1]!["network"]!["deployment"]!;
         Assert.Equal($"{Server}/deployments/{mine}", (string)runs[1]!["network"]!["url"]!);
         Assert.Equal($"Mission Control execution {(int)first["id"]!}", grayspace.Deployments[mine].Description);
+        // GraySpace names each by scenario and execution, so it can be told from other scenarios' there.
+        Assert.Equal("Harbor Blackout execution 1", grayspace.Deployments[mine].Name);
+        Assert.Equal("Harbor Blackout - Night shift", grayspace.Deployments[(string)runs[0]!["network"]!["deployment"]!].Name);
+        var cut = RunSteps.DeploymentName("A long scenario name that would crowd the execution out", new string('x', 40));
+        Assert.Equal(("A long scenario name that would crow… - " + new string('x', 40), 80), (cut, cut.Length));
 
         // The enclave went into the run's deployment, and its draft is the connected deployment's core and one instance.
         Assert.Equal("harbor-blackout", grayspace.Deployments[mine].Enclave);

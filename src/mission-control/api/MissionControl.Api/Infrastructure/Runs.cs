@@ -229,6 +229,29 @@ public sealed class RunSteps(BuilderDb db, GraySpaceClient grayspace, AsBuiltRel
     /// <summary>The description runs were marked with before Mission Control: a run made then is still recognized.</summary>
     public static string LegacyMarker(Run run) => $"Mission Control run {run.Id}";
 
+    /// <summary>How long a deployment's name may be on GraySpace.</summary>
+    private const int NameLength = 80;
+
+    /// <summary>
+    /// What GraySpace calls the execution's deployment: the scenario and the execution, "Harbor Blackout - Night shift",
+    /// so it can be told from other scenarios' there. A name that already starts with the scenario's is kept as it is;
+    /// a long scenario name is the one cut short, so the execution's still shows.
+    /// </summary>
+    public static string DeploymentName(string? scenario, string execution)
+    {
+        scenario = scenario?.Trim() ?? "";
+        execution = execution.Trim();
+        if (scenario.Length == 0 || execution.StartsWith(scenario, StringComparison.OrdinalIgnoreCase))
+            return execution;
+        if (execution.Length == 0)
+            return scenario;
+        const string between = " - ";
+        var room = NameLength - between.Length - execution.Length;
+        if (room < 1)
+            return execution;
+        return (scenario.Length > room ? scenario[..(room - 1)].TrimEnd() + "…" : scenario) + between + execution;
+    }
+
     private async Task Create(Run run, CancellationToken ct)
     {
         for (var attempt = 0; attempt < IdAttempts; attempt++)
@@ -240,8 +263,8 @@ public sealed class RunSteps(BuilderDb db, GraySpaceClient grayspace, AsBuiltRel
             }
             try
             {
-                var player = await db.Scenarios.AsNoTracking().Where(x => x.Id == run.ScenarioId).Select(x => x.PlayerView).FirstOrDefaultAsync(ct);
-                await grayspace.CreateDeployment(run.Deployment, run.Name, Marker(run), ct, player);
+                var scenario = await db.Scenarios.AsNoTracking().Where(x => x.Id == run.ScenarioId).Select(x => new { x.Name, x.PlayerView }).FirstOrDefaultAsync(ct);
+                await grayspace.CreateDeployment(run.Deployment, DeploymentName(scenario?.Name, run.Name), Marker(run), ct, scenario?.PlayerView ?? false);
                 Moved(run, RunState.Preparing);
                 return;
             }
