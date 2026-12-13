@@ -152,7 +152,7 @@ describe('GraySpacePageComponent', () => {
   it('lays out every GraySpace decision in order, with the network answers in the section they feed', async () => {
     const { root } = await render();
 
-    expect(Array.from(root.querySelectorAll('section.decision h2')).map(h => h.textContent?.trim())).toEqual([
+    expect(Array.from(root.querySelectorAll('section.decision:not(.debug) h2')).map(h => h.textContent?.trim())).toEqual([
       'Connection', 'Core', 'Enclave', 'Sites and Segments', 'Hosts', 'Role Settings', 'DNS and Certificates', 'Network Conditions', 'Deploy', 'Executions'
     ]);
     const sites = section(root, 'Sites and Segments').querySelector('.answers')!;
@@ -223,6 +223,14 @@ describe('GraySpacePageComponent', () => {
     const { root } = await render(undefined, undefined, { ...offers, server });
 
     expect(root.querySelector('[data-testid="jobs-reason"]')?.textContent?.trim()).toBe('Can’t run jobs yet');
+  });
+
+  it('says Deploy everything deploys the core when a missing core is all that stops enclave jobs', async () => {
+    const server = { ...offers.server!, jobs: false, jobs_unavailable_reason: 'Nothing is deployed; deploy the core first', core_jobs: true };
+    const core = { version: null, status: 'not_deployed', routers: { expected: 0 }, bgp: {} };
+    const { root } = await render(undefined, undefined, { ...offers, server, core } as typeof offers);
+
+    expect(root.querySelector('[data-testid="jobs-reason"]')?.textContent?.trim()).toBe('Enclaves need a core first. Deploy everything deploys it.');
   });
 
   it('links the map through the browser’s own host when the API reaches GraySpace on a Docker-internal address', async () => {
@@ -542,6 +550,11 @@ describe('GraySpacePageComponent', () => {
       const { root, api, fixture } = await render();
       const panel = root.querySelector<HTMLDetailsElement>('[data-testid="gs-calls"]')!;
 
+      // A card of its own after the numbered steps, inside the sheet.
+      const card = panel.closest('section.decision')!;
+      expect(card.querySelector('h2')?.textContent).toBe('Debug');
+      expect(card).toBe(root.querySelector('section.sheet')!.lastElementChild);
+      expect(panel.querySelector('summary')?.textContent).toBe('GraySpace Calls Details');
       expect(panel.open).toBe(false);
       expect(api.getGraySpaceCalls).not.toHaveBeenCalled();
       panel.open = true;

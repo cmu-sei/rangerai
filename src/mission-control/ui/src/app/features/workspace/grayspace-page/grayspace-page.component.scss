@@ -482,7 +482,12 @@ table {
 
 // The administrator's call log: closed until wanted; each call a row that opens to what was sent and answered.
 .gs-calls {
-  margin-top: 16px;
+  margin-top: 10px;
+
+  > summary {
+    cursor: pointer;
+    font-weight: 600;
+  }
 
   .gs-call > summary {
     display: flex;
