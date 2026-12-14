@@ -128,7 +128,9 @@ public class CreateEndpoint : IEndpoint
                     var name = given is null ? Numbered(scenario.Name, number + attempt) : Named(given);
                     try
                     {
-                        await chronicle.CreateExecution(scenario.Slug, recordId, name, ct);
+                        // The record is named as the deployment is, "Harbor Blackout - Night shift": Chronicle, and the apps
+                        // that name their own from the record (GHOSTS), list executions of every scenario together.
+                        await chronicle.CreateExecution(scenario.Slug, recordId, RunSteps.DeploymentName(scenario.Name, name), ct);
                         run.ChronicleId = recordId;
                         run.Name = name;
                     }

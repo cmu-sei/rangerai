@@ -130,6 +130,8 @@ public partial class ExecutionTests
         Assert.Equal(("notStarted", 0.0), ((string)execution["clock"]!["state"]!, (double)execution["clock"]!["elapsedSeconds"]!));
         var record = chronicle.Records["harbor-blackout-x1"];
         Assert.Equal(("execution", "harbor-blackout"), ((string)record["role"]!, (string)record["seededFrom"]![0]!));
+        // The record carries the scenario's name too, for Chronicle and the apps that name their own from it.
+        Assert.Equal("Harbor Blackout - First run", (string)record["name"]!);
         Assert.True(chronicle.Has("harbor-blackout-x1", "pe-e1"));
         Assert.Empty(grayspace.Calls);   // nothing asked of GraySpace
         Assert.Equal("NO_NETWORK", await Code(await client.DeleteAsync($"/api/scenarios/{id}/executions/{executionId}")));
