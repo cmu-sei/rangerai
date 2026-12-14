@@ -278,14 +278,50 @@ public sealed class GraySpaceClient(BuilderDb db, IHttpClientFactory clients, IH
 
     /// <summary>
     /// A draft's Player view for one enclave instance: a view named <paramref name="name"/> with one team,
-    /// Participants, that sees every site and host of the instance, and none of the core's.
+    /// Participants, that sees every site and host of the instance, and none of the core's. With
+    /// <paramref name="vms"/> (<see cref="PlayerVms"/>) the view has Player's VMs application and the team gets it:
+    /// without it the machines are registered to the team, and nobody can open them from Player.
     /// </summary>
-    public static JsonObject PlayerDraft(string name, string prefix) => new()
+    public static JsonObject PlayerDraft(string name, string prefix, JsonObject? vms = null)
     {
-        ["view_name"] = Domain.EnclaveDrafter.OneLine(name, 80) is { Length: > 0 } shown ? shown : prefix,
-        ["teams"] = new JsonArray(new JsonObject { ["name"] = "Participants" }),
-        ["assign"] = new JsonArray(new JsonObject { ["scope"] = $"enclave:{prefix}", ["teams"] = new JsonArray("Participants") })
-    };
+        var team = new JsonObject { ["name"] = "Participants" };
+        var draft = new JsonObject { ["view_name"] = Domain.EnclaveDrafter.OneLine(name, 80) is { Length: > 0 } shown ? shown : prefix };
+        if (vms is not null)
+        {
+            draft["applications"] = new JsonArray(vms.DeepClone());
+            team["applications"] = new JsonArray((string)vms["name"]!);
+        }
+        draft["teams"] = new JsonArray(team);
+        draft["assign"] = new JsonArray(new JsonObject { ["scope"] = $"enclave:{prefix}", ["teams"] = new JsonArray("Participants") });
+        return draft;
+    }
+
+    /// <summary>
+    /// The VMs application for a Player view in <paramref name="deployment"/> (the request's own when null), from
+    /// Player's application templates as GraySpace lists them (<c>GET /player/templates</c>): the one named VMs or
+    /// Virtual Machines, else one whose address is Player's VM app. Null when GraySpace can't say or Player has none:
+    /// the view is still made, without it.
+    /// </summary>
+    public async Task<JsonObject?> PlayerVms(string? deployment, CancellationToken ct)
+    {
+        try
+        {
+            var listed = deployment is null ? await Get("player/templates", ct) : await In(deployment, HttpMethod.Get, "player/templates", null, ct);
+            var templates = (listed as JsonArray ?? []).OfType<JsonObject>().Where(t => Text(t["id"]) is { Length: > 0 }).ToList();
+            var found = templates.FirstOrDefault(t => Text(t["name"]) is { } n && (n.Equals("VMs", StringComparison.OrdinalIgnoreCase) || n.Equals("Virtual Machines", StringComparison.OrdinalIgnoreCase)))
+                ?? templates.FirstOrDefault(t => Text(t["url"])?.Contains("{vmUrl}", StringComparison.OrdinalIgnoreCase) == true);
+            if (found is not null)
+                return new JsonObject { ["name"] = "VMs", ["template_id"] = Text(found["id"]) };
+            logger?.LogWarning("Player has no VMs application template ({Count} listed): the Player view gets no VMs application", templates.Count);
+        }
+        catch (GraySpaceException e)
+        {
+            logger?.LogWarning("GraySpace didn't list Player's application templates ({Message}): the Player view gets no VMs application", e.Message);
+        }
+        return null;
+
+        static string? Text(JsonNode? node) => node is JsonValue v && v.TryGetValue(out string? s) ? s : null;
+    }
 
     /// <summary>A call to the connected server itself, outside any deployment: to list, create or remove deployments.</summary>
     public async Task<JsonNode?> AtServer(HttpMethod method, string path, JsonNode? body, CancellationToken ct)

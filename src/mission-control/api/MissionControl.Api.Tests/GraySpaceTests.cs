@@ -301,6 +301,7 @@ public class GraySpaceTests
         string? slug = null;
         grayspace.Routes[$"PUT {at}/draft"] = () => Json("{}");
         grayspace.Routes[$"POST {at}/deploy"] = () => Json("""{"job":{"id":"job-r1","kind":"rollout","state":"queued"}}""", HttpStatusCode.Accepted);
+        grayspace.Routes[$"GET {at}/player/templates"] = () => Json("""[{"id":"t-map","name":"Map","url":"{mapUrl}"},{"id":"t-vms","name":"Virtual Machines","url":"{vmUrl}/views/{viewId}"}]""");
         var name = (string)(await admin.GetFromJsonAsync<JsonObject>($"/api/scenarios/{id}"))!["name"]!;
         slug = (string)(await admin.GetFromJsonAsync<JsonObject>($"/api/scenarios/{id}/enclave"))!["spec"]!["slug"]!;
         grayspace.Routes[$"PUT {at}/enclaves/{slug}"] = () => Json("""{"version":"sha256:aa","created":true,"findings":[]}""");
@@ -319,6 +320,9 @@ public class GraySpaceTests
         Assert.Equal((slug, "sha256:aa", prefix), ((string)draft["enclaves"]![0]!["slug"]!, (string)draft["enclaves"]![0]!["version"]!, (string)draft["enclaves"]![0]!["prefix"]!));
         Assert.Equal(name, (string)draft["player"]!["view_name"]!);
         Assert.Equal($"enclave:{prefix}", (string)draft["player"]!["assign"]![0]!["scope"]!);
+        // The view has Player's VMs application, and the team gets it: without it nobody can open the machines from Player.
+        Assert.Equal("""[{"name":"VMs","template_id":"t-vms"}]""", draft["player"]!["applications"]!.ToJsonString());
+        Assert.Equal("""[{"name":"Participants","applications":["VMs"]}]""", draft["player"]!["teams"]!.ToJsonString());
         Assert.True((bool)made[dep]["options"]!["player"]!);   // asked for when the deployment was made
         Assert.Equal(prefix, (string)body["enclave"]!["instanceId"]!);
 
@@ -376,6 +380,13 @@ public class GraySpaceTests
         Assert.Contains("\"prefix\"", (string)put["request"]!);
         Assert.Contains(calls, c => (int?)c!["status"] == 409);
         Assert.DoesNotContain(Token, calls.ToJsonString());
+
+        // A Player with no VMs template, or a GraySpace that can't list them, still gets its view: with no application.
+        grayspace.Routes[$"GET {at}/player/templates"] = () => Json("""{"detail":"Crucible didn't answer"}""", HttpStatusCode.BadGateway);
+        grayspace.Routes[$"POST {at}/deploy"] = () => Json("""{"job":{"id":"job-r4","kind":"rollout","state":"queued"}}""", HttpStatusCode.Accepted);
+        (await admin.PostAsync($"/api/scenarios/{id}/enclave/deploy", null)).EnsureSuccessStatusCode();
+        Assert.Null(grayspace.BodyOf($"PUT {at}/draft")["player"]!["applications"]);
+        Assert.Equal("""[{"name":"Participants"}]""", grayspace.BodyOf($"PUT {at}/draft")["player"]!["teams"]!.ToJsonString());
 
         // Turned off, the next deploy sends no view.
         (await admin.PutAsJsonAsync($"/api/scenarios/{id}/enclave/player", new { enabled = false })).EnsureSuccessStatusCode();

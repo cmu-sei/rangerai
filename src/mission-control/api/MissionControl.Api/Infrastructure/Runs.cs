@@ -314,7 +314,7 @@ public sealed class RunSteps(BuilderDb db, GraySpaceClient grayspace, AsBuiltRel
         };
         // The Player view, when the deployment was made with GraySpace's Player option (the scenario wants one, and GraySpace could).
         if (await grayspace.HasPlayer(run.Deployment, ct))
-            draft["player"] = GraySpaceClient.PlayerDraft(run.Name, run.Prefix);
+            draft["player"] = GraySpaceClient.PlayerDraft(run.Name, run.Prefix, await grayspace.PlayerVms(run.Deployment, ct));
         await grayspace.In(run.Deployment, HttpMethod.Put, "draft", draft, ct);
         var accepted = await grayspace.In(run.Deployment, HttpMethod.Post, "deploy", null, ct);
         run.JobId = (string?)accepted?["job"]?["id"];

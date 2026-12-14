@@ -93,7 +93,7 @@ public class DeployEndpoint : IEndpoint
                 try
                 {
                     if (await grayspace.SetPlayer(state.Scenario.PlayerView, ct))
-                        draft["player"] = GraySpaceClient.PlayerDraft(state.Scenario.Name, prefix);
+                        draft["player"] = GraySpaceClient.PlayerDraft(state.Scenario.Name, prefix, await grayspace.PlayerVms(null, ct));
                 }
                 catch (GraySpaceException e) when (state.Scenario.PlayerView)
                 {
