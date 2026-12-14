@@ -18,6 +18,9 @@ public static partial class SourceText
     /// <summary>The named HttpClient that fetches URL sources.</summary>
     public const string WebClient = "sources";
 
+    /// <summary>How the API names itself to the sites it fetches URL sources from.</summary>
+    public const string UserAgent = "MissionControl/1.0 (scenario context fetch)";
+
     public const int MaxCharacters = 1_000_000;
     public const long MaxFileBytes = 20 * 1024 * 1024;
     public const int MaxPageBytes = 5 * 1024 * 1024;

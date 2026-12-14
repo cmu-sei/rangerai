@@ -34,7 +34,12 @@ builder.Services.AddHttpClient(ChatCompletionsEndpoint.Client)
     .ConfigureHttpClient((sp, client) =>
         client.Timeout = TimeSpan.FromMinutes(sp.GetRequiredService<IOptions<ModelOptions>>().Value.TimeoutMinutes));
 
-builder.Services.AddHttpClient(SourceText.WebClient, client => client.Timeout = TimeSpan.FromSeconds(20));
+builder.Services.AddHttpClient(SourceText.WebClient, client =>
+{
+    client.Timeout = TimeSpan.FromSeconds(20);
+    // Sites that turn away unnamed clients (Wikipedia, for one) answer 403 without this.
+    client.DefaultRequestHeaders.UserAgent.ParseAdd(SourceText.UserAgent);
+});
 
 builder.Services.AddHttpClient(GraySpaceClient.Client, client => client.Timeout = TimeSpan.FromSeconds(30));
 builder.Services.AddHttpContextAccessor();

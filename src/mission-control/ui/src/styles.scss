@@ -168,6 +168,11 @@ a {
 
 // Quiet buttons for dense rows: text-weight, no Material ripple chrome.
 .sb-button {
+  // A link styled as a button is an inline box: without this its text sits at the top of the 28px.
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  text-decoration: none;
   font: 500 var(--sb-small) / 1 var(--sb-font);
   height: 28px;
   padding: 0 10px;

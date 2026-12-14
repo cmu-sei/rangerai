@@ -67,7 +67,6 @@ interface Row {
     .meta { font-size: var(--sb-small); color: var(--sb-muted); }
     .mono { font-family: var(--sb-mono); }
     .actions { text-align: right; }
-    .actions .sb-button { display: inline-flex; text-decoration: none; }
     .none td { padding: 20px 12px; color: var(--sb-muted); }
     .hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
   `]

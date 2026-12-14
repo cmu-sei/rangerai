@@ -151,6 +151,24 @@ public class SourceTests
     }
 
     [Fact]
+    public async Task A_url_is_fetched_with_a_user_agent()
+    {
+        // Wikipedia, for one, answers 403 to a client that doesn't name itself.
+        using var factory = new ApiFactory
+        {
+            Web = request => request.Headers.UserAgent.Count == 0
+                ? new HttpResponseMessage(HttpStatusCode.Forbidden)
+                : new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent("Nelson died at Trafalgar.", Encoding.UTF8, "text/plain") }
+        };
+        var owner = factory.Client();
+        var id = await CreateScenario(owner);
+
+        var added = await owner.PostAsJsonAsync($"/api/scenarios/{id}/sources/url", new { url = "https://wiki.example/nelson" });
+
+        Assert.Equal(HttpStatusCode.Created, added.StatusCode);
+    }
+
+    [Fact]
     public async Task Search_ranks_passages_by_the_query_words()
     {
         using var factory = new ApiFactory();
