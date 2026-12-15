@@ -804,12 +804,15 @@ public class ModelRecordTests
         // A read that ignores being cancelled, as a blocked socket read can.
         var bedrock = new Bedrock(_ => [Text, new Deaf(TimeSpan.FromSeconds(3)), Stop]);
         var client = On(factory, bedrock, ("Model:IdleSeconds", "1"));
-        var watch = Stopwatch.StartNew();
 
         using var response = await client.SendAsync(new HttpRequestMessage(HttpMethod.Post, "/api/model/chat/completions") { Content = JsonContent.Create(Ask()) }, HttpCompletionOption.ResponseHeadersRead);
         using var reader = new StreamReader(await response.Content.ReadAsStreamAsync());
+        // Timed from the first thing the model sent, when the silence begins: starting the host isn't part of it.
         string? line;
-        while ((line = await reader.ReadLineAsync()) is not null && !line.Contains("\"error\"")) { }
+        while ((line = await reader.ReadLineAsync()) is not null && !line.StartsWith("data:", StringComparison.Ordinal)) { }
+        var watch = Stopwatch.StartNew();
+        while (line is not null && !line.Contains("\"error\""))
+            line = await reader.ReadLineAsync();
 
         // The caller has its error after the idle time, not when the read finally gives up.
         Assert.Contains("sent nothing for 1 seconds", line);
