@@ -9,6 +9,12 @@ the parts they need. See the [concept brief](chronicle.html) for why, and the
 `Chronicle` is the spec as a C# library, with no dependencies. Reference it to read and write Chronicles;
 apps in other languages use the JSON Schemas in [`schema/`](schema/), which are generated from it.
 
+A planned event's offset is never negative, and every app reads one the same way:
+[`schema/offsets.conformance.json`](schema/offsets.conformance.json) lists offsets with the seconds each means and
+strings that must be refused, and every app that reads offsets runs it in its tests. GHOSTS carries an event out at
+the whole minute at or before its offset. See the
+[schema design](docs/specs/2026-11-10-chronicle-schema-design.md) for the rule in full.
+
 ```csharp
 using Chronicle;
 

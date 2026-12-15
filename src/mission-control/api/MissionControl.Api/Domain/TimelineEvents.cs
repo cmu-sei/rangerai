@@ -27,8 +27,9 @@ public sealed record TimelineEvent(
 
     public IReadOnlyList<string> ObjectiveIds { get; init; } = ObjectiveIds ?? [];
 
-    /// <summary>The offset as a TimeSpan; null when there is none.</summary>
-    public TimeSpan? OffsetSpan => Offset is { } o && TimeSpan.TryParseExact(o, "c", CultureInfo.InvariantCulture, out var t) ? t : null;
+    /// <summary>The offset as a TimeSpan; null when there is none, or it isn't one: an offset is never negative.</summary>
+    public TimeSpan? OffsetSpan =>
+        Offset is { } o && TimeSpan.TryParseExact(o, "c", CultureInfo.InvariantCulture, out var t) && t >= TimeSpan.Zero ? t : null;
 }
 
 /// <summary>

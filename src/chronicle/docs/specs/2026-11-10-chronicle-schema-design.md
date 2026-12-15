@@ -158,6 +158,16 @@ record's own stream.
 phase are grouped, and phases are ordered by their earliest event: the smallest offset, and among phases with no
 offset, the first to appear. `PlannedEvent.ByPhase` does the grouping.
 
+**An offset on a planned event.** `plannedEvent.offset` is an optional time from the start of an execution, written
+as `hh:mm:ss`, or `d.hh:mm:ss` past a day (`01:40:00`, `1.02:00:00`). It is never negative. An entry that adds or
+revises a planned event with a negative offset is refused with 422 `PLANNED_EVENT_OFFSET_NEGATIVE`, validation
+reports the same code as an error for a record that holds one, and the schemas' pattern takes no leading minus. A
+string that isn't an offset at all (`T+5m`, `soon`) is refused with 400; it is never stored and never read as zero.
+Every app reads an offset the same way: [`schema/offsets.conformance.json`](../../schema/offsets.conformance.json)
+lists offsets with the seconds each means, and strings that must be refused, and every app that reads offsets runs
+it in its tests (Chronicle, Mission Control and GHOSTS do). An app that works in coarser steps rounds down: GHOSTS
+carries an event out at the whole minute at or before its offset.
+
 **Assignments.** An `assignment`, in the As Built, is an app's statement that it will carry out a planned event:
 
 | Field | What |

@@ -96,7 +96,10 @@ public sealed record PlannedEvent : Item
     /// </summary>
     public string? Phase { get; init; }
 
-    /// <summary>When it is planned, as an offset from the start of the event, such as 01:40:00.</summary>
+    /// <summary>
+    /// When it is planned, as an offset from the start of the event, such as 01:40:00, or 1.02:00:00 past a day. It is
+    /// never negative: an entry that carries a negative offset is refused (PLANNED_EVENT_OFFSET_NEGATIVE).
+    /// </summary>
     public TimeSpan? Offset { get; init; }
 
     /// <summary>The planned events it waits on (the Cyber DEM's SourceIDs, when they are cyber events).</summary>

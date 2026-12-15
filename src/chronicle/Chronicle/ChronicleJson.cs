@@ -140,6 +140,11 @@ public static class ChronicleSchema
             node = nullable ? new JsonObject { ["anyOf"] = new JsonArray(reference, new JsonObject { ["type"] = "null" }) } : reference;
         }
 
+        // An offset is never negative, so its pattern takes no leading minus.
+        if (member?.DeclaringType == typeof(PlannedEvent) && member.Name == nameof(PlannedEvent.Offset)
+            && node is JsonObject offset && offset["pattern"] is JsonValue pattern)
+            offset["pattern"] = pattern.GetValue<string>().Replace("^-?", "^");
+
         if (member is not null && docs.For(member) is { } memberDoc && node is JsonObject target)
         {
             target.Remove("description");
