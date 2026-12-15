@@ -32,7 +32,8 @@ public static partial class ScenarioMarkdown
         foreach (var stage in scenarioType.Stages)
         {
             // A stage with nothing its reader may read isn't listed.
-            if (!stage.Questions.Any(q => AudienceFilter.Sees(audience, q.Visibility)))
+            if (!stage.Questions.Any(q => AudienceFilter.Sees(audience, q.Visibility))
+                && !scenarioType.Drafts.Any(d => d.DueAfterStage == stage.Number && AudienceFilter.Sees(audience, d.Visibility)))
                 continue;
             md.Append($"\n## Stage {stage.Number}: {stage.Title}\n\n");
             foreach (var q in stage.Questions.Where(q => AudienceFilter.Sees(audience, q.Visibility)))
