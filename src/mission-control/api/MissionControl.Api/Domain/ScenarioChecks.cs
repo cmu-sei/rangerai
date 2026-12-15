@@ -640,7 +640,7 @@ public static partial class ScenarioChecks
             var texts = answer.Question.Answer == AnswerType.Events ? answer.Events.Select(e => e.Title).ToList() : answer.Texts;
             var network = answer.Question.Path.StartsWith(Network, StringComparison.Ordinal);
             for (var i = 0; i < texts.Count; i++)
-                if (EnclaveDrafter.SaysNone(texts[i].Trim()))
+                if (IsPlaceholder(answer.Question, texts[i]))
                     reading.Add(AnswerIsPlaceholder, answer, answer.IsList ? i : null,
                         $"“{Short(texts[i])}” for {answer.Question.Label} is a placeholder, not an answer.",
                         network
@@ -659,8 +659,19 @@ public static partial class ScenarioChecks
             return null;
         var answer = new Answer(question, 0, value);
         var texts = question.Answer == AnswerType.Events ? answer.Events.Select(e => e.Title).ToList() : answer.Texts;
-        return texts.FirstOrDefault(t => EnclaveDrafter.SaysNone(t.Trim()));
+        return texts.FirstOrDefault(t => IsPlaceholder(question, t));
     }
+
+    /// <summary>
+    /// Whether <paramref name="text"/>, given for <paramref name="question"/>, is a placeholder. The answer the question
+    /// itself recommends never is, whatever its shape ("None" for a framework to map to): the scenario type's author
+    /// chose it as an answer, and the agent is told to offer it.
+    /// </summary>
+    private static bool IsPlaceholder(ScenarioTypeQuestion question, string text) =>
+        EnclaveDrafter.SaysNone(text.Trim()) && !(question.Recommended is { } recommended && Bare(recommended) == Bare(text));
+
+    /// <summary>An answer as it is compared with the recommended one: any case, single spaces, no full stop.</summary>
+    private static string Bare(string text) => Normal(text).TrimEnd('.', '!').TrimEnd();
 
     // ---- Words ----
 

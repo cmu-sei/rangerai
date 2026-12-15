@@ -546,7 +546,10 @@ public class ScenarioChecksTests
     public static TheoryData<string> NotPlaceholders =>
     [
         "None of the hosts are patched", "No hosts are patched", "Nothing leaves the range without sign-off", "No-fly zone ops: the air cell",
-        "No live malware", "Not specified by the sponsor, so the team chooses", "Nominal network: corp-lan", "NATO: friendly", "Nagios: monitoring"
+        "No live malware", "Not specified by the sponsor, so the team chooses", "Nominal network: corp-lan", "NATO: friendly", "Nagios: monitoring",
+        // A placeholder word, and then what there is: the rest is the answer.
+        "None, except DC01", "None but DC01", "None except the domain controller", "N/A for the lab, see the range guide", "None: DC01 only",
+        "None - apart from the jump host", "Nothing; the range is quiet", "None (tabletop), except the mail server", "No hosts, except DC01"
     ];
 
     [Theory]
@@ -564,6 +567,41 @@ public class ScenarioChecksTests
     {
         Assert.False(EnclaveDrafter.SaysNone(line));
         Assert.DoesNotContain(With("rulesOfEngagement", line), f => f.Code == ScenarioChecks.AnswerIsPlaceholder);
+    }
+
+    [Fact]
+    public void A_questions_own_recommended_answer_is_an_answer()
+    {
+        var framework = Q("framework", "/engagement/framework") with { Recommended = "None" };
+        var type = Type with { Stages = [.. Type.Stages, new ScenarioTypeStage(5, "Extras", [framework, Q("other", "/engagement/other")])] };
+        var answers = Sound();
+
+        // As recommended, however it is typed; the same word for a question that doesn't recommend it is a placeholder.
+        answers["framework"] = " none. ";
+        answers["other"] = "None";
+        Assert.Equal("other", Only(Run(answers, type), ScenarioChecks.AnswerIsPlaceholder).QuestionId);
+        Assert.Null(ScenarioChecks.PlaceholderIn(framework, JsonValue.Create("None")));
+        Assert.Equal("N/A", ScenarioChecks.PlaceholderIn(framework, JsonValue.Create("N/A")));
+    }
+
+    [Fact]
+    public void No_shipped_scenario_types_recommended_answer_is_a_placeholder()
+    {
+        var shaped = new List<string>();
+        foreach (var type in ShippedTypes())
+        foreach (var question in type.AllQuestions.Where(q => q.Recommended is not null && q.Answer != AnswerType.Events))
+        {
+            object given = question.Answer == AnswerType.List ? new[] { question.Recommended! } : question.Recommended!;
+            if (EnclaveDrafter.SaysNone(question.Recommended!.Trim()))
+                shaped.Add($"{type.Id}/{question.Id}");
+            var value = JsonSerializer.SerializeToNode(given);
+
+            // The agent is told to offer it, so it is not refused when it records it, and nobody is warned of it.
+            Assert.True(ScenarioChecks.PlaceholderIn(question, value) is null, $"{type.Id}/{question.Id}: “{question.Recommended}” is refused as a placeholder.");
+            Assert.DoesNotContain(Run(new Dictionary<string, object> { [question.Id] = given }, type), f => f.Code == ScenarioChecks.AnswerIsPlaceholder);
+        }
+        // The walk means something: a shipped scenario type does recommend an answer of a placeholder's shape.
+        Assert.Contains("crucible-tabletop/framework", shaped);
     }
 
     [Fact]
