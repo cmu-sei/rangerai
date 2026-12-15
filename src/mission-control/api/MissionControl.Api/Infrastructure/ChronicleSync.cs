@@ -12,9 +12,10 @@ namespace MissionControl.Api.Infrastructure;
 /// <c>waiting</c> (a change is on its way, or Chronicle couldn't be reached: <see cref="Error"/> says why),
 /// <c>refused</c> (Chronicle answered and would not take the record, or the scenario's type isn't published here so
 /// there is none to offer: <see cref="Error"/> is the reason, and waiting won't mend it), or <c>off</c> when Mission
-/// Control isn't set to keep records up to date by itself.
+/// Control isn't set to keep records up to date by itself. <see cref="Note"/> is what a write that succeeded could not
+/// do: the record's name, kind, scenario type and description stay as they were on a Chronicle too old to change them.
 /// </summary>
-public record ChronicleStatus(string State, string ChronicleId, string Url, DateTime? Synced, string? Error)
+public record ChronicleStatus(string State, string ChronicleId, string Url, DateTime? Synced, string? Error, string? Note = null)
 {
     public const string Refused = "refused";
 
@@ -22,10 +23,11 @@ public record ChronicleStatus(string State, string ChronicleId, string Url, Date
         !s.ChroniclePending && s.ChronicleSynced is not null ? "synced"
             : s.ChroniclePending && s.ChronicleRefused && s.ChronicleError is not null ? Refused
             : options.Sync ? "waiting" : "off",
-        s.Slug, options.UiLink(s.Slug), s.ChronicleSynced, s.ChroniclePending ? s.ChronicleError : null);
+        s.Slug, options.UiLink(s.Slug), s.ChronicleSynced, s.ChroniclePending ? s.ChronicleError : null,
+        RecordNote.Read(s.ChronicleNotes).FirstOrDefault(n => n.Code == RecordNote.HeaderNotUpdated)?.Message);
 }
 
-/// <summary>What a write to a scenario's record did, the reading of the scenario it was written from, and the record's notes after it, as the scenario keeps them.</summary>
+/// <summary>What a write to a scenario's record did, the reading of the scenario it was written from, and the record's notes after it, as a reading names them (<see cref="RecordNote.Shown"/>).</summary>
 public sealed record ScenarioWritten(PublishResult Result, Endpoints.Executions.ExecutionBasis Basis, string? Notes);
 
 /// <summary>
@@ -37,7 +39,7 @@ public sealed record ScenarioWritten(PublishResult Result, Endpoints.Executions.
 /// The caller holds the scenario's turn (<see cref="KeyedLocks.Scenario"/>), as the background sync and making an
 /// execution both do.
 /// </summary>
-public sealed class ScenarioRecord(BuilderDb db, ScenarioTypeCatalog scenarioTypes, ChroniclePublisher publisher)
+public sealed class ScenarioRecord(BuilderDb db, ScenarioTypeCatalog scenarioTypes, ChroniclePublisher publisher, ILogger<ScenarioRecord> log)
 {
     /// <summary>Null when there is no such scenario. Throws the <see cref="ChronicleException"/> of a write that failed.</summary>
     public async Task<PublishResult?> Write(int scenarioId, CancellationToken ct) => (await WriteRead(scenarioId, ct))?.Result;
@@ -66,6 +68,10 @@ public sealed class ScenarioRecord(BuilderDb db, ScenarioTypeCatalog scenarioTyp
                 await Memberships.Of(db, scenarioId, ct), ct);
             var now = DateTime.UtcNow;
             var notes = RecordNote.Write(result.Notes);
+            // Said once for the scenario, when a write first finds it so, not with every write after.
+            if (result.Notes.FirstOrDefault(n => n.Code == RecordNote.HeaderNotUpdated) is { } kept
+                && RecordNote.Read(scenario.ChronicleNotes).All(n => n.Code != RecordNote.HeaderNotUpdated))
+                log.LogWarning("Scenario {Scenario}'s record was written, but not all of it: {Note}", scenarioId, kept.Message);
             var cleared = await db.Scenarios.Where(s => s.Id == scenarioId && s.Revision == before).ExecuteUpdateAsync(s => s
                 .SetProperty(x => x.ChroniclePending, false).SetProperty(x => x.ChronicleSynced, now).SetProperty(x => x.ChronicleNotes, notes)
                 .SetProperty(x => x.ChronicleError, (string?)null).SetProperty(x => x.ChronicleRefused, false), CancellationToken.None);
@@ -74,7 +80,7 @@ public sealed class ScenarioRecord(BuilderDb db, ScenarioTypeCatalog scenarioTyp
                 await db.Scenarios.Where(s => s.Id == scenarioId).ExecuteUpdateAsync(s => s
                     .SetProperty(x => x.ChronicleSynced, now).SetProperty(x => x.ChronicleNotes, notes).SetProperty(x => x.ChronicleError, (string?)null)
                     .SetProperty(x => x.ChronicleRefused, false), CancellationToken.None);
-            return new ScenarioWritten(result, basis, notes);
+            return new ScenarioWritten(result, basis, RecordNote.Shown(notes));
         }
         catch (Exception e) when (e is not OperationCanceledException || !ct.IsCancellationRequested)
         {
@@ -202,12 +208,15 @@ public sealed class ChronicleSync(IServiceScopeFactory scopes, KeyedLocks locks,
         }
     }
 
-    /// <summary>Queues each scenario whose record is behind: changed and not written, or never written.</summary>
+    /// <summary>
+    /// Queues each scenario whose record is behind: changed and not written, or never written, or written before what
+    /// the record keeps was noted (<see cref="Scenario.ChronicleNotes"/>), so the preview has it before anyone executes.
+    /// </summary>
     private async Task CatchUp(CancellationToken ct)
     {
         using var scope = scopes.CreateScope();
         var db = scope.ServiceProvider.GetRequiredService<BuilderDb>();
-        var behind = await db.Scenarios.AsNoTracking().Where(s => s.ChroniclePending || s.ChronicleSynced == null).Select(s => s.Id).ToListAsync(ct);
+        var behind = await db.Scenarios.AsNoTracking().Where(s => s.ChroniclePending || s.ChronicleSynced == null || s.ChronicleNotes == null).Select(s => s.Id).ToListAsync(ct);
         lock (queue)
             foreach (var id in behind)
                 queue.TryAdd(id, (DateTime.UtcNow, 0, ++asks));

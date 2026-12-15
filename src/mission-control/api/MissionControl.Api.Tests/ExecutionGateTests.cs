@@ -314,6 +314,39 @@ public partial class ExecutionTests
     }
 
     [Fact]
+    public async Task What_the_record_newly_shows_refuses_the_execution_before_GraySpace_is_asked_and_says_it_was_the_record()
+    {
+        using var factory = new ApiFactory();
+        var grayspace = new FakeServer();
+        var chronicle = new FakeChronicle();
+        using var app = With(factory, grayspace, chronicle: chronicle);
+        var (client, id) = await Ready(app);
+        SetStage(app, id, ScenarioTypeOf(SmallUnitType).LastStage);
+        (await Put(client, id, "organizations", new { value = new[] { "Harbor Authority: friendly", "Daily Wave" } })).EnsureSuccessStatusCode();
+        await Start(client, id);
+        // Another app has a person in Daily Wave, and the designer takes Daily Wave out. Nobody has written the record
+        // since, so the scenario holds no note of it and the preview has nothing to show.
+        chronicle.Publish("harbor-blackout", "world", new JsonObject { ["kind"] = "persona", ["id"] = "per-npc", ["name"] = "Sam Reyes", ["organizationId"] = "org-daily-wave", ["origin"] = "generated" }, "ghosts");
+        (await Put(client, id, "organizations", new { value = new[] { "Harbor Authority: friendly" } })).EnsureSuccessStatusCode();
+        var shown = await Preview(client, id);
+        Assert.DoesNotContain(shown["warnings"]!.AsArray(), w => (string)w!["code"]! == "RECORD_KEEPS_REMOVED");
+        grayspace.Calls.Clear();
+
+        var refused = await PostExecution(client, id, new { basedOn = (string)shown["basedOn"]! });
+
+        // Refused on the record, in those words, with nothing asked of GraySpace and nothing saved there.
+        var why = await Body(refused);
+        Assert.Equal((HttpStatusCode.Conflict, "RECORD_CHANGED"), (refused.StatusCode, (string)why["code"]!));
+        Assert.Contains("record", (string)why["message"]!);
+        Assert.DoesNotContain("changed since you looked", (string)why["message"]!);
+        Assert.Empty(grayspace.Calls);
+        // The preview shows it now, and the execution is made from that.
+        var next = await Preview(client, id);
+        Assert.Contains(next["warnings"]!.AsArray(), w => (string)w!["code"]! == "RECORD_KEEPS_REMOVED");
+        await Start(client, id, new { basedOn = (string)next["basedOn"]! });
+    }
+
+    [Fact]
     public async Task The_preview_and_the_execution_agree_on_the_version_when_the_previous_execution_had_no_network()
     {
         using var factory = new ApiFactory();

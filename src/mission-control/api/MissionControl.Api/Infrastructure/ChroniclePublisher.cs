@@ -8,17 +8,25 @@ namespace MissionControl.Api.Infrastructure;
 /// <summary>
 /// Something the person making an execution should know about the scenario's record, which only the record shows: an
 /// item the scenario no longer has that stays because another app's item names it (<see cref="KeepsRemoved"/>), or
-/// another app's item that names an event taken off the timeline (<see cref="NamesRemoved"/>).
+/// another app's item that names an event taken off the timeline (<see cref="NamesRemoved"/>), or the record's own name,
+/// kind, scenario type or description left as it was because this Chronicle can't set them (<see cref="HeaderNotUpdated"/>).
 /// </summary>
 public sealed record RecordNote(string Code, string Message)
 {
     public const string KeepsRemoved = "RECORD_KEEPS_REMOVED";
     public const string NamesRemoved = "RECORD_NAMES_REMOVED";
+    public const string HeaderNotUpdated = "RECORD_HEADER_NOT_UPDATED";
 
-    /// <summary>The notes as the scenario keeps them (<see cref="Scenario.ChronicleNotes"/>); null for none.</summary>
-    public static string? Write(IReadOnlyList<RecordNote> notes) => notes.Count == 0 ? null : System.Text.Json.JsonSerializer.Serialize(notes);
+    /// <summary>
+    /// The notes as the scenario keeps them (<see cref="Scenario.ChronicleNotes"/>). A record with nothing to note is
+    /// kept as an empty list, so a scenario with null there is one whose record was never looked at for them.
+    /// </summary>
+    public static string Write(IReadOnlyList<RecordNote> notes) => System.Text.Json.JsonSerializer.Serialize(notes);
 
     public static List<RecordNote> Read(string? notes) => notes is null ? [] : System.Text.Json.JsonSerializer.Deserialize<List<RecordNote>>(notes) ?? [];
+
+    /// <summary>The kept notes as one string to compare, null when there are none: never looked for, and looked for and not found, show a person the same.</summary>
+    public static string? Shown(string? notes) => Read(notes) is { Count: > 0 } any ? Write(any) : null;
 }
 
 /// <summary>
@@ -64,8 +72,8 @@ public sealed class ChroniclePublisher(ChronicleClient chronicle)
                 $"Chronicle's record {chronicleId} is an execution's, not this scenario's, so the scenario can't be published under that id. Rename the scenario's record by making the scenario again under another name.");
 
         // What the record says about itself: a rename, or a newer version of the scenario type, is no item's change.
-        if (!ChronicleRecordBuilder.Same(Header(existing), Header(record)))
-            await chronicle.SetHeader(chronicleId, Header(record), ct);
+        // An older Chronicle can't take it: the items are still written, and the person is told what wasn't.
+        var headerKept = !ChronicleRecordBuilder.Same(Header(existing), Header(record)) && !await chronicle.SetHeader(chronicleId, Header(record), ct);
 
         var have = ChronicleRecordBuilder.ItemsOf(existing).ToDictionary(x => (string)x.Item["id"]!, x => x.Item);
         var latest = new Dictionary<string, string>();
@@ -99,6 +107,9 @@ public sealed class ChroniclePublisher(ChronicleClient chronicle)
             published++;
         }
         await chronicle.SetMembers(chronicleId, Rungs(members), ct);
+        if (headerKept)
+            notes.Add(new RecordNote(RecordNote.HeaderNotUpdated,
+                $"Chronicle's record {chronicleId} still has the name, kind, scenario type and description it had before: this Chronicle is an older one that can't change them. Everything else in the record is up to date."));
         return Result(await chronicle.Get(chronicleId, ct) ?? existing, published, await Register(record, doc, ct)) with { Notes = notes };
     }
 

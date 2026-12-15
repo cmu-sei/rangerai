@@ -301,6 +301,31 @@ public class ClientTests(ApiFactory api) : IClassFixture<ApiFactory>
     }
 
     [Fact]
+    public async Task Setting_a_records_header_changes_what_it_says_about_itself_and_nothing_else()
+    {
+        var client = api.Client();
+        var id = await NewChronicle(client);
+        await client.AddAsync(id, Part.World, Fact("f-1", "Stays"));
+
+        await client.SetHeaderJsonAsync(id, new JsonObject
+        {
+            ["name"] = "Harbor Blackout II", ["kind"] = "exercise", ["description"] = "A port loses power.",
+            ["scenarioType"] = new JsonObject { ["id"] = "tabletop", ["version"] = "2.0" }
+        });
+
+        var record = (await client.GetAsync(id))!;
+        Assert.Equal(("Harbor Blackout II", EventKind.Exercise, "A port loses power.", "tabletop", "2.0"),
+            (record.Name, record.Kind, record.Description, record.ScenarioType!.Id, record.ScenarioType.Version));
+        Assert.Equal("Stays", ((Fact)Assert.Single(record.World)).Text);
+        // The list has it too: that, or the record, is where an app that follows the records reads a header again.
+        Assert.Equal("Harbor Blackout II", (await client.ListAsync()).Single(c => c.Id == id).Name);
+
+        var blank = await Assert.ThrowsAsync<ChronicleApiException>(() => client.SetHeaderJsonAsync(id, new JsonObject { ["name"] = " ", ["kind"] = "exercise" }));
+        Assert.Equal("BAD_NAME", blank.Code);
+        Assert.True((await Assert.ThrowsAsync<ChronicleApiException>(() => client.SetHeaderJsonAsync("no-such-record", new JsonObject { ["name"] = "x", ["kind"] = "exercise" }))).IsNotFound);
+    }
+
+    [Fact]
     public async Task Following_the_records_hears_those_there_are_then_each_new_one_once()
     {
         var client = api.Client(new DropFirstStream());

@@ -47,6 +47,7 @@ public sealed class ChroniclesController(ChronicleStore store, MembershipStore m
     /// Sets what a record says about itself beside its items: its name, kind, scenario type and description, so the app
     /// a scenario is designed in keeps them current after it is renamed or moved to another version of its scenario
     /// type. Its items, history, id and role stay as they are, and an execution started earlier keeps what it copied.
+    /// No stream announces it: an app that shows these reads the record or the list again.
     /// </summary>
     [HttpPut("{id}/header")]
     [Requires(Need.Designer)]
