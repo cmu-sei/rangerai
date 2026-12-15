@@ -183,6 +183,30 @@ public class ScenarioChecksTests
         Assert.Equal([ScenarioChecks.AttackUnknownTechnique, ScenarioChecks.AttackUnknownTechnique, ScenarioChecks.AttackRevokedTechnique], findings.Select(f => f.Code));
     }
 
+    [Theory]
+    [InlineData("TBD: T9999", ScenarioChecks.AttackUnknownTechnique)]
+    [InlineData("None (T1192)", ScenarioChecks.AttackRevokedTechnique)]
+    [InlineData("TBC (T9999)", ScenarioChecks.AttackUnknownTechnique)]
+    [InlineData("To be confirmed, probably T1192", ScenarioChecks.AttackRevokedTechnique)]
+    public void A_bad_id_in_an_item_that_reads_as_a_placeholder_is_still_a_stop(string item, string code)
+    {
+        var findings = With("attackTechniques", new[] { "T1566 Phishing", item });
+
+        var finding = Only(findings, code);
+        Assert.Equal((Finding.Stop, 1), (finding.Severity, finding.Item));
+        Assert.True(finding.StopsExecute());
+        // And it is still reported as the placeholder it is, with no word about a missing id.
+        Assert.Equal([code, ScenarioChecks.AnswerIsPlaceholder], findings.Select(f => f.Code));
+        Assert.True(ScenarioChecks.BadTechnique(item));
+    }
+
+    [Fact]
+    public void A_placeholder_with_a_good_id_or_none_is_only_a_placeholder()
+    {
+        Assert.Equal([ScenarioChecks.AnswerIsPlaceholder], With("attackTechniques", new[] { "TBD: T1566" }).Select(f => f.Code));
+        Assert.Equal([ScenarioChecks.AnswerIsPlaceholder], With("attackTechniques", new[] { "TBD" }).Select(f => f.Code));
+    }
+
     [Fact]
     public void A_good_id_anywhere_in_an_item_is_an_id()
     {
@@ -308,6 +332,52 @@ public class ScenarioChecksTests
     [InlineData("A weekend", null)]
     public void A_time_slots_length_is_never_shorter_than_the_words_allow(string prose, int? minutes) =>
         Assert.Equal(minutes, (int?)ScenarioChecks.Duration(prose)?.TotalMinutes);
+
+    // A count before a length, or days nobody counted: more than the one length said, so none is read.
+    [Theory]
+    [InlineData("Three 8-hour days")]
+    [InlineData("Two 4-hour days")]
+    [InlineData("Two 8 hour days")]
+    [InlineData("Three eight-hour days")]
+    [InlineData("3 4-hour days")]
+    [InlineData("Two four-hour exercises")]
+    [InlineData("Three 2-hour workshops")]
+    [InlineData("Four one-hour slots")]
+    [InlineData("Two 90-minute halves")]
+    [InlineData("Three half-day workshops")]
+    [InlineData("Three half-day tabletops")]
+    [InlineData("Both days, 4 hours")]
+    [InlineData("4 hours on both mornings")]
+    [InlineData("8-hour days")]
+    [InlineData("Two half-days, then 4 hours")]
+    [InlineData("Days 1-2, 4 hours")]
+    [InlineData("Day 1-2: 4 hours")]
+    [InlineData("Multi-day, 8 hours")]
+    [InlineData("Three consecutive 8-hour days")]
+    [InlineData("First day: 4 hours. Second day: 4 hours.")]
+    [InlineData("Week 1: 4 hours. Week 2: 4 hours")]
+    [InlineData("4 hours/day")]
+    [InlineData("4 hours, Tuesdays")]
+    [InlineData("4 hours, repeated the next morning")]
+    [InlineData("4 hours * 3")]
+    [InlineData("Three workshops of two hours")]
+    [InlineData("Two exercises of four hours")]
+    [InlineData("4 hours on two dates")]
+    public void A_time_slot_that_says_a_length_more_than_once_gives_no_length(string prose) =>
+        Assert.Null(ScenarioChecks.Duration(prose));
+
+    [Fact]
+    public void An_event_on_a_later_day_of_several_counted_days_is_not_stopped()
+    {
+        var answers = Sound();
+        answers["timeSlot"] = "Three 8-hour days";
+        answers["keyEvents"] = new[] { Event("Lights out", "00:10", objectiveIds: ["O1"]), Event("Second morning", "1.09:00:00", objectiveIds: ["O2"]) };
+
+        var findings = Run(answers);
+
+        Assert.DoesNotContain(findings, f => f.Code == ScenarioChecks.TimeOutsideDuration);
+        Only(findings, ScenarioChecks.TimeNoDuration);
+    }
 
     // An event at a time each slot plainly allows is never stopped.
     [Theory]
@@ -471,6 +541,26 @@ public class ScenarioChecksTests
     }
 
     [Fact]
+    public void A_choice_participants_read_is_checked_like_any_other_answer()
+    {
+        ScenarioTypeQuestion Choice(string id, string? visibility) =>
+            Q(id, $"/scenario/{id}", AnswerType.Choice, visibility: visibility) with { Options = ["A cyber 9/11", "A contractor cut the feeder cable"], Label = id == "cause" ? "Cause" : "Told to exercise control" };
+        var type = Type with { Stages = [.. Type.Stages, new ScenarioTypeStage(5, "Framing", [Choice("cause", null), Choice("told", "excon")])] };
+        var answers = Sound();
+        answers["told"] = "A cyber 9/11";   // exercise control's: not checked
+
+        answers["cause"] = "A cyber 9/11";
+        var banned = Assert.Single(Run(answers, type));
+        Assert.Equal((ScenarioChecks.VocabBannedTerm, Finding.Stop, "cause", null), (banned.Code, banned.Severity, banned.QuestionId, banned.Item));
+        Assert.True(banned.StopsExecute());
+        Assert.Contains("another option", banned.Hint);
+
+        answers["cause"] = "A contractor cut the feeder cable";
+        var leak = Assert.Single(Run(answers, type));
+        Assert.Equal((ScenarioChecks.GroundTruthLeak, "cause"), (leak.Code, leak.QuestionId));
+    }
+
+    [Fact]
     public void GROUND_TRUTH_LEAK()
     {
         var finding = Only(With("description", "The port loses power. A contractor cut the\nfeeder cable, as it turns out."), ScenarioChecks.GroundTruthLeak);
@@ -518,6 +608,21 @@ public class ScenarioChecksTests
         Assert.Contains("Old notes", finding.Message);
         Assert.DoesNotContain("Incident report", finding.Message);
         Assert.Contains("Recording the answer again", finding.Hint);
+    }
+
+    [Fact]
+    public void A_question_that_does_not_apply_cites_nothing_to_check()
+    {
+        var decisions = new List<Decision>
+        {
+            new()
+            {
+                QuestionId = "description", Stage = 2, Value = Decision.NoValue, Who = Who.Proposed, DecidedBy = "dev", Via = Via.Agent, Reason = "The source says there is none.",
+                Citations = Citations.Write([new Citation(5, "Old notes", 2, 2, 1200, Removed: true)])
+            }
+        };
+
+        Assert.Empty(ScenarioChecks.Run(Type, new Scenario(), decisions));
     }
 
     [Fact]
@@ -725,6 +830,28 @@ public class ScenarioChecksTests
         Assert.Equal([(Finding.QuestionOpen, true, false), (ScenarioChecks.AttackUnknownTechnique, false, true)], gate.Findings.Select(f => (f.Code, f.HoldsStage(), f.StopsExecute())));
         answers["bannedTerms"] = new[] { "cyber 9/11" };
         Assert.True(Ledger.Progress(Type, new Scenario { Stage = 4 }, Decisions(answers), Built).Gate.Passes);
+    }
+
+    [Fact]
+    public void Status_and_the_stops_counted_are_what_Execute_reads_the_enclave_too()
+    {
+        // The scenario type makes a host missing from the Hosts answer a stop; every question is answered.
+        var strict = Type with { Checks = new() { [ScenarioChecks.HostNotInEnclave] = "stop" } };
+        var answers = Sound();
+        answers["hosts"] = new[] { "corp-lan: dc01, domain controller, Ubuntu, 1" };
+        var scenario = new Scenario { Stage = strict.LastStage, Name = "Harbor Blackout", Slug = "harbor-blackout" };
+        var decisions = Decisions(answers);
+        Assert.Equal([ScenarioChecks.HostNotInEnclave], ExecuteGate.Stops(ExecuteGate.Findings(strict, scenario, decisions, Built)).Select(f => f.Code));
+
+        var document = ScenarioDocument.Build(strict, scenario, decisions, Built);
+
+        Assert.Equal("building", (string)document["status"]!);
+        Assert.Equal("building", ScenarioDocument.Status(strict, scenario, decisions, Built));
+        Assert.StartsWith("> Draft: 1 finding open.", ScenarioMarkdown.Build(strict, scenario, decisions, Built));
+        Assert.Equal(1, Endpoints.Rendering.Input(new Endpoints.ScenarioState(scenario, strict, decisions) { Enclave = Built }, Audience.Participants, "Starter", 1).OpenFindings);
+        // Without the stop, or with no enclave to compare, it is ready.
+        Assert.Equal("ready", ScenarioDocument.Status(Type, scenario, decisions, Built));
+        Assert.Equal("ready", ScenarioDocument.Status(strict, scenario, decisions, null));
     }
 
     [Fact]

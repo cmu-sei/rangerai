@@ -39,12 +39,13 @@ public record ScenarioSummary(
         MembershipRole? yourRole = null)
     {
         var decisions = await db.Decisions.AsNoTracking().Where(d => d.ScenarioId == s.Id).ToListAsync(ct);
-        return From(s, StatusOf(scenarioTypes, s, decisions), chronicle, yourRole, await db.Runs.CountAsync(r => r.ScenarioId == s.Id, ct));
+        var enclave = await db.Enclaves.AsNoTracking().FirstOrDefaultAsync(e => e.ScenarioId == s.Id, ct);
+        return From(s, StatusOf(scenarioTypes, s, decisions, enclave), chronicle, yourRole, await db.Runs.CountAsync(r => r.ScenarioId == s.Id, ct));
     }
 
     /// <summary>Building, for a scenario whose scenario type isn't here to say.</summary>
-    public static string StatusOf(ScenarioTypeCatalog scenarioTypes, Scenario s, IReadOnlyList<Decision> decisions) =>
-        scenarioTypes.Find(s.ScenarioTypeId, s.ScenarioTypeVersion) is { } scenarioType ? ScenarioDocument.Status(scenarioType, s, decisions) : "building";
+    public static string StatusOf(ScenarioTypeCatalog scenarioTypes, Scenario s, IReadOnlyList<Decision> decisions, Enclave? enclave) =>
+        scenarioTypes.Find(s.ScenarioTypeId, s.ScenarioTypeVersion) is { } scenarioType ? ScenarioDocument.Status(scenarioType, s, decisions, enclave) : "building";
 }
 
 /// <summary>

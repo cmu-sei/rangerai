@@ -109,7 +109,7 @@ public static partial class ScenarioChecks
     }
 
     /// <summary>Text a participant reads, and where it is.</summary>
-    private sealed record Passage(string? QuestionId, int Stage, int? Item, string Text, string Where);
+    private sealed record Passage(string? QuestionId, int Stage, int? Item, string Text, string Where, bool Choice = false);
 
     /// <summary>The answers by their place in the document, and what the checks have found so far.</summary>
     private sealed class Reading(ScenarioType scenarioType, IReadOnlyList<Decision> decisions)
@@ -152,7 +152,7 @@ public static partial class ScenarioChecks
     /// <summary>
     /// What the checks find in every answer given so far, in any stage, each with the severity the scenario type gives
     /// its check. <paramref name="enclave"/> is the scenario's enclave, for the check that compares the Hosts answer
-    /// with it; without one that check is skipped.
+    /// with it; without one, or for a scenario type with no network, that check is skipped.
     /// </summary>
     public static List<Finding> Run(ScenarioType scenarioType, Scenario scenario, IReadOnlyList<Decision> decisions, Enclave? enclave = null)
     {
@@ -161,7 +161,7 @@ public static partial class ScenarioChecks
         ObjectivesAndEvents(reading);
         Timing(reading);
         Parties(reading);
-        HostsAndEnclave(reading, enclave);
+        HostsAndEnclave(reading, scenarioType.Topology ? enclave : null);
         var passages = ParticipantText(reading, scenario);
         BannedTerms(reading, passages);
         GroundTruthLeaks(reading, passages);
@@ -195,15 +195,16 @@ public static partial class ScenarioChecks
     // ---- 15: citations ----
 
     /// <summary>
-    /// An answer that cites a source since removed: the answer stays, and nobody can open what it came from. The names
-    /// are as <see cref="Citations.Read"/> gives them, cleaned, and the message puts each in quotes.
+    /// An answer that cites a source since removed: the answer stays, and nobody can open what it came from. A question
+    /// recorded as not applying has no answer to check. The names are as <see cref="Citations.Read"/> gives them,
+    /// cleaned, and the message puts each in quotes.
     /// </summary>
     private static void RemovedSources(Reading reading, IReadOnlyList<Decision> decisions)
     {
         foreach (var stage in reading.ScenarioType.Stages)
         foreach (var question in stage.Questions)
         {
-            var removed = decisions.Where(d => d.QuestionId == question.Id).SelectMany(d => Citations.Read(d.Citations))
+            var removed = decisions.Where(d => d.QuestionId == question.Id && !d.NotApplicable).SelectMany(d => Citations.Read(d.Citations))
                 .Where(c => c.Removed).Select(c => c.Name).Distinct().ToList();
             if (removed.Count > 0)
                 reading.Findings.Add(new Finding(Defaults[CitationSourceRemoved], CitationSourceRemoved,
@@ -223,13 +224,14 @@ public static partial class ScenarioChecks
         for (var i = 0; i < items.Count; i++)
         {
             var item = items[i].Trim();
-            if (EnclaveDrafter.SaysNone(item))
-                continue;   // the placeholder check says so
             int? at = answer.IsList ? i : null;
-            // Every id in the item, wherever it is: "Spearphishing (T9999)" and "T1566, T9999" each have a bad one.
+            // Every id in the item, wherever it is: "Spearphishing (T9999)" and "T1566, T9999" each have a bad one, and
+            // so does a placeholder that names one ("TBD: T9999").
             var ids = AttackIndex.Ids(item);
             if (ids.Count == 0)
             {
+                if (EnclaveDrafter.SaysNone(item))
+                    continue;   // the placeholder check says so
                 reading.Add(AttackNoId, answer, at, $"“{Short(item)}” has no ATT&CK technique id.",
                     Suggest(index, item) is { } found
                         ? $"Start it with the technique's id. The technique lookup finds {found}."
@@ -334,8 +336,9 @@ public static partial class ScenarioChecks
     /// <item>Days beside hours of the clock ("Two days, 09:00 to 17:00", "Monday to Wednesday, 0900-1700", "Day 1: … Day 2: …") are whole days.</item>
     /// <item>Hours of the clock run from the first start to the last end ("09:00 to 12:00 and 13:00 to 16:00" is seven hours).</item>
     /// <item>Lengths said one after another add up ("Four hours, then a one-hour review"; "Morning: 4 hours. Afternoon: 4 hours").</item>
-    /// <item>Hedged words ("about an hour", "at least", "no hard limit"), repeats ("three two-hour sessions"), a span of dates,
-    /// several days of the week, or lengths with nothing to say how they join, give no length.</item>
+    /// <item>Hedged words ("about an hour", "at least", "no hard limit"), repeats ("three two-hour sessions", "three 8-hour
+    /// days", "4 hours on both days"), a span of dates, several days of the week, or lengths with nothing to say how they
+    /// join, give no length.</item>
     /// </list>
     /// </summary>
     public static TimeSpan? Duration(string? prose)
@@ -344,7 +347,11 @@ public static partial class ScenarioChecks
             return null;
         // "1h30m" as "1h 30m", so each part is read on its own.
         var text = Compound().Replace(prose.ToLowerInvariant(), "$1 $2");
-        if (Hedged().IsMatch(text) || Repeated().IsMatch(text) || SeveralDates(text))
+        if (Hedged().IsMatch(text) || Repeated().IsMatch(text) || Counted().IsMatch(text) || SeveralDates(text))
+            return null;
+        // Days nobody counted ("8-hour days", "both days", "days 1 and 2"): more than one, and not said how many.
+        var counted = Length().Matches(text);
+        if (Days().Matches(text).Any(d => !counted.Any(m => m.Index < d.Index && d.Index < m.Index + m.Length)))
             return null;
 
         // What the prose says of time, in the order it says it.
@@ -592,11 +599,13 @@ public static partial class ScenarioChecks
                         passages.Add(new Passage(answer.Question.Id, answer.Stage, i, text, $"event {e.Id} (“{Short(e.Title)}”)"));
                 }
             }
-            else if (visible && answer.Question.Answer != AnswerType.Choice)
+            else if (visible)
             {
+                // A choice too: the option chosen is in the documents participants are given.
                 var texts = answer.Texts;
                 for (var i = 0; i < texts.Count; i++)
-                    passages.Add(new Passage(answer.Question.Id, answer.Stage, answer.IsList ? i : null, texts[i], answer.IsList ? $"item {i + 1} of {label}" : label));
+                    passages.Add(new Passage(answer.Question.Id, answer.Stage, answer.IsList ? i : null, texts[i], answer.IsList ? $"item {i + 1} of {label}" : label,
+                        answer.Question.Answer == AnswerType.Choice));
             }
         }
         var drafts = Ledger.ReadDrafts(scenario);
@@ -613,7 +622,7 @@ public static partial class ScenarioChecks
         foreach (var term in banned.Texts.Select(t => t.Trim()).Where(t => t.Length > 0 && !EnclaveDrafter.SaysNone(t)).Distinct(StringComparer.OrdinalIgnoreCase))
         foreach (var passage in passages.Where(p => Words(p.Text, term)))
             reading.Add(VocabBannedTerm, passage, $"The banned term “{Short(term)}” is in {passage.Where}, which participants read.",
-                $"Reword it without “{Short(term)}”, or take the term off the banned list ('{banned.Question.Id}').");
+                $"{(passage.Choice ? "Choose another option" : $"Reword it without “{Short(term)}”")}, or take the term off the banned list ('{banned.Question.Id}').");
     }
 
     private static void GroundTruthLeaks(Reading reading, List<Passage> passages)
@@ -630,7 +639,9 @@ public static partial class ScenarioChecks
             var id = truth.Question.IdPrefix is null ? $"item {i + 1}" : $"{truth.Question.IdPrefix}{i + 1}";
             foreach (var passage in passages.Where(p => Normal(p.Text).Contains(text, StringComparison.Ordinal)))
                 reading.Add(GroundTruthLeak, passage, $"Ground truth {id} (“{Short(items[i])}”) is word for word in {passage.Where}, which participants read.",
-                    "Reword what participants read so it doesn't give the ground truth away, unless they are meant to learn it there.");
+                    passage.Choice
+                        ? "Choose another option, unless participants are meant to learn it there."
+                        : "Reword what participants read so it doesn't give the ground truth away, unless they are meant to learn it there.");
         }
     }
 
@@ -739,8 +750,20 @@ public static partial class ScenarioChecks
     private static partial Regex Break();
 
     // More than one of something, so the lengths said don't add up to the whole.
-    [GeneratedRegex(@"\b(?:sessions?|blocks?|periods?|rounds?|phases?|parts?|shifts?|iterations?|runs|waves?|rotations?|modules?|lessons?|classes|sittings?|meetings?|each|every|per|daily|nightly|weekly|times|twice|thrice|mornings|afternoons|evenings|nights|weekends?|overnight|fortnight\w*|months?|years?)\b|×|\bx\s*\d|\d\s*x\b")]
+    [GeneratedRegex(@"\b(?:sessions?|blocks?|periods?|rounds?|phases?|parts?|shifts?|iterations?|runs|waves?|rotations?|modules?|lessons?|classes|sittings?|meetings?|each|every|per|daily|nightly|weekly|times|twice|thrice|mornings|afternoons|evenings|nights|weekends?|overnight|fortnight\w*|months?|years?
+            |workshops|exercises|slots|windows|halves|sprints|drills|stints|dates|occasions|both|several|multiple|couple|consecutive|successive|repeat\w*|again|recurring
+            |multi[\s-]?(?:day|week|session|part|stage|phase)\w*|(?:mon|tues?|wed(?:nes)?|thu(?:rs)?|fri|sat(?:ur)?|sun)days
+            |(?:first|second|third|fourth|fifth|next|following|last|final|1st|2nd|3rd|\d+th)\s+(?:day|week|night|morning|afternoon|evening)
+            |weeks?\s*\#?\d|days?\s*\#?\d+\s*(?:-|–|—|to|and|&)\s*\d)\b
+        |×|\*|\bx\s*\d|\d\s*x\b|/\s*(?:day|week|wk|session)\b|\d\s+\d+/\d", RegexOptions.IgnorePatternWhitespace)]
     private static partial Regex Repeated();
+
+    // A count before a length: "three 8-hour days", "two four-hour exercises", "three half-day workshops".
+    [GeneratedRegex(@"(?<![\w.:])(?:\d+|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve)\s+(?:half\b|(?:\d+(?:\.\d+)?|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve)(?:\s+and\s+a\s+half)?[\s-]*(?:weeks?|wks?|days?|hours?|hrs?|h|minutes?|mins?|m)(?![\w]))")]
+    private static partial Regex Counted();
+
+    [GeneratedRegex(@"\b(?:days|weeks|wks)\b")]
+    private static partial Regex Days();
 
     // Words that say the length isn't firm, so no event can be held to it.
     [GeneratedRegex(@"\b(?:about|around|roughly|approx\w*|circa|some|nearly|almost|or\s+so|or\s+more|or\s+longer|or\s+less|or\s+thereabouts|give\s+or\s+take|more\s+or\s+less|plus\s+or\s+minus|at\s+least|at\s+minimum|minimum|more\s+than|over|upwards?\s+of|no\s+(?:hard\s+|fixed\s+|firm\s+|set\s+|time\s+|strict\s+)*(?:limit|deadline|end)|open[\s-]ended|unlimited|flexible|self[\s-]paced|as\s+(?:long\s+as|needed|required)|if\s+(?:needed|required|necessary)|typically|usually|normally|nominal\w*|estimated?|expected|probably|maybe|perhaps|likely|possibly|may|might|can|could|should|extend\w*|overrun\w*|unless|until\s+(?:done|finished|complete\w*)|depend\w*|varies|variable|tbd|tbc|to\s+be\s+(?:determined|decided|confirmed|defined))\b|\d\s*ish\b|[~≈±?]|\d\s*\+(?!\s*\d)")]

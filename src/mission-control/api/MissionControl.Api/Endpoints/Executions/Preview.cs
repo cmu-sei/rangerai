@@ -62,7 +62,7 @@ public class PreviewEndpoint : IEndpoint
                 var networkChanged = previous is { Network: true } && state.ScenarioType.Topology && enclave?.Spec is { } spec && spec != previous.Spec;
                 return Results.Ok(new ExecutionPreviewView(
                     basis.Token,
-                    ScenarioDocument.Status(state.ScenarioType, scenario, state.Decisions),
+                    ScenarioDocument.Status(state.ScenarioType, scenario, state.Decisions, state.Enclave),
                     ExecutionPreview.Version(scenario, previous, changes.Count > 0 || networkChanged),
                     stops.Count == 0, shown ? stops : [], lacks,
                     state.ScenarioType.Stages.Select(s => new StageLacks(s.Number, s.Title,

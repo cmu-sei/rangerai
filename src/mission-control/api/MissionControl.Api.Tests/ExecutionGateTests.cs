@@ -356,6 +356,52 @@ public partial class ExecutionTests
     }
 
     [Fact]
+    public async Task A_scenario_that_a_check_on_its_enclave_stops_is_building_wherever_its_status_is_shown()
+    {
+        // The scenario types, each making a host that the Hosts answer and the enclave disagree on a stop.
+        var types = Directory.CreateTempSubdirectory("sb-types-").FullName;
+        try
+        {
+            foreach (var file in Directory.GetFiles(ApiFactory.ScenarioTypesDirectory))
+            {
+                var type = JsonNode.Parse(File.ReadAllText(file))!.AsObject();
+                type["checks"] = new JsonObject { [ScenarioChecks.HostNotInEnclave] = "stop" };
+                File.WriteAllText(Path.Combine(types, Path.GetFileName(file)), type.ToJsonString());
+            }
+            using var factory = new ApiFactory();
+            using var app = With(factory, new FakeServer(), b => b.UseSetting("ScenarioTypes:Directory", types));
+            var (client, id) = await Ready(app);
+            var smallUnit = ScenarioTypeOf(SmallUnitType);
+            await ReachStage(client, id, smallUnit.LastStage, smallUnit);
+            await AnswerStage(client, id, smallUnit.LastStage, smallUnit);
+            foreach (var draft in smallUnit.Drafts.Where(d => d.DueAfterStage == smallUnit.LastStage))
+                (await Draft(client, id, "Written.", draft.Field)).EnsureSuccessStatusCode();
+            async Task<string> Listed() => (string)(await client.GetFromJsonAsync<JsonArray>("/api/scenarios"))![0]!["status"]!;
+            async Task<string> Pulled() => (string)(await client.GetFromJsonAsync<JsonObject>($"/api/scenarios/{id}"))!["status"]!;
+            Assert.Equal(("ready", "ready", "ready"), (await Listed(), await Pulled(), (string)(await Preview(client, id))["status"]!));
+
+            // The enclave gets a host the Hosts answer doesn't list.
+            var spec = (await client.GetFromJsonAsync<JsonObject>($"/api/scenarios/{id}/enclave"))!["spec"]!.AsObject();
+            spec["hosts"] = new JsonArray(new JsonObject { ["name"] = "web", ["image"] = "ubuntu-24.04-vm" });
+            (await client.PutAsJsonAsync($"/api/scenarios/{id}/enclave", new { spec })).EnsureSuccessStatusCode();
+
+            var refused = await PostExecution(client, id);
+            Assert.Equal((HttpStatusCode.Conflict, "CHECKS_STOPPED"), (refused.StatusCode, await Code(refused)));
+            var preview = await Preview(client, id);
+            Assert.Equal(("building", false), ((string)preview["status"]!, (bool)preview["canExecute"]!));
+            Assert.All(preview["stops"]!.AsArray(), f => Assert.Equal(ScenarioChecks.HostNotInEnclave, (string)f!["code"]!));
+            Assert.Equal(("building", "building"), (await Listed(), await Pulled()));
+            var renamed = await client.PutAsJsonAsync($"/api/scenarios/{id}/name", new { name = "Harbor Blackout II" });
+            Assert.Equal("building", (string)(await Body(renamed))["status"]!);
+            Assert.StartsWith("> Draft: ", await client.GetStringAsync($"/api/scenarios/{id}/export?format=markdown"));
+        }
+        finally
+        {
+            Directory.Delete(types, recursive: true);
+        }
+    }
+
+    [Fact]
     public async Task The_assistant_reads_what_an_execution_would_be_made_from_and_still_never_makes_one()
     {
         using var factory = new ApiFactory();

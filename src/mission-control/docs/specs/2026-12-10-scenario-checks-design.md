@@ -70,14 +70,14 @@ can fix the mechanical findings itself and leave the designer only what needs ju
 
 Each check reads answers by path (decision 2). A question recorded as not applying has nothing to check.
 
-"What participants read" means every text, list and events answer and every draft whose visibility is `participant`,
+"What participants read" means every text, choice, list and events answer and every draft whose visibility is `participant`,
 and the content of any event that is sent to someone (it has a channel or recipients), whoever may see the timeline.
 An inject is read by whoever it is sent to, even when the timeline itself is exercise control's. The vocabulary
 answers are left out: they are about words, not written in them.
 
 | # | Code | Reads | Fails when | Default |
 |---|---|---|---|---|
-| 1 | `ATTACK_UNKNOWN_TECHNIQUE` | `/scenario/attackTechniques` | An id anywhere in an item, such as `T1566` or `T1003.001` (so also `Spearphishing (T9999)` and `T1566, T9999`), isn't in the index. The hint names what the lookup finds for the item's words. | stop |
+| 1 | `ATTACK_UNKNOWN_TECHNIQUE` | `/scenario/attackTechniques` | An id anywhere in an item, such as `T1566` or `T1003.001` (so also `Spearphishing (T9999)` and `T1566, T9999`), isn't in the index. An item that reads as a placeholder is checked the same (`TBD: T9999`), here and in checks 2 and 3. The hint names what the lookup finds for the item's words. | stop |
 | 2 | `ATTACK_REVOKED_TECHNIQUE` | `/scenario/attackTechniques` | MITRE has revoked the id. The hint names the technique of the same name that is still in use. | stop |
 | 3 | `ATTACK_DEPRECATED_TECHNIQUE` | `/scenario/attackTechniques` | MITRE has deprecated the id. | warning |
 | 4 | `ATTACK_NO_ID` | `/scenario/attackTechniques` | An item has no technique id at all, such as `phishing`. The hint suggests the lookup. | warning |
@@ -110,6 +110,8 @@ How each check reads what it needs:
     ("4 hours (09:00 to 13:00)", "Two days (48 hours)").
   - No length is read from hedged words ("about an hour", "roughly", "at least", "or so", "or more", "no hard limit",
     "may run over"), from repeats ("three two-hour sessions", "2 hours on each of 3 days", "3 rounds of 2 hours"),
+    from a count before a length ("three 8-hour days", "two four-hour exercises"), from days nobody counted ("8-hour
+    days", "4 hours on both days", "days 1 and 2"),
     from a span of dates or several days of the week ("4-6 March", "Monday and Wednesday"), or from lengths with
     nothing to say how they join ("45 minutes to 1 hour", "09:00 to 13:00, a one-hour review").
 
