@@ -278,6 +278,42 @@ public partial class ExecutionTests
     }
 
     [Fact]
+    public async Task An_answer_recorded_while_the_scenarios_record_is_written_refuses_the_execution()
+    {
+        using var factory = new ApiFactory();
+        var chronicle = new FakeChronicle();
+        using var app = With(factory, new FakeServer(), chronicle: chronicle);
+        var (client, id) = await WithEvents(factory, app);
+        var shown = await BasedOn(client, id);
+
+        // The assistant records an answer after the scenario was read for its record, while Chronicle is written to.
+        var agent = ApiFactory.SignedIn(app, agent: true);
+        var recorded = false;
+        chronicle.Before = _ =>
+        {
+            if (!recorded)
+            {
+                recorded = true;
+                Task.Run(() => Put(agent, id, "objectives", new { value = new[] { "Report phishing" }, reason = "It is what the event trains." })).GetAwaiter().GetResult().EnsureSuccessStatusCode();
+            }
+            return null;
+        };
+        var refused = await PostExecution(client, id, new { basedOn = shown });
+        chronicle.Before = null;
+
+        Assert.True(recorded);
+        Assert.Equal((HttpStatusCode.Conflict, "VERSION_CHANGED"), (refused.StatusCode, await Code(refused)));
+        Assert.DoesNotContain(chronicle.Records.Keys, k => k.Contains("-x"));
+        Assert.Empty((await client.GetFromJsonAsync<JsonArray>($"/api/scenarios/{id}/executions"))!);
+
+        // Shown the answer, the person executes it.
+        var preview = await Preview(client, id);
+        Assert.Contains(preview["changes"]!.AsArray(), c => (string)c!["target"]! == "objectives");
+        await Execute(client, id, HttpStatusCode.Created, new { basedOn = (string)preview["basedOn"]! });
+        Assert.True(chronicle.Has("harbor-blackout-x1", "obj-o1"));
+    }
+
+    [Fact]
     public async Task Before_the_first_execution_the_preview_lists_everything_recorded_since_the_scenario_was_made()
     {
         using var factory = new ApiFactory();

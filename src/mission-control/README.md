@@ -80,10 +80,10 @@ stops is in one place, `Domain/ExecuteGate.cs`.
 `basedOn` is the preview's, sent back as it came. It names one reading of the scenario and is only ever compared: it
 changes with every answer and draft (the latest edit), with the name and the enclave (as they were read), and with
 anything else a route that writes to the scenario's record changes (the scenario's revision, which the same filter
-that queues the Chronicle sync moves on). It is checked when the request's turn comes, and again against the very
-reading the scenario's record was written from, just before the execution's own record is made: with a network,
-GraySpace is asked in between, and an answer recorded in those seconds refuses the execution instead of going into it
-unseen. The version goes up exactly when the preview has a change to list or the network is another; an answer changed
+that queues the Chronicle sync moves on). It is checked when the request's turn comes, again against the very
+reading the scenario's record was written from, and once more when Chronicle has taken that write, just before the
+execution's own record is made: with a network, GraySpace is asked in between, and an answer recorded in those
+seconds, or while Chronicle is written to, refuses the execution instead of going into it unseen. The version goes up exactly when the preview has a change to list or the network is another; an answer changed
 and changed back is neither.
 
 Before the clock starts, the timeline's `readiness` lists each event that won't happen as the timeline says, read
