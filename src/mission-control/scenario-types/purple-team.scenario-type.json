@@ -1,6 +1,6 @@
 {
   "id": "purple-team",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "name": "Purple Team Detection Exercise",
   "kind": "exercise",
   "description": "An emulation team runs an adversary's techniques one by one alongside the defenders, and each is recorded as blocked, alerted, logged or missed.",
@@ -184,7 +184,8 @@
           "text": "What should the team take away even if the exercise goes wrong? One per item (controllers only).",
           "why": "They steer the review when the tasks don't go to plan.",
           "answer": "list",
-          "path": "/teachingPoints"
+          "path": "/teachingPoints",
+          "visibility": "excon"
         }
       ]
     },
@@ -220,7 +221,8 @@
             "Organized",
             "Top-tier"
           ],
-          "path": "/scenario/actorCapability"
+          "path": "/scenario/actorCapability",
+          "visibility": "excon"
         },
         {
           "id": "attackTechniques",
