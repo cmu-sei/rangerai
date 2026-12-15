@@ -34,7 +34,7 @@ public partial class ExecutionTests
         var client = ApiFactory.SignedIn(app);
         (await client.PutAsJsonAsync("/api/grayspace", new { url = $"{Server}/deployments/abc", token = Token })).EnsureSuccessStatusCode();
         var id = await CreateScenario(client, name, scenarioTypeId);
-        SetStage(factory, id, ScenarioTypeOf(scenarioTypeId).Find("keyEvents")!.Value.Stage);
+        SetStage(app, id, ScenarioTypeOf(scenarioTypeId).Find("keyEvents")!.Value.Stage);
         (await Put(client, id, "keyEvents", new { value = Events })).EnsureSuccessStatusCode();
         await Synced(app, id);
         return (client, id);

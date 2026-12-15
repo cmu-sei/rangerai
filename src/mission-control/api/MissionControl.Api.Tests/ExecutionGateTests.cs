@@ -43,7 +43,7 @@ public partial class ExecutionTests
         using var app = With(factory, new FakeServer(), chronicle: chronicle);
         var client = ApiFactory.SignedIn(app);
         var id = await CreateScenario(client);
-        SetStage(factory, id, ScenarioTypeOf(TabletopType).Find("keyEvents")!.Value.Stage);
+        SetStage(app, id, ScenarioTypeOf(TabletopType).Find("keyEvents")!.Value.Stage);
         (await Put(client, id, "keyEvents", new { value = Events })).EnsureSuccessStatusCode();
         Assert.Empty(chronicle.Records);   // nothing has written it
 
@@ -84,7 +84,7 @@ public partial class ExecutionTests
         using var app = With(factory, new FakeServer(), chronicle: chronicle);
         var (client, id) = await WithEvents(factory, app);
         var tabletop = ScenarioTypeOf(TabletopType);
-        SetStage(factory, id, Math.Max(tabletop.Find("keyEvents")!.Value.Stage, tabletop.Find("attackTechniques")!.Value.Stage));
+        SetStage(app, id, Math.Max(tabletop.Find("keyEvents")!.Value.Stage, tabletop.Find("attackTechniques")!.Value.Stage));
         (await Put(client, id, "attackTechniques", new { value = new[] { "T1566 Phishing", "T9999 Made Up" } })).EnsureSuccessStatusCode();
 
         var preview = await Preview(client, id);
