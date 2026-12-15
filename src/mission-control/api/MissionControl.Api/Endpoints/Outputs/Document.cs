@@ -23,6 +23,9 @@ public class DocumentEndpoint : IEndpoint
                         return ErrorResults.NotFound("DOCUMENT_UNKNOWN", $"No published library for this scenario's type has a document {library}/{template}.");
 
                     var input = Rendering.Input(state, spec.Audience, file.Name, file.Version);
+                    // A designers' document lists what the checks found; a Participant who opens one is given none.
+                    if (!Access.SeesFindings(http))
+                        input.Scenario.Remove("findings");
                     string text;
                     try
                     {

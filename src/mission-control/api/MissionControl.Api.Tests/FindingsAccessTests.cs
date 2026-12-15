@@ -37,9 +37,11 @@ public class FindingsAccessTests
         var pulled = (await client.GetFromJsonAsync<JsonObject>($"/api/scenarios/{id}"))!;
         var exported = JsonNode.Parse(await client.GetStringAsync($"/api/scenarios/{id}/export"))!;
         var markdown = await client.GetStringAsync($"/api/scenarios/{id}/export?format=markdown");
+        var preview = (await client.GetFromJsonAsync<JsonObject>($"/api/scenarios/{id}/executions/preview"))!;
 
         Assert.False((bool)gate["passes"]!);   // everyone is told whether the stage can close
-        foreach (var findings in new[] { gate["findings"]!.AsArray(), pulled["findings"]!.AsArray(), exported["findings"]!.AsArray() })
+        Assert.False((bool)preview["canExecute"]!);   // and whether it can be executed
+        foreach (var findings in new[] { gate["findings"]!.AsArray(), pulled["findings"]!.AsArray(), exported["findings"]!.AsArray(), preview["stops"]!.AsArray() })
         {
             if (given)
                 Assert.Contains(findings, f => (string)f!["code"]! == "ATTACK_UNKNOWN_TECHNIQUE" && ((string)f["message"]!).Contains("T9999"));

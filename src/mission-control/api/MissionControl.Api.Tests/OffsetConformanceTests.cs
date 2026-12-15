@@ -55,6 +55,26 @@ public class OffsetConformanceTests
     }
 
     [Theory]
+    [InlineData("00:05:30.5000000")]
+    [InlineData("00:05:30.5")]
+    public void An_event_another_app_wrote_with_a_fraction_of_a_second_keeps_its_time_on_an_executions_timeline(string offset)
+    {
+        var record = JsonNode.Parse($$"""
+            {"intent":[
+              {"kind":"plannedEvent","id":"pe-late","title":"Later","offset":"00:06:00","visibility":"participant"},
+              {"kind":"plannedEvent","id":"pe-1","title":"Phishing email","offset":"{{offset}}","visibility":"participant"}]}
+            """)!.AsObject();
+        var now = new DateTime(2026, 12, 15, 9, 0, 0, DateTimeKind.Utc);
+
+        var (phases, next, _, _) = Timeline.ForExecution(record, 2, TimeSpan.FromMinutes(5), running: true, now);
+
+        // It has a time (so it is ordered by it, and due by it), not "no time".
+        Assert.Equal(["pe-1", "pe-late"], phases.SelectMany(p => p.Events).Select(e => e.Id));
+        Assert.Equal(("pe-1", "00:05:30.5000000", now.AddSeconds(30.5)), (next!.Id, next.Offset, next.DueAt));
+        Assert.DoesNotContain(ExecutionReadiness.Check(record, 2), f => f.Code == "EVENT_NO_TIME");
+    }
+
+    [Theory]
     [MemberData(nameof(Refused))]
     public void A_refused_offset_is_refused_and_never_read_as_zero(string offset)
     {

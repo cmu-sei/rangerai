@@ -102,7 +102,7 @@ stand; Mission Control shows the app's own `how`. Design:
 
 | Route | What |
 |---|---|
-| `GET /api/scenarios/{id}/progress` | The gate: `passes` says whether the open stage can close; `findings` holds what holds it (`QUESTION_OPEN`, `DRAFT_MISSING`) and what the checks found in every answer so far, each with its `questionId`, `item` and `hint`. The findings, here and in the pull document and the exports, are for the scenario's designers and those who may execute it; a Participant's are empty |
+| `GET /api/scenarios/{id}/progress` | The gate: `passes` says whether the open stage can close; `findings` holds what holds it (`QUESTION_OPEN`, `DRAFT_MISSING`) and what the checks found in every answer so far, each with its `questionId`, `item` and `hint`. The findings, here and in the pull document, the exports and the Execute preview, are for the scenario's designers and those who may execute it; a Participant's are empty |
 | `GET /api/attack/techniques?q=` | ATT&CK techniques by id or name: the exact id first, then ids that start with the query, then names that contain it; revoked and deprecated ones come back flagged. The agent's `lookup_technique` calls it |
 | `PUT /api/scenarios/{id}/decisions/{questionId}` | With `{ "notApplicable": true, "reason": "…" }` and no value, records that the question doesn't apply. The agent is refused a placeholder (`PLACEHOLDER`) |
 

@@ -34,11 +34,15 @@ public record ExecutionPreviewView(string BasedOn, string Status, int Version, b
     IReadOnlyList<StageLacks> LacksByStage, IReadOnlyList<Finding> Warnings, PreviousExecution? Previous, IReadOnlyList<ExecutionChange> Changes,
     bool NetworkChanged, ChronicleStatus Chronicle);
 
-/// <summary>GET /scenarios/{id}/executions/preview — what an execution made now would be made from. Nothing is asked of Chronicle or GraySpace.</summary>
+/// <summary>
+/// GET /scenarios/{id}/executions/preview — what an execution made now would be made from. Nothing is asked of Chronicle
+/// or GraySpace. What the checks found (the stops and the warnings) is given to the scenario's designers and those who
+/// may execute it (<see cref="Access.SeesFindings"/>).
+/// </summary>
 public class PreviewEndpoint : IEndpoint
 {
     public RouteHandlerBuilder Register(RouteGroupBuilder group, string tag) =>
-        group.MapGet("/scenarios/{id:int}/executions/preview", async (int id, ScenarioTypeCatalog scenarioTypes, BuilderDb db, ExecuteChecks checks,
+        group.MapGet("/scenarios/{id:int}/executions/preview", async (int id, HttpContext http, ScenarioTypeCatalog scenarioTypes, BuilderDb db, ExecuteChecks checks,
                 IOptions<ChronicleOptions> chronicle, CancellationToken ct) =>
             {
                 if (await ScenarioState.Load(db, scenarioTypes, id, ct) is not { } state)
@@ -49,6 +53,9 @@ public class PreviewEndpoint : IEndpoint
                 var basis = await ExecutionPreview.Basis(db, scenario, enclave, ct);
                 var findings = checks.Findings(state.ScenarioType, scenario, state.Decisions, state.Enclave);
                 var stops = ExecuteGate.Stops(findings);
+                // What a check found quotes the answer it is about: for the designers and those who may execute, as in
+                // /progress. Anyone else is told whether it can be executed, and what it lacks, which quotes nothing.
+                var shown = Access.SeesFindings(http);
                 var lacks = Ledger.Lacks(state.ScenarioType, scenario, state.Decisions);
                 var previous = await db.Runs.AsNoTracking().Where(r => r.ScenarioId == id).OrderByDescending(r => r.Id).FirstOrDefaultAsync(ct);
                 var changes = ExecutionPreview.Changes(state.ScenarioType, await ExecutionPreview.EditsSince(db, id, previous, basis.Edit, ct));
@@ -57,11 +64,11 @@ public class PreviewEndpoint : IEndpoint
                     basis.Token,
                     ScenarioDocument.Status(state.ScenarioType, scenario, state.Decisions),
                     ExecutionPreview.Version(scenario, previous, changes.Count > 0 || networkChanged),
-                    stops.Count == 0, stops, lacks,
+                    stops.Count == 0, shown ? stops : [], lacks,
                     state.ScenarioType.Stages.Select(s => new StageLacks(s.Number, s.Title,
                             lacks.Count(f => f.Stage == s.Number && f.Code == Finding.QuestionOpen), lacks.Count(f => f.Stage == s.Number && f.Code == Finding.DraftMissing)))
                         .Where(s => s.Questions + s.Drafts > 0).ToList(),
-                    ExecuteGate.Warnings(findings),
+                    shown ? ExecuteGate.Warnings(findings) : [],
                     previous is null ? null : new PreviousExecution(previous.Id, previous.Name, previous.ScenarioVersion, previous.Started),
                     changes, networkChanged, ChronicleStatus.Of(scenario, chronicle.Value)));
             })
