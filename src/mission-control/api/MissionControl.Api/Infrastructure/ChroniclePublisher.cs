@@ -114,7 +114,8 @@ public sealed class ChroniclePublisher(ChronicleClient chronicle)
 
     /// <summary>
     /// Retracts for what the scenario no longer has: each World or Intent item Mission Control wrote last that the new
-    /// build doesn't have. A planned event always goes, and before it each assignment of it, by whichever app or person:
+    /// build doesn't have, and each planned event it added, whoever revised it since (an event another app added is
+    /// that app's). A planned event always goes, and before it each assignment of it, by whichever app or person:
     /// an event the designer took off the timeline must not be carried out. Any other item is left while something that
     /// stays, and isn't Mission Control's to rewrite, still names it, since a record that names what isn't there can't
     /// seed an execution; each one left is a note. So is another app's item that names an event taken off the timeline,
@@ -125,6 +126,8 @@ public sealed class ChroniclePublisher(ChronicleClient chronicle)
     {
         var keep = built["history"]!.AsArray().OfType<JsonObject>().Select(e => (string?)e["itemId"]).OfType<string>().ToHashSet();
         var wroteLast = new Dictionary<string, string?>();
+        // The app that added each item: an event stays Mission Control's to take off whoever revised it since.
+        var added = new Dictionary<string, string?>();
         // The events taken off the timeline before, with their titles.
         var offTimeline = new Dictionary<string, string>();
         var titles = new Dictionary<string, string>();
@@ -133,6 +136,8 @@ public sealed class ChroniclePublisher(ChronicleClient chronicle)
             if ((string?)e["itemId"] is not { } itemId)
                 continue;
             wroteLast[itemId] = (string?)e["author"]?["app"];
+            if ((string?)e["op"] == "add")
+                added[itemId] = (string?)e["author"]?["app"];
             if ((string?)e["op"] != "retract")
             {
                 offTimeline.Remove(itemId);
@@ -145,7 +150,8 @@ public sealed class ChroniclePublisher(ChronicleClient chronicle)
         var copied = ChronicleRecordBuilder.ItemsOf(existing)
             .Where(x => (string?)x.Item["id"] is not null && (x.Part is "world" or "intent" || (x.Part == "asBuilt" && (string?)x.Item["kind"] == "assignment")))
             .Select(x => (x.Part, Id: (string)x.Item["id"]!, x.Item)).ToList();
-        var gone = copied.Where(x => x.Part != "asBuilt" && !keep.Contains(x.Id) && wroteLast.GetValueOrDefault(x.Id) == ChronicleClient.App).ToDictionary(x => x.Id);
+        var gone = copied.Where(x => x.Part != "asBuilt" && !keep.Contains(x.Id)
+            && ((string?)x.Item["kind"] == "plannedEvent" ? added : wroteLast).GetValueOrDefault(x.Id) == ChronicleClient.App).ToDictionary(x => x.Id);
         bool Assigns(JsonObject item) => (string?)item["kind"] == "assignment" && (string?)item["of"] is { } of && gone.ContainsKey(of);
         // What stays and isn't Mission Control's to rewrite. Any string one holds may be a reference.
         var staying = () => copied.Where(x => !gone.ContainsKey(x.Id) && !keep.Contains(x.Id) && !Assigns(x.Item)).Select(x => (x.Id, Names: Strings(x.Item).ToHashSet())).ToList();
@@ -182,7 +188,7 @@ public sealed class ChroniclePublisher(ChronicleClient chronicle)
         foreach (var (id, names) in staying())
             foreach (var (removed, title) in offTimeline.Where(e => !keep.Contains(e.Key) && names.Contains(e.Key)))
                 notes.Add(new RecordNote(RecordNote.NamesRemoved,
-                    $"“{title}” was taken off the timeline, but {App(id)}'s {id} still names it. Chronicle won't start an execution from the record until {App(id)} lets go of it."));
+                    $"“{title}” was taken off the timeline, but {App(id)}'s {id} still names it. Chronicle won't start an execution from the record until {App(id)} lets go of it; from Mission Control, putting the event back on the timeline is the way round."));
         return (retracts, notes);
     }
 

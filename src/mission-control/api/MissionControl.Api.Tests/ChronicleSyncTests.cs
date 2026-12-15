@@ -211,6 +211,34 @@ public class ChronicleSyncTests
     }
 
     [Fact]
+    public async Task An_event_another_app_revised_still_goes_when_the_designer_takes_it_off_and_an_event_of_that_apps_own_stays()
+    {
+        using var factory = new ApiFactory { ChronicleSync = true };
+        var chronicle = new FakeChronicle();
+        using var app = With(factory, chronicle);
+        var client = ApiFactory.SignedIn(app);
+        var id = await CreateScenario(client);
+        SetStage(app, id, ScenarioTypeOf(TabletopType).LastStage);
+        (await Put(client, id, "keyEvents", new { value = new[] { "Phishing email", "Ransom note" } })).EnsureSuccessStatusCode();
+        await Flushed(app);
+        // Another app gives the second event a time, takes it, and plans an event of its own.
+        const string record = "harbor-blackout";
+        var revised = (JsonObject)chronicle.Item(record, "pe-e2").DeepClone();
+        revised["offset"] = "00:45:00";
+        chronicle.Publish(record, "intent", revised, "ghosts", (string)chronicle.Entries(record).Last(e => (string?)e["itemId"] == "pe-e2")["id"]!);
+        chronicle.Publish(record, "asBuilt", new JsonObject { ["kind"] = "assignment", ["id"] = "as-ghosts-pe-e2", ["of"] = "pe-e2", ["by"] = "ghosts", ["state"] = "confirmed" }, "ghosts");
+        chronicle.Publish(record, "intent", new JsonObject { ["kind"] = "plannedEvent", ["id"] = "pe-ghosts-own", ["title"] = "Background mail" }, "ghosts");
+
+        (await Put(client, id, "keyEvents", new { value = new[] { "Phishing email" } })).EnsureSuccessStatusCode();
+        await Flushed(app);
+
+        Assert.All(new[] { "pe-e2", "as-ghosts-pe-e2" }, item => Assert.False(chronicle.Has(record, item), item));
+        Assert.All(new[] { "pe-e1", "pe-ghosts-own" }, item => Assert.True(chronicle.Has(record, item), item));
+        (await PostExecution(client, id)).EnsureSuccessStatusCode();
+        Assert.False(chronicle.Has("harbor-blackout-x1", "pe-e2"));
+    }
+
+    [Fact]
     public async Task A_rename_a_new_description_or_a_newer_scenario_type_version_reaches_the_record_itself_and_the_next_execution()
     {
         using var factory = new ApiFactory { ChronicleSync = true };
