@@ -202,6 +202,17 @@ public class ChronicleSyncTests
         Assert.Contains("putting the event back on the timeline", (string)why["message"]!);
         Assert.DoesNotContain(chronicle.Calls, c => c.EndsWith("/executions", StringComparison.Ordinal));
 
+        // The record is read again only if that is quick: with the scenario's turn taken, or Chronicle slow, the
+        // preview answers with the stop as it was last found, and the record isn't marked as failed.
+        var watch = System.Diagnostics.Stopwatch.StartNew();
+        using (await app.Services.GetRequiredService<MissionControl.Api.Infrastructure.KeyedLocks>().Hold(MissionControl.Api.Infrastructure.KeyedLocks.Scenario(id), CancellationToken.None))
+            Assert.Single(await Notes("stops").WaitAsync(TimeSpan.FromSeconds(20)));
+        Assert.InRange(watch.Elapsed, TimeSpan.Zero, TimeSpan.FromSeconds(2));
+        chronicle.Delay = TimeSpan.FromSeconds(30);
+        Assert.Single(await Notes("stops").WaitAsync(TimeSpan.FromSeconds(20)));
+        chronicle.Delay = TimeSpan.Zero;
+        Assert.Equal(("synced", null), ((string)(await ChronicleOf(client, id))["state"]!, (string?)(await ChronicleOf(client, id))["error"]));
+
         // The other app lets go of both, and tells nobody. The preview reads the record again while it has a stop from
         // it, so the stop doesn't outlive its cause: Daily Wave goes too, and nothing of the record is left to show.
         var latest = chronicle.Entries(record).ToLookup(e => (string)e["itemId"]!, e => (string)e["id"]!);

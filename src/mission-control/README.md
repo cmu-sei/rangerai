@@ -154,8 +154,11 @@ carries out what the designer removed. Any other item stays while another app's 
 names what isn't there can't seed an execution), and the Execute preview says so in a warning (`RECORD_KEEPS_REMOVED`).
 Another app's item that still names a removed event stops the execution (`RECORD_NAMES_REMOVED`, among the preview's
 `stops`, and `CHECKS_STOPPED` from making one) until that app lets go of the event or it is put back on the timeline;
-while the preview has that stop it reads the record again each time, so the stop goes when its cause does. Making an
-execution writes and reads the record first, before GraySpace is asked: if what it keeps isn't what the preview showed
+while the preview has that stop it reads the record again each time, so the stop goes when its cause does (only when
+that is quick: with the scenario's turn taken or Chronicle not answering within 3 seconds, the stop is shown as last found). Making an
+execution writes and reads the record first, before GraySpace is asked, and checks the copy Chronicle would start the
+execution from by Chronicle's own rules (the Chronicle library's `StartExecution` and `Validation.Check`), so a record
+another app left naming something that isn't there answers `SCENARIO_RECORD_REFUSED` there too: if what it keeps isn't what the preview showed
 (another app started or stopped naming something since the last write), it answers `RECORD_CHANGED` and the next
 preview shows it. The scenario stays marked as behind until the
 write has succeeded, and is cleared only if its revision is still the one read before it: a change that lands while
