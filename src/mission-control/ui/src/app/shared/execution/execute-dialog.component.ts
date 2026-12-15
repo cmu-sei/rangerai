@@ -378,10 +378,14 @@ function eventChanges(before: unknown, after: unknown): string[] {
       lines.push(`${old.title}. Removed.`);
       continue;
     }
+    // Compared whole, then cut for showing: a change far into a long text is still a change.
     const fields = EVENT_FIELDS
       .map(f => ({ label: f.label, old: fieldText(old, f.key), now: fieldText(event, f.key) }))
       .filter(f => f.old !== f.now)
-      .map(f => `${f.label}: ${f.old} → ${f.now}.`);
+      .map(f => {
+        const [from, to] = cutAround(f.old, f.now);
+        return `${f.label}: ${from} → ${to}${/[.!?…]$/.test(to) ? '' : '.'}`;
+      });
     if (fields.length) {
       lines.push(`${old.title}. ${fields.join(' ')}`);
     }
@@ -393,8 +397,8 @@ function eventChanges(before: unknown, after: unknown): string[] {
 }
 
 /**
- * One field of an event in a few words: a list joined, long text cut short, "none" when empty. A time is shown as the
- * timeline shows it, with its fraction of a second when it has one, so two times that differ never read the same.
+ * One field of an event as text, whole: a list joined, "none" when empty. A time is shown as the timeline shows it,
+ * with its fraction of a second when it has one, so two times that differ never read the same.
  */
 function fieldText(event: TimelineEvent, key: keyof TimelineEvent): string {
   const value = event[key];
@@ -402,6 +406,24 @@ function fieldText(event: TimelineEvent, key: keyof TimelineEvent): string {
     const seconds = offsetSeconds(value);
     return seconds !== null && !Number.isInteger(seconds) ? value : offsetText(value);
   }
-  const text = (Array.isArray(value) ? value.join(', ') : value ?? '').trim();
-  return !text ? 'none' : text.length > 80 ? `${text.slice(0, 77)}…` : text;
+  return (Array.isArray(value) ? value.join(', ') : value ?? '').trim() || 'none';
+}
+
+/** How much of a field's text a line shows, and how much of what the two have in common comes before the difference. */
+const FIELD_SHOWN = 80;
+const FIELD_LEAD = 20;
+
+/**
+ * Two differing texts cut to a line each. Short ones are shown whole. Long ones are both cut from the same place, a
+ * few words before where they first differ, so what changed is in view however long the text they share.
+ */
+function cutAround(old: string, now: string): [string, string] {
+  let differs = 0;
+  while (differs < old.length && old[differs] === now[differs]) {
+    differs++;
+  }
+  const start = differs <= FIELD_SHOWN / 2 ? 0 : differs - FIELD_LEAD;
+  const cut = (text: string) => text.length <= FIELD_SHOWN ? text
+    : `${start ? '…' : ''}${text.slice(start, start + FIELD_SHOWN).trim()}${start + FIELD_SHOWN < text.length ? '…' : ''}`;
+  return [cut(old), cut(now)];
 }

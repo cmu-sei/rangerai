@@ -157,6 +157,21 @@ describe('ExecuteDialogComponent', () => {
     expect(row.textContent).toContain('Was: Phishing email; Help desk calls; The press calls');
   });
 
+  it('shows a change that lies far into a long text, cut around where it starts', async () => {
+    const opening = 'The help desk gets a call from someone who says they are the finance director and are locked out before payroll. ';
+    const event = (content: string) => [{ id: 'E2', title: 'Help desk calls', content: opening + content }];
+    const { root } = await render({
+      ...first, version: 3, previous: { id: 5, name: 'Dry run', scenarioVersion: 2, created: '2026-12-01T09:00:00Z' },
+      changes: [{ target: 'keyEvents', label: 'Key events', type: 'answer', before: event('They ask to reset credentials.'), after: event('They ask to disable the firewall.'),
+        by: 'lee', via: 'person', time: '2026-12-04T10:05:00Z' }]
+    }, false);
+
+    const lines = Array.from(root.querySelectorAll('[data-testid="execute-event-change"]')).map(l => l.textContent?.replace(/\s+/g, ' ').trim());
+    expect(lines).toEqual([
+      'Help desk calls. What happens: …ayroll. They ask to reset credentials. → …ayroll. They ask to disable the firewall.'
+    ]);
+  });
+
   it('folds a long list of changed events, and lists none for an answer that isn’t events', async () => {
     const events = (content: string) => Array.from({ length: 7 }, (_, i) => ({ id: `E${i + 1}`, title: `Event ${i + 1}`, content }));
     const { root } = await render({
