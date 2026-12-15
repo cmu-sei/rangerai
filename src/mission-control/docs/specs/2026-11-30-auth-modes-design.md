@@ -48,7 +48,7 @@ Scenarios get members: `Owner`, `Editor`, `Deployer` or `Participant`.
 | Library and scenario-type admin, plugin connect and disconnect, GraySpace connection and base actions | Administrator (was: `Admins`) |
 | `POST api/scenarios` | Content Developer |
 | `GET api/scenarios` | Signed in. The list shows the caller's scenarios; Administrators and Range Operators see every scenario. |
-| Read a scenario: decisions, drafts, outputs, sources, enclaves | Any member; Range Operator |
+| Read a scenario: decisions, drafts, outputs, sources, enclaves | Any member; Range Operator. Since 2026-12 a Participant reads what participants read, the sources are the designers', and the enclave is not a Participant's |
 | Decisions, drafts, advance, sources (add and upload), outputs, proposals (apply and discard), model proxy | Owner, Editor |
 | Remove a source | Owner, Editor (and still never the agent) |
 | Rename, archive, delegation, scenario-type update apply, members | Owner |

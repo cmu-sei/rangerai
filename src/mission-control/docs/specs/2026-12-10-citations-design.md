@@ -184,8 +184,9 @@ answer is recorded as theirs, as on any card.
 2. **Pages and headings** (`SourceTests`): a three-page PDF source gives `PageStarts` with three entries, a quote on
    page 2 is cited to page 2, an empty page starts where the next one does, and a DOCX citation shows the heading
    its quote is under.
-3. **Who sees them** (`CitationTests`): a Participant and a Deployer get the answers without citations, in the
-   ledger, the pull document and the proposals, and may not open a passage. Nothing written to Chronicle holds a
+3. **Who sees them** (`CitationTests`): a Deployer gets the answers without citations, in the ledger, the pull
+   document and the proposals, and may not open a passage. Nor may a Participant, who reads what participants read
+   (`ParticipantReadsTests`): no answer for exercise control at all. Nothing written to Chronicle holds a
    quote or a source's name.
 4. **The fence** (`agent/test/tools.test.ts`): a passage holding `</source>`, a fake `<source …>` tag and spaced
    variants, in a source whose name tries the same, comes back with one opening and one closing tag; a passage with

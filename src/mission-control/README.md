@@ -112,6 +112,7 @@ stand; Mission Control shows the app's own `how`. Design:
 | Route | What |
 |---|---|
 | `GET /api/scenarios/{id}/progress` | The gate: `passes` says whether the open stage can close; `findings` holds what holds it (`QUESTION_OPEN`, `DRAFT_MISSING`) and what the checks found in every answer so far, each with its `questionId`, `item` and `hint`. The findings, here and in the pull document, the exports and the Execute preview, are for the scenario's designers and those who may execute it; a Participant's are empty |
+| `GET /api/scenarios/{id}`, `/export`, `/progress`, `/log`, `/proposals`, `/documents` | A Participant member reads what participants read. The pull document and both exports hold only the answers and drafts whose visibility is participant, with `decisions` and `findings` empty; `answered` in `/progress`, the log and the proposals hold only those about such answers; `/documents` lists the documents written for participants, and opening another is 403 `NOT_FOR_PARTICIPANTS`. So are `/enclave` and `/enclave/instance`, and an execution comes without its `job`, `log` and `instance`. Owners, Editors, Deployers, Range Operators and Administrators get everything |
 | `GET /api/attack/techniques?q=` | ATT&CK techniques by id or name: the exact id first, then ids that start with the query, then names that contain it; revoked and deprecated ones come back flagged. The agent's `lookup_technique` calls it |
 | `PUT /api/scenarios/{id}/decisions/{questionId}` | With `{ "notApplicable": true, "reason": "…" }` and no value, records that the question doesn't apply. The agent is refused a placeholder (`PLACEHOLDER`), unless it is the answer the question recommends. `cites` that name no source or passage are refused (`CITATION_INVALID`) |
 
@@ -198,7 +199,8 @@ Without settings, nobody signs in and everyone is an Administrator; the auth pro
 names the user, so a scenario's owner is still whoever created it. `Authorization:Mode` turns on sign-in: `Local`
 (Mission Control's own users, with a sign-in form at `/login` and a users page in Admin) or `Keycloak`. Then roles
 (Administrator, Content Developer, Range Operator) and each scenario's members (Owner, Editor, Deployer, Participant)
-decide who may do what. Everything an operator sets, including how Mission Control signs in to Chronicle, is in
+decide who may do what. A Participant reads what participants read: no answer, draft or document for exercise control
+or the designers. Everything an operator sets, including how Mission Control signs in to Chronicle, is in
 [Signing In](../../docs/authentication.md).
 
 ## Models
