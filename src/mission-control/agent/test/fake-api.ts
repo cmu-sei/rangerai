@@ -192,7 +192,7 @@ export class FakeApi implements ToolApi {
 
   async pull(_scenarioId: number): Promise<Record<string, any>> {
     this.check();
-    return { schemaVersion: "0.6.0", objectives: this.objectives };
+    return { schemaVersion: "0.7.0", objectives: this.objectives };
   }
 
   async advance(_scenarioId: number): Promise<{ stage: number }> {

@@ -11,7 +11,7 @@ namespace MissionControl.Api.Domain;
 /// </summary>
 public static class ScenarioDocument
 {
-    public const string SchemaVersion = "0.6.0";
+    public const string SchemaVersion = "0.7.0";
 
     /// <summary>
     /// "building" while the scenario has open questions, drafts to write or anything else stopping its gate; "ready" (to
@@ -22,7 +22,12 @@ public static class ScenarioDocument
             ? "ready" : "building";
 
     /// <param name="executions">How many executions the scenario has had, for the document's count.</param>
-    public static JsonObject Build(ScenarioType scenarioType, Scenario scenario, IReadOnlyList<Decision> decisions, Enclave? enclave = null, int executions = 0)
+    /// <param name="citations">
+    /// Whether each decision carries the passages it cites: for the scenario's designers only. Off for everything else
+    /// made from the document, so neither a rendered document nor the Chronicle record holds a source's words.
+    /// </param>
+    public static JsonObject Build(ScenarioType scenarioType, Scenario scenario, IReadOnlyList<Decision> decisions, Enclave? enclave = null, int executions = 0,
+        bool citations = false)
     {
         var doc = new JsonObject
         {
@@ -58,6 +63,8 @@ public static class ScenarioDocument
             };
             if (decision.Reason is not null)
                 entry["reason"] = decision.Reason;
+            if (citations && Citations.View(decision.Citations) is { } cited)
+                entry["citations"] = JsonSerializer.SerializeToNode(cited, Citations.Json);
             record.Add(entry);
         }
 

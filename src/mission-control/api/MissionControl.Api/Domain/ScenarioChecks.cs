@@ -30,6 +30,7 @@ public static partial class ScenarioChecks
     public const string VocabBannedTerm = "VOCAB_BANNED_TERM";
     public const string GroundTruthLeak = "GROUND_TRUTH_LEAK";
     public const string AnswerIsPlaceholder = "ANSWER_IS_PLACEHOLDER";
+    public const string CitationSourceRemoved = "CITATION_SOURCE_REMOVED";
 
     /// <summary>Every check's code and the severity it has unless the scenario type says otherwise.</summary>
     public static readonly IReadOnlyDictionary<string, string> Defaults = new Dictionary<string, string>
@@ -47,7 +48,8 @@ public static partial class ScenarioChecks
         [HostNotInEnclave] = Finding.Warning,
         [VocabBannedTerm] = Finding.Stop,
         [GroundTruthLeak] = Finding.Warning,
-        [AnswerIsPlaceholder] = Finding.Warning
+        [AnswerIsPlaceholder] = Finding.Warning,
+        [CitationSourceRemoved] = Finding.Warning
     };
 
     public static IReadOnlyCollection<string> Codes => (IReadOnlyCollection<string>)Defaults.Keys;
@@ -161,6 +163,7 @@ public static partial class ScenarioChecks
         BannedTerms(reading, passages);
         GroundTruthLeaks(reading, passages);
         Placeholders(reading);
+        RemovedSources(reading, decisions);
 
         var findings = new List<Finding>();
         foreach (var finding in reading.Findings)
@@ -185,6 +188,24 @@ public static partial class ScenarioChecks
     /// </summary>
     public static bool BadTechnique(string item) =>
         AttackIndex.LeadingId(item) is { } id && AttackIndex.Default.Find(id) is not { Revoked: false };
+
+    // ---- 15: citations ----
+
+    /// <summary>An answer that cites a source since removed: the answer stays, and nobody can open what it came from.</summary>
+    private static void RemovedSources(Reading reading, IReadOnlyList<Decision> decisions)
+    {
+        foreach (var stage in reading.ScenarioType.Stages)
+        foreach (var question in stage.Questions)
+        {
+            var removed = decisions.Where(d => d.QuestionId == question.Id).SelectMany(d => Citations.Read(d.Citations))
+                .Where(c => c.Removed).Select(c => c.Name).Distinct().ToList();
+            if (removed.Count > 0)
+                reading.Findings.Add(new Finding(Defaults[CitationSourceRemoved], CitationSourceRemoved,
+                    $"The answer cites {string.Join(" and ", removed.Select(n => $"“{Short(n)}”"))}, which {(removed.Count == 1 ? "was" : "were")} removed from the scenario's sources.",
+                    stage.Number, question.Id, null,
+                    "Check that the answer still stands without it. Recording the answer again clears this."));
+        }
+    }
 
     // ---- 1 to 4: ATT&CK ----
 

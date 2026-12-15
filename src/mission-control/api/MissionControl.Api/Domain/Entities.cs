@@ -96,6 +96,12 @@ public class Decision
     /// <summary>The person's own words, when the agent recorded a stated answer from them.</summary>
     public string? Quote { get; set; }
 
+    /// <summary>
+    /// The passages of the scenario's sources the answer came from, as a JSON list of <see cref="Citation"/>; none for
+    /// an answer that cites nothing. Only the agent's proposed answers cite, and a proposal that was applied.
+    /// </summary>
+    public string? Citations { get; set; }
+
     public DateTime Time { get; set; }
 }
 
@@ -108,6 +114,10 @@ public class Proposal
     public string? Before { get; set; }
     public string After { get; set; } = "null";
     public string Reason { get; set; } = string.Empty;
+
+    /// <summary>The passages the proposed value came from, as <see cref="Decision.Citations"/>; they go with it when it is applied.</summary>
+    public string? Citations { get; set; }
+
     public string ProposedBy { get; set; } = string.Empty;
     public Via Via { get; set; }
     public ProposalStatus Status { get; set; }
@@ -212,8 +222,20 @@ public class Source
     public string? Origin { get; set; }
 
     public string Text { get; set; } = string.Empty;
+
+    /// <summary>For a PDF: the offset in <see cref="Text"/> each page starts at, as a JSON list. None for a source without pages.</summary>
+    public string? PageStarts { get; set; }
+
+    /// <summary>For a DOCX: each heading's offset in <see cref="Text"/> and its text, as a JSON list. None for a source without headings.</summary>
+    public string? HeadingStarts { get; set; }
+
     public string AddedBy { get; set; } = string.Empty;
     public DateTime Added { get; set; }
+
+    public IReadOnlyList<int>? Pages() => PageStarts is null ? null : System.Text.Json.JsonSerializer.Deserialize<List<int>>(PageStarts);
+
+    public IReadOnlyList<SourceHeading>? HeadingList() =>
+        HeadingStarts is null ? null : System.Text.Json.JsonSerializer.Deserialize<List<SourceHeading>>(HeadingStarts, Citations.Json);
 }
 
 /// <summary>Where a plugin's app is: its API's address, set by an admin. No row means it isn't connected.</summary>

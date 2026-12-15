@@ -12,18 +12,18 @@ namespace MissionControl.Api.Endpoints.Scenarios;
 /// GET /scenarios/{id} — the pull API: the full scenario JSON (schema/exercise-document.v0.schema.json), with its
 /// status (building, or ready once its last stage's gate passes), the version its last execution was made from, how
 /// many executions it has had, where its Chronicle record stands, and open findings. Every consumer decides for itself
-/// whether it accepts a draft.
+/// whether it accepts a draft. A decision's citations are given to the scenario's designers only.
 /// </summary>
 public class PullEndpoint : IEndpoint
 {
     public RouteHandlerBuilder Register(RouteGroupBuilder group, string tag) =>
-        group.MapGet("/scenarios/{id:int}", async (int id, ScenarioTypeCatalog scenarioTypes, BuilderDb db, IOptions<ChronicleOptions> chronicle,
+        group.MapGet("/scenarios/{id:int}", async (int id, HttpContext http, ScenarioTypeCatalog scenarioTypes, BuilderDb db, IOptions<ChronicleOptions> chronicle,
                 IOptions<Microsoft.AspNetCore.Http.Json.JsonOptions> json, CancellationToken ct) =>
             {
                 if (await ScenarioState.Load(db, scenarioTypes, id, ct) is not { } s)
                     return ScenarioState.Missing(id);
                 var doc = ScenarioDocument.Build(s.ScenarioType, s.Scenario, s.Decisions, await db.Enclaves.FirstOrDefaultAsync(e => e.ScenarioId == id, ct),
-                    await db.Runs.CountAsync(r => r.ScenarioId == id, ct));
+                    await db.Runs.CountAsync(r => r.ScenarioId == id, ct), citations: Sources.CitationRules.MaySee(http));
                 // Said here only, not in what is written to Chronicle: whether the record holds the scenario as it stands.
                 doc["chronicle"] = JsonSerializer.SerializeToNode(ChronicleStatus.Of(s.Scenario, chronicle.Value), json.Value.SerializerOptions);
                 return Results.Ok(doc);

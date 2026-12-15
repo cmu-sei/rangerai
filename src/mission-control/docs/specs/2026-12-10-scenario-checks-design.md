@@ -91,6 +91,7 @@ answers are left out: they are about words, not written in them.
 | 12 | `VOCAB_BANNED_TERM` | `/vocabulary/banned`, what participants read | A banned term appears, as whole words, in what participants read. | stop |
 | 13 | `GROUND_TRUTH_LEAK` | `/groundTruth`, what participants read | The text of a ground-truth item that isn't participant-visible appears in what participants read. | warning |
 | 14 | `ANSWER_IS_PLACEHOLDER` | every answer | A text answer, list item or event title is a placeholder, such as "None (no network segments)", "N/A" or "TBD". For a network answer the hint says what the drafter does with it: the small office. | warning |
+| 15 | `CITATION_SOURCE_REMOVED` | every answer's citations | The answer cites a source that has since been removed from the scenario. The citation stays on the answer, marked removed, and nobody can open the passage. Recording the answer again clears it. From the [citations design](2026-12-10-citations-design.md). | warning |
 
 How each check reads what it needs:
 
@@ -213,7 +214,7 @@ and in the gate panel.
 ## 9. Later
 
 1. Per-project severity settings (decision 12 of the Mission Control design).
-2. Checks that cite sources, once an answer can point to a source passage.
+2. More checks that read citations (check 15 is the first): a quote the answer no longer reflects, an answer whose every source is gone.
 3. Model-judged checks that raise flags a person clears.
 4. A refresh schedule for the ATT&CK index.
 5. A structured duration question, if reading the time slot's prose proves too loose.

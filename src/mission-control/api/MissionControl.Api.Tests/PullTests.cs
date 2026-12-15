@@ -33,7 +33,7 @@ public class PullTests
 
         var doc = await Pull(owner, id);
 
-        Assert.Equal("0.6.0", (string)doc["schemaVersion"]!);
+        Assert.Equal("0.7.0", (string)doc["schemaVersion"]!);
         Assert.Equal("crucible-tabletop", (string)doc["scenarioType"]!["id"]!);
         Assert.Equal("harbor-blackout", (string)doc["slug"]!);
         Assert.Equal("building", (string)doc["status"]!);   // until its last stage's gate passes

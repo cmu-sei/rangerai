@@ -51,3 +51,15 @@ public static class ScenarioTable
         Columns.Add(db, "GraySpaceConnections", "RouterPassword", "TEXT NULL");
     }
 }
+
+/// <summary>What citations added: the passages an answer or a proposal cites, and where a source's pages and headings start.</summary>
+public static class CitationColumns
+{
+    public static void Prepare(BuilderDb db)
+    {
+        Columns.Add(db, "Decisions", "Citations", "TEXT NULL");
+        Columns.Add(db, "Proposals", "Citations", "TEXT NULL");
+        Columns.Add(db, "Sources", "PageStarts", "TEXT NULL");
+        Columns.Add(db, "Sources", "HeadingStarts", "TEXT NULL");
+    }
+}

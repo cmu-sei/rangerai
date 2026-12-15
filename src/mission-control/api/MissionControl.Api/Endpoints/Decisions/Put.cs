@@ -7,13 +7,17 @@ using MissionControl.Api.Infrastructure;
 namespace MissionControl.Api.Endpoints.Decisions;
 
 /// <param name="NotApplicable">The question doesn't apply to this scenario: no value is given, and the reason says why.</param>
-public record PutDecision(JsonNode? Value, Who? Who, string? Reason, string? Quote, bool NotApplicable = false);
+/// <param name="Cites">The passages of the scenario's sources a proposed answer came from. A stated answer cites nothing.</param>
+public record PutDecision(JsonNode? Value, Who? Who, string? Reason, string? Quote, bool NotApplicable = false, List<Cite>? Cites = null);
 
 /// <summary>
 /// PUT /scenarios/{id}/decisions/{questionId} — record an answer, or that the question doesn't apply to this scenario
 /// (<c>notApplicable</c>, with a reason and no value): it then counts as answered, and the scenario carries nothing for
 /// it. A person's answer is always stated. The agent may record a stated answer only with the person's own words as
 /// its quote, may never overwrite a stated one, and may not record a placeholder ("None", "N/A", "TBD"): 400 PLACEHOLDER.
+/// A proposed answer may cite the passages it came from (<c>cites</c>): 400 CITATION_UNKNOWN for a passage that isn't
+/// in the scenario's sources, 400 CITATION_QUOTE_NOT_FOUND for a quote that isn't in its passage, and 400
+/// CITATION_ON_STATED for a stated answer that cites, since that is the designer's own words.
 /// </summary>
 public class PutEndpoint : IEndpoint
 {
@@ -51,6 +55,12 @@ public class PutEndpoint : IEndpoint
                             $"Recording '{questionId}' as proposed needs a one-sentence reason.");
                 }
 
+                if (body.Cites is { Count: > 0 } && who == Who.Stated)
+                    return ErrorResults.BadRequest(Citations.OnStated, Citations.StatedCannotCite(questionId));
+                var (citations, uncited) = await Sources.CitationRules.Resolve(db, id, body.Cites, ct);
+                if (uncited is not null)
+                    return uncited;
+
                 string value;
                 if (body.NotApplicable)
                 {
@@ -81,6 +91,14 @@ public class PutEndpoint : IEndpoint
                 decision.Via = caller.Via;
                 decision.Reason = string.IsNullOrWhiteSpace(body.Reason) ? null : body.Reason.Trim();
                 decision.Quote = caller.IsAgent && who == Who.Stated ? body.Quote : null;
+                // An events answer is built an event at a time, each with its own passages, so it keeps what it cited
+                // before. Any other answer cites what this call gives, and a stated one nothing.
+                if (who == Who.Stated)
+                    decision.Citations = null;
+                else if (question.Answer == AnswerType.Events && existing?.Who == Who.Proposed)
+                    decision.Citations = Citations.Write(Citations.Read(existing.Citations).Union(citations).ToList());
+                else
+                    decision.Citations = Citations.Write(citations);
                 decision.Time = now;
                 if (existing is null)
                     db.Decisions.Add(decision);

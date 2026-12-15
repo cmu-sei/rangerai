@@ -24,10 +24,10 @@ public class UploadEndpoint : IEndpoint
 
                 using var stream = new MemoryStream();
                 await file.CopyToAsync(stream, ct);
-                string? text;
+                SourceContent? text;
                 try
                 {
-                    text = SourceText.FromFile(stream.ToArray(), name);
+                    text = SourceText.Read(stream.ToArray(), name);
                 }
                 catch (Exception e) when (e is not OperationCanceledException)
                 {
