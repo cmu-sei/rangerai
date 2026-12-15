@@ -183,6 +183,30 @@ public class ScenarioChecksTests
         Assert.Equal([ScenarioChecks.AttackUnknownTechnique, ScenarioChecks.AttackUnknownTechnique, ScenarioChecks.AttackRevokedTechnique], findings.Select(f => f.Code));
     }
 
+    [Theory]
+    [InlineData("TBD: T9999", ScenarioChecks.AttackUnknownTechnique)]
+    [InlineData("None (T1192)", ScenarioChecks.AttackRevokedTechnique)]
+    [InlineData("TBC (T9999)", ScenarioChecks.AttackUnknownTechnique)]
+    [InlineData("To be confirmed, probably T1192", ScenarioChecks.AttackRevokedTechnique)]
+    public void A_bad_id_in_an_item_that_reads_as_a_placeholder_is_still_a_stop(string item, string code)
+    {
+        var findings = With("attackTechniques", new[] { "T1566 Phishing", item });
+
+        var finding = Only(findings, code);
+        Assert.Equal((Finding.Stop, 1), (finding.Severity, finding.Item));
+        Assert.True(finding.StopsExecute());
+        // And it is still reported as the placeholder it is, with no word about a missing id.
+        Assert.Equal([code, ScenarioChecks.AnswerIsPlaceholder], findings.Select(f => f.Code));
+        Assert.True(ScenarioChecks.BadTechnique(item));
+    }
+
+    [Fact]
+    public void A_placeholder_with_a_good_id_or_none_is_only_a_placeholder()
+    {
+        Assert.Equal([ScenarioChecks.AnswerIsPlaceholder], With("attackTechniques", new[] { "TBD: T1566" }).Select(f => f.Code));
+        Assert.Equal([ScenarioChecks.AnswerIsPlaceholder], With("attackTechniques", new[] { "TBD" }).Select(f => f.Code));
+    }
+
     [Fact]
     public void A_good_id_anywhere_in_an_item_is_an_id()
     {

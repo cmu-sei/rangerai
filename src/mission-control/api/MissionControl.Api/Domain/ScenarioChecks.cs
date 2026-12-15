@@ -223,13 +223,14 @@ public static partial class ScenarioChecks
         for (var i = 0; i < items.Count; i++)
         {
             var item = items[i].Trim();
-            if (EnclaveDrafter.SaysNone(item))
-                continue;   // the placeholder check says so
             int? at = answer.IsList ? i : null;
-            // Every id in the item, wherever it is: "Spearphishing (T9999)" and "T1566, T9999" each have a bad one.
+            // Every id in the item, wherever it is: "Spearphishing (T9999)" and "T1566, T9999" each have a bad one, and
+            // so does a placeholder that names one ("TBD: T9999").
             var ids = AttackIndex.Ids(item);
             if (ids.Count == 0)
             {
+                if (EnclaveDrafter.SaysNone(item))
+                    continue;   // the placeholder check says so
                 reading.Add(AttackNoId, answer, at, $"“{Short(item)}” has no ATT&CK technique id.",
                     Suggest(index, item) is { } found
                         ? $"Start it with the technique's id. The technique lookup finds {found}."
