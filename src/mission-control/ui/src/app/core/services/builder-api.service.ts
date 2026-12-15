@@ -9,7 +9,7 @@ import {
   EnclaveSpec, DeployAnswer, GraySpaceCall
 } from '../models/grayspace.model';
 import {
-  AddedEvent, AssignmentItem, DeliveryItem, ExecutionTimeline, ExecutionView, ScenarioReleased, ScenarioTimeline, TimelineEventView
+  AddedEvent, AssignmentItem, DeliveryItem, ExecutionPreview, ExecutionTimeline, ExecutionView, ScenarioTimeline, TimelineEventView
 } from '../models/execution.model';
 import { apiUrl } from './address';
 
@@ -17,18 +17,6 @@ import { apiUrl } from './address';
  * Mission Control's API, called as the person at the keyboard: these calls never send X-Via,
  * so a person's answer is always stated. The agent calls the same API through its own client.
  */
-/** POST /api/scenarios/{id}/chronicle: the Chronicle the scenario started, and what went into it. */
-export interface ChroniclePublished {
-  chronicleId: string;
-  entries: number;
-  parts: { world: number; intent: number };
-  /** Downstream agents registered on the Chronicle; absent or 0 when its API has none yet. */
-  subscribers?: number;
-  url: string;
-  /** The scenario's released version after the publish; a publish that changes a released scenario's record releases the next version. */
-  releasedVersion?: number;
-}
-
 @Injectable({ providedIn: 'root' })
 export class BuilderApiService {
   private readonly http = inject(HttpClient);
@@ -193,11 +181,6 @@ export class BuilderApiService {
     return this.http.post<never>(`${this.base}/scenarios/${id}/send/${encodeURIComponent(target)}`, null);
   }
 
-  /** Starts (or updates) this scenario's Chronicle with its World and Intent; GraySpace and other apps add to it from there. */
-  publishChronicle(id: number): Observable<ChroniclePublished> {
-    return this.http.post<ChroniclePublished>(`${this.base}/scenarios/${id}/chronicle`, null);
-  }
-
   getGraySpace(): Observable<GraySpaceStatus> {
     return this.http.get<GraySpaceStatus>(`${this.base}/grayspace`);
   }
@@ -308,11 +291,6 @@ export class BuilderApiService {
     return this.http.post<EnclaveAnswer>(`${this.base}/scenarios/${id}/enclave/job/${action}`, null);
   }
 
-  /** Makes the scenario ready to execute: publishes it to Chronicle and records the next version. The owner or an admin. */
-  release(id: number): Observable<ScenarioReleased> {
-    return this.http.post<ScenarioReleased>(`${this.base}/scenarios/${id}/release`, null);
-  }
-
   /** The scenario's timeline: its events grouped by phase, each with who carries it out in the scenario's record. */
   getTimeline(id: number): Observable<ScenarioTimeline> {
     return this.http.get<ScenarioTimeline>(`${this.base}/scenarios/${id}/timeline`);
@@ -342,13 +320,19 @@ export class BuilderApiService {
     return this.http.get<ExecutionDetail>(`${this.base}/scenarios/${id}/executions/${executionId}`);
   }
 
+  /** What an execution made now would be made from: what stops it, what the scenario lacks, and what changed since the last one. */
+  getExecutionPreview(id: number): Observable<ExecutionPreview> {
+    return this.http.get<ExecutionPreview>(`${this.base}/scenarios/${id}/executions/preview`);
+  }
+
   /**
-   * A new execution of the released scenario, with its own Chronicle record; with a network, its own GraySpace deployment
+   * A new execution of the scenario as it stands, with its own Chronicle record; with a network, its own GraySpace deployment
    * too, built from here (202). Left empty, the name is "{Scenario} execution {n}" and the core is the connected deployment's.
+   * basedOn is the preview's: the API refuses (VERSION_CHANGED) when the scenario changed after it.
    */
-  createExecution(id: number, name: string, coreVersion = '', coreScope = ''): Observable<ExecutionView> {
+  createExecution(id: number, name: string, basedOn?: number, coreVersion = '', coreScope = ''): Observable<ExecutionView> {
     return this.http.post<ExecutionView>(`${this.base}/scenarios/${id}/executions`,
-      { name: name || null, coreVersion: coreVersion || null, coreScope: coreScope || null });
+      { name: name || null, coreVersion: coreVersion || null, coreScope: coreScope || null, ...(basedOn === undefined ? {} : { basedOn }) });
   }
 
   /** Moves an execution's clock; each move is published to its record as a milestone. */
@@ -361,7 +345,7 @@ export class BuilderApiService {
     return this.http.get<ExecutionTimeline>(`${this.base}/scenarios/${id}/executions/${executionId}/timeline`);
   }
 
-  /** Adds an event to this execution only, in its record; the scenario stays as released. */
+  /** Adds an event to this execution only, in its record; the scenario stays as it is. */
   addExecutionEvent(id: number, executionId: number, event: AddedEvent): Observable<TimelineEventView> {
     return this.http.post<TimelineEventView>(`${this.base}/scenarios/${id}/executions/${executionId}/events`, event);
   }
@@ -411,6 +395,15 @@ export function errorMessage(error: unknown): string {
     return body?.message ?? (error.status === 0 ? 'Mission Control’s API is not reachable.' : `The API answered HTTP ${error.status}.`);
   }
   return String(error);
+}
+
+/** The API's code for a refusal (VERSION_CHANGED, say), when it gave one. */
+export function errorCode(error: unknown): string | null {
+  if (error instanceof HttpErrorResponse) {
+    const body = (typeof error.error === 'string' ? parsed(error.error) : error.error) as { code?: string } | null;
+    return body?.code ?? null;
+  }
+  return null;
 }
 
 /** A text response's error body, which the API still writes as JSON. */

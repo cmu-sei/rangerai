@@ -36,18 +36,11 @@ public class Scenario
     public DateTime Created { get; set; }
     public DateTime Updated { get; set; }
 
-    /// <summary>The last release's number (1, 2…): the version published to Chronicle to execute. None means still building.</summary>
-    public int? ReleasedVersion { get; set; }
-
-    public DateTime? Released { get; set; }
-
-    public string? ReleasedBy { get; set; }
-
     /// <summary>
-    /// The enclave spec as it stood at the last release, for a scenario type with a network: what an execution deploys.
-    /// None for a release from before releases kept it; an execution of one deploys the enclave as it is.
+    /// The version (1, 2…) the scenario's last execution was made from; none before the first. Making an execution from
+    /// content that changed since the one before moves it on. Nobody sets it.
     /// </summary>
-    public string? ReleasedEnclave { get; set; }
+    public int? Version { get; set; }
 
     /// <summary>
     /// The ID of the scenario's own deployment on the connected GraySpace server, named after the scenario: where its
@@ -63,10 +56,16 @@ public class Scenario
     public bool PlayerView { get; set; } = true;
 
     /// <summary>
-    /// A release or publish began writing to the scenario's record and hasn't finished: the record may hold part of the
-    /// next version, so no execution is made from it until one finishes.
+    /// The scenario changed, or a write to its Chronicle record didn't finish, so the record may not hold it as it stands.
+    /// <c>ChronicleSync</c> writes it again and clears this. (Its column is ReleasePending, from when a person released a scenario.)
     /// </summary>
-    public bool ReleasePending { get; set; }
+    public bool ChroniclePending { get; set; } = true;
+
+    /// <summary>When the scenario was last written whole to its Chronicle record; none until the first time.</summary>
+    public DateTime? ChronicleSynced { get; set; }
+
+    /// <summary>Why the last write to Chronicle failed; none once one succeeds.</summary>
+    public string? ChronicleError { get; set; }
 }
 
 /// <summary>One answered question. Open questions have no row.</summary>
@@ -341,8 +340,11 @@ public class Run
     /// <summary>The execution's own Chronicle record, seeded from the scenario's; none for a run made before executions had one.</summary>
     public string? ChronicleId { get; set; }
 
-    /// <summary>The scenario's released version it was made from.</summary>
+    /// <summary>The scenario's version it was made from.</summary>
     public int? ScenarioVersion { get; set; }
+
+    /// <summary>The scenario's latest <see cref="Edit"/> when it was made (0 for none): later edits are what changed since. None for one made before this was kept.</summary>
+    public int? ScenarioEdit { get; set; }
 
     /// <summary>Whether it has a network on GraySpace. A scenario type without a topology executes without one.</summary>
     public bool Network { get; set; } = true;

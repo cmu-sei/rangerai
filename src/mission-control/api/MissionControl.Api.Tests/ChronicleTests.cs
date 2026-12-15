@@ -102,12 +102,12 @@ public class ChronicleTests
     [InlineData(TestApi.SmallUnitType, "exercise")]
     public async Task A_Chronicle_takes_its_kind_from_the_scenario_type(string scenarioTypeId, string kind)
     {
-        using var factory = new ApiFactory { ChroniclePublishOnCreate = true };
+        using var factory = new ApiFactory();
         var chronicle = new FakeChronicle();
         using var app = With(factory, chronicle);
         var client = Client(app);
 
-        await CreateScenario(client, "Harbor Blackout", scenarioTypeId);
+        await Synced(app, await CreateScenario(client, "Harbor Blackout", scenarioTypeId));
 
         var record = chronicle.Records["harbor-blackout"];
         Assert.Equal(kind, (string)record["kind"]!);
@@ -116,7 +116,7 @@ public class ChronicleTests
     }
 
     [Fact]
-    public async Task Publishing_names_the_scenarios_members_as_the_records_with_their_rungs()
+    public async Task The_record_names_the_scenarios_members_as_the_records_with_their_rungs()
     {
         using var factory = new ApiFactory();
         var chronicle = new FakeChronicle();
@@ -126,7 +126,7 @@ public class ChronicleTests
         foreach (var (user, role) in new[] { ("lee", "Owner"), ("pat", "Editor"), ("ro", "Deployer"), ("sam", "Participant") })
             (await client.PutAsJsonAsync($"/api/scenarios/{id}/members/{user}", new { role })).EnsureSuccessStatusCode();
 
-        (await client.PostAsync($"/api/scenarios/{id}/chronicle", null)).EnsureSuccessStatusCode();
+        await Synced(app, id);
 
         var members = chronicle.Members["harbor-blackout"].Select(m => ((string)m!["username"]!, (string)m["rung"]!)).ToHashSet();
         // Editors get no rung: an Owner gives them one in Chronicle if they need it.
@@ -135,51 +135,22 @@ public class ChronicleTests
     }
 
     [Fact]
-    public async Task Creating_a_scenario_creates_its_Chronicle_and_a_later_publish_adds_to_it()
-    {
-        using var factory = new ApiFactory { ChroniclePublishOnCreate = true };
-        var chronicle = new FakeChronicle();
-        using var app = With(factory, chronicle);
-        var client = Client(app);
-
-        var id = await CreateScenario(client, "Harbor Blackout");
-
-        var record = chronicle.Records["harbor-blackout"];
-        Assert.Equal(("Harbor Blackout", "exercise"), ((string)record["name"]!, (string)record["kind"]!));
-        var published = await Body(await client.PostAsync($"/api/scenarios/{id}/chronicle", null));
-        Assert.Equal("harbor-blackout", (string)published["chronicleId"]!);
-        Assert.Single(chronicle.Calls, c => c == "POST /api/chronicles");
-    }
-
-    [Fact]
-    public async Task A_Chronicle_that_does_not_answer_does_not_stop_a_new_scenario()
-    {
-        using var factory = new ApiFactory { ChroniclePublishOnCreate = true };
-        using var app = factory.WithWebHostBuilder(b => b.UseSetting("Chronicle:Url", "http://127.0.0.1:9"));
-
-        var id = await CreateScenario(Client(app), "Harbor Blackout");
-
-        Assert.True(id > 0);
-    }
-
-    [Fact]
-    public async Task Publishing_creates_the_Chronicle_with_the_World_from_the_answers_then_only_what_changed()
+    public async Task The_record_is_made_with_the_World_from_the_answers_then_only_what_changed_is_written()
     {
         using var factory = new ApiFactory();
         var chronicle = new FakeChronicle();
         using var app = With(factory, chronicle);
         var (client, id) = await SaltLantern(factory, app);
 
-        Assert.Equal(HttpStatusCode.Forbidden, (await Client(app, agent: true).PostAsync($"/api/scenarios/{id}/chronicle", null)).StatusCode);
-        var first = await Body(await client.PostAsync($"/api/scenarios/{id}/chronicle", null));
+        var first = await Synced(app, id);
 
-        Assert.Equal("salt-lantern", (string)first["chronicleId"]!);
-        Assert.Equal("http://localhost:4320/events/salt-lantern", (string)first["url"]!);
-        var entries = (int)first["entries"]!;
+        Assert.Equal("salt-lantern", first.ChronicleId);
+        Assert.Equal("http://localhost:4320/events/salt-lantern", first.Url);
+        var entries = first.Entries;
         Assert.Equal(chronicle.Entries("salt-lantern").Count, entries);
-        Assert.Equal(2, (int)first["subscribers"]!);
+        Assert.Equal(2, first.Subscribers);
         var record = chronicle.Records["salt-lantern"];
-        Assert.Equal((int)first["parts"]!["world"]!, record["world"]!.AsArray().Count);
+        Assert.Equal(first.World, record["world"]!.AsArray().Count);
         var dc01 = chronicle.Item("salt-lantern", "host-dc01");
         Assert.Equal(("device", "net-corp-lan"), ((string)dc01["kind"]!, (string)dc01["relatedObjects"]![0]!["objectId"]!));
         var dana = chronicle.Item("salt-lantern", "persona-dana-whitlock");
@@ -190,26 +161,25 @@ public class ChronicleTests
         Assert.All(chronicle.Entries("salt-lantern"), e => Assert.Equal("mission-control", (string)e["author"]!["app"]!));
 
         // Again, unchanged: nothing new. Then one answer changes: one revise, naming the entry it replaces.
-        var again = await Body(await client.PostAsync($"/api/scenarios/{id}/chronicle", null));
-        Assert.Equal(entries, (int)again["entries"]!);
+        Assert.Equal(entries, (await Synced(app, id)).Entries);
         var replaced = chronicle.Entries("salt-lantern").Last(e => (string)e["itemId"]! == "audience-3");
         (await Put(client, id, "proficiency", new { value = "New to OT." })).EnsureSuccessStatusCode();
-        var changed = await Body(await client.PostAsync($"/api/scenarios/{id}/chronicle", null));
+        var changed = await Synced(app, id);
 
-        Assert.Equal(entries + 1, (int)changed["entries"]!);
+        Assert.Equal(entries + 1, changed.Entries);
         var revise = chronicle.Entries("salt-lantern").Last();
         Assert.Equal(("revise", "audience-3", (string)replaced["id"]!), ((string)revise["op"]!, (string)revise["itemId"]!, (string)revise["revises"]!));
         Assert.Equal("New to OT.", (string)chronicle.Item("salt-lantern", "audience-3")["text"]!);
     }
 
     [Fact]
-    public async Task Publishing_registers_a_newsroom_and_the_exercise_control_assistant_but_no_GHOSTS_users()
+    public async Task The_record_registers_a_newsroom_and_the_exercise_control_assistant_but_no_GHOSTS_users()
     {
         using var factory = new ApiFactory();
         var chronicle = new FakeChronicle();
         using var app = With(factory, chronicle);
         var (client, id) = await SaltLantern(factory, app);
-        (await client.PostAsync($"/api/scenarios/{id}/chronicle", null)).EnsureSuccessStatusCode();
+        await Synced(app, id);
 
         // GHOSTS follows the records and assigns itself its NPCs' events; Mission Control registers no simulated user for it.
         Assert.Equal(["excon-assistant", "pandora-kessick-valley-ledger"], chronicle.Subscribers.Keys.Order());
@@ -226,16 +196,16 @@ public class ChronicleTests
     }
 
     [Fact]
-    public async Task A_Chronicle_API_without_subscribers_still_takes_the_publish()
+    public async Task A_Chronicle_API_without_subscribers_still_takes_the_record()
     {
         using var factory = new ApiFactory();
         var chronicle = new FakeChronicle { HasSubscribers = false };
         using var app = With(factory, chronicle);
         var (client, id) = await SaltLantern(factory, app);
 
-        var published = await Body(await client.PostAsync($"/api/scenarios/{id}/chronicle", null));
+        var written = await Synced(app, id);
 
-        Assert.Equal((0, true), ((int)published["subscribers"]!, chronicle.Records.ContainsKey("salt-lantern")));
+        Assert.Equal((0, true), (written.Subscribers, chronicle.Records.ContainsKey("salt-lantern")));
     }
 
     [Fact]
@@ -449,7 +419,7 @@ public class ChronicleTests
         var grayspace = new FakeGraySpace();
         using var app = With(factory, chronicle, grayspace);
         var (client, id) = await SaltLantern(factory, app);
-        (await client.PostAsync($"/api/scenarios/{id}/chronicle", null)).EnsureSuccessStatusCode();
+        await Synced(app, id);
         (await client.PostAsync($"/api/scenarios/{id}/enclave/draft", null)).EnsureSuccessStatusCode();
         var published = chronicle.Entries("salt-lantern").Count;
 
@@ -493,7 +463,7 @@ public class ChronicleTests
     }
 
     [Fact]
-    public async Task A_scenario_not_published_yet_relays_nothing()
+    public async Task A_scenario_not_in_Chronicle_yet_relays_nothing()
     {
         using var factory = new ApiFactory();
         var chronicle = new FakeChronicle();

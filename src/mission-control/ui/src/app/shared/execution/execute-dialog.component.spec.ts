@@ -2,7 +2,7 @@ import { TestBed } from '@angular/core/testing';
 import { HttpErrorResponse } from '@angular/common/http';
 import { Router, provideRouter } from '@angular/router';
 import { Subject, of, throwError } from 'rxjs';
-import { ExecutionView, ScenarioTimeline, TimelineEventView } from '../../core/models/execution.model';
+import { ExecutionPreview, ExecutionView, ScenarioTimeline, TimelineEventView } from '../../core/models/execution.model';
 import { BuilderApiService } from '../../core/services/builder-api.service';
 import { ExecuteDialogComponent, ExecuteTarget } from './execute-dialog.component';
 
@@ -18,11 +18,18 @@ const timeline: ScenarioTimeline = {
   ] }],
   counts: { events: 4, assigned: 3, unassigned: 1, proposed: 1, needsApproval: 0 }
 };
-const ready: ExecuteTarget = { id: 1, name: 'Cyber Antigen', scenarioTypeId: 'live', scenarioTypeVersion: '1', releasedVersion: 2, released: '2026-12-04T10:00:00Z' };
+const target: ExecuteTarget = { id: 1, name: 'Cyber Antigen', scenarioTypeId: 'live', scenarioTypeVersion: '1' };
+const chronicle = { state: 'synced' as const, chronicleId: 'cyber-antigen', url: 'http://chronicle/events/cyber-antigen' };
+const first: ExecutionPreview = {
+  basedOn: 41, status: 'ready', version: 1, canExecute: true, stops: [], lacks: [], warnings: [], previous: null, changes: [], networkChanged: false, chronicle
+};
+const stop = { severity: 'stop', code: 'ATTACK_ID_UNKNOWN', message: 'T9999 isn’t an ATT&CK technique.', stage: 2 };
+const open = (id: string) => ({ severity: 'stop', code: 'QUESTION_OPEN', message: `'${id}' is not answered.`, stage: 1 });
 
-async function render(target: ExecuteTarget = ready, topology = true, connected = true) {
+async function render(preview: ExecutionPreview = first, topology = true, connected = true) {
   const api = {
     getScenarioType: vi.fn(() => of({ id: 'live', version: '1', name: 'Live fire', drafts: [], stages: [], topology })),
+    getExecutionPreview: vi.fn(() => of(preview)),
     getTimeline: vi.fn(() => of(timeline)),
     getGraySpace: vi.fn(() => of({ connected })),
     createExecution: vi.fn(() => of({ id: 8, scenarioId: 1, name: 'December cohort' }))
@@ -45,7 +52,7 @@ describe('ExecuteDialogComponent', () => {
 
     expect(root.querySelector('h2')?.textContent?.trim()).toBe('Execute Cyber Antigen?');
     expect(checks(root)).toEqual([
-      { tone: 'ok', text: expect.stringMatching(/^It runs version 2 Released Dec 4, \d\d:\d\d\.$/) },
+      { tone: 'ok', text: 'It will be version 1 The scenario’s first execution.' },
       { tone: 'ok', text: 'A network is built for this execution GraySpace builds it in a deployment of its own. The clock can start once it is live.' },
       { tone: 'ok', text: '3 events have someone to carry them out GHOSTS simulated users: 2. Exercise control: 1.' },
       { tone: 'warn', text: '1 event has nobody to carry it out “Backup server goes offline” will wait for a person to do it by hand. Assign it first' },
@@ -67,7 +74,7 @@ describe('ExecuteDialogComponent', () => {
     create(root).click();
     await fixture.whenStable();
 
-    expect(api.createExecution).toHaveBeenCalledWith(1, 'December cohort');
+    expect(api.createExecution).toHaveBeenCalledWith(1, 'December cohort', 41);   // the edit the person was shown
     expect(created).toHaveBeenCalled();
     expect(navigate).toHaveBeenCalledWith(['/scenarios', 1, 'executions', 8]);
   });
@@ -89,36 +96,88 @@ describe('ExecuteDialogComponent', () => {
     root.querySelector<HTMLElement>('.sb-scrim')!.click();
     expect(closed).not.toHaveBeenCalled();
 
-    answer.error(new HttpErrorResponse({ status: 409, error: { code: 'RELEASE_INCOMPLETE', message: 'Release it again.' } }));
+    answer.error(new HttpErrorResponse({ status: 502, error: { code: 'CHRONICLE_FAILED', message: 'Chronicle is not reachable.' } }));
     await fixture.whenStable();
     document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
     expect(closed).toHaveBeenCalledTimes(1);
   });
 
-  it('says when the scenario changed since its release, and needs no network for a tabletop', async () => {
-    const { root, api } = await render({ ...ready, changedSinceRelease: true }, false);
+  it('lists what changed since the last execution, answer by answer, and needs no network for a tabletop', async () => {
+    const { root, api } = await render({
+      ...first, version: 3, previous: { id: 5, name: 'Dry run', scenarioVersion: 2, created: '2026-12-01T09:00:00Z' },
+      changes: [
+        { target: 'participants', label: 'Participants', type: 'answer', before: 'Harbor operators', after: 'Harbor operators and the port authority', by: 'lee', via: 'person', time: '2026-12-04T10:00:00Z' },
+        { target: 'keyEvents', label: 'Key events', type: 'answer', before: null, after: [{ title: 'Phishing email' }, 'The press calls'], by: 'lee', via: 'agent', time: '2026-12-04T10:05:00Z' }
+      ]
+    }, false);
 
     expect(checks(root).slice(0, 2)).toEqual([
-      { tone: 'warn', text: 'It runs version 2 The scenario changed after version 2 was released. Release it again to include the changes.' },
+      { tone: 'ok', text: 'It will be version 3 2 changes since Dry run, listed below.' },
       { tone: 'ok', text: 'No network needed' }
+    ]);
+    const changes = Array.from(root.querySelectorAll('[data-testid="execute-changes"] li')).map(li => li.textContent?.replace(/\s+/g, ' ').trim());
+    expect(changes).toEqual([
+      expect.stringMatching(/^Participants Was: Harbor operators ?Now: Harbor operators and the port authority ?lee, Dec 4, \d\d:\d\d$/),
+      expect.stringMatching(/^Key events Was: Not answered ?Now: Phishing email; The press calls ?The assistant, for lee, Dec 4, \d\d:\d\d$/)
     ]);
     expect(api.getGraySpace).not.toHaveBeenCalled();
   });
 
-  it("won't create an execution that can't be made: no release, or a network without GraySpace", async () => {
-    const { root } = await render({ ...ready, releasedVersion: undefined }, true, false);
+  it('says nothing changed since the last execution, and shows no list', async () => {
+    const { root } = await render({ ...first, version: 2, previous: { id: 5, name: 'Dry run', scenarioVersion: 2, created: '2026-12-01T09:00:00Z' } });
+
+    expect(checks(root)[0]).toEqual({ tone: 'ok', text: 'It will be version 2 Nothing has changed since Dry run.' });
+    expect(root.querySelector('[data-testid="execute-changes"]')).toBeNull();
+  });
+
+  it('reports what the scenario still lacks without stopping the execution', async () => {
+    const { root } = await render({ ...first, status: 'building', lacks: [open('participants'), open('objectives'), { ...open('x'), code: 'DRAFT_MISSING' }] });
+
+    expect(checks(root)[0]).toEqual({ tone: 'warn', text: 'The scenario is still being built 2 questions are still open, and 1 draft isn’t written. It can be executed as it is. Open the questions' });
+    expect(create(root).disabled).toBe(false);
+  });
+
+  it("won't create an execution while a check stops it, or a network without GraySpace", async () => {
+    const { root } = await render({ ...first, canExecute: false, stops: [stop] }, true, false);
 
     expect(checks(root).filter(c => c.tone === 'bad').map(c => c.text)).toEqual([
-      'The scenario isn’t ready to execute Its owner releases it first.',
+      'T9999 isn’t an ATT&CK technique. A check stops the execution until this is put right.',
       'GraySpace isn’t connected This scenario needs a network. An administrator connects GraySpace first.'
     ]);
     expect(create(root).disabled).toBe(true);
   });
 
-  it("won't create an execution while the last release is unfinished", async () => {
-    const { root } = await render({ ...ready, releaseIncomplete: true });
+  it('reads it again when the scenario changed while the dialog was open, and creates nothing unseen', async () => {
+    const { fixture, api, root } = await render();
+    api.createExecution.mockReturnValueOnce(throwError(() => new HttpErrorResponse({
+      status: 409, error: { code: 'VERSION_CHANGED', message: 'Cyber Antigen changed since you looked.' }
+    })) as never);
+    api.getExecutionPreview.mockReturnValue(of({ ...first, basedOn: 42, lacks: [open('participants')] }));
+    vi.spyOn(TestBed.inject(Router), 'navigate').mockResolvedValue(true);
 
-    expect(checks(root)[0]).toEqual({ tone: 'bad', text: 'The last release didn’t finish Its record in Chronicle may hold only part of it. Its owner releases it again first.' });
+    create(root).click();
+    await fixture.whenStable();
+
+    expect(api.getExecutionPreview).toHaveBeenCalledTimes(2);
+    expect(root.querySelector('[role="alert"]')?.textContent).toContain('The scenario changed while this was open');
+    expect(checks(root)[0].text).toContain('1 question is still open');
+
+    create(root).click();
+    await fixture.whenStable();
+    expect(api.createExecution).toHaveBeenLastCalledWith(1, '', 42);
+  });
+
+  it('shows the stop when a check refuses the execution after all', async () => {
+    const { fixture, api, root } = await render();
+    api.createExecution.mockReturnValueOnce(throwError(() => new HttpErrorResponse({
+      status: 409, error: { code: 'CHECKS_STOPPED', message: 'Cyber Antigen can’t be executed yet: T9999 isn’t an ATT&CK technique.', findings: [stop] }
+    })) as never);
+    api.getExecutionPreview.mockReturnValue(of({ ...first, canExecute: false, stops: [stop] }));
+
+    create(root).click();
+    await fixture.whenStable();
+
+    expect(checks(root)[0]).toEqual({ tone: 'bad', text: 'T9999 isn’t an ATT&CK technique. A check stops the execution until this is put right.' });
     expect(create(root).disabled).toBe(true);
   });
 

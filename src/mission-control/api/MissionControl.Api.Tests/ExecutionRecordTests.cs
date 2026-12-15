@@ -12,7 +12,7 @@ using static MissionControl.Api.Tests.TestApi;
 
 namespace MissionControl.Api.Tests;
 
-/// <summary>Release, and each execution's own record: its clock and milestones, its network relayed, and its timeline.</summary>
+/// <summary>Each execution's own record: its clock and milestones, its network relayed, and its timeline.</summary>
 public partial class ExecutionTests
 {
     private const string Hosts = """
@@ -27,7 +27,7 @@ public partial class ExecutionTests
         new { title = "Ransom note", phase = "Initial access", offset = "00:20" }
     ];
 
-    /// <summary>A released scenario with three events, on the tabletop (no network) unless another scenario type is given.</summary>
+    /// <summary>A scenario with three events, in its Chronicle record, on the tabletop (no network) unless another scenario type is given.</summary>
     private static async Task<(HttpClient Client, int Scenario)> WithEvents(ApiFactory factory, WebApplicationFactory<Program> app, string scenarioTypeId = TabletopType,
         string name = "Harbor Blackout")
     {
@@ -36,7 +36,7 @@ public partial class ExecutionTests
         var id = await CreateScenario(client, name, scenarioTypeId);
         SetStage(factory, id, ScenarioTypeOf(scenarioTypeId).Find("keyEvents")!.Value.Stage);
         (await Put(client, id, "keyEvents", new { value = Events })).EnsureSuccessStatusCode();
-        (await client.PostAsync($"/api/scenarios/{id}/release", null)).EnsureSuccessStatusCode();
+        await Synced(app, id);
         return (client, id);
     }
 
@@ -64,52 +64,6 @@ public partial class ExecutionTests
         var run = db.Runs.Single(r => r.Id == execution);
         run.ClockSince -= by;
         db.SaveChanges();
-    }
-
-    [Fact]
-    public async Task Releasing_publishes_and_makes_the_scenario_ready_at_the_next_version()
-    {
-        using var factory = new ApiFactory { Local = true };
-        var chronicle = new FakeChronicle();
-        using var app = With(factory, new FakeServer(), chronicle: chronicle);
-        var owner = ApiFactory.SignedIn(app);
-        var id = await CreateScenario(owner);
-        Assert.Equal("building", (string)(await owner.GetFromJsonAsync<JsonArray>("/api/scenarios"))![0]!["status"]!);
-        Assert.Equal("AGENT_CANNOT_RELEASE", await Code(await ApiFactory.SignedIn(app, agent: true).PostAsync($"/api/scenarios/{id}/release", null)));
-
-        var first = await Body(await owner.PostAsync($"/api/scenarios/{id}/release", null));
-        Assert.Equal((1, "ready", "harbor-blackout"), ((int)first["version"]!, (string)first["status"]!, (string)first["chronicleId"]!));
-        Assert.True(chronicle.Records.ContainsKey("harbor-blackout"));
-
-        // Editing leaves version 1 released, and says it changed since; the next release is 2.
-        (await Put(owner, id, "participants", new { value = "Harbor operators" })).EnsureSuccessStatusCode();
-        var listed = (await owner.GetFromJsonAsync<JsonArray>("/api/scenarios"))![0]!;
-        Assert.Equal(("ready", 1, true, 0), ((string)listed["status"]!, (int)listed["releasedVersion"]!, (bool)listed["changedSinceRelease"]!, (int)listed["executions"]!));
-        var second = await Body(await owner.PostAsync($"/api/scenarios/{id}/release", null));
-        Assert.Equal(2, (int)second["version"]!);
-        var doc = (await owner.GetFromJsonAsync<JsonObject>($"/api/scenarios/{id}"))!;
-        Assert.Equal(("ready", 2, "dev", false), ((string)doc["status"]!, (int)doc["release"]!["version"]!, (string)doc["release"]!["by"]!, (bool)doc["release"]!["changedSince"]!));
-
-        // Only an owner releases; a Chronicle that refuses records no release.
-        (await owner.PutAsJsonAsync($"/api/scenarios/{id}/members/lee", new { role = "Editor" })).EnsureSuccessStatusCode();
-        Assert.Equal("NOT_OWNER", await Code(await ApiFactory.SignedIn(app, "lee").PostAsync($"/api/scenarios/{id}/release", null)));
-        chronicle.Before = r => r.Method == HttpMethod.Get ? FakeChronicle.Json("""{"title":"no"}""", HttpStatusCode.Forbidden) : null;
-        Assert.Equal("CHRONICLE_FAILED", await Code(await owner.PostAsync($"/api/scenarios/{id}/release", null)));
-        chronicle.Before = null;
-        Assert.Equal(2, (int)(await owner.GetFromJsonAsync<JsonObject>($"/api/scenarios/{id}"))!["release"]!["version"]!);
-    }
-
-    [Fact]
-    public async Task A_scenario_executes_only_once_released()
-    {
-        using var factory = new ApiFactory();
-        using var app = With(factory, new FakeServer());
-        var client = ApiFactory.SignedIn(app);
-        var id = await CreateScenario(client);
-
-        var refused = await client.PostAsJsonAsync($"/api/scenarios/{id}/executions", new { });
-
-        Assert.Equal((HttpStatusCode.Conflict, "NOT_RELEASED"), (refused.StatusCode, await Code(refused)));
     }
 
     [Fact]
@@ -171,7 +125,7 @@ public partial class ExecutionTests
     }
 
     [Fact]
-    public async Task A_record_id_already_taken_moves_to_the_next_number_and_a_missing_scenario_record_says_release_again()
+    public async Task A_record_id_already_taken_moves_to_the_next_number_and_a_missing_scenario_record_is_written_again()
     {
         using var factory = new ApiFactory();
         var chronicle = new FakeChronicle();
@@ -188,8 +142,10 @@ public partial class ExecutionTests
         Assert.Equal(100, named.Length);
         Assert.EndsWith(" execution 1", named);
 
+        // Deleted in Chronicle: making an execution writes the scenario's record again first.
         chronicle.Records.Remove("harbor-blackout");
-        Assert.Equal("SCENARIO_NOT_IN_CHRONICLE", await Code(await client.PostAsJsonAsync($"/api/scenarios/{id}/executions", new { })));
+        await Execute(client, id, HttpStatusCode.Created);
+        Assert.True(chronicle.Has("harbor-blackout", "pe-e1"));
     }
 
     [Fact]
@@ -317,7 +273,7 @@ public partial class ExecutionTests
         var regulator = await Body(added);
         Assert.Equal(("pe-regulator-asks-for-a-statement", "00:30:00", "email", true),
             ((string)regulator["plannedEventId"]!, (string)regulator["offset"]!, (string)regulator["channel"]!, (bool)regulator["addedDuringExecution"]!));
-        Assert.False(chronicle.Has("harbor-blackout", "pe-regulator-asks-for-a-statement"));   // the scenario stays as released
+        Assert.False(chronicle.Has("harbor-blackout", "pe-regulator-asks-for-a-statement"));   // the scenario stays as it is
 
         var delivered = await client.PostAsJsonAsync($"{events}/pe-e1/carried-out", new { note = "Sent from the IT Support mailbox." });
         Assert.Equal(HttpStatusCode.Created, delivered.StatusCode);
@@ -467,7 +423,7 @@ public partial class ExecutionTests
             await Ready(first);
         using (var db = new SqliteConnection($"Data Source={database};Pooling=false"))
         {
-            // The file as it was: runs without an execution's columns, and a scenario never released; one run whose create's answer was lost.
+            // The file as it was: runs without an execution's columns, and a scenario with no version; one run whose create's answer was lost.
             db.Open();
             using var shape = db.CreateCommand();
             shape.CommandText = """
@@ -479,8 +435,8 @@ public partial class ExecutionTests
                 INSERT INTO runs (scenario_id, name, deployment, spec, enclave, prefix, core_version, core_scope, state, halted, started_by, started, updated)
                   VALUES (1, 'Harbor Blackout run 1', 'rold', '{}', 'harbor-blackout', 'harborbl', 'grayspace/2026.11', 'full', 'Creating', 0, 'dev', '2026-11-30 10:00:00', '2026-11-30 10:00:00');
                 ALTER TABLE Scenarios DROP COLUMN ReleasedVersion;
-                ALTER TABLE Scenarios DROP COLUMN Released;
-                ALTER TABLE Scenarios DROP COLUMN ReleasedBy;
+                ALTER TABLE Scenarios DROP COLUMN ChronicleSynced;
+                ALTER TABLE Scenarios DROP COLUMN ChronicleError;
                 """;
             shape.ExecuteNonQuery();
         }
@@ -504,29 +460,6 @@ public partial class ExecutionTests
         }
         File.Delete(database);
     }
-    [Fact]
-    public async Task A_publish_that_changes_a_released_scenarios_record_releases_the_next_version_so_executions_say_what_they_copied()
-    {
-        using var factory = new ApiFactory();
-        var chronicle = new FakeChronicle();
-        using var app = With(factory, new FakeServer(), chronicle: chronicle);
-        var (client, id) = await WithEvents(factory, app);
-
-        // Nothing changed since the release: the publish adds nothing and the version stays.
-        var unchanged = await Body(await client.PostAsync($"/api/scenarios/{id}/chronicle", null));
-        Assert.Equal(1, (int)unchanged["releasedVersion"]!);
-
-        // A new event, published from the Finish page, is in the record executions copy: that is version 2.
-        (await Put(client, id, "keyEvents", new { value = Events.Append(new { title = "Systems restored", phase = "Response", offset = "01:00" }).ToArray() })).EnsureSuccessStatusCode();
-        var changed = await Body(await client.PostAsync($"/api/scenarios/{id}/chronicle", null));
-        Assert.Equal(2, (int)changed["releasedVersion"]!);
-        var execution = await Execute(client, id, HttpStatusCode.Created);
-        Assert.Equal(2, (int)execution["scenarioVersion"]!);
-        Assert.True(chronicle.Has("harbor-blackout-x1", "pe-e4"));
-        var listed = (await client.GetFromJsonAsync<JsonArray>("/api/scenarios"))![0]!;
-        Assert.Equal((2, false), ((int)listed["releasedVersion"]!, (bool)listed["changedSinceRelease"]!));
-    }
-
     [Fact]
     public async Task An_assignment_that_needs_approval_is_approved_in_its_app_not_confirmed_here()
     {
@@ -580,7 +513,7 @@ public partial class ExecutionTests
         Assert.Equal(2, chronicle.Entries("harbor-blackout-x1").Count(e => (string)e["itemId"]! == "ms-end"));
     }
     [Fact]
-    public async Task An_event_taken_off_the_timeline_leaves_the_record_with_its_assignments_at_the_next_release()
+    public async Task An_event_taken_off_the_timeline_leaves_the_record_with_its_assignments()
     {
         using var factory = new ApiFactory();
         var chronicle = new FakeChronicle();
@@ -593,9 +526,8 @@ public partial class ExecutionTests
 
         // The ransom note (E3) comes off the timeline; the others keep their ids by their titles.
         (await Put(client, id, "keyEvents", new { value = Events.Take(2).ToArray() })).EnsureSuccessStatusCode();
-        var released = await Body(await client.PostAsync($"/api/scenarios/{id}/release", null));
+        await Synced(app, id);
 
-        Assert.Equal(2, (int)released["version"]!);
         Assert.False(chronicle.Has("harbor-blackout", "pe-e3"));
         Assert.False(chronicle.Has("harbor-blackout", "as-ghosts-pe-e3"));
         Assert.False(chronicle.Has("harbor-blackout", "as-excon-pe-e3"));

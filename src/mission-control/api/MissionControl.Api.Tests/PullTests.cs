@@ -36,9 +36,9 @@ public class PullTests
         Assert.Equal("0.6.0", (string)doc["schemaVersion"]!);
         Assert.Equal("crucible-tabletop", (string)doc["scenarioType"]!["id"]!);
         Assert.Equal("harbor-blackout", (string)doc["slug"]!);
-        Assert.Equal("building", (string)doc["status"]!);   // until it is released
+        Assert.Equal("building", (string)doc["status"]!);   // until its last stage's gate passes
         Assert.Equal(0, (int)doc["executions"]!);
-        Assert.Null(doc["release"]);
+        Assert.Null(doc["version"]);   // no execution yet
         Assert.Equal(1, (int)doc["stage"]!);
         Assert.Equal("Yes", (string)doc["engagement"]!["plainEnglish"]!);
         Assert.Equal("Answer for participants", (string)doc["engagement"]!["participants"]!);

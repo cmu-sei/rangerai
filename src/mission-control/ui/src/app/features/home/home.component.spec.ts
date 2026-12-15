@@ -16,7 +16,7 @@ const scenario = (id: number, name: string, extra: Partial<ScenarioSummary> = {}
 });
 
 const harbor = scenario(1, 'Harbor Blackout', {
-  stage: 3, updated: '2026-10-30T09:00:00Z', status: 'ready', releasedVersion: 2, released: '2026-10-29T09:00:00Z', executions: 2, yourRole: 'Deployer'
+  stage: 3, updated: '2026-10-30T09:00:00Z', status: 'ready', version: 2, executions: 2, yourRole: 'Deployer'
 });
 const rail = scenario(2, 'Rail Freeze', { owner: 'lee', stage: 1, updated: '2026-10-20T09:00:00Z', yourRole: 'Owner' });
 const old = scenario(3, 'Old Drill', { archived: true, updated: '2026-09-01T09:00:00Z' });
@@ -48,6 +48,7 @@ async function render(me: Me = admin, executions: ExecutionView[] = [december, d
     ]),
     getScenarioType: vi.fn(() => of({ id: 'crucible-tabletop', version: '0.1.0', name: 'Crucible tabletop exercise', drafts: [], stages: [] })),
     getTimeline: vi.fn(() => of({ scenarioId: 1, chronicleId: 'harbor-blackout', published: true, phases: [], counts: { events: 0, assigned: 0, unassigned: 0, proposed: 0, needsApproval: 0 } })),
+    getExecutionPreview: vi.fn(() => of({ basedOn: 3, status: 'ready', version: 3, canExecute: true, stops: [], lacks: [], warnings: [], previous: null, changes: [], networkChanged: false })),
     getGraySpace: vi.fn(() => of({ connected: true })),
     createScenario: vi.fn(() => of(scenario(9, 'New One'))),
     moveClock: vi.fn(() => of(december)),
@@ -91,7 +92,7 @@ describe('HomeComponent', () => {
     expect(names(root, 'Scenarios')).toEqual(['Harbor Blackout', 'Rail Freeze']);
     const ready = rowOf(root, 'Scenarios', 'Harbor Blackout');
     expect(ready.textContent).toContain('Ready to execute');
-    expect(ready.textContent).toContain('Version 2, released Oct 29.');
+    expect(ready.textContent).toContain('Updated Oct 30. Last executed as version 2.');
     expect(ready.textContent).toContain('2, one running');
     expect(ready.querySelector('.next')?.textContent?.trim()).toBe('Execute');
     const building = rowOf(root, 'Scenarios', 'Rail Freeze');

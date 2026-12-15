@@ -257,14 +257,13 @@ public partial class ExecutionTests
             });
         });
 
-    /// <summary>GraySpace connected at deployment abc, and a released scenario whose enclave is harbor-blackout, prefix harborbl.</summary>
+    /// <summary>GraySpace connected at deployment abc, and a scenario whose enclave is harbor-blackout, prefix harborbl.</summary>
     private static async Task<(HttpClient Client, int Scenario)> Ready(WebApplicationFactory<Program> app, string user = "dev", string scenarioTypeId = SmallUnitType,
         string name = "Harbor Blackout")
     {
         var client = ApiFactory.SignedIn(app, user);
         (await client.PutAsJsonAsync("/api/grayspace", new { url = $"{Server}/deployments/abc", token = Token })).EnsureSuccessStatusCode();
         var id = await CreateScenario(client, name, scenarioTypeId);
-        (await client.PostAsync($"/api/scenarios/{id}/release", null)).EnsureSuccessStatusCode();
         return (client, id);
     }
 

@@ -85,5 +85,5 @@ public class ScenarioTypeUpdateApplyEndpoint : IEndpoint
                 scenario.Updated = now;
                 await db.SaveChangesAsync(ct);
                 return Results.Ok(plan);
-            }).Requires(Need.OwnScenario).WithTags(tag);
+            }).Requires(Need.OwnScenario).SyncsChronicle().WithTags(tag);
 }

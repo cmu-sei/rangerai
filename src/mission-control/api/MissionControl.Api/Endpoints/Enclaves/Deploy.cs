@@ -156,7 +156,7 @@ public class DeployEndpoint : IEndpoint
                         noPlayer, "unknown", grayspace.Operation), statusCode: StatusCodes.Status202Accepted);
                 return await Started(job, null);
             })
-            .AddEndpointFilter<GraySpaceFilter>().Requires(Need.DeployScenario).WithTags(tag);
+            .AddEndpointFilter<GraySpaceFilter>().Requires(Need.DeployScenario).SyncsChronicle().WithTags(tag);
 
     /// <summary>The rollout queued or running in the scenario's deployment, if there is one.</summary>
     private static async Task<JsonNode?> Running(GraySpaceClient grayspace, CancellationToken ct)

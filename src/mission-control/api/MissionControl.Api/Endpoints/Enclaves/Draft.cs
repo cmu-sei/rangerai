@@ -32,5 +32,5 @@ public class DraftEndpoint : IEndpoint
                 await db.SaveChangesAsync(ct);
                 return Results.Ok(EnclaveView.From(enclave));
             })
-            .AddEndpointFilter<GraySpaceFilter>().Requires(Need.EditScenario).WithTags(tag);
+            .AddEndpointFilter<GraySpaceFilter>().Requires(Need.EditScenario).SyncsChronicle().WithTags(tag);
 }

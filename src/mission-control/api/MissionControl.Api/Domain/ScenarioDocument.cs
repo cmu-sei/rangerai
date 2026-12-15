@@ -14,10 +14,11 @@ public static class ScenarioDocument
     public const string SchemaVersion = "0.6.0";
 
     /// <summary>
-    /// "building" until the scenario is released, then "ready": a released version is in Chronicle to execute. Editing
-    /// after a release leaves it ready, on the released version, until the next release.
+    /// "building" while the scenario has open questions, drafts to write or anything else stopping its gate; "ready" (to
+    /// execute) once its last stage's gate passes. It is a label: an execution can be made of a scenario still building.
     /// </summary>
-    public static string Status(Scenario scenario) => scenario.ReleasedVersion is null ? "building" : "ready";
+    public static string Status(ScenarioType scenarioType, Scenario scenario, IReadOnlyList<Decision> decisions) =>
+        Ledger.Progress(scenarioType, scenario, decisions) is { LastStage: true, Gate.Passes: true } ? "ready" : "building";
 
     /// <param name="executions">How many executions the scenario has had, for the document's count.</param>
     public static JsonObject Build(ScenarioType scenarioType, Scenario scenario, IReadOnlyList<Decision> decisions, Enclave? enclave = null, int executions = 0)
@@ -28,17 +29,11 @@ public static class ScenarioDocument
             ["scenarioType"] = new JsonObject { ["id"] = scenarioType.Id, ["version"] = scenario.ScenarioTypeVersion, ["kind"] = scenarioType.Kind ?? ScenarioType.DefaultKind },
             ["slug"] = scenario.Slug,
             ["name"] = scenario.Name,
-            ["status"] = Status(scenario),
+            ["status"] = Status(scenarioType, scenario, decisions),
             ["stage"] = scenario.Stage
         };
-        if (scenario.ReleasedVersion is { } released)
-            doc["release"] = new JsonObject
-            {
-                ["version"] = released,
-                ["released"] = scenario.Released,
-                ["by"] = scenario.ReleasedBy,
-                ["changedSince"] = scenario.Updated > scenario.Released
-            };
+        if (scenario.Version is { } version)
+            doc["version"] = version;
         doc["executions"] = executions;
 
         var byQuestion = decisions.ToDictionary(d => d.QuestionId);

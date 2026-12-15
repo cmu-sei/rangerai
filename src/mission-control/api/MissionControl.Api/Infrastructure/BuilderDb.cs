@@ -41,6 +41,9 @@ public class BuilderDb(DbContextOptions<BuilderDb> options) : DbContext(options)
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
         modelBuilder.Entity<Scenario>().HasIndex(s => s.Slug).IsUnique();
+        // Two columns keep the names they had when a person released a scenario, so a file made then still opens.
+        modelBuilder.Entity<Scenario>().Property(s => s.Version).HasColumnName("ReleasedVersion");
+        modelBuilder.Entity<Scenario>().Property(s => s.ChroniclePending).HasColumnName("ReleasePending");
         modelBuilder.Entity<Decision>().HasIndex(d => new { d.ScenarioId, d.QuestionId }).IsUnique();
         modelBuilder.Entity<Proposal>().HasIndex(p => p.ScenarioId);
         modelBuilder.Entity<Edit>().HasIndex(e => e.ScenarioId);

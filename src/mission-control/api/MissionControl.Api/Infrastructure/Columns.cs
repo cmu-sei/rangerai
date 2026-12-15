@@ -35,16 +35,16 @@ public static class Columns
     }
 }
 
-/// <summary>What releases added to the scenarios table.</summary>
+/// <summary>What the scenarios table gained after a file was made.</summary>
 public static class ScenarioTable
 {
     public static void Prepare(BuilderDb db)
     {
+        // The scenario's version, and whether its Chronicle record is behind, under the names BuilderDb maps them to.
         Columns.Add(db, "Scenarios", "ReleasedVersion", "INTEGER NULL");
-        Columns.Add(db, "Scenarios", "Released", "TEXT NULL");
-        Columns.Add(db, "Scenarios", "ReleasedBy", "TEXT NULL");
         Columns.Add(db, "Scenarios", "ReleasePending", "INTEGER NOT NULL DEFAULT 0");
-        Columns.Add(db, "Scenarios", "ReleasedEnclave", "TEXT NULL");
+        Columns.Add(db, "Scenarios", "ChronicleSynced", "TEXT NULL");
+        Columns.Add(db, "Scenarios", "ChronicleError", "TEXT NULL");
         Columns.Add(db, "Scenarios", "GraySpaceDeployment", "TEXT NULL");
         Columns.Add(db, "Scenarios", "PlayerView", "INTEGER NOT NULL DEFAULT 1");
         // The password GraySpace gives the core's containers in the deployments Mission Control makes.

@@ -13,7 +13,7 @@ Mission Control is where a person builds a scenario and executes it. It walks so
 | **Execution** | One run of a scenario. A scenario can be executed many times; two executions share nothing but the scenario they came from. |
 | **Timeline** | The scenario's events in order (an exercise planner's MSEL). An **event** is one row of it. |
 | **Phase** | A named group of consecutive events. |
-| **Ready to execute** | A scenario its owner has released. Until then it is **Building**. |
+| **Ready to execute** | A scenario whose last stage passes: no open questions, no drafts to write, no check that stops it. Until then it is **Building**. It is a label; a scenario can be executed either way. |
 | **Carried out by** | The app or the people who will make an event happen: GHOSTS, exercise control, or another app. |
 
 ## The Home Page
@@ -25,11 +25,11 @@ The home page is a short sheet with four parts:
 - **Scenarios:** each one's kind, status (Building or Ready to execute), its executions, and one button for the next step: Keep building, or Execute.
 - **Executions:** every execution, its scenario, status, start, clock and events done, with Open, or Review once it has finished.
 
-**Execute** opens a dialog that names the execution and shows what is ready and what isn't: the version it runs, the network, who carries out the events, and any event nobody carries out yet.
+**Execute** opens a dialog that names the execution and shows what it would be made from: anything a check stops, what the scenario still lacks, the version it will be, the network, who carries out the events, any event nobody carries out yet, and what changed since the last execution.
 
 ## Building a Scenario
 
-A scenario's pages sit under its head, which shows its kind, its status, the version released, its owners, its network, its timeline and its executions, with **Release** for its owner and **Execute** once it is ready.
+A scenario's pages sit under its head, which shows its kind, its status, its version, its owners, its network, its timeline, its executions and whether Chronicle has it as it stands, with **Execute** for those who may make an execution.
 
 | Idea | Meaning |
 |---|---|
@@ -54,15 +54,22 @@ Each scenario has these pages:
 - **Members**: who may change, deploy or read the scenario.
 - **Executions**: the scenario's executions, with their status, clock and events done.
 
-### Release
+### The Scenario in Chronicle
 
-**Release** publishes the scenario to its record in Chronicle and gives it a version number. A released scenario is **Ready to execute**. Editing it afterwards leaves the released version in place, and the head offers **Release again**. An event taken off the timeline leaves the record at the next release, with whoever was to carry it out. Publishing from the Finish page after a release, when it changes the record, also releases the next version, since executions copy the record as it stands. Each execution runs the version it was made from.
+From the moment a scenario is made, Mission Control writes it to its own record in Chronicle, and again after every change: answers, drafts, the timeline, the network, the name and the members. Nobody presses anything. The head and the Finish page say **In Chronicle, up to date**, with a link to the record, or **Waiting for Chronicle** when Chronicle hasn't taken the latest change. If Chronicle is down, building carries on and the record catches up when it is back. An event taken off the timeline leaves the record, with whoever was to carry it out.
 
 Once the scenario is in Chronicle, the apps that carry out events read it and say which events they will take. GHOSTS, for example, matches NPC events to its workflows. A match made from an event's wording is *proposed* (violet) until a person confirms it, and a workflow GHOSTS drafted *needs approval* in GHOSTS before it can run. An event nobody takes waits for a person; **Give it to exercise control** says the exercise control team will deliver it.
 
 ## Executing a Scenario
 
-**Execute** makes an execution of the released scenario. Each execution gets:
+**Execute** makes an execution of the scenario as it stands. It is the one gate:
+
+- The scenario's record in Chronicle is brought up to date first. If Chronicle fails, no execution is made.
+- A **check that stops** (for example an event after the exercise ends) refuses the execution until it is put right. Open questions and missing drafts don't: the dialog reports them as what the scenario still lacks.
+- The dialog lists what changed since the last execution, answer by answer. If the scenario changes while the dialog is open (the assistant may be recording answers), the execution isn't made and the dialog shows the scenario again.
+- Mission Control numbers the scenario's **versions** itself. An execution carries the version it was made from; the number goes up when the scenario changed since the execution before.
+
+Each execution gets:
 
 - **its own record in Chronicle**, `{scenario}-x{n}`, copied from the scenario's: its world, its intent and who carries out each event. What happens in it never reaches the scenario or another execution;
 - **its own network**, when the scenario type has one: Mission Control asks GraySpace for a deployment of its own, with its own core and an instance of the enclave, and follows it as it is built. A scenario type without a network, such as a tabletop, executes without GraySpace;
@@ -75,7 +82,7 @@ The execution's page shows:
 - **The timeline as it happens:** the scenario's table with a **Result** for each event (done, with what was reported; up next; due now; waiting; needs someone) and a red **now** line between what is due and what is coming. Choose an event to see what happened. **Do it now** records an event a person carried out by hand.
 - **What is happening:** everything the apps and people report in the record, newest first, on the execution's clock.
 
-**Add event** adds an event to this execution only: the scenario stays as it was released.
+**Add event** adds an event to this execution only: the scenario doesn't change.
 
 ### The Assistant During an Execution
 
@@ -83,7 +90,7 @@ On an execution's page, **Ask the assistant** starts an assistant that reads the
 
 ## Output
 
-A scenario is one document, the **full scenario JSON**, described by [`schema/exercise-document.v0.schema.json`](https://github.com/cmu-sei/rangerai/blob/master/src/mission-control/schema/exercise-document.v0.schema.json). Other tools pull it from `GET /api/scenarios/{id}`. It carries the scenario's status (`building` or `ready`), its release and its number of executions. Everything else is rendered from it:
+A scenario is one document, the **full scenario JSON**, described by [`schema/exercise-document.v0.schema.json`](https://github.com/cmu-sei/rangerai/blob/master/src/mission-control/schema/exercise-document.v0.schema.json). Other tools pull it from `GET /api/scenarios/{id}`. It carries the scenario's status (`building` or `ready`), its version, its number of executions and where its Chronicle record stands. Everything else is rendered from it:
 
 - **Documents people read** (read-ins, facilitator packs, designer reviews) come from **template libraries**: HTML or Markdown with Liquid placeholders, managed in **Admin › Libraries**. Each template declares its audience, and Mission Control removes everything that audience may not see before filling it in.
 - **Send to** buttons for Blueprint, CITE, Gallery, Player, Steamfitter and GHOSTS are in place but answer "not connected yet". GHOSTS doesn't need one: it follows the records in Chronicle.

@@ -51,7 +51,7 @@ public class PutMemberEndpoint : IEndpoint
                 await db.SaveChangesAsync(ct);
                 return Results.Ok(new MemberView(member?.Username ?? name, role.ToString()));
             })
-            .Requires(Need.OwnScenario).WithTags(tag);
+            .Requires(Need.OwnScenario).SyncsChronicle().WithTags(tag);
 }
 
 /// <summary>DELETE /scenarios/{id}/members/{username} — an Owner (or an Administrator) takes someone off. Not the last Owner.</summary>
@@ -74,7 +74,7 @@ public class DeleteMemberEndpoint : IEndpoint
                 await db.SaveChangesAsync(ct);
                 return Results.NoContent();
             })
-            .Requires(Need.OwnScenario).WithTags(tag);
+            .Requires(Need.OwnScenario).SyncsChronicle().WithTags(tag);
 }
 
 internal static class MemberRules

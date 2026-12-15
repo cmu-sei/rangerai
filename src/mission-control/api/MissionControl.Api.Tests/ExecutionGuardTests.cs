@@ -10,11 +10,11 @@ using static MissionControl.Api.Tests.TestApi;
 
 namespace MissionControl.Api.Tests;
 
-/// <summary>What keeps an execution the version it says it is, and its clock and record in step.</summary>
+/// <summary>What keeps an execution a copy of the scenario as it stood, and its clock and record in step.</summary>
 public partial class ExecutionTests
 {
     [Fact]
-    public async Task A_release_that_fails_part_way_stops_executions_until_one_finishes()
+    public async Task A_write_to_Chronicle_that_fails_part_way_refuses_the_execution_and_the_next_one_finishes_it()
     {
         using var factory = new ApiFactory();
         var chronicle = new FakeChronicle();
@@ -23,49 +23,46 @@ public partial class ExecutionTests
         object[] more = [new { title = "Systems restored", phase = "Response", offset = "01:00" }, new { title = "Debrief", phase = "Response", offset = "01:30" }];
         (await Put(client, id, "keyEvents", new { value = Events.Concat(more).ToArray() })).EnsureSuccessStatusCode();
 
-        // Chronicle takes the first new event and refuses the second: the record holds part of version 2.
+        // Chronicle takes the first new event and refuses the second: the record holds part of the scenario.
         var appended = 0;
         chronicle.Before = r => r.Method == HttpMethod.Post && r.RequestUri!.AbsolutePath.EndsWith("/entries", StringComparison.Ordinal) && ++appended > 1
             ? FakeChronicle.Json("""{"title":"no","code":"REFUSED"}""", HttpStatusCode.BadRequest) : null;
-        Assert.Equal("CHRONICLE_FAILED", await Code(await client.PostAsync($"/api/scenarios/{id}/release", null)));
+        var refused = await client.PostAsJsonAsync($"/api/scenarios/{id}/executions", new { });
+        Assert.Equal("CHRONICLE_FAILED", await Code(refused));
         chronicle.Before = null;
         Assert.True(chronicle.Has("harbor-blackout", "pe-e4"));
         Assert.False(chronicle.Has("harbor-blackout", "pe-e5"));
-
-        var refused = await client.PostAsJsonAsync($"/api/scenarios/{id}/executions", new { });
-        Assert.Equal((HttpStatusCode.Conflict, "RELEASE_INCOMPLETE"), (refused.StatusCode, await Code(refused)));
         Assert.False(chronicle.Records.ContainsKey("harbor-blackout-x1"));
-        // The scenario's own page learns of it from the pull document, so its Execute says so before it is tried.
+        // The scenario says its record is behind, and why.
         var pulled = (await client.GetFromJsonAsync<JsonObject>($"/api/scenarios/{id}"))!;
-        Assert.True((bool)pulled["release"]!["incomplete"]!);
+        Assert.NotNull(pulled["chronicle"]!["error"]);
+        Assert.NotEqual("synced", (string)pulled["chronicle"]!["state"]!);
         Assert.True(PullTests.Schema.Evaluate(System.Text.Json.JsonSerializer.SerializeToElement(pulled)).IsValid);
 
-        // Finishing it from the Finish page is a version too, though only the rest was left to write.
-        Assert.Equal(2, (int)(await Body(await client.PostAsync($"/api/scenarios/{id}/chronicle", null)))["releasedVersion"]!);
-        Assert.Null((await client.GetFromJsonAsync<JsonObject>($"/api/scenarios/{id}"))!["release"]!["incomplete"]);
         var execution = await Execute(client, id, HttpStatusCode.Created);
-        Assert.Equal(2, (int)execution["scenarioVersion"]!);
+        Assert.Equal(1, (int)execution["scenarioVersion"]!);
         Assert.True(chronicle.Has("harbor-blackout-x1", "pe-e5"));
+        Assert.Null((await client.GetFromJsonAsync<JsonObject>($"/api/scenarios/{id}"))!["chronicle"]!["error"]);
     }
 
     [Fact]
-    public async Task An_executions_network_is_the_enclave_as_released_not_as_edited_since()
+    public async Task An_executions_network_is_the_enclave_as_it_stands_when_the_execution_is_made()
     {
         using var factory = new ApiFactory();
         var grayspace = new FakeServer();
         using var app = With(factory, grayspace);
         var (client, id) = await Ready(app);
+        var first = await Start(client, id);
+        Assert.DoesNotContain("\"web\"", SpecOf(app, (int)first["id"]!));
+
         var spec = (await client.GetFromJsonAsync<JsonObject>($"/api/scenarios/{id}/enclave"))!["spec"]!.AsObject();
         spec["hosts"] = new JsonArray(new JsonObject { ["name"] = "web", ["image"] = "ubuntu-24.04-vm" });
         (await client.PutAsJsonAsync($"/api/scenarios/{id}/enclave", new { spec })).EnsureSuccessStatusCode();
 
-        var first = (int)(await Start(client, id))["id"]!;
-        Assert.DoesNotContain("\"web\"", SpecOf(app, first));
-
-        // Released again, the edit is what the next execution deploys.
-        (await client.PostAsync($"/api/scenarios/{id}/release", null)).EnsureSuccessStatusCode();
-        var second = (int)(await Start(client, id))["id"]!;
-        Assert.Contains("\"web\"", SpecOf(app, second));
+        // The edit is what the next execution deploys, and another network is another version.
+        var second = await Start(client, id);
+        Assert.Contains("\"web\"", SpecOf(app, (int)second["id"]!));
+        Assert.Equal((1, 2), ((int)first["scenarioVersion"]!, (int)second["scenarioVersion"]!));
     }
 
     private static string SpecOf(Microsoft.AspNetCore.Mvc.Testing.WebApplicationFactory<Program> app, int execution)
@@ -98,7 +95,7 @@ public partial class ExecutionTests
     }
 
     [Fact]
-    public async Task A_scenario_whose_slug_is_an_executions_record_id_isnt_published_into_that_record()
+    public async Task A_scenario_whose_slug_is_an_executions_record_id_isnt_written_into_that_record()
     {
         using var factory = new ApiFactory();
         var chronicle = new FakeChronicle();
@@ -108,11 +105,11 @@ public partial class ExecutionTests
         var entries = chronicle.Entries("harbor-blackout-x1").Count;
 
         var other = await CreateScenario(client, "Harbor Blackout x1", TabletopType);
-        var refused = await client.PostAsync($"/api/scenarios/{other}/release", null);
+        var refused = await client.PostAsJsonAsync($"/api/scenarios/{other}/executions", new { });
 
         Assert.Equal((HttpStatusCode.Conflict, "CHRONICLE_FAILED"), (refused.StatusCode, await Code(refused)));
         Assert.Equal(entries, chronicle.Entries("harbor-blackout-x1").Count);
-        Assert.Equal("NOT_RELEASED", await Code(await client.PostAsJsonAsync($"/api/scenarios/{other}/executions", new { })));
+        Assert.Empty((await client.GetFromJsonAsync<JsonArray>($"/api/scenarios/{other}/executions"))!);
     }
 
     [Fact]
@@ -167,15 +164,15 @@ public partial class ExecutionTests
     }
 
     [Fact]
-    public async Task An_execution_asked_for_during_a_release_waits_for_it_and_runs_the_version_it_made()
+    public async Task An_execution_asked_for_while_the_record_is_being_written_waits_and_copies_it_whole()
     {
-        using var factory = new ApiFactory();
+        using var factory = new ApiFactory { ChronicleSync = true };
         var chronicle = new FakeChronicle();
         using var app = With(factory, new FakeServer(), chronicle: chronicle);
         var (client, id) = await WithEvents(factory, app);
         (await Put(client, id, "keyEvents", new { value = Events.Append(new { title = "Systems restored", phase = "Response", offset = "01:00" }).ToArray() })).EnsureSuccessStatusCode();
 
-        // The release stops in the middle of writing to Chronicle.
+        // The background write stops in the middle of writing to Chronicle.
         using var reached = new ManualResetEventSlim();
         using var go = new ManualResetEventSlim();
         chronicle.Before = r =>
@@ -187,7 +184,7 @@ public partial class ExecutionTests
             }
             return null;
         };
-        var release = Task.Run(() => client.PostAsync($"/api/scenarios/{id}/release", null));
+        var write = Task.Run(() => Flushed(app));
         Assert.True(reached.Wait(TimeSpan.FromSeconds(30)));
         var execute = Task.Run(() => client.PostAsJsonAsync($"/api/scenarios/{id}/executions", new { }));
         await Task.Delay(300);
@@ -196,11 +193,10 @@ public partial class ExecutionTests
         chronicle.Before = null;
         go.Set();
 
-        (await release).EnsureSuccessStatusCode();
+        await write;
         var answered = await execute;
         var execution = await Body(answered);
         Assert.True(answered.StatusCode == HttpStatusCode.Created, execution.ToJsonString());
-        Assert.Equal(2, (int)execution["scenarioVersion"]!);
         Assert.True(chronicle.Has("harbor-blackout-x1", "pe-e4"));
     }
 

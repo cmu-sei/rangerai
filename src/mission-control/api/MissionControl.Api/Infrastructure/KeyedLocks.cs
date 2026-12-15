@@ -3,9 +3,9 @@
 namespace MissionControl.Api.Infrastructure;
 
 /// <summary>
-/// One request at a time for each key, in this process (the database is one file, so there is one). A scenario's
-/// release and the executions made from it take turns, as do the moves of an execution's clock, since each reads, writes
-/// to Chronicle and then saves.
+/// One request at a time for each key, in this process (the database is one file, so there is one). The writes of a
+/// scenario's Chronicle record and the executions made from it take turns, as do the moves of an execution's clock,
+/// since each reads, writes to Chronicle and then saves.
 /// </summary>
 public sealed class KeyedLocks
 {

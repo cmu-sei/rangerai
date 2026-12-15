@@ -8,10 +8,14 @@ author name in Chronicle keep that name. People only ever read "Mission Control"
   through a scenario type's questions on a local or frontier model. The timeline (the `keyEvents` answer) is a list of
   structured events: a title, a phase, a time from the start, how it arrives, from whom, to whom, what happens, what
   people should do, and the objectives it serves.
-- **Release:** publishes the scenario to its own record in Chronicle and records a version. A released scenario is
-  ready to execute. The apps that carry out events (GHOSTS for NPC activity) read the record and publish which events
-  they will take; a person can give the rest to exercise control.
-- **Execute:** each execution gets its own Chronicle record (`{slug}-x{n}`, copied from the scenario's), its own
+- **Chronicle:** from the moment a scenario is made, Mission Control writes it to its own record in Chronicle by
+  itself, in the background, after every change. Nobody presses anything, and a Chronicle that is down never slows or
+  stops building: the record catches up when it is back. The apps that carry out events (GHOSTS for NPC activity)
+  read the record and publish which events they will take; a person can give the rest to exercise control.
+- **Execute:** the one gate. The scenario's record is brought up to date first, and an execution is refused only
+  while a check stops it; open questions and missing drafts are reported, not refused. Each execution carries the
+  scenario's version, which moves on by itself when the scenario changed since the last execution. Each execution
+  gets its own Chronicle record (`{slug}-x{n}`, copied from the scenario's), its own
   GraySpace deployment when the scenario type has a network, and a clock that Mission Control starts, pauses, resumes
   and ends, publishing each as a milestone. Its page shows the timeline as it happens, what has been reported, and an
   assistant that reads the execution and proposes events for a person to add.
@@ -23,7 +27,7 @@ author name in Chronicle keep that name. People only ever read "Mission Control"
 
 | Folder | What |
 |---|---|
-| `api/` | .NET 10 minimal API: scenario types, ledger, gates, proposals, log, timeline, release, executions and their clocks, pull API, model pass-through and its record of each call |
+| `api/` | .NET 10 minimal API: scenario types, ledger, gates, proposals, log, timeline, the Chronicle sync, executions and their clocks, pull API, model pass-through and its record of each call |
 | `agent/` | TypeScript agent (Pi SDK 1.4): core, browser bundle, evaluation. It builds scenarios, and during an execution reads its timeline and proposes events |
 | `ui/` | Angular 22 app: the home page, a scenario's pages, an execution's page, the assistant panels |
 | `scenario-types/` | Scenario type files that seed a fresh database; after that, scenario types are made and published in Admin › Scenario Types |
@@ -33,10 +37,10 @@ author name in Chronicle keep that name. People only ever read "Mission Control"
 
 | Route | What |
 |---|---|
-| `POST /api/scenarios/{id}/release` | Publish to the scenario's record and record the next version |
 | `GET /api/scenarios/{id}/timeline` | The scenario's events by phase, with who carries out each, from its record |
 | `GET /api/executions` | Every execution the caller can see, with progress for those that have started |
-| `GET`/`POST /api/scenarios/{id}/executions` | A scenario's executions; make one (202 while its network is built, 201 without one) |
+| `GET /api/scenarios/{id}/executions/preview` | What an execution would be made from: `basedOn`, what stops it, what the scenario still lacks, and what changed since the last execution |
+| `GET`/`POST /api/scenarios/{id}/executions` | A scenario's executions; make one (202 while its network is built, 201 without one). `basedOn` is the preview's |
 | `GET`/`DELETE /api/scenarios/{id}/executions/{executionId}` | One execution, with its network's job, log and hosts; tear its network down |
 | `POST …/executions/{executionId}/start`, `pause`, `resume`, `end`, `retry` | Move the clock, published as milestones; retry a halted network |
 | `GET …/executions/{executionId}/timeline` | The execution's events with their results, the next event, counts and the feed |
@@ -44,8 +48,23 @@ author name in Chronicle keep that name. People only ever read "Mission Control"
 | `POST …/executions/{executionId}/events/{plannedEventId}/carried-out` | A person carried the event out by hand |
 | `POST …/events/{plannedEventId}/excon`, `POST …/assignments/{assignmentId}/confirm` | Give an event to exercise control, or confirm an app's assignment (on the scenario's routes too) |
 
+Making an execution answers 409 `CHECKS_STOPPED` (with the findings) while a check stops it, 409 `VERSION_CHANGED`
+when the scenario was edited after the `basedOn` sent, and `CHRONICLE_FAILED` when Chronicle didn't take the
+scenario's record. The rule for what stops is in one place, `Domain/ExecuteGate.cs`.
+
 The assistant may read executions and timelines but not change them: every route that changes one refuses a call with
-`X-Via: agent`.
+`X-Via: agent`. Its edits to a scenario reach Chronicle like anyone's.
+
+### The Chronicle sync
+
+`Infrastructure/ChronicleSync.cs` is a background service with a queue of scenarios. Creating a scenario, and every
+route that changes what its record holds (answers, applied proposals, drafts, the enclave, the name, members, the open
+stage, a scenario type update), marks the scenario and queues it; the record is written a moment later
+(`Chronicle:SyncDebounceMilliseconds`, 1500), in the scenario's turn. A write Chronicle doesn't take is tried again
+after `Chronicle:SyncRetrySeconds` (5), doubling up to `Chronicle:SyncRetryMaxSeconds` (300), and every scenario
+whose record is behind is queued at startup. `GET /api/scenarios` and `GET /api/scenarios/{id}` say where each
+record stands (`chronicle.state`: `synced`, `waiting` or `off`). `Chronicle:Sync=false` turns the background off;
+the record is then written when an execution is made.
 
 ## Run it
 
@@ -58,8 +77,9 @@ cd ui && npm start
 ```
 
 Open http://localhost:4310, create a scenario, and press **Start with the agent**, or answer on
-the Questions page by hand. Release it from its head, then Execute. Chronicle's API must be running (on :5285 by
-default, `Chronicle:Url`) to release and execute; GraySpace only for scenario types with a network.
+the Questions page by hand. Then Execute, from its head. Chronicle's API must be running (on :5285 by default,
+`Chronicle:Url`) to execute; without it you can still build, and the scenario reaches Chronicle when it is up.
+GraySpace is needed only for scenario types with a network.
 
 **Installing packages:** `npm install` can fail with `ENOTDIR` on this devcontainer's mount.
 Install in a container-local folder and copy `node_modules` back:

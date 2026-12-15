@@ -46,16 +46,21 @@ public class ScenarioTimelineEndpoint : IEndpoint
 /// <summary>
 /// POST /scenarios/{id}/timeline/{plannedEventId}/excon — gives the event to exercise control in the scenario's record:
 /// an assignment as-excon-{event}, by excon, confirmed, which each execution made after it copies. Body: an optional how.
-/// 200, with the assignment; 404 EVENT_UNKNOWN when the record doesn't have the event yet (publish or release first).
+/// The record is brought up to date first when it is behind, so an event just added can be given at once. 200, with the
+/// assignment; 404 EVENT_UNKNOWN when the timeline has no such event.
 /// </summary>
 public class GiveToExconEndpoint : IEndpoint
 {
     public RouteHandlerBuilder Register(RouteGroupBuilder group, string tag) =>
         group.MapPost("/scenarios/{id:int}/timeline/{plannedEventId}/excon", async (int id, string plannedEventId, GiveToExcon? body, HttpContext http, BuilderDb db,
-                TimelineActions actions, CancellationToken ct) =>
+                TimelineActions actions, ScenarioRecord record, KeyedLocks locks, CancellationToken ct) =>
             {
+                using var turn = await locks.Hold(KeyedLocks.Scenario(id), ct);
                 if (await db.Scenarios.FindAsync([id], ct) is not { } scenario)
                     return ScenarioState.Missing(id);
+                await db.Entry(scenario).ReloadAsync(ct);
+                if (scenario.ChroniclePending || scenario.ChronicleSynced is null)
+                    await record.Write(id, ct);
                 return Results.Ok(await actions.GiveToExcon(scenario.Slug, plannedEventId, body?.How, ExecutionEvents.ActorOf(http), ExecutionRules.Audience(http), ct));
             })
             .Requires(Need.EditScenario).ChangesExecution().WithTags(tag);

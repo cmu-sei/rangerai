@@ -128,7 +128,7 @@ public class TimelineEventTests
         (await Put(owner, id, "objectives", new { value = new[] { "Report phishing", "Brief the press" } })).EnsureSuccessStatusCode();
         (await Put(owner, id, "keyEvents", new { value = new object[] { Phish, "The press calls" } })).EnsureSuccessStatusCode();
 
-        (await owner.PostAsync($"/api/scenarios/{id}/chronicle", null)).EnsureSuccessStatusCode();
+        await Synced(app, id);
 
         var phish = chronicle.Item("harbor-blackout", "pe-e1");
         Assert.Equal(("plannedEvent", "Phishing email reaches the help desk", "Initial access", "00:10:00", "excon"),
@@ -150,7 +150,7 @@ public class TimelineEventTests
         // Reordering publishes no new events: their ids, and so their planned events', are the same.
         var entries = chronicle.Entries("harbor-blackout").Count;
         (await Put(owner, id, "keyEvents", new { value = new object[] { "The press calls", Phish, new { title = "A call from the regulator", from = "The regulator", to = new[] { "Legal" } } } })).EnsureSuccessStatusCode();
-        (await owner.PostAsync($"/api/scenarios/{id}/chronicle", null)).EnsureSuccessStatusCode();
+        await Synced(app, id);
         Assert.DoesNotContain(chronicle.Entries("harbor-blackout").Skip(entries), e => (string)e["op"]! == "add" && (string)e["itemId"]! is "pe-e1" or "pe-e2");
 
         // A sender and recipients alone are an inject too: who it is from and to reaches the record.

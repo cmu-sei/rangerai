@@ -50,6 +50,9 @@ In the UI, avoid "release", "claim", "inject" and "run" as nouns. Say "ready to 
 | GHOSTS mission control | Deleted. Scenarios already in GHOSTS stay runnable as they are. |
 | A missing workflow | GHOSTS drafts one with a model; a person approves it before it can run. |
 | Events during an execution | A person can add one in Mission Control. The assistant can propose one; a person applies it. |
+| Getting a scenario into Chronicle | Mission Control does it by itself, from the moment the scenario is made and after every change. There is no Publish and no Release (decided 2026-12-15: "Publish and release is overly complicated. Make it simple."). |
+| What gates an execution | Execute, and only Execute. A check that stops refuses it. Open questions and missing drafts are reported, not refused. |
+| Versions | Mission Control numbers them. An execution carries the version it was made from; the number moves on when an execution is made from a scenario that changed since the one before. Nobody manages versions. |
 | Git | A `feature/mission-control` branch in each repo, local commits, nothing pushed. |
 
 ## The Contract Between the Apps
@@ -91,7 +94,8 @@ Both sides build against this section. An implementer who needs to depart from i
 
 ### What Mission Control publishes
 
-- **Scenario record** (id: the scenario's slug, as today): World and Intent on every publish. Each timeline
+- **Scenario record** (id: the scenario's slug, as today): World and Intent, written by Mission Control itself
+  whenever the scenario changes. Each timeline
   event is a `plannedEvent` with `title`, `phase`, `offset`, `objectiveIds`, `expectedResponse`, and an `inject`
   (`channel`, `from`, `to`, `content`) when those are filled in. An event that only has a title still publishes.
 - **Execution record** (id: `{scenarioSlug}-x{n}` or similar, unique): created through the endpoint above when
@@ -122,11 +126,43 @@ plain string is still accepted and means an event with only a title, so existing
 question in every scenario type, the validation, the pull document and its schema, the Chronicle builder, the
 export templates and the assistant's tools all follow. Event ids are stable: reordering doesn't change them.
 
-### A scenario is ready when it is released
+### A scenario reaches Chronicle by itself
 
-`Release` publishes the scenario to Chronicle and records a version number and a time on the scenario. A
-scenario with a released version is "Ready to execute"; one without is "Building". Editing after a release
-leaves the released version in place until the next release.
+From the moment a scenario is made, and after every change to what its record holds (answers, applied proposals,
+timeline events, drafts, the enclave, the name, the members), Mission Control writes its World and Intent to its
+Chronicle record. A background service does it, a moment after the change and in the scenario's turn, so no request
+waits on Chronicle or fails with it. A write Chronicle doesn't take is tried again, each wait longer than the last,
+and at startup every scenario whose record is behind is written. The scenario keeps when it was last written and why
+the last write failed; its pages say "In Chronicle, up to date", with a link to the record, or "Waiting for
+Chronicle". The assistant's edits are written like anyone's.
+
+Because the record is always there, an event can be given to exercise control, and an app's assignment confirmed, as
+soon as the event exists.
+
+### Building, and ready to execute
+
+A scenario is "Building" while it has open questions, drafts to write or a check that stops it, and "Ready to
+execute" once its last stage's gate passes. It is a label. Execute is offered either way.
+
+### Execute is the one gate
+
+`POST /scenarios/{id}/executions`:
+
+- brings the scenario's Chronicle record up to date first, in the scenario's turn, so the execution's record is
+  copied from the scenario as it stands. If Chronicle fails, the execution is refused (`CHRONICLE_FAILED`);
+- is refused with `CHECKS_STOPPED`, listing the findings, while a check stops it: a gate finding with severity
+  `stop` that is not `QUESTION_OPEN` or `DRAFT_MISSING` (`Domain/ExecuteGate.cs`). Open questions and missing drafts
+  don't refuse it; the dialog reports them as what the scenario still lacks;
+- takes `basedOn`, the scenario's latest edit as the dialog showed it, and answers `VERSION_CHANGED` when there is a
+  later one, so what is executed is what the person just looked at, even while the assistant records answers.
+
+`GET /scenarios/{id}/executions/preview` says what an execution would be made from: `basedOn`, the stops, what is
+still lacking, the warnings, the version it would carry, and what changed since the previous execution, answer by
+answer, from the edit log. The Execute dialog shows it.
+
+Mission Control numbers the scenario's versions. An execution carries the version it was made from: the last
+execution's, or the next number when an answer, a draft or the network changed since. The network an execution
+deploys is the enclave as it stands when the execution is made.
 
 ### Executions
 
@@ -205,7 +241,8 @@ Every piece lands with tests, and each repo's whole suite passes before the work
 - Chronicle: the role, the execution endpoint (what is copied, what isn't), the stream, phases and assignments
   in validation and the schema, the client.
 - Mission Control API: structured events and plain strings side by side, the Chronicle items they become,
-  release, the execution lifecycle and clock, milestones, the per-execution record, events added during an
+  the sync to Chronicle (a new scenario, an edit, Chronicle down then up, startup), the Execute gate and preview,
+  the execution lifecycle and clock, milestones, the per-execution record, events added during an
   execution, with the fake Chronicle and GraySpace servers the tests already use.
 - Mission Control UI: the home page lists and dialog, the timeline table and drawer, the execution page.
 - GHOSTS: an execution created from a record, milestones followed, results published, the webhook payload, the

@@ -47,8 +47,8 @@ export const PAGES: Record<PageId, PageHelp> = {
     lead: 'Build a scenario, execute it, and watch the executions that are running.',
     steps: [
       'To make a scenario, select New scenario. Enter a name and select what you are building.',
-      'To keep building a scenario, select Keep building. A scenario is Building until its owner releases it.',
-      'To execute a scenario that is ready, select Execute. Enter a name for the execution. Check what is ready before you create the execution.',
+      'To keep building a scenario, select Keep building. A scenario is Building while it has open questions, drafts to write or a check that stops it.',
+      'To execute a scenario that is ready, select Execute. Enter a name for the execution. Check what it will be made from before you create the execution.',
       'To watch a running execution, find it under Running now. To open any execution, use the Executions list.'
     ],
     done: 'New scenarios open on the Context page. Existing scenarios open on Questions.',
@@ -94,7 +94,7 @@ export const PAGES: Record<PageId, PageHelp> = {
     ],
     done: 'An app or a person carries out every event.',
     notes: [
-      'After the owner releases the scenario, apps such as GHOSTS read the events. Each app then reports which events it will carry out.',
+      'Mission Control keeps the scenario’s record in Chronicle up to date as you build. Apps such as GHOSTS read the events there. Each app then reports which events it will carry out.',
       'An event that nobody carries out waits for a person to do it by hand during the execution.'
     ],
     next: 'summary'
@@ -152,14 +152,17 @@ export const PAGES: Record<PageId, PageHelp> = {
   },
   finish: {
     name: 'Finish',
-    lead: 'Export your scenario or publish it to Chronicle at any stage.',
+    lead: 'Export your scenario at any stage, and see where its record in Chronicle stands.',
     steps: [
       'Download JSON for another system or Markdown for a readable copy of the answers.',
       'Select a document template for your audience. Then preview or download the document.',
-      'Select Publish to Chronicle to add the scenario’s World and Intent to the event record.'
+      'Under Chronicle, check that the scenario’s record is up to date. Mission Control writes the World and Intent there as you build. You do not need to do anything.'
     ],
-    done: 'After publishing, select Open in Chronicle to view the record.',
-    notes: ['You can export with open findings. Mission Control marks those files as drafts.']
+    done: 'To view the record, select Open in Chronicle.',
+    notes: [
+      'You can export with open findings. Mission Control marks those files as drafts.',
+      'Waiting for Chronicle means Chronicle has not taken the latest changes yet. Mission Control keeps trying. You can keep working.'
+    ]
   },
   executions: {
     name: 'Executions',
@@ -176,7 +179,7 @@ export const PAGES: Record<PageId, PageHelp> = {
       'When the network is live, or the execution needs no network, select Start. The clock runs. The apps carry out their events by the clock.',
       'The timeline shows the result of each event. The red line marks the current time. Events above the line are due. Events below the line come later.',
       'Select an event to see what happened. When a person carries out an event by hand, select Do it now to record it.',
-      'To add an event to this execution only, select Add event. The released scenario does not change.',
+      'To add an event to this execution only, select Add event. The scenario does not change.',
       'Ask the assistant what happened, or ask it for an event to fill a gap. The assistant proposes an event. You add the event or dismiss it.',
       'Pause stops the clock. End ends the execution. After the execution ends, select Tear down to remove its network.'
     ],
@@ -201,7 +204,7 @@ export const JOURNEY: { page: PageId; title: string; line: string }[] = [
   { page: 'summary', title: 'Summary', line: 'Edit the executive summary.' },
   { page: 'log', title: 'Decision Log', line: 'Review changes and their authors.' },
   { page: 'topology', title: 'Topology', line: 'Build the range.' },
-  { page: 'finish', title: 'Finish', line: 'Download files or publish to Chronicle.' }
+  { page: 'finish', title: 'Finish', line: 'Download files and see the record in Chronicle.' }
 ];
 
 /** The ledger's three marks, as the Stated, Proposed and Open concept draws them. */
@@ -217,8 +220,10 @@ export const CONCEPTS: Concept[] = [
     title: 'Scenarios and Executions',
     body: [
       'A scenario is the plan for a training, an exercise or an experiment. An execution is one run of it.',
-      'A scenario is Building until its owner releases it. Then it is Ready to execute. Each execution runs the released version.',
-      'If you edit a released scenario, executions still run the released version. That stays true until the owner releases the scenario again.',
+      'A scenario is Building while it has open questions, drafts to write or a check that stops it. After its last stage passes, it is Ready to execute.',
+      'You can execute a scenario that is still Building. The Execute dialog shows what the scenario still lacks. Only a check that stops, such as an event after the exercise ends, prevents an execution.',
+      'An execution is made from the scenario as it is at that moment. The Execute dialog lists what changed since the last execution. Later edits do not change an execution that exists.',
+      'Mission Control numbers the versions. The number goes up when you execute a scenario that changed since its last execution.',
       'Two executions of one scenario share only that scenario.'
     ]
   },
@@ -313,7 +318,7 @@ export const CONCEPTS: Concept[] = [
     body: [
       'Scenario JSON contains the answers in a format other systems can read.',
       'Template libraries provide documents such as exercise plans, participant read-ins and facilitator guides.',
-      'Apps can read the JSON through the pull API. On Finish, you can download it or publish the World and Intent to Chronicle.'
+      'Apps can read the JSON through the pull API. On Finish, you can download it. Mission Control writes the World and Intent to Chronicle by itself.'
     ]
   }
 ];
@@ -322,7 +327,7 @@ export const GLOSSARY: Term[] = [
   { id: 'execution', term: 'Execution', definition: 'One run of a scenario, with its own clock and its own record in Chronicle.', where: 'The home page and a scenario’s Executions page.' },
   { id: 'timeline-term', term: 'Timeline', definition: 'The scenario’s ordered events, also called the master scenario events list (MSEL).', where: 'The Timeline page.', match: ['MSEL'] },
   { id: 'phase', term: 'Phase', definition: 'A named group of consecutive events on the timeline.', where: 'The Timeline page.' },
-  { id: 'ready', term: 'Ready to execute', definition: 'A scenario that its owner released. Executions run the released version.', where: 'The home page and the scenario’s header.' },
+  { id: 'ready', term: 'Ready to execute', definition: 'A scenario whose last stage passes, with no open questions, no drafts to write and no check that stops it.', where: 'The home page and the scenario’s header.' },
   { id: 'carried-out-by', term: 'Carried out by', definition: 'The app or the people who make an event happen during an execution.', where: 'The Timeline page.' },
   { id: 'aar', term: 'After-Action Review', definition: 'The discussion after play about what happened, why, and what to change.', where: 'Questions about endings and outputs.', match: ['after-action review', 'AAR'] },
   { id: 'adjudication', term: 'Adjudication', definition: 'The process an assigned controller uses to decide the outcome of a participant’s action.', where: 'A question in the rules of play.', match: ['adjudication'] },
@@ -382,7 +387,7 @@ export const TOUR: TourStop[] = [
 /** The home page's "How it works": the four steps from a plan to its lessons. */
 export const WELCOME_STEPS: { title: string; body: string }[] = [
   { title: 'Build', body: 'Answer guided questions about what your team should practice. The agent drafts the details with you.' },
-  { title: 'Get ready', body: 'Release the scenario. The network is built. Each planned event gets an app or a person to carry it out.' },
+  { title: 'Get ready', body: 'Chronicle receives the scenario as you build. Each planned event gets an app or a person to carry it out. The network is built for each execution.' },
   { title: 'Execute', body: 'Start an execution. The clock runs and events happen on schedule. You can pause the execution or add an event at any time.' },
   { title: 'Review', body: 'Compare what happened in an execution with the scenario’s plan. Record the lessons.' }
 ];

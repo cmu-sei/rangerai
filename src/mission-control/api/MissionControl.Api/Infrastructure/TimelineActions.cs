@@ -42,7 +42,7 @@ public sealed class TimelineActions(ChronicleClient chronicle)
         var items = Items(record);
         if (!items.TryGetValue(plannedEventId, out var planned) || (string?)planned["kind"] != "plannedEvent" || Hidden(planned, audience))
             throw new TimelineException(StatusCodes.Status404NotFound, "EVENT_UNKNOWN",
-                $"The record {chronicleId} has no event {plannedEventId}. Release (or publish) the scenario first if the event is new.");
+                $"The record {chronicleId} has no event {plannedEventId}.");
         var id = $"as-{Excon}-{plannedEventId}";
         var assignment = new JsonObject
         {
@@ -53,7 +53,7 @@ public sealed class TimelineActions(ChronicleClient chronicle)
         {
             if (Hidden(current, audience))
                 throw new TimelineException(StatusCodes.Status404NotFound, "EVENT_UNKNOWN",
-                    $"The record {chronicleId} has no event {plannedEventId}. Release (or publish) the scenario first if the event is new.");
+                    $"The record {chronicleId} has no event {plannedEventId}.");
             if ((string?)current["state"] == "confirmed" && (string?)current["how"] == (string?)assignment["how"])
                 return current;
             await chronicle.Append(chronicleId, ChronicleRecordBuilder.Entry(chronicleId, "asBuilt", assignment, DateTime.UtcNow, null, actor.Author(),
