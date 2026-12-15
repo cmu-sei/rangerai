@@ -77,10 +77,10 @@ answers are left out: they are about words, not written in them.
 
 | # | Code | Reads | Fails when | Default |
 |---|---|---|---|---|
-| 1 | `ATTACK_UNKNOWN_TECHNIQUE` | `/scenario/attackTechniques` | An item's leading id, such as `T1566` or `T1003.001`, isn't in the index. The hint names what the lookup finds for the item's words. | stop |
+| 1 | `ATTACK_UNKNOWN_TECHNIQUE` | `/scenario/attackTechniques` | An id anywhere in an item, such as `T1566` or `T1003.001` (so also `Spearphishing (T9999)` and `T1566, T9999`), isn't in the index. The hint names what the lookup finds for the item's words. | stop |
 | 2 | `ATTACK_REVOKED_TECHNIQUE` | `/scenario/attackTechniques` | MITRE has revoked the id. The hint names the technique of the same name that is still in use. | stop |
 | 3 | `ATTACK_DEPRECATED_TECHNIQUE` | `/scenario/attackTechniques` | MITRE has deprecated the id. | warning |
-| 4 | `ATTACK_NO_ID` | `/scenario/attackTechniques` | An item doesn't start with a technique id, such as `phishing`. The hint suggests the lookup. | warning |
+| 4 | `ATTACK_NO_ID` | `/scenario/attackTechniques` | An item has no technique id at all, such as `phishing`. The hint suggests the lookup. | warning |
 | 5 | `REF_UNKNOWN_OBJECTIVE` | `/scenario/keyEvents`, `/objectives` | An event's `objectiveIds` names an objective the scenario doesn't have. The hint lists the ones it has. | stop |
 | 6 | `OBJECTIVE_UNSERVED` | `/scenario/keyEvents`, `/objectives` | No event serves an objective. | warning |
 | 7 | `TIME_OUTSIDE_DURATION` | `/scenario/keyEvents`, `/engagement/timeSlot` | An event's offset is after the exercise ends. | stop |

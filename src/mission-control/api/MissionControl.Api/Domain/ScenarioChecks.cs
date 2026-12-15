@@ -183,11 +183,11 @@ public static partial class ScenarioChecks
     }
 
     /// <summary>
-    /// Whether an attackTechniques item must not be published as a fact: it opens with a technique id that ATT&amp;CK
-    /// doesn't have, or has revoked. An item with no id, or a deprecated one, is still what its author wrote.
+    /// Whether an attackTechniques item must not be published as a fact: somewhere in it is a technique id that
+    /// ATT&amp;CK doesn't have, or has revoked. An item with no id, or a deprecated one, is still what its author wrote.
     /// </summary>
     public static bool BadTechnique(string item) =>
-        AttackIndex.LeadingId(item) is { } id && AttackIndex.Default.Find(id) is not { Revoked: false };
+        AttackIndex.Ids(item).Any(id => AttackIndex.Default.Find(id) is not { Revoked: false });
 
     // ---- 15: citations ----
 
@@ -220,29 +220,34 @@ public static partial class ScenarioChecks
             if (EnclaveDrafter.SaysNone(item))
                 continue;   // the placeholder check says so
             int? at = answer.IsList ? i : null;
-            if (AttackIndex.LeadingId(item) is not { } id)
+            // Every id in the item, wherever it is: "Spearphishing (T9999)" and "T1566, T9999" each have a bad one.
+            var ids = AttackIndex.Ids(item);
+            if (ids.Count == 0)
             {
-                reading.Add(AttackNoId, answer, at, $"“{Short(item)}” doesn't start with an ATT&CK technique id.",
+                reading.Add(AttackNoId, answer, at, $"“{Short(item)}” has no ATT&CK technique id.",
                     Suggest(index, item) is { } found
                         ? $"Start it with the technique's id. The technique lookup finds {found}."
                         : "Start it with the technique's id, such as “T1566 Phishing”. Find the id with the technique lookup (the agent's lookup_technique).");
                 continue;
             }
-            var named = item[(item.IndexOf(id, StringComparison.OrdinalIgnoreCase) + id.Length)..].Trim(' ', ':', '-', '–', '—', ',', '.');
-            var technique = index.Find(id);
-            if (technique is null)
-                reading.Add(AttackUnknownTechnique, answer, at, $"{id} isn't an ATT&CK technique.",
-                    Suggest(index, named) is { } found
-                        ? $"Take the id from the technique lookup (the agent's lookup_technique), never from memory. It finds {found}."
-                        : "Take the id from the technique lookup (the agent's lookup_technique), never from memory: look the technique up by its name.");
-            else if (technique.Revoked)
-                reading.Add(AttackRevokedTechnique, answer, at, $"MITRE has revoked {id} ({technique.Name}).",
-                    Suggest(index, technique.Name) is { } found
-                        ? $"Use the technique that replaced it. The technique lookup (lookup_technique) finds {found}."
-                        : "Use the technique that replaced it: look it up by name with the technique lookup (the agent's lookup_technique).");
-            else if (technique.Deprecated)
-                reading.Add(AttackDeprecatedTechnique, answer, at, $"MITRE has deprecated {id} ({technique.Name}).",
-                    "ATT&CK no longer uses it. Look for the technique that covers it now with the technique lookup (the agent's lookup_technique).");
+            var named = AttackIndex.WithoutIds(item);
+            foreach (var id in ids)
+            {
+                var technique = index.Find(id);
+                if (technique is null)
+                    reading.Add(AttackUnknownTechnique, answer, at, $"{id} isn't an ATT&CK technique.",
+                        Suggest(index, named) is { } found
+                            ? $"Take the id from the technique lookup (the agent's lookup_technique), never from memory. It finds {found}."
+                            : "Take the id from the technique lookup (the agent's lookup_technique), never from memory: look the technique up by its name.");
+                else if (technique.Revoked)
+                    reading.Add(AttackRevokedTechnique, answer, at, $"MITRE has revoked {id} ({technique.Name}).",
+                        Suggest(index, technique.Name) is { } found
+                            ? $"Use the technique that replaced it. The technique lookup (lookup_technique) finds {found}."
+                            : "Use the technique that replaced it: look it up by name with the technique lookup (the agent's lookup_technique).");
+                else if (technique.Deprecated)
+                    reading.Add(AttackDeprecatedTechnique, answer, at, $"MITRE has deprecated {id} ({technique.Name}).",
+                        "ATT&CK no longer uses it. Look for the technique that covers it now with the technique lookup (the agent's lookup_technique).");
+            }
         }
     }
 

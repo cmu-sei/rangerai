@@ -59,9 +59,16 @@ public sealed partial class AttackIndex
     /// <summary>The technique with this id, in any case; null when ATT&amp;CK has none.</summary>
     public AttackTechnique? Find(string id) => _byId.GetValueOrDefault(id.Trim());
 
-    /// <summary>The technique id a line opens with ("T1566 Phishing", "t1003.001: LSASS Memory"), as ATT&amp;CK writes it; null when it opens with none.</summary>
-    public static string? LeadingId(string text) =>
-        LeadingTechnique().Match(text) is { Success: true } m ? m.Groups[1].Value.ToUpperInvariant() : null;
+    /// <summary>
+    /// Every technique id in a line, wherever it is ("T1566 Phishing", "Spearphishing (t1566.002)", "T1566, T1003.001"),
+    /// as ATT&amp;CK writes it, each once, in the order they appear. An id is a whole word: "AT1566" has none.
+    /// </summary>
+    public static List<string> Ids(string text) =>
+        TechniqueId().Matches(text).Select(m => m.Value.ToUpperInvariant()).Distinct().ToList();
+
+    /// <summary><paramref name="text"/> without its technique ids and what joined them: the words that name the technique.</summary>
+    public static string WithoutIds(string text) =>
+        Spaces().Replace(TechniqueId().Replace(text, " "), " ").Trim(' ', ':', '-', '–', '—', ',', '.', '(', ')', '[', ']');
 
     /// <summary>
     /// The techniques a query finds, best first: the one whose id it is, then ids that start with it, then names that
@@ -85,8 +92,8 @@ public sealed partial class AttackIndex
             .Take(limit).Select(x => x.t).ToList();
     }
 
-    [GeneratedRegex(@"^\W*(T\d{4}(?:\.\d{3})?)\b", RegexOptions.IgnoreCase)]
-    private static partial Regex LeadingTechnique();
+    [GeneratedRegex(@"(?<![\w.])T\d{4}(?:\.\d{3})?(?![\w])(?!\.\d)", RegexOptions.IgnoreCase)]
+    private static partial Regex TechniqueId();
 
     [GeneratedRegex(@"\s+")]
     private static partial Regex Spaces();

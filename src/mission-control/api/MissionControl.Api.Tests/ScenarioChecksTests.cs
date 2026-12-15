@@ -159,6 +159,39 @@ public class ScenarioChecksTests
         Only(With("attackTechniques", new[] { "T1003.999 Not a sub-technique" }), ScenarioChecks.AttackUnknownTechnique);
     }
 
+    [Theory]
+    [InlineData("Spearphishing (T9999)", "T9999")]
+    [InlineData("MITRE T9999 Foo", "T9999")]
+    [InlineData("T1566, T9999", "T9999")]
+    [InlineData("Phishing [t9999.001]", "T9999.001")]
+    public void An_unknown_id_anywhere_in_an_item_is_a_stop(string item, string id)
+    {
+        var finding = Only(With("attackTechniques", new[] { "T1566 Phishing", item }), ScenarioChecks.AttackUnknownTechnique);
+
+        Assert.Equal((Finding.Stop, 1), (finding.Severity, finding.Item));
+        Assert.Contains(id, finding.Message);
+        Assert.True(ScenarioChecks.BadTechnique(item));
+    }
+
+    [Fact]
+    public void A_revoked_id_anywhere_in_an_item_is_a_stop_and_each_bad_id_is_named_once()
+    {
+        Only(With("attackTechniques", new[] { "Spearphishing Link (T1192)" }), ScenarioChecks.AttackRevokedTechnique);
+        Assert.True(ScenarioChecks.BadTechnique("Spearphishing Link (T1192)"));
+
+        var findings = With("attackTechniques", new[] { "T9999 and T9998, then T9999 again, with T1192" });
+        Assert.Equal([ScenarioChecks.AttackUnknownTechnique, ScenarioChecks.AttackUnknownTechnique, ScenarioChecks.AttackRevokedTechnique], findings.Select(f => f.Code));
+    }
+
+    [Fact]
+    public void A_good_id_anywhere_in_an_item_is_an_id()
+    {
+        Assert.Empty(With("attackTechniques", new[] { "Spearphishing (T1566.002)", "MITRE T1566 Phishing", "T1566, T1003.001" }));
+        Assert.False(ScenarioChecks.BadTechnique("Spearphishing (T1566.002)"));
+        // What only looks like one isn't: part of a longer word or number.
+        Only(With("attackTechniques", new[] { "the AT1566 relay, build XT15660" }), ScenarioChecks.AttackNoId);
+    }
+
     // ---- Objectives ----
 
     [Fact]

@@ -85,7 +85,9 @@ public class AttackIndexTests
         var doc = JsonNode.Parse("""
             {"name":"Harbor Blackout","scenario":{"attackTechniques":[
               {"text":"T1566 Phishing","visibility":"excon"},{"text":"T9999 Made Up","visibility":"excon"},
-              {"text":"T1192 Spearphishing Link","visibility":"excon"},{"text":"credential theft","visibility":"excon"}]},
+              {"text":"T1192 Spearphishing Link","visibility":"excon"},{"text":"credential theft","visibility":"excon"},
+              {"text":"Spearphishing (T9999)","visibility":"excon"},{"text":"MITRE T9999 Foo","visibility":"excon"},{"text":"T1566, T9999","visibility":"excon"},
+              {"text":"LSASS Memory (t1003.001)","visibility":"excon"}]},
              "decisions":[]}
             """)!.AsObject();
 
@@ -93,6 +95,7 @@ public class AttackIndexTests
 
         var facts = record["world"]!.AsArray().Where(i => (string?)i!["topic"] == "attackTechnique").Select(i => (string)i!["text"]!);
         // What its author wrote without an id is still theirs to publish; the findings say it has none.
-        Assert.Equal(["T1566 Phishing", "credential theft"], facts);
+        // An id that ATT&CK doesn't have keeps its item out wherever in the item it is.
+        Assert.Equal(["T1566 Phishing", "credential theft", "LSASS Memory (t1003.001)"], facts);
     }
 }
