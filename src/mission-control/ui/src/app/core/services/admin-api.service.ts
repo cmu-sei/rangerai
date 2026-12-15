@@ -2,7 +2,7 @@ import { Injectable, inject } from '@angular/core';
 import { HttpClient, HttpHeaders } from '@angular/common/http';
 import { Observable, map } from 'rxjs';
 import {
-  LocalUser, ScenarioType, ScenarioTypeAdminSummary, ScenarioTypeDetail, ScenarioTypeVersionView, LibraryDetail, LibraryDraft, LibrarySummary, PreviewRequest, VersionView
+  LocalUser, ModelUse, ScenarioType, ScenarioTypeAdminSummary, ScenarioTypeDetail, ScenarioTypeVersionView, LibraryDetail, LibraryDraft, LibrarySummary, PreviewRequest, VersionView
 } from '../models/builder.model';
 import { apiUrl } from './address';
 
@@ -19,6 +19,11 @@ export interface NewScenarioType {
 export class AdminApiService {
   private readonly http = inject(HttpClient);
   private readonly base = apiUrl('admin');
+
+  /** Every model call added up, across all scenarios and those made for none. */
+  modelUse(): Observable<ModelUse> {
+    return this.http.get<ModelUse>(`${this.base}/model-use`);
+  }
 
   /** Local mode's users. */
   users(): Observable<LocalUser[]> {

@@ -257,6 +257,28 @@ export interface LogEntry {
   reason?: string;
 }
 
+/** One model's calls and the tokens its provider counted. `input` is everything the model read; the cache counts are parts of it. */
+export interface ModelUseByModel {
+  model: string;
+  calls: number;
+  input: number;
+  output: number;
+  cacheRead: number;
+  cacheWrite: number;
+  /** Calls the provider sent no counts for, so the totals are short by those. */
+  missing: number;
+}
+
+/** What the model was used for, added up: for one scenario, or (in Admin) for all of them. */
+export interface ModelUse {
+  calls: number;
+  /** Times a call was made again because the model was busy or unreachable. */
+  retries: number;
+  byModel: ModelUseByModel[];
+  /** How calls ended: the model's finish_reason, or error, timeout, cancelled or none. */
+  stopReasons: { reason: string; calls: number }[];
+}
+
 export interface ApiError {
   code: string;
   message: string;

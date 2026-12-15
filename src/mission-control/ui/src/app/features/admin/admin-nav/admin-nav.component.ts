@@ -13,6 +13,7 @@ import { MeService } from '../../../core/services/me.service';
     <nav class="pages" aria-label="Admin">
       <a routerLink="/admin/scenario-types" routerLinkActive="active" ariaCurrentWhenActive="page" data-label="Scenario Types">Scenario Types</a>
       <a routerLink="/admin/libraries" routerLinkActive="active" ariaCurrentWhenActive="page" data-label="Template Libraries">Template Libraries</a>
+      <a routerLink="/admin/model-use" routerLinkActive="active" ariaCurrentWhenActive="page" data-label="Model Use">Model Use</a>
       @if (users()) {
         <a routerLink="/admin/users" routerLinkActive="active" ariaCurrentWhenActive="page" data-label="Users">Users</a>
       }

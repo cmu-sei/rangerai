@@ -44,4 +44,12 @@
       </tbody>
     </table>
   </div>
+
+  @if (modelUse(); as use) {
+    <section class="model-use" aria-labelledby="model-use-title">
+      <h2 id="model-use-title">Model Use</h2>
+      <p class="sub">What the agent's model calls for this scenario cost, as the model's provider counted them. Nothing of what was said is kept.</p>
+      <app-model-use [use]="use" />
+    </section>
+  }
 </section>

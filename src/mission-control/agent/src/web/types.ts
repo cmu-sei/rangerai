@@ -77,7 +77,10 @@ export type WebAgentEvent =
   /** During an execution: an event the assistant proposes. Nothing is added until a person adds it. */
   | { type: "eventProposal"; proposal: EventProposal }
   | { type: "busy"; busy: boolean }
-  /** The model call failed: the server is down, the model is unknown, the context is too long. */
+  /**
+   * The model call failed (the server is down, the model is unknown, the context is too long, the reply went quiet),
+   * or the reply ended with nothing to show for it: it was empty, or cut off at the model's output limit.
+   */
   | { type: "error"; message: string };
 
 export interface WebAgent {

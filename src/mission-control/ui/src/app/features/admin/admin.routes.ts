@@ -19,6 +19,10 @@ export const ADMIN_ROUTES: Routes = [
     loadComponent: () => import('./scenario-type-page/scenario-type-page.component').then(m => m.ScenarioTypePageComponent)
   },
   {
+    path: 'model-use',
+    loadComponent: () => import('./model-use-page/model-use-page.component').then(m => m.ModelUsePageComponent)
+  },
+  {
     path: 'users',
     loadComponent: () => import('./users-page/users-page.component').then(m => m.UsersPageComponent)
   },

@@ -2,7 +2,7 @@ import { Injectable, inject } from '@angular/core';
 import { HttpClient, HttpErrorResponse } from '@angular/common/http';
 import { Observable } from 'rxjs';
 import {
-  AnsweredView, AnswerValue, DocumentView, Member, MembershipRole, ScenarioType, ScenarioTypeSummary, ScenarioTypeUpdatePlan, LogEntry, PluginView, Progress, ProposalView, ScenarioSummary, SourceView
+  AnsweredView, AnswerValue, DocumentView, Member, MembershipRole, ScenarioType, ScenarioTypeSummary, ScenarioTypeUpdatePlan, LogEntry, ModelUse, PluginView, Progress, ProposalView, ScenarioSummary, SourceView
 } from '../models/builder.model';
 import {
   BaseJobView, EnclaveAnswer, EnclaveView, FollowView, GraySpaceOffers, GraySpaceStatus, GsInstance, GsJob, GsPreflight, GsPutEnclaveResult, GsValidateResult,
@@ -145,6 +145,11 @@ export class BuilderApiService {
 
   getLog(id: number): Observable<LogEntry[]> {
     return this.http.get<LogEntry[]>(`${this.base}/scenarios/${id}/log`);
+  }
+
+  /** The scenario's model calls, added up: counts and outcomes, never what was said. */
+  getModelUse(id: number): Observable<ModelUse> {
+    return this.http.get<ModelUse>(`${this.base}/scenarios/${id}/model-use`);
   }
 
   pull(id: number): Observable<Record<string, unknown>> {

@@ -29,7 +29,7 @@ export async function runOnce(opts: RunOptions): Promise<Observed> {
   const person = new BuilderApi(opts.apiUrl);
   const { id } = await person.createScenario(`eval ${opts.model.id} ${new Date().toISOString()}`, opts.fixture.scenarioType);
   const session = new BuilderSession({
-    model: builderModel(opts.apiUrl, opts.model),
+    model: builderModel(opts.apiUrl, opts.model, id),
     api: new BuilderApi(opts.apiUrl, { via: "agent" }),
     scenarioId: id,
     streamFn: opts.streamFn,

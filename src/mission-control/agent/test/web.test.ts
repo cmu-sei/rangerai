@@ -79,6 +79,53 @@ describe("createWebAgent", () => {
     expect(events.find(e => e.type === "error")).toMatchObject({ message: expect.stringContaining("12 model calls") });
   });
 
+  it("shows a line for an empty reply, and the next message works", async () => {
+    const { faux, web, events } = await agent();
+    faux.setResponses([fauxAssistantMessage([]), fauxAssistantMessage("Here I am.")]);
+
+    await web.send("Go.");
+
+    expect(events.filter(e => e.type === "error")).toEqual([{ type: "error", message: "The model sent an empty reply. Send your message again." }]);
+    expect(events.some(e => e.type === "text")).toBe(false);
+    expect(events.at(-1)).toEqual({ type: "busy", busy: false });
+
+    await web.send("Go.");
+
+    expect(events.filter(e => e.type === "error")).toHaveLength(1);
+    expect(events.filter(e => e.type === "text").at(-1)).toMatchObject({ text: "Here I am.", final: true });
+  });
+
+  it("shows a line for a reply cut off at the output limit, after what it said, and the next message works", async () => {
+    const { faux, web, events } = await agent();
+    faux.setResponses([fauxAssistantMessage("The summary begins", { stopReason: "length" }), fauxAssistantMessage("Shorter this time.")]);
+
+    await web.send("Draft it all.");
+
+    const shown = events.filter(e => e.type === "text" || e.type === "error");
+    expect(shown.at(-2)).toMatchObject({ type: "text", text: "The summary begins", final: true });
+    expect(shown.at(-1)).toEqual({
+      type: "error", message: "The model reached its output limit before it finished. Send your message again, or ask for less at once.",
+    });
+    expect(events.at(-1)).toEqual({ type: "busy", busy: false });
+
+    await web.send("Just the first paragraph.");
+
+    expect(events.filter(e => e.type === "error")).toHaveLength(1);
+    expect(events.filter(e => e.type === "text").at(-1)).toMatchObject({ text: "Shorter this time.", final: true });
+  });
+
+  it("shows no such line for a reply that only calls a tool, or one with text", async () => {
+    const { faux, web, events } = await agent();
+    faux.setResponses([
+      fauxAssistantMessage([fauxToolCall("get_progress", {})], { stopReason: "toolUse" }),
+      fauxAssistantMessage("Done."),
+    ]);
+
+    await web.send("Go.");
+
+    expect(events.some(e => e.type === "error")).toBe(false);
+  });
+
   it("picks the asked-for model, or the first, and can switch", async () => {
     expect((await agent("other")).web.model.id).toBe("other");
     const { web } = await agent("missing");

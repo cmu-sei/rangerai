@@ -30,6 +30,12 @@ fits<ModelInfo>(undefined as unknown as CoreModelInfo);
 fits<EventProposal>(undefined as unknown as CoreEventProposal);
 fits<CoreEventProposal>(undefined as unknown as EventProposal);
 
+/** What the person sees when the model ends a reply with nothing in it: no text and no step. */
+export const EMPTY_REPLY_NOTICE = "The model sent an empty reply. Send your message again.";
+
+/** What the person sees when a reply is cut off at the model's output limit. */
+export const OUTPUT_LIMIT_NOTICE = "The model reached its output limit before it finished. Send your message again, or ask for less at once.";
+
 /** What tests pass besides the public options: a fake model call, API and model list. */
 interface TestOptions {
   streamFn?: StreamFn;
@@ -45,7 +51,7 @@ export const createWebAgent: CreateWebAgent = async (options: WebAgentOptions & 
   let model = models.find(m => m.id === options.model) ?? models[0];
 
   const session = new BuilderSession({
-    model: builderModel(base, model),
+    model: builderModel(base, model, options.scenarioId),
     api: options.api ?? new BuilderApi(base, { via: "agent" }),
     scenarioId: options.scenarioId,
     executionId: options.executionId,
@@ -68,7 +74,7 @@ export const createWebAgent: CreateWebAgent = async (options: WebAgentOptions & 
       const next = models.find(m => m.id === id);
       if (!next) throw new Error(`No model '${id}'. Models: ${models.map(m => m.id).join(", ")}.`);
       model = next;
-      session.agent.state.model = builderModel(base, next);
+      session.agent.state.model = builderModel(base, next, options.scenarioId);
     },
     send: text => session.prompt(text),
     answered: (questionId, value) => session.answered(questionId, value),
@@ -116,6 +122,10 @@ function translate(
       if (m.stopReason === "error") return emit({ type: "error", message: isUnreadableCall(m.errorMessage) ? UNREADABLE_NOTICE : m.errorMessage ?? "The model call failed." });
       const text = textOf(m);
       if (text) emit({ type: "text", id: currentId(), text, final: true });
+      // Two endings that would otherwise show nothing, and look like a turn still working
+      if (m.stopReason === "length") return emit({ type: "error", message: OUTPUT_LIMIT_NOTICE });
+      if (m.stopReason === "stop" && !text && !(m.content ?? []).some((c: { type: string }) => c.type === "toolCall"))
+        return emit({ type: "error", message: EMPTY_REPLY_NOTICE });
       return;
     }
     case "tool_execution_end": {
