@@ -7,11 +7,13 @@ using MissionControl.Api.Infrastructure;
 namespace MissionControl.Api.Endpoints.Proposals;
 
 /// <param name="NotApplicable">The proposal is that the question doesn't apply to this scenario: no value is given.</param>
-public record CreateProposal(string? QuestionId, JsonNode? Value, string? Reason, bool NotApplicable = false);
+/// <param name="Cites">The passages of the scenario's sources the proposed value came from.</param>
+public record CreateProposal(string? QuestionId, JsonNode? Value, string? Reason, bool NotApplicable = false, List<Cite>? Cites = null);
 
 /// <summary>
 /// POST /scenarios/{id}/proposals — suggest a change to a stated answer, or that its question doesn't apply
-/// (<c>notApplicable</c>). Nothing changes until the owner applies it.
+/// (<c>notApplicable</c>). Nothing changes until the owner applies it. It may cite the passages it came from
+/// (<c>cites</c>), checked as an answer's are; they go to the answer when the proposal is applied.
 /// </summary>
 public class CreateEndpoint : IEndpoint
 {
@@ -38,6 +40,9 @@ public class CreateEndpoint : IEndpoint
                 var caller = Caller.From(http);
                 if (caller.IsAgent && !body.NotApplicable && ScenarioChecks.PlaceholderIn(question, canonical) is { } placeholder)
                     return ErrorResults.BadRequest("PLACEHOLDER", Decisions.PutEndpoint.NoPlaceholder(question.Id, placeholder));
+                var (citations, uncited) = await Sources.CitationRules.Resolve(db, id, body.Cites, ct);
+                if (uncited is not null)
+                    return uncited;
                 var proposal = new Proposal
                 {
                     ScenarioId = id,
@@ -45,6 +50,7 @@ public class CreateEndpoint : IEndpoint
                     Before = existing.Value,
                     After = canonical?.ToJsonString(Ledger.Storage) ?? Decision.NoValue,
                     Reason = body.Reason.Trim(),
+                    Citations = Citations.Write(citations),
                     ProposedBy = caller.User,
                     Via = caller.Via,
                     Status = ProposalStatus.Pending,

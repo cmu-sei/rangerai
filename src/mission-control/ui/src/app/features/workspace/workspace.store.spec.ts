@@ -5,7 +5,7 @@ import { BuilderApiService } from '../../core/services/builder-api.service';
 import { MeService } from '../../core/services/me.service';
 import { WorkspaceStore } from './workspace.store';
 
-const doc = (chronicle: object, extra: object = {}) => ({ slug: 'harbor', name: 'Harbor Blackout', schemaVersion: '0.6.0', status: 'building', executions: 0, chronicle, ...extra });
+const doc = (chronicle: object, extra: object = {}) => ({ slug: 'harbor', name: 'Harbor Blackout', schemaVersion: '0.7.0', status: 'building', executions: 0, chronicle, ...extra });
 const waiting = { state: 'waiting', chronicleId: 'harbor', url: 'http://chronicle/events/harbor' };
 const synced = { ...waiting, state: 'synced', synced: '2026-12-04T12:00:00Z' };
 

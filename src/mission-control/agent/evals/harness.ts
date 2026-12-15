@@ -1,7 +1,8 @@
 // One evaluation run: a fresh scenario, the agent driven from Node on the same core the browser
 // runs, and a scripted person answering from the fixture the way the UI would: a card answer (or
 // that the question doesn't apply) is recorded as the person and then told to the agent; "You
-// decide" is only told.
+// decide" is only told. A fixture's sources are added, and delegation turned on, as the person
+// too, before the first message.
 
 import type { StreamFn } from "@earendil-works/pi-agent-core";
 import { BuilderApi } from "../src/core/api.ts";
@@ -29,6 +30,10 @@ export async function runOnce(opts: RunOptions): Promise<Observed> {
   const maxStalls = opts.maxStalls ?? 3;
   const person = new BuilderApi(opts.apiUrl);
   const { id } = await person.createScenario(`eval ${opts.model.id} ${new Date().toISOString()}`, opts.fixture.scenarioType);
+  // The context, and the handover of every decision, are the designer's to give, before they say anything.
+  for (const source of opts.fixture.sources ?? []) await person.addTextSource(id, source.name, source.text);
+  if (opts.fixture.delegated) await person.setDelegation(id, true);
+  const stated: Record<string, unknown> = {};
   const session = new BuilderSession({
     model: builderModel(opts.apiUrl, opts.model, id),
     api: new BuilderApi(opts.apiUrl, { via: "agent" }),
@@ -116,6 +121,7 @@ export async function runOnce(opts: RunOptions): Promise<Observed> {
         const reason = opts.fixture.notApplicable?.[q];
         if (reason !== undefined) {
           await person.putDecision(id, q, { notApplicable: true, reason });
+          stated[q] = null;
           await send(`[answered ${q}: doesn't apply. ${reason}]`, () => session.notApplicable(q, reason));
           continue;
         }
@@ -125,6 +131,7 @@ export async function runOnce(opts: RunOptions): Promise<Observed> {
           break;
         }
         await person.putDecision(id, q, { value });
+        stated[q] = value;
         await send(`[answered ${q}: ${JSON.stringify(value)}]`, () => session.answered(q, value));
         continue;
       }
@@ -162,6 +169,7 @@ export async function runOnce(opts: RunOptions): Promise<Observed> {
     limitHits,
     error,
     doc,
+    stated,
     metrics: {
       prompts: prompts.length,
       wallMs: Date.now() - started,

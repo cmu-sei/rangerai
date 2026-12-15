@@ -1,5 +1,7 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
+import { of } from 'rxjs';
+import { BuilderApiService } from '../../../../core/services/builder-api.service';
 import { AnsweredView, AnswerValue, ScenarioTypeQuestion } from '../../../../core/models/builder.model';
 import { QuestionRowComponent } from './question-row.component';
 
@@ -202,5 +204,31 @@ describe('QuestionRowComponent', () => {
     expect(findings.map(f => f.getAttribute('data-severity'))).toEqual(['stop', 'warning']);
     expect(findings[0].textContent?.replace(/\s+/g, ' ').trim()).toBe('Stop: Item 2: T9999 isn’t an ATT&CK technique. Take the id from the technique lookup.');
     expect(findings[1].textContent?.replace(/\s+/g, ' ').trim()).toBe('Warning: No event serves objective O1.');
+  });
+
+  it('cited answer shows a chip, which opens the passage', async () => {
+    const getPassage = vi.fn(() => of({ source: { id: 12, name: 'Incident report' }, passage: 3, of: 7, offset: 2400, page: 2, text: 'There the generator failed at 02:10.' }));
+    TestBed.configureTestingModule({ providers: [{ provide: BuilderApiService, useValue: { getPassage } }] });
+    const cited = answer({ who: 'proposed', via: 'agent', reason: 'It is what happened.', citations: [{ source: 12, name: 'Incident report', passage: 3, of: 7, page: 2, quote: 'generator failed' }] });
+    const fixture = TestBed.createComponent(QuestionRowComponent);
+    fixture.componentRef.setInput('question', audience);
+    fixture.componentRef.setInput('answer', cited);
+    fixture.componentRef.setInput('scenarioId', 7);
+    await fixture.whenStable();
+
+    const chip = el<HTMLButtonElement>(fixture, 'app-citations button.sb-pill');
+    expect(chip.textContent).toContain('Incident report');
+    expect(chip.textContent).toContain('page 2');
+    chip.click();
+    await fixture.whenStable();
+
+    expect(getPassage).toHaveBeenCalledWith(7, 12, 3);
+    expect(el(fixture, 'app-citations mark').textContent).toBe('generator failed');
+  });
+
+  it('an answer that cites nothing has no chips', async () => {
+    const { fixture } = await render(audience, answer({}));
+
+    expect(el(fixture, 'app-citations')).toBeNull();
   });
 });

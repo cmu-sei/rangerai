@@ -10,7 +10,7 @@ namespace MissionControl.Api.Endpoints.Proposals;
 public class ListEndpoint : IEndpoint
 {
     public RouteHandlerBuilder Register(RouteGroupBuilder group, string tag) =>
-        group.MapGet("/scenarios/{id:int}/proposals", async (int id, string? status, BuilderDb db, CancellationToken ct) =>
+        group.MapGet("/scenarios/{id:int}/proposals", async (int id, string? status, HttpContext http, BuilderDb db, CancellationToken ct) =>
         {
             if (!await db.Scenarios.AnyAsync(s => s.Id == id, ct))
                 return ScenarioState.Missing(id);
@@ -25,6 +25,8 @@ public class ListEndpoint : IEndpoint
                 .Where(p => p.ScenarioId == id && (wanted == null || p.Status == wanted))
                 .OrderBy(p => p.Id)
                 .ToListAsync(ct);
-            return Results.Ok(proposals.Select(ProposalView.From));
+            // Citations are for the scenario's designers, as an answer's are.
+            var citations = Sources.CitationRules.MaySee(http);
+            return Results.Ok(proposals.Select(ProposalView.From).Select(p => citations ? p : p with { Citations = null }));
         }).Requires(Need.ReadScenario).WithTags(tag);
 }

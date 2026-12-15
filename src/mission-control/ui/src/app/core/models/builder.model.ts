@@ -195,6 +195,37 @@ export interface SourceView {
   characters: number;
   addedBy: string;
   added: string;
+  /** How many pages a PDF source has; none for a source without pages. */
+  pages?: number;
+}
+
+/**
+ * A passage an answer or a proposal cites: the source's id and name, the passage's number among the source's passages,
+ * where it starts in the source's text, the PDF page or DOCX heading the quoted words are on, and the quote. The API
+ * gives citations to the scenario's owners and editors only.
+ */
+export interface Citation {
+  source: number;
+  name: string;
+  passage: number;
+  of: number;
+  offset?: number;
+  page?: number;
+  heading?: string;
+  quote?: string;
+  /** The source has been removed since: the passage can't be opened. */
+  removed?: boolean;
+}
+
+/** One passage of a source, as opening a citation reads it. */
+export interface PassageView {
+  source: { id: number; name: string };
+  passage: number;
+  of: number;
+  text: string;
+  offset: number;
+  page?: number;
+  heading?: string;
 }
 
 export interface QuestionView {
@@ -218,6 +249,8 @@ export interface AnsweredView {
   time: string;
   /** Someone recorded that the question doesn't apply to this scenario: there is no value, and the reason says why. */
   notApplicable?: boolean;
+  /** The passages of the scenario's sources the answer came from; absent when it cites none. */
+  citations?: Citation[];
 }
 
 export interface Finding {
@@ -271,6 +304,8 @@ export interface ProposalView {
   reason: string;
   proposedBy: string;
   status: 'pending' | 'applied' | 'discarded';
+  /** The passages the proposed value came from. */
+  citations?: Citation[];
 }
 
 export interface LogEntry {

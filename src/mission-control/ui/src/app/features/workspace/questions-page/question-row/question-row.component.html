@@ -47,6 +47,9 @@
         @if (a.reason) {
           <div class="reason">{{ a.reason }}</div>
         }
+        @if (a.citations?.length) {
+          <app-citations [citations]="a.citations!" [scenarioId]="scenarioId()" />
+        }
         @for (finding of findings(); track $index) {
           <div class="finding" [attr.data-severity]="finding.severity">
             <span class="sb-dot" [class.bad]="finding.severity === 'stop'" [class.warn]="finding.severity === 'warning'" aria-hidden="true"></span>

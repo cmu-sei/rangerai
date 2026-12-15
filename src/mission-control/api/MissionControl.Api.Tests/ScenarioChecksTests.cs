@@ -354,6 +354,35 @@ public class ScenarioChecksTests
         Assert.Contains("doesn't apply", finding.Hint);
     }
 
+    // ---- Citations ----
+
+    [Fact]
+    public void CITATION_SOURCE_REMOVED()
+    {
+        var type = Type;
+        var decisions = new List<Decision>
+        {
+            new()
+            {
+                QuestionId = "description", Stage = 2, Value = "\"The port loses power on a winter night.\"", Who = Who.Proposed, DecidedBy = "dev", Via = Via.Agent,
+                Citations = Citations.Write([new Citation(4, "Incident report", 1, 3, 0), new Citation(5, "Old notes", 2, 2, 1200, Quote: "a winter night", Removed: true)])
+            },
+            new()
+            {
+                QuestionId = "participants", Stage = 0, Value = "\"Harbor operations staff\"", Who = Who.Proposed, DecidedBy = "dev", Via = Via.Agent,
+                Citations = Citations.Write([new Citation(4, "Incident report", 1, 3, 0)])
+            }
+        };
+
+        var finding = Only(ScenarioChecks.Run(type, new Scenario(), decisions), ScenarioChecks.CitationSourceRemoved);
+
+        Assert.Equal((Finding.Warning, "description", 2), (finding.Severity, finding.QuestionId, finding.Stage));
+        Assert.False(finding.StopsExecute());
+        Assert.Contains("Old notes", finding.Message);
+        Assert.DoesNotContain("Incident report", finding.Message);
+        Assert.Contains("Recording the answer again", finding.Hint);
+    }
+
     [Fact]
     public void Network_placeholder_hint_names_the_small_office()
     {

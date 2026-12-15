@@ -17,7 +17,7 @@
   ],
   "properties": {
     "schemaVersion": {
-      "const": "0.6.0"
+      "const": "0.7.0"
     },
     "scenarioType": {
       "type": "object",
@@ -329,6 +329,13 @@
         "reason": {
           "type": "string"
         },
+        "citations": {
+          "type": "array",
+          "description": "The passages of the scenario's sources the answer came from. Given to the scenario's designers only; absent for anyone else, and for an answer that cites nothing.",
+          "items": {
+            "$ref": "#/$defs/citation"
+          }
+        },
         "time": {
           "type": "string",
           "format": "date-time"
@@ -358,6 +365,50 @@
           }
         }
       ]
+    },
+    "citation": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "A passage of one of the scenario's sources: the source's id and name, the passage's number among the source's passages (from 1), how many it has, the offset the passage starts at in the source's text, the PDF page or DOCX heading it is on, the words quoted, and whether the source has since been removed.",
+      "required": [
+        "source",
+        "name",
+        "passage",
+        "of"
+      ],
+      "properties": {
+        "source": {
+          "type": "integer"
+        },
+        "name": {
+          "type": "string"
+        },
+        "passage": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "of": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "offset": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "page": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "heading": {
+          "type": "string"
+        },
+        "quote": {
+          "type": "string"
+        },
+        "removed": {
+          "const": true
+        }
+      }
     },
     "finding": {
       "type": "object",

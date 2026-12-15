@@ -7,10 +7,14 @@ using System.Text.Json.Nodes;
 using DocumentFormat.OpenXml;
 using DocumentFormat.OpenXml.Packaging;
 using DocumentFormat.OpenXml.Wordprocessing;
+using Microsoft.Extensions.DependencyInjection;
+using MissionControl.Api.Domain;
+using MissionControl.Api.Infrastructure;
 using UglyToad.PdfPig.Core;
 using UglyToad.PdfPig.Fonts.Standard14Fonts;
 using UglyToad.PdfPig.Writer;
 using static MissionControl.Api.Tests.TestApi;
+using Run = DocumentFormat.OpenXml.Wordprocessing.Run;
 
 namespace MissionControl.Api.Tests;
 
@@ -36,6 +40,34 @@ public class SourceTests
         if (text is not null)
             page.AddText(text, 12, new PdfPoint(40, 700), font);
         return builder.Build();
+    }
+
+    private static byte[] PdfOf(params string[] pages)
+    {
+        var builder = new PdfDocumentBuilder();
+        var font = builder.AddStandard14Font(Standard14Font.Helvetica);
+        foreach (var text in pages)
+        {
+            var page = builder.AddPage(UglyToad.PdfPig.Content.PageSize.A4);
+            if (text.Length > 0)
+                page.AddText(text, 12, new PdfPoint(40, 700), font);
+        }
+        return builder.Build();
+    }
+
+    /// <summary>A DOCX of paragraphs; one written "# Title" is a Heading 1.</summary>
+    private static byte[] DocxWithHeadings(params string[] paragraphs)
+    {
+        using var stream = new MemoryStream();
+        using (var doc = WordprocessingDocument.Create(stream, WordprocessingDocumentType.Document))
+        {
+            var main = doc.AddMainDocumentPart();
+            main.AddNewPart<StyleDefinitionsPart>().Styles = new Styles(new Style(new StyleName { Val = "heading 1" }) { Type = StyleValues.Paragraph, StyleId = "Kop1" });
+            main.Document = new Document(new Body(paragraphs.Select(p => p.StartsWith("# ")
+                ? new Paragraph(new ParagraphProperties(new ParagraphStyleId { Val = "Kop1" }), new Run(new Text(p[2..])))
+                : new Paragraph(new Run(new Text(p)))).ToArray<OpenXmlElement>()));
+        }
+        return stream.ToArray();
     }
 
     private static byte[] Docx(params string[] paragraphs)
@@ -221,6 +253,177 @@ public class SourceTests
         Assert.Empty(await Sources(owner, id));
         Assert.Empty(await Search(owner, id, "cranes"));
         Assert.Equal("SOURCE_UNKNOWN", await Code(await owner.DeleteAsync($"/api/scenarios/{id}/sources/{sourceId}")));
+    }
+
+    [Fact]
+    public async Task Passages_record_their_offset()
+    {
+        using var factory = new ApiFactory();
+        var owner = factory.Client();
+        var id = await CreateScenario(owner);
+        var paragraphs = Enumerable.Range(1, 40).Select(n => n == 33 ? "Paragraph 33 names the transfer switch." : $"Paragraph {n} is about the weather and nothing else at all, at some length.").ToList();
+        var text = string.Join("\n\n", paragraphs);
+        var sourceId = (int)(await Body(await AddText(owner, id, "Long report", "\n\n  " + text.Replace("\n\n", "\n\n\n"))))["id"]!;
+
+        var passage = (await Search(owner, id, "transfer switch")).Single()!;
+
+        // The offset is where the passage starts in the source's text as it is kept: trimmed, one blank line between paragraphs.
+        var offset = (int)passage["offset"]!;
+        Assert.True(offset > 0);
+        Assert.Equal((string)passage["text"]!, text.Substring(offset, ((string)passage["text"]!).Length));
+        Assert.Equal(sourceId, (int)passage["source"]!["id"]!);
+        Assert.Equal(0, SourceSearch.Cut(text)[0].Offset);
+        Assert.Equal(SourceSearch.Passages(text), SourceSearch.Cut(text).Select(p => p.Text));
+    }
+
+    [Fact]
+    public void A_long_paragraph_is_cut_between_words_and_each_piece_knows_where_it_starts()
+    {
+        var text = string.Join(" ", Enumerable.Range(1, 600).Select(n => $"word{n}"));
+
+        var cut = SourceSearch.Cut(text);
+
+        Assert.True(cut.Count > 3);
+        Assert.All(cut, p => Assert.True(p.Text.Length <= SourceSearch.PassageLength));
+        Assert.All(cut, p => Assert.Equal(p.Text, text.Substring(p.Offset, p.Text.Length)));
+        Assert.Equal(text, string.Join(" ", cut.Select(p => p.Text)));
+    }
+
+    [Fact]
+    public async Task Pdf_source_records_page_starts()
+    {
+        using var factory = new ApiFactory();
+        var owner = factory.Client();
+        var id = await CreateScenario(owner);
+
+        var added = await Upload(owner, id, "report.pdf", PdfOf("Page one is about the weather.", "Page two names the transfer switch.", "Page three is the appendix."));
+
+        Assert.Equal(HttpStatusCode.Created, added.StatusCode);
+        Assert.Equal(3, (int)(await Body(added))["pages"]!);
+        using var scope = factory.Services.CreateScope();
+        var source = scope.ServiceProvider.GetRequiredService<BuilderDb>().Sources.Single();
+        var starts = source.Pages()!;
+        Assert.Equal(3, starts.Count);
+        Assert.Equal(0, starts[0]);
+        Assert.StartsWith("Page two", source.Text[starts[1]..]);
+        Assert.StartsWith("Page three", source.Text[starts[2]..]);
+        Assert.Null((await Body(await AddText(owner, id, "Notes", "No pages here.")))["pages"]);
+    }
+
+    [Fact]
+    public void An_empty_page_starts_where_the_next_one_does()
+    {
+        var content = SourceText.PdfPages(PdfOf("First.", "", "Third.", ""));
+
+        Assert.Equal("First.\n\nThird.", content.Text);
+        Assert.Equal([0, 8, 8, 14], content.PageStarts);
+        Assert.Equal(content, SourceText.Settle(content), new ContentComparer());
+    }
+
+    private sealed class ContentComparer : IEqualityComparer<SourceContent>
+    {
+        public bool Equals(SourceContent? a, SourceContent? b) =>
+            a!.Text == b!.Text && (a.PageStarts ?? []).SequenceEqual(b.PageStarts ?? []) && (a.Headings ?? []).SequenceEqual(b.Headings ?? []);
+
+        public int GetHashCode(SourceContent c) => c.Text.GetHashCode();
+    }
+
+    [Fact]
+    public async Task Passage_on_page_two_shows_page_two()
+    {
+        using var factory = new ApiFactory();
+        var owner = factory.Client();
+        var id = await CreateScenario(owner);
+        var filler = string.Join(" ", Enumerable.Range(1, 220).Select(n => $"weather{n}"));
+        var sourceId = (int)(await Body(await Upload(owner, id, "report.pdf", PdfOf(filler[..80], "The transfer switch was left in manual.", "An appendix."))))["id"]!;
+
+        // The first page is short, so pages one and two share the first passage: a quote on page two is cited to page two.
+        var passage = (await Search(owner, id, "transfer switch")).Single()!;
+        Assert.Equal(1, (int)passage["page"]!);
+        var put = await Put(factory.Client(agent: true), id, "intent",
+            new { value = "Rehearse a power failure", who = "proposed", reason = "The report says so.", cites = new[] { new { source = sourceId, passage = 1, quote = "transfer switch was left in manual" } } });
+        Assert.Equal(2, (int)(await Body(put))["citations"]![0]!["page"]!);
+    }
+
+    [Fact]
+    public async Task A_long_pdf_page_is_its_own_passage_with_its_page()
+    {
+        using var factory = new ApiFactory();
+        var owner = factory.Client();
+        var id = await CreateScenario(owner);
+        string Page(string word) => string.Join(" ", Enumerable.Range(1, 9).Select(n => $"{word}{n} is in this sentence about the {word}."));
+        await Upload(owner, id, "report.pdf", PdfOf(Page("weather"), Page("generator"), Page("appendix")));
+        var long1 = string.Join(" ", Enumerable.Repeat(Page("weather"), 3));
+        await Upload(owner, id, "long.pdf", PdfOf(long1[..90], long1[..90], long1[..90], long1[..90], long1[..90], long1[..90], long1[..90], long1[..90], long1[..90], long1[..90],
+            long1[..90], long1[..90], long1[..90], long1[..90], "The crane gantry seized."));
+
+        var gantry = (await Search(owner, id, "crane gantry seized")).First()!;
+
+        Assert.Equal("long.pdf", (string)gantry["source"]!["name"]!);
+        Assert.True((int)gantry["passage"]! > 1);
+        Assert.Equal(14, (int)gantry["page"]!);   // the passage starts on page 14 and runs into 15
+    }
+
+    [Fact]
+    public async Task A_docx_citation_shows_the_heading_it_is_under()
+    {
+        using var factory = new ApiFactory();
+        var owner = factory.Client();
+        var id = await CreateScenario(owner);
+        var sourceId = (int)(await Body(await Upload(owner, id, "review.docx",
+            DocxWithHeadings("# Summary", "The port lost power.", "", "# Root cause", "The transfer switch was left in manual.", "# Recommendations", "Test the switch monthly."))))["id"]!;
+
+        var passage = (await Search(owner, id, "transfer switch")).Single()!;
+        Assert.Equal("Summary", (string)passage["heading"]!);   // the passage's own start
+        var put = await Put(factory.Client(agent: true), id, "intent",
+            new { value = "Rehearse a power failure", who = "proposed", reason = "The review says so.", cites = new[] { new { source = sourceId, passage = 1, quote = "left in manual" } } });
+
+        var citation = (await Body(put))["citations"]![0]!;
+        Assert.Equal("Root cause", (string)citation["heading"]!);
+        Assert.Null(citation["page"]);
+    }
+
+    [Fact]
+    public void Docx_headings_are_found_by_style_name_or_id_and_keep_their_place()
+    {
+        var content = SourceText.DocxParts(DocxWithHeadings("", "# Summary", "The port lost power.", "", "", "# Root cause", "A switch."));
+
+        Assert.Equal("Summary\nThe port lost power.\n\nRoot cause\nA switch.", content.Text);
+        Assert.Equal([new SourceHeading(0, "Summary"), new SourceHeading(30, "Root cause")], content.Headings);
+        Assert.Empty(SourceText.DocxParts(Docx("No headings.", "At all.")).Headings!);
+    }
+
+    [Fact]
+    public async Task Removing_a_source_keeps_its_citations_marked_removed()
+    {
+        using var factory = new ApiFactory();
+        var owner = factory.Client();
+        var id = await CreateScenario(owner);
+        var kept = (int)(await Body(await AddText(owner, id, "Weather", "A storm surge reached the harbor wall.")))["id"]!;
+        var removed = (int)(await Body(await AddText(owner, id, "Maintenance log", "The generator failed.")))["id"]!;
+        await Put(factory.Client(agent: true), id, "intent", new
+        {
+            value = "Rehearse a storm", who = "proposed", reason = "Both sources say so.",
+            cites = new object[] { new { source = kept, passage = 1 }, new { source = removed, passage = 1, quote = "generator failed" } }
+        });
+        await Put(owner, id, "headcount", new { value = "20 people" });
+        var proposal = await factory.Client(agent: true).PostAsJsonAsync($"/api/scenarios/{id}/proposals",
+            new { questionId = "headcount", value = "40 people", reason = "The log counts forty.", cites = new[] { new { source = removed, passage = 1 } } });
+
+        Assert.Equal(HttpStatusCode.NoContent, (await owner.DeleteAsync($"/api/scenarios/{id}/sources/{removed}")).StatusCode);
+
+        var progress = await Progress(owner, id);
+        var citations = progress["answered"]!.AsArray().Single(a => (string)a!["id"]! == "intent")!["citations"]!.AsArray();
+        Assert.Null(citations[0]!["removed"]);
+        Assert.Equal(("Maintenance log", "generator failed", true), ((string)citations[1]!["name"]!, (string)citations[1]!["quote"]!, (bool)citations[1]!["removed"]!));
+        var finding = progress["gate"]!["findings"]!.AsArray().Single(f => (string)f!["code"]! == "CITATION_SOURCE_REMOVED")!;
+        Assert.Equal(("warning", "intent"), ((string)finding["severity"]!, (string)finding["questionId"]!));
+        Assert.Contains("Maintenance log", (string)finding["message"]!);
+        var pending = (await owner.GetFromJsonAsync<JsonArray>($"/api/scenarios/{id}/proposals"))!.Single()!;
+        Assert.True((bool)pending["citations"]![0]!["removed"]!);
+        // Recording the answer again, citing what is still there, clears it.
+        await Put(factory.Client(agent: true), id, "intent", new { value = "Rehearse a storm", who = "proposed", reason = "The weather report.", cites = new[] { new { source = kept, passage = 1 } } });
+        Assert.DoesNotContain("CITATION_SOURCE_REMOVED", await FindingCodes(owner, id));
     }
 
     [Fact]

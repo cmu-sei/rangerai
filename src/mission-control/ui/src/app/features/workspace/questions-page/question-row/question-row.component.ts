@@ -4,6 +4,7 @@ import { RouterLink } from '@angular/router';
 import { AnsweredView, AnswerValue, Finding, ScenarioTypeQuestion } from '../../../../core/models/builder.model';
 import { eventsOf, itemText, offsetText } from '../../../../shared/execution/execution-labels';
 import { spaced } from '../../../../shared/labels/question-label';
+import { CitationsComponent } from '../../../../shared/citations/citations.component';
 import { TermTextComponent } from '../../../../shared/help/term-text/term-text.component';
 
 /**
@@ -12,12 +13,12 @@ import { TermTextComponent } from '../../../../shared/help/term-text/term-text.c
  * agent, a hollow ring for open. Editing opens in place, with the recommended answer one click away. The timeline (an
  * events answer) is shown here and edited on the Timeline page, so there is one place its events change. A question
  * that doesn't apply to the scenario is recorded so, with the reason, and shown as "Doesn't apply". What the scenario
- * checks found in the answer is listed under it.
+ * checks found in the answer is listed under it, and so are the passages of the sources it cites, as chips that open.
  */
 @Component({
   selector: 'app-question-row',
   standalone: true,
-  imports: [DatePipe, RouterLink, TermTextComponent],
+  imports: [CitationsComponent, DatePipe, RouterLink, TermTextComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './question-row.component.html',
   styleUrls: ['./question-row.component.scss']
@@ -32,6 +33,8 @@ export class QuestionRowComponent {
   readonly notApplicable = output<string>();
   /** What the scenario checks found in this answer. */
   readonly findings = input<Finding[]>([]);
+  /** The scenario, to open the passages the answer cites. */
+  readonly scenarioId = input(0);
 
   protected readonly editing = signal(false);
   /** The editor is asking why the question doesn't apply. */

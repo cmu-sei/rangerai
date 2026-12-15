@@ -12,14 +12,23 @@ public record QuestionView(string Id, int Stage, string Text, string Why, string
 /// <summary>An answer, or the record that its question doesn't apply to this scenario: then there is no value, and the reason says why.</summary>
 public record AnsweredView(string Id, int Stage, JsonNode? Value, Who Who, string By, Via Via, string? Reason, DateTime Time, bool NotApplicable = false)
 {
+    /// <summary>
+    /// The passages of the scenario's sources the answer came from; absent when it cites none. Only the scenario's
+    /// designers (its owners and editors, and Administrators) are given them: a quote is a source's own text.
+    /// </summary>
+    public List<Citation>? Citations { get; init; }
+
     public static AnsweredView From(Decision d) =>
-        new(d.QuestionId, d.Stage, JsonNode.Parse(d.Value), d.Who, d.DecidedBy, d.Via, d.Reason, d.Time, d.NotApplicable);
+        new(d.QuestionId, d.Stage, JsonNode.Parse(d.Value), d.Who, d.DecidedBy, d.Via, d.Reason, d.Time, d.NotApplicable) { Citations = Domain.Citations.View(d.Citations) };
 }
 
 public record ProposalView(int Id, string QuestionId, JsonNode? Before, JsonNode? After, string Reason, string ProposedBy, ProposalStatus Status)
 {
+    /// <summary>The passages the proposed value came from, as an answer's; absent when it cites none.</summary>
+    public List<Citation>? Citations { get; init; }
+
     public static ProposalView From(Proposal p) =>
-        new(p.Id, p.QuestionId, p.Before is null ? null : JsonNode.Parse(p.Before), JsonNode.Parse(p.After), p.Reason, p.ProposedBy, p.Status);
+        new(p.Id, p.QuestionId, p.Before is null ? null : JsonNode.Parse(p.Before), JsonNode.Parse(p.After), p.Reason, p.ProposedBy, p.Status) { Citations = Domain.Citations.View(p.Citations) };
 }
 
 /// <summary>

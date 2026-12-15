@@ -25,7 +25,7 @@ public class AddUrlEndpoint : IEndpoint
                     if (!Uri.TryCreate(body.Url?.Trim(), UriKind.Absolute, out var url) || url.Scheme is not ("http" or "https"))
                         return ErrorResults.BadRequest("URL_INVALID", "Give a full web address, starting with http:// or https://.");
 
-                    string text;
+                    SourceContent text;
                     string? title;
                     try
                     {
@@ -41,7 +41,7 @@ public class AddUrlEndpoint : IEndpoint
                 })
             .Requires(Need.EditScenario).WithTags(tag);
 
-    private static async Task<(string Text, string? Title)> Fetch(HttpClient client, Uri url, CancellationToken ct)
+    private static async Task<(SourceContent Text, string? Title)> Fetch(HttpClient client, Uri url, CancellationToken ct)
     {
         using var response = await client.GetAsync(url, HttpCompletionOption.ResponseHeadersRead, ct);
         if (!response.IsSuccessStatusCode)
@@ -63,9 +63,10 @@ public class AddUrlEndpoint : IEndpoint
         var media = response.Content.Headers.ContentType?.MediaType ?? "";
         var data = body.ToArray();
         if (media == "application/pdf" || url.AbsolutePath.EndsWith(".pdf", StringComparison.OrdinalIgnoreCase))
-            return (SourceText.Pdf(data), null);
+            return (SourceText.PdfPages(data), null);
         if (media.StartsWith("text/plain") || media.Contains("json") || media == "text/csv" || media == "text/markdown")
-            return (SourceText.Decode(data), null);
-        return SourceText.FromHtml(SourceText.Decode(data));
+            return (new SourceContent(SourceText.Decode(data)), null);
+        var (page, title) = SourceText.FromHtml(SourceText.Decode(data));
+        return (new SourceContent(page), title);
     }
 }

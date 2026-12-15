@@ -13,6 +13,24 @@ export interface QuestionCard {
   alternatives: string[];
   answer: "text" | "choice" | "list" | "events";
   options?: string[];
+  /**
+   * The card is about an answer the designer already stated, which a source disagrees with: what they stated, and the
+   * passages that say otherwise. They keep their answer or change it; the assistant does neither.
+   */
+  conflict?: { stated: unknown; passages: { source: number; name: string; passage: number; page?: number; heading?: string; quote?: string }[] };
+}
+
+/** A passage an answer or a proposal cites, as the API keeps it. */
+export interface Citation {
+  source: number;
+  name: string;
+  passage: number;
+  of: number;
+  offset?: number;
+  page?: number;
+  heading?: string;
+  quote?: string;
+  removed?: boolean;
 }
 
 export interface ProposalView {
@@ -23,6 +41,8 @@ export interface ProposalView {
   reason: string;
   proposedBy: string;
   status: "pending" | "applied" | "discarded";
+  /** The passages the proposed value came from. */
+  citations?: Citation[];
 }
 
 /** An event the assistant proposes for an execution, in the shape POST .../executions/{executionId}/events takes. */

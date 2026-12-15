@@ -6,7 +6,10 @@ using MissionControl.Api.Infrastructure;
 
 namespace MissionControl.Api.Endpoints.Scenarios;
 
-/// <summary>GET /scenarios/{id}/progress — the open stage, its open questions in order, the gate, every answer so far, and the sources.</summary>
+/// <summary>
+/// GET /scenarios/{id}/progress — the open stage, its open questions in order, the gate, every answer so far, and the
+/// sources. An answer's citations are given to the scenario's designers only.
+/// </summary>
 public class ProgressEndpoint : IEndpoint
 {
     public RouteHandlerBuilder Register(RouteGroupBuilder group, string tag) =>
@@ -16,7 +19,10 @@ public class ProgressEndpoint : IEndpoint
                     return ScenarioState.Missing(id);
                 var sources = await db.Sources.Where(s => s.ScenarioId == id).OrderBy(s => s.Id)
                     .Select(s => new SourceSummary(s.Id, s.Name, s.Kind, s.Text.Length)).ToListAsync(ct);
-                return Results.Ok(state.Progress() with { Sources = sources, YourRole = Access.RoleOn(http)?.ToString() });
+                var progress = state.Progress() with { Sources = sources, YourRole = Access.RoleOn(http)?.ToString() };
+                // Citations are for the scenario's designers: a quote is a source's own text.
+                return Results.Ok(Sources.CitationRules.MaySee(http) ? progress
+                    : progress with { Answered = progress.Answered.Select(a => a with { Citations = null }).ToList() });
             })
             .Requires(Need.ReadScenario).WithTags(tag);
 }

@@ -2,7 +2,7 @@ import { Injectable, inject } from '@angular/core';
 import { HttpClient, HttpErrorResponse } from '@angular/common/http';
 import { Observable } from 'rxjs';
 import {
-  AnsweredView, AnswerValue, DocumentView, Member, MembershipRole, ScenarioType, ScenarioTypeSummary, ScenarioTypeUpdatePlan, LogEntry, ModelUse, PluginView, Progress, ProposalView, ScenarioSummary, SourceView
+  AnsweredView, AnswerValue, DocumentView, Member, MembershipRole, ScenarioType, ScenarioTypeSummary, ScenarioTypeUpdatePlan, LogEntry, ModelUse, PassageView, PluginView, Progress, ProposalView, ScenarioSummary, SourceView
 } from '../models/builder.model';
 import {
   BaseJobView, EnclaveAnswer, EnclaveView, FollowView, GraySpaceOffers, GraySpaceStatus, GsInstance, GsJob, GsPreflight, GsPutEnclaveResult, GsValidateResult,
@@ -92,6 +92,11 @@ export class BuilderApiService {
     const form = new FormData();
     form.append('file', file, file.name);
     return this.http.post<SourceView>(`${this.base}/scenarios/${id}/sources/file`, form);
+  }
+
+  /** One passage of a source, which is what opening a citation shows. For the scenario's owners and editors. */
+  getPassage(id: number, sourceId: number, passage: number): Observable<PassageView> {
+    return this.http.get<PassageView>(`${this.base}/scenarios/${id}/sources/${sourceId}/passages/${passage}`);
   }
 
   removeSource(id: number, sourceId: number): Observable<void> {

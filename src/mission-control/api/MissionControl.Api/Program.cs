@@ -115,6 +115,7 @@ using (var scope = app.Services.CreateScope())
     // EnsureCreated leaves an existing file alone, so tables added since are made here, idempotently.
     Memberships.Prepare(db);
     ScenarioTable.Prepare(db);
+    CitationColumns.Prepare(db);
     RunTable.Prepare(db);
     ModelCallTable.Prepare(db);
     if (mode == AuthMode.Local)
