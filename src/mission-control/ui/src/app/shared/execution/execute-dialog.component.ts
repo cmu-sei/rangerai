@@ -316,9 +316,10 @@ export class ExecuteDialogComponent implements OnInit {
       error: e => {
         this.busy.set(false);
         const code = errorCode(e);
-        // The scenario changed while this was open, or a check stops it now: show what there is, and let them decide again.
+        // The scenario changed while this was open, a check stops it now, or its Chronicle record has something new to
+        // show: show what there is, and let them decide again.
         this.error.set(code === 'VERSION_CHANGED' ? 'The scenario changed while this was open. Look again at what it would be made from, then create the execution.' : errorMessage(e));
-        if (code === 'VERSION_CHANGED' || code === 'CHECKS_STOPPED') {
+        if (code === 'VERSION_CHANGED' || code === 'CHECKS_STOPPED' || code === 'RECORD_CHANGED') {
           this.load();
         }
       }

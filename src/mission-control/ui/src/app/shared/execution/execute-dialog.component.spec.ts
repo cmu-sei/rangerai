@@ -316,6 +316,26 @@ describe('ExecuteDialogComponent', () => {
     expect(api.createExecution).toHaveBeenLastCalledWith(1, '', 'r42');
   });
 
+  it('reads it again when the scenario’s Chronicle record has something new to show, and says what the API said', async () => {
+    const { fixture, api, root } = await render();
+    api.createExecution.mockReturnValueOnce(throwError(() => new HttpErrorResponse({
+      status: 409, error: { code: 'RECORD_CHANGED', message: 'Cyber Antigen is as you saw it, but its Chronicle record has something to show that it didn’t when you looked.' }
+    })) as never);
+    api.getExecutionPreview.mockReturnValue(of({ ...first, basedOn: 'r41.n2', warnings: [{ severity: 'warning', code: 'RECORD_KEEPS', message: 'The record keeps an event the scenario no longer has.', stage: 0 }] }));
+    vi.spyOn(TestBed.inject(Router), 'navigate').mockResolvedValue(true);
+
+    create(root).click();
+    await fixture.whenStable();
+
+    expect(api.getExecutionPreview).toHaveBeenCalledTimes(2);
+    expect(root.querySelector('[role="alert"]')?.textContent).toContain('its Chronicle record has something to show');
+    expect(checks(root).map(c => c.text)).toContain('The record keeps an event the scenario no longer has.');
+
+    create(root).click();
+    await fixture.whenStable();
+    expect(api.createExecution).toHaveBeenLastCalledWith(1, '', 'r41.n2');
+  });
+
   it('shows the stop when a check refuses the execution after all', async () => {
     const { fixture, api, root } = await render();
     api.createExecution.mockReturnValueOnce(throwError(() => new HttpErrorResponse({
