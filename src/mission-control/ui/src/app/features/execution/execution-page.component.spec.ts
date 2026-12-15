@@ -394,6 +394,24 @@ describe('ExecutionPageComponent', () => {
     expect(root.querySelector('app-event-drawer')).toBeNull();
   });
 
+  it('keeps a fraction of a second in an assistant’s proposal that is edited and its time left alone', async () => {
+    const { root, api, harness } = await render();
+
+    const page = harness.routeDebugElement!.componentInstance as unknown as { editProposal(p: unknown): void };
+    page.editProposal({ id: 'EP-1', executionId: 3, reason: 'r', event: { title: 'A reporter calls', offset: '00:05:30.5000000' } });
+    harness.detectChanges();
+    await harness.fixture.whenStable();
+    const drawer = root.querySelector('app-event-drawer')!;
+    expect(drawer.querySelector<HTMLInputElement>('[name="offset"]')!.value).toBe('00:05:30');   // shown without it
+    const from = drawer.querySelector<HTMLInputElement>('[name="from"]')!;
+    from.value = 'Harbor Ledger';
+    from.dispatchEvent(new Event('input'));
+    harness.detectChanges();
+    button(drawer, 'Add to the execution')!.click();
+
+    expect(api.addExecutionEvent).toHaveBeenCalledWith(7, 3, expect.objectContaining({ title: 'A reporter calls', offset: '00:05:30.5000000', from: 'Harbor Ledger' }));
+  });
+
   it('reads the execution again while it is live, and stops once it has ended', async () => {
     const before = { ...REFRESH };
     REFRESH.live = 5;
