@@ -1,7 +1,7 @@
 import { ChangeDetectionStrategy, Component, computed, inject } from '@angular/core';
 import { MatSnackBar, MatSnackBarModule } from '@angular/material/snack-bar';
 import { BuilderApiService, errorMessage } from '../../../core/services/builder-api.service';
-import { AnswerValue } from '../../../core/models/builder.model';
+import { AnswerValue, checkFindings, Finding } from '../../../core/models/builder.model';
 import { LegendComponent } from '../../../shared/help/legend/legend.component';
 import { TermTextComponent } from '../../../shared/help/term-text/term-text.component';
 import { GatePanelComponent } from '../gate-panel/gate-panel.component';
@@ -30,6 +30,26 @@ export class QuestionsPageComponent {
 
   protected save(questionId: string, value: AnswerValue): void {
     this.api.answer(this.store.scenarioId(), questionId, value).subscribe({
+      next: () => this.store.refresh(),
+      error: e => this.snackBar.open(errorMessage(e), 'Close')
+    });
+  }
+
+  /** What the checks found, by the question whose answer it is in. */
+  protected readonly findings = computed(() => {
+    const byQuestion = new Map<string, Finding[]>();
+    for (const finding of checkFindings(this.store.progress()?.gate)) {
+      if (finding.questionId) {
+        byQuestion.set(finding.questionId, [...(byQuestion.get(finding.questionId) ?? []), finding]);
+      }
+    }
+    return byQuestion;
+  });
+
+  protected readonly questions = computed(() => this.store.scenarioType()?.stages.flatMap(s => s.questions) ?? []);
+
+  protected notApplicable(questionId: string, reason: string): void {
+    this.api.notApplicable(this.store.scenarioId(), questionId, reason).subscribe({
       next: () => this.store.refresh(),
       error: e => this.snackBar.open(errorMessage(e), 'Close')
     });

@@ -353,7 +353,8 @@ export class GraySpacePageComponent {
       this.quick.set('Starting the deployment…');
       const answer = await this.call(this.api.deployEverything(id, this.chosenVersion(), this.chosenScope()));
       this.enclave.set(answer.enclave);
-      const player = answer.playerProblem ? ` ${answer.playerProblem}` : '';
+      // What the checks found in the network answers goes with whatever else there is to say.
+      const player = (answer.playerProblem ? ` ${answer.playerProblem}` : '') + (answer.findings ?? []).map(f => ` ${f.message}${f.hint ? ` ${f.hint}` : ''}`).join('');
       if (!answer.graySpace?.job) {
         // Nothing to do, or GraySpace didn't say whether it started: the answer's note says which, and what to do.
         this.quick.set(`${answer.note ?? 'Nothing to deploy.'}${player}${answer.outcome === 'unknown' && answer.operation ? ` (Reference ${answer.operation}.)` : ''}`);

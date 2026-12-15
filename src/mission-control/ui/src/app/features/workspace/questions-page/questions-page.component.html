@@ -15,6 +15,7 @@
       @if (stage.number === progress.stage) {
         <app-gate-panel
           [gate]="progress.gate"
+          [questions]="questions()"
           [lastStage]="progress.lastStage"
           [canAdvance]="store.canEdit()"
           (advance)="advance()" />
@@ -41,8 +42,10 @@
             [attr.data-tour]="first ? 'ledger' : null"
             [question]="question"
             [answer]="store.answer(question.id)"
+            [findings]="findings().get(question.id) ?? []"
             [editable]="store.canEdit() && stage.number <= progress.stage"
-            (save)="save(question.id, $event)" />
+            (save)="save(question.id, $event)"
+            (notApplicable)="notApplicable(question.id, $event)" />
         }
       </div>
     </section>

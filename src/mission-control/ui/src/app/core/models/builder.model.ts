@@ -64,6 +64,8 @@ export interface ScenarioType extends ScenarioTypeSummary {
   topology?: boolean;
   /** What kind of exercise it is. */
   description?: string;
+  /** How this scenario type takes the scenario checks, by a check's code: a check it doesn't name keeps its own severity. */
+  checks?: Record<string, 'stop' | 'warning' | 'off'>;
 }
 
 /** Chronicle's kinds of event. An experiment is one where every participant is a machine. */
@@ -204,6 +206,8 @@ export interface AnsweredView {
   via: Via;
   reason?: string;
   time: string;
+  /** Someone recorded that the question doesn't apply to this scenario: there is no value, and the reason says why. */
+  notApplicable?: boolean;
 }
 
 export interface Finding {
@@ -212,8 +216,21 @@ export interface Finding {
   message: string;
   /** The stage it is about. */
   stage: number;
+  /** The answer it is about. */
+  questionId?: string | null;
+  /** The place of the list item or event in that answer, from 0. */
+  item?: number | null;
+  /** What to do about it. */
+  hint?: string | null;
 }
 
+/** An open question or a missing draft, which keeps its stage from closing. Every other finding comes from a scenario check. */
+export const holdsStage = (f: Finding) => f.code === 'QUESTION_OPEN' || f.code === 'DRAFT_MISSING';
+
+/** What the scenario checks found: a stop keeps the scenario from being executed, a warning stops nothing. Neither holds a stage. */
+export const checkFindings = (gate: Gate | undefined | null) => (gate?.findings ?? []).filter(f => !holdsStage(f));
+
+/** `passes` says whether the open stage can close; the findings also hold what the checks found in every answer so far. */
 export interface Gate {
   passes: boolean;
   findings: Finding[];

@@ -15,12 +15,14 @@ public static partial class ScenarioMarkdown
     public static string Build(ScenarioType scenarioType, Scenario scenario, IReadOnlyList<Decision> decisions)
     {
         var findings = Ledger.Progress(scenarioType, scenario, decisions).Gate.Findings;
+        // A warning stops nothing, so it doesn't make the scenario a draft; it is still listed.
+        var stops = findings.Count(f => f.Severity == Finding.Stop);
         var byQuestion = decisions.ToDictionary(d => d.QuestionId);
         var drafts = Ledger.ReadDrafts(scenario);
         var md = new StringBuilder();
 
-        if (findings.Count > 0)
-            md.Append($"> Draft: {findings.Count} {(findings.Count == 1 ? "finding" : "findings")} open.\n\n");
+        if (stops > 0)
+            md.Append($"> Draft: {stops} {(stops == 1 ? "finding" : "findings")} open.\n\n");
         md.Append($"# {scenario.Name}\n\n{scenarioType.Name}, scenario type version {scenario.ScenarioTypeVersion}. Open stage: {scenario.Stage}.\n");
 
         foreach (var stage in scenarioType.Stages)
@@ -62,7 +64,7 @@ public static partial class ScenarioMarkdown
         {
             md.Append("\n## Open Findings\n\n");
             foreach (var f in findings)
-                md.Append($"- Stage {f.Stage}: {f.Message}\n");
+                md.Append($"- Stage {f.Stage}{(f.Severity == Finding.Warning ? ", warning" : "")}: {f.Message}{(f.Hint is null ? "" : $" {f.Hint}")}\n");
         }
         return md.ToString();
     }

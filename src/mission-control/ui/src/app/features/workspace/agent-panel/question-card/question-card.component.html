@@ -1,31 +1,46 @@
 <div class="card" [class.done]="done()">
   <div class="question">{{ card().question }}</div>
-  <div class="picks">
-    @for (option of picks(); track option; let first = $first) {
-      <button
-        type="button"
-        class="pick"
-        [class.recommended]="first && !!card().recommended"
-        [disabled]="locked()"
-        (click)="pick(option)">{{ option }}</button>
-      @if (first && card().recommended) {
-        <div class="why">{{ card().recommended!.why }}</div>
-      }
-    }
-  </div>
-  @if (card().answer !== 'choice') {
+  @if (dismissing()) {
     <textarea
-      class="sb-field own"
+      class="sb-field own reason"
       rows="2"
-      [placeholder]="card().answer === 'list' ? 'Your own, one item per line' : 'Your own answer'"
+      placeholder="Why it doesn’t apply to this scenario"
       [disabled]="locked()"
-      [value]="own()"
-      (input)="typed($event)"></textarea>
-  }
-  <div class="actions">
-    <button class="sb-button agent" type="button" [disabled]="locked()" (click)="youDecide()">You decide</button>
+      [value]="reason()"
+      (input)="reasonTyped($event)"></textarea>
+    <div class="actions">
+      <button class="sb-button ghost" type="button" [disabled]="locked()" (click)="dismissing.set(false)">Back</button>
+      <button class="sb-button primary" type="button" [disabled]="locked() || !reason().trim()" (click)="doesNotApply()">Save</button>
+    </div>
+  } @else {
+    <div class="picks">
+      @for (option of picks(); track option; let first = $first) {
+        <button
+          type="button"
+          class="pick"
+          [class.recommended]="first && !!card().recommended"
+          [disabled]="locked()"
+          (click)="pick(option)">{{ option }}</button>
+        @if (first && card().recommended) {
+          <div class="why">{{ card().recommended!.why }}</div>
+        }
+      }
+    </div>
     @if (card().answer !== 'choice') {
-      <button class="sb-button primary" type="button" [disabled]="locked() || !own().trim()" (click)="useOwn()">Use mine</button>
+      <textarea
+        class="sb-field own"
+        rows="2"
+        [placeholder]="card().answer === 'list' ? 'Your own, one item per line' : 'Your own answer'"
+        [disabled]="locked()"
+        [value]="own()"
+        (input)="typed($event)"></textarea>
     }
-  </div>
+    <div class="actions">
+      <button class="sb-button agent" type="button" [disabled]="locked()" (click)="youDecide()">You decide</button>
+      <button class="sb-button doesnt-apply" type="button" [disabled]="locked()" (click)="dismissing.set(true)">Doesn’t apply</button>
+      @if (card().answer !== 'choice') {
+        <button class="sb-button primary" type="button" [disabled]="locked() || !own().trim()" (click)="useOwn()">Use mine</button>
+      }
+    </div>
+  }
 </div>

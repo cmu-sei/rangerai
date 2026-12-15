@@ -137,6 +137,22 @@ export class AgentService {
     this.run(() => this.agent!.answered(card.questionId, value));
   }
 
+  /** The designer says the card's question doesn't apply to this scenario: recorded with their reason, then told to the agent. */
+  async notApplicableCard(card: QuestionCard, reason: string): Promise<void> {
+    if (this.busy()) {
+      this.push({ kind: 'error', text: 'The agent is still answering. Wait for it, then answer the card.' });
+      return;
+    }
+    try {
+      await firstValueFrom(this.api.notApplicable(this.store.scenarioId(), card.questionId, reason));
+    } catch (e) {
+      this.push({ kind: 'error', text: `Couldn't save that: ${errorMessage(e)} Answer it on the Questions page.` });
+      return;
+    }
+    this.store.refresh();
+    this.run(() => this.agent!.notApplicable(card.questionId, reason));
+  }
+
   delegateCard(card: QuestionCard): void {
     if (this.busy()) {
       this.push({ kind: 'error', text: 'The agent is still answering. Wait for it, then press You decide.' });
