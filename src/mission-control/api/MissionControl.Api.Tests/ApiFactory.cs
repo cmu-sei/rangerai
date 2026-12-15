@@ -124,7 +124,10 @@ public sealed class ApiFactory : WebApplicationFactory<Program>
     protected override void Dispose(bool disposing)
     {
         base.Dispose(disposing);
-        try { File.Delete(Database); }
-        catch (IOException) { }
+        // Idle pooled connections hold the file and its write-ahead log open: let them go, then take all three files.
+        Microsoft.Data.Sqlite.SqliteConnection.ClearAllPools();
+        foreach (var file in new[] { Database, Database + "-wal", Database + "-shm" })
+            try { File.Delete(file); }
+            catch (IOException) { }
     }
 }
