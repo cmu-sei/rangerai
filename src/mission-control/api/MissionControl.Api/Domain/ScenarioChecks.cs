@@ -347,9 +347,11 @@ public static partial class ScenarioChecks
             return null;
         // "1h30m" as "1h 30m", so each part is read on its own.
         var text = Compound().Replace(prose.ToLowerInvariant(), "$1 $2");
-        // "4 1/2 hours" as "4.5 hours": one number, not two.
-        text = MixedFraction().Replace(text, m => (double.Parse(m.Groups[1].Value, CultureInfo.InvariantCulture)
-            + double.Parse(m.Groups[2].Value, CultureInfo.InvariantCulture) / double.Parse(m.Groups[3].Value, CultureInfo.InvariantCulture)).ToString("0.###", CultureInfo.InvariantCulture));
+        // "4 1/2 hours" as "4.5 hours": one number, not two. Rounded up, so "4 1/3 hours" is never read shorter than it is.
+        text = MixedFraction().Replace(text, m => double.Parse(m.Groups[3].Value, CultureInfo.InvariantCulture) is > 0 and var parts
+            ? (Math.Ceiling((double.Parse(m.Groups[1].Value, CultureInfo.InvariantCulture)
+                + double.Parse(m.Groups[2].Value, CultureInfo.InvariantCulture) / parts) * 1000) / 1000).ToString("0.###", CultureInfo.InvariantCulture)
+            : m.Value);
         if (Hedged().IsMatch(text) || Repeated().IsMatch(text) || Counted().IsMatch(text) || SeveralDates(text))
             return null;
         // Days nobody counted ("8-hour days", "both days", "days 1 and 2"): more than one, and not said how many.

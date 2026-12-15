@@ -401,6 +401,20 @@ public class ScenarioChecksTests
     }
 
     [Fact]
+    public void A_fraction_that_does_not_divide_evenly_is_never_read_shorter_than_it_is()
+    {
+        Assert.True(ScenarioChecks.Duration("4 1/3 hours") >= TimeSpan.FromMinutes(260));
+        Assert.True(ScenarioChecks.Duration("4 1/3 hours") < TimeSpan.FromMinutes(261));
+        Assert.Equal(TimeSpan.FromMinutes(270), ScenarioChecks.Duration("4 1/2 hours"));
+
+        var answers = Sound();
+        answers["timeSlot"] = "4 1/3 hours";
+        answers["keyEvents"] = new[] { Event("Lights out", "00:10", objectiveIds: ["O1"]), Event("At the end", "04:20:00", objectiveIds: ["O2"]) };
+
+        Assert.DoesNotContain(Run(answers), f => f.Code == ScenarioChecks.TimeOutsideDuration);
+    }
+
+    [Fact]
     public void An_event_on_a_later_day_of_several_counted_days_is_not_stopped()
     {
         var answers = Sound();
