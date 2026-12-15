@@ -76,7 +76,7 @@ public class ChronicleSyncTests
         using var app = With(factory, chronicle);
         var client = ApiFactory.SignedIn(app);
         var id = await CreateScenario(client);
-        SetStage(factory, id, ScenarioTypeOf(TabletopType).Find("keyEvents")!.Value.Stage);
+        SetStage(app, id, ScenarioTypeOf(TabletopType).Find("keyEvents")!.Value.Stage);
         await Flushed(app);
 
         // A person's answer.
@@ -113,7 +113,7 @@ public class ChronicleSyncTests
         using var app = With(factory, chronicle);
         var client = ApiFactory.SignedIn(app);
         var id = await CreateScenario(client);
-        SetStage(factory, id, ScenarioTypeOf(TabletopType).LastStage);
+        SetStage(app, id, ScenarioTypeOf(TabletopType).LastStage);
         (await Put(client, id, "attackTechniques", new { value = new[] { "T1566 Phishing" } })).EnsureSuccessStatusCode();
         (await Put(client, id, "objectives", new { value = new[] { "Report phishing", "Escalate early" } })).EnsureSuccessStatusCode();
         (await Put(client, id, "organizations", new { value = new[] { "Harbor Authority: friendly", "Daily Wave", "Port Police" } })).EnsureSuccessStatusCode();
@@ -150,6 +150,64 @@ public class ChronicleSyncTests
         var entries = chronicle.Entries("harbor-blackout").Count;
         await Synced(app, id);
         Assert.Equal(entries, chronicle.Entries("harbor-blackout").Count);
+    }
+
+    [Fact]
+    public async Task An_event_taken_off_the_timeline_always_goes_with_its_assignments_and_the_preview_says_what_another_app_still_names()
+    {
+        using var factory = new ApiFactory { ChronicleSync = true };
+        var chronicle = new FakeChronicle();
+        using var app = With(factory, chronicle);
+        var client = ApiFactory.SignedIn(app);
+        var id = await CreateScenario(client);
+        SetStage(app, id, ScenarioTypeOf(TabletopType).LastStage);
+        (await Put(client, id, "keyEvents", new { value = new[] { "Phishing email", "Ransom note" } })).EnsureSuccessStatusCode();
+        (await Put(client, id, "organizations", new { value = new[] { "Harbor Authority: friendly", "Daily Wave" } })).EnsureSuccessStatusCode();
+        await Flushed(app);
+        // Another app carries out the second event, plans one of its own after it, and has a person in Daily Wave.
+        const string record = "harbor-blackout";
+        chronicle.Publish(record, "asBuilt", new JsonObject { ["kind"] = "assignment", ["id"] = "as-ghosts-pe-e2", ["of"] = "pe-e2", ["by"] = "ghosts", ["state"] = "confirmed" }, "ghosts");
+        chronicle.Publish(record, "intent", new JsonObject { ["kind"] = "plannedEvent", ["id"] = "pe-follow-up", ["title"] = "Follow-up call", ["after"] = new JsonArray("pe-e2") }, "ghosts");
+        chronicle.Publish(record, "world", new JsonObject { ["kind"] = "persona", ["id"] = "per-npc", ["name"] = "Sam Reyes", ["organizationId"] = "org-daily-wave", ["origin"] = "generated" }, "ghosts");
+
+        // The designer takes the second event off the timeline, and Daily Wave out of the scenario.
+        (await Put(client, id, "keyEvents", new { value = new[] { "Phishing email" } })).EnsureSuccessStatusCode();
+        (await Put(client, id, "organizations", new { value = new[] { "Harbor Authority: friendly" } })).EnsureSuccessStatusCode();
+        await Flushed(app);
+
+        // The event is gone with its assignment, whatever still names it: nothing carries out what the designer removed.
+        Assert.All(new[] { "pe-e2", "as-ghosts-pe-e2" }, item => Assert.False(chronicle.Has(record, item), item));
+        // What isn't an event stays while another app's item names it, and the person executing is told of both.
+        Assert.True(chronicle.Has(record, "org-daily-wave"));
+        async Task<List<(string Code, string Message)>> Notes() =>
+            (await client.GetFromJsonAsync<JsonObject>($"/api/scenarios/{id}/executions/preview"))!["warnings"]!.AsArray()
+                .Select(w => ((string)w!["code"]!, (string)w["message"]!)).Where(w => w.Item1.StartsWith("RECORD_", StringComparison.Ordinal)).ToList();
+        var notes = await Notes();
+        var kept = Assert.Single(notes, n => n.Code == "RECORD_KEEPS_REMOVED").Message;
+        Assert.All(new[] { "Daily Wave", "ghosts", "per-npc" }, word => Assert.Contains(word, kept));
+        var names = Assert.Single(notes, n => n.Code == "RECORD_NAMES_REMOVED").Message;
+        Assert.All(new[] { "Ransom note", "ghosts", "pe-follow-up" }, word => Assert.Contains(word, names));
+
+        // Chronicle won't seed an execution from a record that names what isn't there: Execute says so in words.
+        chronicle.Before = r => r.Method == HttpMethod.Post && r.RequestUri!.AbsolutePath.EndsWith("/executions", StringComparison.Ordinal)
+            ? FakeChronicle.Json("""{"code":"INVALID_CHRONICLE","findings":[{"severity":"error","code":"UNRESOLVED_REFERENCE","message":"'pe-follow-up' names 'pe-e2', which isn't in the Chronicle."}]}""", (HttpStatusCode)422)
+            : null;
+        var refused = await PostExecution(client, id);
+        var why = await Body(refused);
+        Assert.Equal((HttpStatusCode.Conflict, "SCENARIO_RECORD_REFUSED"), (refused.StatusCode, (string)why["code"]!));
+        Assert.All(new[] { "names something that is no longer there", "'pe-follow-up' names 'pe-e2'" }, word => Assert.Contains(word, (string)why["message"]!));
+        chronicle.Before = null;
+
+        // The other app lets go of both. The next write takes Daily Wave out, which the dialog hadn't shown: read again.
+        var latest = chronicle.Entries(record).ToLookup(e => (string)e["itemId"]!, e => (string)e["id"]!);
+        chronicle.Publish(record, "intent", new JsonObject { ["kind"] = "plannedEvent", ["id"] = "pe-follow-up", ["title"] = "Follow-up call" }, "ghosts", latest["pe-follow-up"].Last());
+        chronicle.Publish(record, "world", new JsonObject { ["kind"] = "persona", ["id"] = "per-npc", ["name"] = "Sam Reyes", ["origin"] = "generated" }, "ghosts", latest["per-npc"].Last());
+        Assert.Equal("VERSION_CHANGED", await Code(await PostExecution(client, id)));
+        Assert.Empty(await Notes());
+        Assert.False(chronicle.Has(record, "org-daily-wave"));
+        (await PostExecution(client, id)).EnsureSuccessStatusCode();
+        Assert.All(new[] { "pe-e2", "org-daily-wave" }, item => Assert.False(chronicle.Has("harbor-blackout-x1", item), item));
+        Assert.True(chronicle.Has("harbor-blackout-x1", "pe-follow-up"));
     }
 
     [Fact]
@@ -205,7 +263,7 @@ public class ChronicleSyncTests
         var client = ApiFactory.SignedIn(app);
 
         var id = await CreateScenario(client);
-        SetStage(factory, id, ScenarioTypeOf(TabletopType).Find("keyEvents")!.Value.Stage);
+        SetStage(app, id, ScenarioTypeOf(TabletopType).Find("keyEvents")!.Value.Stage);
         (await Put(client, id, "keyEvents", new { value = new[] { "Phishing email" } })).EnsureSuccessStatusCode();
         await Flushed(app);
 
@@ -229,7 +287,7 @@ public class ChronicleSyncTests
         using var app = With(factory, chronicle);
         var client = ApiFactory.SignedIn(app);
         var id = await CreateScenario(client);
-        SetStage(factory, id, ScenarioTypeOf(TabletopType).Find("keyEvents")!.Value.Stage);
+        SetStage(app, id, ScenarioTypeOf(TabletopType).Find("keyEvents")!.Value.Stage);
         await Synced(app, id);
         Assert.Equal("synced", (string)(await ChronicleOf(client, id))["state"]!);
         (await Put(client, id, "keyEvents", new { value = new[] { "Phishing email" } })).EnsureSuccessStatusCode();
@@ -266,7 +324,7 @@ public class ChronicleSyncTests
         using var app = With(factory, chronicle);
         var client = ApiFactory.SignedIn(app);
         var id = await CreateScenario(client);
-        SetStage(factory, id, ScenarioTypeOf(TabletopType).Find("keyEvents")!.Value.Stage);
+        SetStage(app, id, ScenarioTypeOf(TabletopType).Find("keyEvents")!.Value.Stage);
         await Flushed(app);
         (await Put(client, id, "keyEvents", new { value = new[] { "Phishing email" } })).EnsureSuccessStatusCode();
 
@@ -494,7 +552,7 @@ public class ChronicleSyncTests
         using var app = With(factory, chronicle);
         var client = ApiFactory.SignedIn(app);
         var id = await CreateScenario(client);
-        SetStage(factory, id, ScenarioTypeOf(TabletopType).Find("keyEvents")!.Value.Stage);
+        SetStage(app, id, ScenarioTypeOf(TabletopType).Find("keyEvents")!.Value.Stage);
         (await Put(client, id, "keyEvents", new { value = new[] { "Phishing email" } })).EnsureSuccessStatusCode();
 
         // Nothing has been written yet: giving the event brings the record up to date first.

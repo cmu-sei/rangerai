@@ -68,6 +68,13 @@ public class Scenario
     public string? ChronicleError { get; set; }
 
     /// <summary>
+    /// What the last write to Chronicle found in the record that the person making an execution should know, as JSON
+    /// (<c>RecordNote</c>): what the scenario no longer has and the record still does, because another app names it.
+    /// None when there is nothing to say.
+    /// </summary>
+    public string? ChronicleNotes { get; set; }
+
+    /// <summary>
     /// The last write failed because Chronicle answered and refused the record (a 4xx), not because it couldn't be
     /// reached: trying again soon won't help, so it is said plainly and tried again slowly.
     /// </summary>

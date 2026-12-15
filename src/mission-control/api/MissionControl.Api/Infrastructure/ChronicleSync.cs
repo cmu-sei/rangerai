@@ -25,8 +25,8 @@ public record ChronicleStatus(string State, string ChronicleId, string Url, Date
         s.Slug, options.UiLink(s.Slug), s.ChronicleSynced, s.ChroniclePending ? s.ChronicleError : null);
 }
 
-/// <summary>What a write to a scenario's record did, and the reading of the scenario it was written from.</summary>
-public sealed record ScenarioWritten(PublishResult Result, Endpoints.Executions.ExecutionBasis Basis);
+/// <summary>What a write to a scenario's record did, the reading of the scenario it was written from, and the record's notes after it, as the scenario keeps them.</summary>
+public sealed record ScenarioWritten(PublishResult Result, Endpoints.Executions.ExecutionBasis Basis, string? Notes);
 
 /// <summary>
 /// Writes one scenario's World and Intent to its Chronicle record, as it stands, and keeps the scenario's note of it.
@@ -65,15 +65,16 @@ public sealed class ScenarioRecord(BuilderDb db, ScenarioTypeCatalog scenarioTyp
             var result = await publisher.Publish(doc, scenario.Slug, scenario.Owner, scenario.Created, scenario.Updated,
                 await Memberships.Of(db, scenarioId, ct), ct);
             var now = DateTime.UtcNow;
+            var notes = RecordNote.Write(result.Notes);
             var cleared = await db.Scenarios.Where(s => s.Id == scenarioId && s.Revision == before).ExecuteUpdateAsync(s => s
-                .SetProperty(x => x.ChroniclePending, false).SetProperty(x => x.ChronicleSynced, now)
+                .SetProperty(x => x.ChroniclePending, false).SetProperty(x => x.ChronicleSynced, now).SetProperty(x => x.ChronicleNotes, notes)
                 .SetProperty(x => x.ChronicleError, (string?)null).SetProperty(x => x.ChronicleRefused, false), CancellationToken.None);
             if (cleared == 0)
                 // It changed while Chronicle was written to: written, and still behind.
                 await db.Scenarios.Where(s => s.Id == scenarioId).ExecuteUpdateAsync(s => s
-                    .SetProperty(x => x.ChronicleSynced, now).SetProperty(x => x.ChronicleError, (string?)null)
+                    .SetProperty(x => x.ChronicleSynced, now).SetProperty(x => x.ChronicleNotes, notes).SetProperty(x => x.ChronicleError, (string?)null)
                     .SetProperty(x => x.ChronicleRefused, false), CancellationToken.None);
-            return new ScenarioWritten(result, basis);
+            return new ScenarioWritten(result, basis, notes);
         }
         catch (Exception e) when (e is not OperationCanceledException || !ct.IsCancellationRequested)
         {
