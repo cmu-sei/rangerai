@@ -243,6 +243,29 @@ public class ParticipantReadsTests
     }
 
     [Fact]
+    public void A_scenario_type_kept_from_before_the_rule_still_loads_and_its_ambiguous_entries_are_hidden()
+    {
+        const string file = """
+            {"id":"kept","version":"1","name":"Kept","stages":[{"number":0,"title":"S","questions":[
+              {"id":"brief","text":"Brief?","why":"","answer":"text","path":"/brief"},
+              {"id":"delegation","text":"Who?","why":"","answer":"text","path":"/who","visibility":"excon"}]}],
+             "drafts":[{"field":"brief","dueAfterStage":0,"path":"/drafts/brief","visibility":"excon"}]}
+            """;
+
+        var kept = ScenarioTypeCatalog.Read(file, "kept.scenario-type.json");
+        var stored = Infrastructure.ScenarioTypeStore.Read(file);
+
+        // Saving, publishing or importing it now is refused.
+        Assert.Contains("'delegation'", ScenarioTypeCatalog.Problem(kept));
+        foreach (var type in new[] { kept, stored })
+        {
+            Assert.False(AudienceFilter.SeesEntry(type, Audience.Participants, "brief"));
+            Assert.False(AudienceFilter.SeesEntry(type, Audience.Participants, "delegation"));
+            Assert.True(AudienceFilter.SeesEntry(type, Audience.Participants, "brief", proposal: true));
+        }
+    }
+
+    [Fact]
     public void The_markdown_export_keeps_a_stage_whose_only_thing_to_show_is_a_draft()
     {
         var type = new Domain.ScenarioType("drafted", "1", "Drafted",

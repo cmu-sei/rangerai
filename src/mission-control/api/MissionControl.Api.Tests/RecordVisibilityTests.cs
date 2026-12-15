@@ -21,7 +21,11 @@ public class RecordVisibilityTests
     /// <summary>The text every answer to <paramref name="q"/> below holds, and no other question's does.</summary>
     private static string Marker(ScenarioTypeQuestion q) => $"said of {q.Id}.";
 
-    /// <summary>Every question answered with its marker; a choice, which takes only its options, is left out.</summary>
+    /// <summary>
+    /// Every question answered with its marker; a choice, which takes only its options, is left out. No organization is
+    /// given a stance: the record keeps an adversary organization from participants by what the answer says, not by its
+    /// question, while the documents for participants list every organization. That difference is open, and not held here.
+    /// </summary>
     private static List<Decision> Answered(Domain.ScenarioType type) =>
         type.Stages.SelectMany(s => s.Questions.Where(q => q.Answer != AnswerType.Choice).Select(q =>
         {

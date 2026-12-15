@@ -185,7 +185,8 @@ public sealed partial class ScenarioTypeCatalog
     public static ScenarioType Read(string json, string source)
     {
         var scenarioType = JsonSerializer.Deserialize<ScenarioType>(json, Json) ?? throw new InvalidOperationException($"{source}: empty scenario type file.");
-        if (Problem(scenarioType) is { } problem)
+        // One already here may have names that a new one is refused: the log hides what it can't tell apart.
+        if (Problem(scenarioType, names: false) is { } problem)
             throw new InvalidOperationException($"{source}: {problem}");
         return scenarioType;
     }
@@ -248,7 +249,11 @@ public sealed partial class ScenarioTypeCatalog
     /// Null when the scenario type keeps every rule; otherwise the first rule it breaks. An unfinished draft may have no
     /// stages, or stages with no questions yet; a published scenario type may not.
     /// </summary>
-    public static string? Problem(ScenarioType scenarioType, bool finished = true)
+    /// <param name="names">
+    /// Whether a draft named as a question, or either named as the log names its own entries, is a problem: it is for a
+    /// scenario type being made, edited or published, and not for one read from where it is kept.
+    /// </param>
+    public static string? Problem(ScenarioType scenarioType, bool finished = true, bool names = true)
     {
         if (scenarioType.Id is null || !ScenarioTypeId().IsMatch(scenarioType.Id))
             return $"The scenario type id \"{scenarioType.Id}\" must be lower-case words joined by hyphens.";
@@ -286,7 +291,7 @@ public sealed partial class ScenarioTypeCatalog
                     return $"question id '{q?.Id}' in stage {i} must be letters and digits, starting with a lower-case letter.";
                 if (!ids.Add(q.Id))
                     return $"question id '{q.Id}' is used twice.";
-                if (ScenarioType.LogNames.Contains(q.Id))
+                if (names && ScenarioType.LogNames.Contains(q.Id))
                     return $"question id '{q.Id}' is what the log calls one of its own entries; give the question another id.";
                 if (string.IsNullOrWhiteSpace(q.Text))
                     return $"question '{q.Id}' has no text.";
@@ -310,9 +315,9 @@ public sealed partial class ScenarioTypeCatalog
         {
             if (draft?.Field is null || draft.Path is null || !draft.Path.StartsWith('/'))
                 return $"draft '{draft?.Field}' needs a field and a path starting with '/'.";
-            if (ids.Contains(draft.Field))
+            if (names && ids.Contains(draft.Field))
                 return $"draft '{draft.Field}' has the name of a question; the log tells them apart by name, so give the draft another.";
-            if (ScenarioType.LogNames.Contains(draft.Field))
+            if (names && ScenarioType.LogNames.Contains(draft.Field))
                 return $"draft '{draft.Field}' is what the log calls one of its own entries; give the draft another name.";
             if (draft.DueAfterStage < 0 || draft.DueAfterStage >= scenarioType.Stages.Count)
                 return $"draft '{draft.Field}' is due after stage {draft.DueAfterStage}, which doesn't exist.";
