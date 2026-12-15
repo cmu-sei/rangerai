@@ -288,6 +288,35 @@ public class ChronicleSyncTests
         Assert.Null((await ChronicleOf(client, id))["error"]);
     }
 
+    [Fact]
+    public async Task A_scenario_whose_scenario_type_isnt_published_here_says_why_its_record_isnt_written()
+    {
+        using var factory = new ApiFactory { ChronicleSync = true };
+        var chronicle = new FakeChronicle();
+        using var app = With(factory, chronicle);
+        var client = ApiFactory.SignedIn(app);
+        var id = await CreateScenario(client);
+        await Flushed(app);
+        // Its scenario type's version is no longer published here, and its record is behind.
+        using (var scope = app.Services.CreateScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<MissionControl.Api.Infrastructure.BuilderDb>();
+            var scenario = db.Scenarios.Single(s => s.Id == id);
+            (scenario.ScenarioTypeVersion, scenario.ChroniclePending) = ("0.0.1-gone", true);
+            db.SaveChanges();
+        }
+        app.Services.GetRequiredService<MissionControl.Api.Infrastructure.ChronicleSync>().Request(id);
+        chronicle.Calls.Clear();
+
+        await Flushed(app);
+
+        // Not "waiting" with no reason: waiting won't mend it, and the status says what is wrong.
+        var status = (await client.GetFromJsonAsync<JsonArray>("/api/scenarios"))![0]!["chronicle"]!;
+        Assert.Equal("refused", (string)status["state"]!);
+        Assert.Contains("isn't published here", (string)status["error"]!);
+        Assert.Empty(chronicle.Calls);
+    }
+
     [Theory]
     [InlineData(400, true)]
     [InlineData(403, true)]

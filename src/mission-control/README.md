@@ -147,7 +147,7 @@ Chronicle is written to, a write that is cancelled, or a process that is killed 
 again. A write Chronicle can't be reached for is tried again after `Chronicle:SyncRetrySeconds` (5), doubling up to
 `Chronicle:SyncRetryMaxSeconds` (300). One Chronicle answers and refuses (a 4xx) would be refused again, so it is
 tried again after `Chronicle:SyncRefusedRetrySeconds` (300), or at once when the scenario changes, and logged as a
-warning. Every scenario whose record is behind is queued at startup. `GET /api/scenarios` and `GET /api/scenarios/{id}`
+warning; a scenario whose scenario type isn't published on this server is treated the same, with that as the reason. Every scenario whose record is behind is queued at startup. `GET /api/scenarios` and `GET /api/scenarios/{id}`
 say where each record stands (`chronicle.state`: `synced`, `waiting`, `refused` or `off`, with Chronicle's reason in
 `error`); the head and the Finish page say a refusal plainly, with the reason. `Chronicle:Sync=false` turns the background off;
 the record is then written when an execution is made.
