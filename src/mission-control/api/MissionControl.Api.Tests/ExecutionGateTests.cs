@@ -105,6 +105,35 @@ public partial class ExecutionTests
     }
 
     [Fact]
+    public async Task A_made_up_technique_in_an_answer_stops_the_execution_until_it_is_fixed()
+    {
+        // No stand-in for the checks here: the answer itself is what the real checks stop on.
+        using var factory = new ApiFactory();
+        var chronicle = new FakeChronicle();
+        using var app = With(factory, new FakeServer(), chronicle: chronicle);
+        var (client, id) = await WithEvents(factory, app);
+        var tabletop = ScenarioTypeOf(TabletopType);
+        SetStage(factory, id, Math.Max(tabletop.Find("keyEvents")!.Value.Stage, tabletop.Find("attackTechniques")!.Value.Stage));
+        (await Put(client, id, "attackTechniques", new { value = new[] { "T1566 Phishing", "T9999 Made Up" } })).EnsureSuccessStatusCode();
+
+        var preview = await Preview(client, id);
+        Assert.False((bool)preview["canExecute"]!);
+        Assert.Contains("ATTACK_UNKNOWN_TECHNIQUE", preview["stops"]!.AsArray().Select(f => (string)f!["code"]!));
+        var refused = await client.PostAsJsonAsync($"/api/scenarios/{id}/executions", new { });
+        Assert.Equal((HttpStatusCode.Conflict, "CHECKS_STOPPED"), (refused.StatusCode, await Code(refused)));
+        Assert.Equal("building", (string)(await client.GetFromJsonAsync<JsonObject>($"/api/scenarios/{id}"))!["status"]!);
+        // The made-up id never reaches Chronicle as a fact; the real one does.
+        await Synced(app, id);
+        var record = chronicle.Records["harbor-blackout"].ToJsonString();
+        Assert.DoesNotContain("T9999", record);
+        Assert.Contains("T1566", record);
+
+        (await Put(client, id, "attackTechniques", new { value = new[] { "T1566 Phishing" } })).EnsureSuccessStatusCode();
+        Assert.DoesNotContain("ATTACK_UNKNOWN_TECHNIQUE", (await Preview(client, id))["stops"]!.AsArray().Select(f => (string)f!["code"]!));
+        await Execute(client, id, HttpStatusCode.Created);
+    }
+
+    [Fact]
     public async Task An_execution_based_on_what_changed_since_it_was_shown_is_refused_so_the_dialog_reloads()
     {
         using var factory = new ApiFactory();

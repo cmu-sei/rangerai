@@ -181,7 +181,7 @@ public class ChronicleSyncTests
         await AnswerStage(client, id, tabletop.LastStage);
         foreach (var draft in tabletop.Drafts.Where(d => d.DueAfterStage == tabletop.LastStage))
             (await Draft(client, id, "Written.", draft.Field)).EnsureSuccessStatusCode();
-        Assert.Empty(await FindingCodes(client, id));
+        Assert.True((bool)(await Progress(client, id))["gate"]!["passes"]!);
         Assert.Equal("ready", await Listed());
         Assert.Equal("ready", (string)(await client.GetFromJsonAsync<JsonObject>($"/api/scenarios/{id}"))!["status"]!);
     }

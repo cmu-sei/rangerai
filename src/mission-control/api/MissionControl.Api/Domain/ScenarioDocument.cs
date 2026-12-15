@@ -15,10 +15,11 @@ public static class ScenarioDocument
 
     /// <summary>
     /// "building" while the scenario has open questions, drafts to write or anything else stopping its gate; "ready" (to
-    /// execute) once its last stage's gate passes. It is a label: an execution can be made of a scenario still building.
+    /// execute) once its last stage's gate passes and no check stops it. It is a label: an execution can be made of a scenario still building.
     /// </summary>
     public static string Status(ScenarioType scenarioType, Scenario scenario, IReadOnlyList<Decision> decisions) =>
-        Ledger.Progress(scenarioType, scenario, decisions) is { LastStage: true, Gate.Passes: true } ? "ready" : "building";
+        Ledger.Progress(scenarioType, scenario, decisions) is { LastStage: true, Gate: { Passes: true } gate } && !gate.Findings.Any(f => f.StopsExecute())
+            ? "ready" : "building";
 
     /// <param name="executions">How many executions the scenario has had, for the document's count.</param>
     public static JsonObject Build(ScenarioType scenarioType, Scenario scenario, IReadOnlyList<Decision> decisions, Enclave? enclave = null, int executions = 0)

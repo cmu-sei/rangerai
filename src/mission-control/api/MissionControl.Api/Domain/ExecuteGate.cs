@@ -9,18 +9,15 @@ namespace MissionControl.Api.Domain;
 /// </summary>
 public static class ExecuteGate
 {
-    /// <summary>The stops that say the scenario isn't finished, rather than that something in it is wrong.</summary>
-    public static readonly IReadOnlySet<string> Unfinished = new HashSet<string> { "QUESTION_OPEN", "DRAFT_MISSING" };
-
     /// <summary>The findings that refuse an execution.</summary>
     public static List<Finding> Stops(IEnumerable<Finding> findings) =>
-        findings.Where(f => f.Severity == "stop" && !Unfinished.Contains(f.Code)).ToList();
+        findings.Where(f => f.StopsExecute()).ToList();
 
     /// <summary>What the scenario still lacks: open questions and missing drafts.</summary>
     public static List<Finding> Lacks(IEnumerable<Finding> findings) =>
-        findings.Where(f => f.Severity == "stop" && Unfinished.Contains(f.Code)).ToList();
+        findings.Where(f => f.HoldsStage()).ToList();
 
-    public static List<Finding> Warnings(IEnumerable<Finding> findings) => findings.Where(f => f.Severity != "stop").ToList();
+    public static List<Finding> Warnings(IEnumerable<Finding> findings) => findings.Where(f => f.Severity != Finding.Stop).ToList();
 }
 
 /// <summary>
