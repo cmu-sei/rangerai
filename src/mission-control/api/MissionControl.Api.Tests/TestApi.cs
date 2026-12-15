@@ -37,9 +37,11 @@ public static class TestApi
 
     public static ScenarioType ScenarioTypeOf(string id) => ScenarioTypes.Find(id)!;
 
-    /// <summary>A value every question of its type accepts.</summary>
+    /// <summary>A value every question of its type accepts, and that the scenario checks have nothing to stop: a time slot with a length, a real ATT&CK technique.</summary>
     public static object ValidValue(ScenarioTypeQuestion q) => q.Answer switch
     {
+        _ when q.Path == "/engagement/timeSlot" => "Four hours",
+        _ when q.Path == "/scenario/attackTechniques" => new[] { "T1566 Phishing" },
         AnswerType.Choice => q.Options![0],
         AnswerType.List or AnswerType.Events => new[] { $"Item for {q.Id}" },
         _ => $"Answer for {q.Id}"

@@ -52,6 +52,13 @@ public partial record ScenarioType(string Id, string Version, string Name, List<
     /// <summary>The one default a question can have: a new scenario answers it with the scenario's own name.</summary>
     public const string ScenarioNameDefault = "scenarioName";
 
+    /// <summary>
+    /// How this scenario type takes the scenario checks (<see cref="ScenarioChecks"/>), by a check's code: "stop",
+    /// "warning", or "off" for a check it doesn't want. A check it doesn't name keeps its own severity.
+    /// </summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public Dictionary<string, string>? Checks { get; init; }
+
     [JsonIgnore]
     public IEnumerable<ScenarioTypeQuestion> AllQuestions => Stages.SelectMany(s => s.Questions);
 
@@ -243,6 +250,13 @@ public sealed partial class ScenarioTypeCatalog
             return "Give the scenario type a name.";
         if (scenarioType.Kind is not null && !ScenarioType.Kinds.Contains(scenarioType.Kind))
             return $"The kind \"{scenarioType.Kind}\" must be one of {string.Join(", ", ScenarioType.Kinds)}.";
+        foreach (var (code, severity) in scenarioType.Checks ?? [])
+        {
+            if (!ScenarioChecks.Codes.Contains(code))
+                return $"There is no check '{code}'. The checks are {string.Join(", ", ScenarioChecks.Codes)}.";
+            if (!ScenarioChecks.Settings.Contains(severity))
+                return $"The check '{code}' is set to '{severity}'; use one of {string.Join(", ", ScenarioChecks.Settings)}.";
+        }
         if (scenarioType.Stages is null || (finished && scenarioType.Stages.Count == 0))
             return "a scenario type needs at least one stage.";
         var ids = new HashSet<string>();

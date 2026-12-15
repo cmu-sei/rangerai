@@ -225,16 +225,9 @@ public class ValidTopologyTests
         Assert.True(errors.Count == 0, $"{scenario}: GraySpace can't build it:\n{string.Join('\n', errors)}\n{spec.ToJsonString()}");
     }
 
+    // The same lines the placeholder check is tested with, so the drafter and the check can't drift apart.
     [Theory]
-    [InlineData("None")]
-    [InlineData("None: no network segments")]
-    [InlineData("None - network segments")]
-    [InlineData("None network segments")]
-    [InlineData("none (this is a tabletop)")]
-    [InlineData("N/A")]
-    [InlineData("No network segments are needed for this scenario")]
-    [InlineData("Not applicable.")]
-    [InlineData("- None")]
+    [MemberData(nameof(ScenarioChecksTests.Placeholders), MemberType = typeof(ScenarioChecksTests))]
     public void An_answer_that_says_there_is_no_network_never_names_anything_on_GraySpace(string answer)
     {
         var capabilities = Capabilities();

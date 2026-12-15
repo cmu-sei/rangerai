@@ -101,6 +101,9 @@ public class DeployEndpoint : IEndpoint
                 }
 
                 var note = repairs.Count == 0 ? null : string.Join(" ", repairs);
+                // What the scenario checks find in the network answers, beside what was repaired. They warn; only
+                // GraySpace's own check refuses a deploy.
+                var findings = ScenarioChecks.OfNetwork(state.ScenarioType, state.Scenario, state.Decisions, enclave);
                 async Task<IResult> Started(JsonNode? job, string? said)
                 {
                     enclave.InstanceId = prefix;
@@ -109,7 +112,7 @@ public class DeployEndpoint : IEndpoint
                     await db.SaveChangesAsync(ct);
                     await relay.Building(state.Scenario.Slug, EnclaveRules.Spec(enclave), enclave.Version, enclave.InstanceId, ct);
                     return Results.Ok(new DeployAnswer(EnclaveView.From(enclave), new JsonObject { ["job"] = job?.DeepClone() },
-                        string.Join(" ", new[] { said, note }.Where(t => t is not null)) is { Length: > 0 } both ? both : null, noPlayer, "started", grayspace.Operation));
+                        string.Join(" ", new[] { said, note }.Where(t => t is not null)) is { Length: > 0 } both ? both : null, noPlayer, "started", grayspace.Operation) { Findings = findings });
                 }
 
                 // Writing the draft starts nothing, and says the same thing however often it is said: a failure here
@@ -122,7 +125,7 @@ public class DeployEndpoint : IEndpoint
                 }
                 catch (GraySpaceException e) when (e.Upstream == StatusCodes.Status409Conflict && e.Message.Contains("nothing to change", StringComparison.OrdinalIgnoreCase))
                 {
-                    return Results.Ok(new DeployAnswer(EnclaveView.From(enclave), null, "Everything is already deployed.", noPlayer, "nothing", grayspace.Operation));
+                    return Results.Ok(new DeployAnswer(EnclaveView.From(enclave), null, "Everything is already deployed.", noPlayer, "nothing", grayspace.Operation) { Findings = findings });
                 }
                 catch (GraySpaceException e) when (e.Upstream == StatusCodes.Status409Conflict && e.Detail is JsonValue)
                 {
@@ -145,7 +148,7 @@ public class DeployEndpoint : IEndpoint
                     return Results.Json(new DeployAnswer(EnclaveView.From(enclave), null,
                         $"GraySpace didn't answer when asked to deploy ({e.Message}), so Mission Control can't say whether the deployment started. Nothing is lost: "
                         + "wait a minute, then press Deploy everything again. It follows a deployment that is running and builds only what is missing.",
-                        noPlayer, "unknown", grayspace.Operation), statusCode: StatusCodes.Status202Accepted);
+                        noPlayer, "unknown", grayspace.Operation) { Findings = findings }, statusCode: StatusCodes.Status202Accepted);
                 }
 
                 // Started means GraySpace named the job: an answer without one is looked up, not taken on trust.
@@ -153,7 +156,7 @@ public class DeployEndpoint : IEndpoint
                 if (job is null)
                     return Results.Json(new DeployAnswer(EnclaveView.From(enclave), null,
                         "GraySpace accepted the deployment without naming its job, and none is running. Press Deploy everything again: it builds only what is missing.",
-                        noPlayer, "unknown", grayspace.Operation), statusCode: StatusCodes.Status202Accepted);
+                        noPlayer, "unknown", grayspace.Operation) { Findings = findings }, statusCode: StatusCodes.Status202Accepted);
                 return await Started(job, null);
             })
             .AddEndpointFilter<GraySpaceFilter>().Requires(Need.DeployScenario).WithTags(tag);
@@ -176,7 +179,11 @@ public class DeployEndpoint : IEndpoint
 /// <summary>What Deploy everything started: the enclave, GraySpace's rollout job (none when nothing had to change), and anything worth saying.</summary>
 /// <param name="Outcome">started: GraySpace named the rollout; nothing: everything was already deployed; unknown: GraySpace was asked and didn't say.</param>
 /// <param name="Operation">What ties this deploy's calls to GraySpace together in the call log and the application log.</param>
-public record DeployAnswer(EnclaveView Enclave, JsonNode? GraySpace, string? Note, string? PlayerProblem, string Outcome = "started", string? Operation = null);
+public record DeployAnswer(EnclaveView Enclave, JsonNode? GraySpace, string? Note, string? PlayerProblem, string Outcome = "started", string? Operation = null)
+{
+    /// <summary>What the scenario checks find in the network answers, such as one that is only a placeholder, so the deploy built a small office.</summary>
+    public List<Finding> Findings { get; init; } = [];
+}
 
 /// <summary>Whether the scenario's network gets a Player view.</summary>
 public record PlayerViewSetting(bool Enabled);

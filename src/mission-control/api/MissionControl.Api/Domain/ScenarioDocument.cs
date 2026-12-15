@@ -47,12 +47,14 @@ public static class ScenarioDocument
         {
             if (!byQuestion.TryGetValue(q.Id, out var decision))
                 continue;
+            // A question that doesn't apply has no place in the document: only its decision says so, and why.
             var value = JsonNode.Parse(decision.Value);
-            Place(doc, q.Path, Shape(q, value));
+            if (!decision.NotApplicable)
+                Place(doc, q.Path, Shape(q, value));
             var entry = new JsonObject
             {
                 ["question"] = q.Id,
-                ["value"] = value?.DeepClone(),
+                [decision.NotApplicable ? "notApplicable" : "value"] = decision.NotApplicable ? true : value?.DeepClone(),
                 ["who"] = Name(decision.Who),
                 ["by"] = decision.DecidedBy,
                 ["via"] = Name(decision.Via),
@@ -69,12 +71,23 @@ public static class ScenarioDocument
                 Place(doc, draft.Path, text.DeepClone());
 
         doc["decisions"] = record;
-        doc["findings"] = new JsonArray(Ledger.Progress(scenarioType, scenario, decisions).Gate.Findings
-            .Select(f => (JsonNode?)new JsonObject { ["severity"] = f.Severity, ["code"] = f.Code, ["message"] = f.Message, ["stage"] = f.Stage })
-            .ToArray());
+        doc["findings"] = new JsonArray(Ledger.Progress(scenarioType, scenario, decisions, enclave).Gate.Findings.Select(f => (JsonNode?)Finding(f)).ToArray());
         if (enclave is not null)
             doc["deployments"] = new JsonArray(Deployment(enclave));
         return doc;
+    }
+
+    /// <summary>A finding as the document carries it: where it is and what to do about it, when it says.</summary>
+    private static JsonObject Finding(Finding f)
+    {
+        var finding = new JsonObject { ["severity"] = f.Severity, ["code"] = f.Code, ["message"] = f.Message, ["stage"] = f.Stage };
+        if (f.QuestionId is not null)
+            finding["question"] = f.QuestionId;
+        if (f.Item is { } item)
+            finding["item"] = item;
+        if (f.Hint is not null)
+            finding["hint"] = f.Hint;
+        return finding;
     }
 
     /// <summary>The deployment built for the scenario on GraySpace: its enclave's slug, and the version GraySpace stored once it's saved there.</summary>

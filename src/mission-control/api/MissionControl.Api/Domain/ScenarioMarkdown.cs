@@ -34,7 +34,9 @@ public static partial class ScenarioMarkdown
                     md.Append($"- **{label}:** _Not answered yet._\n");
                     continue;
                 }
-                if (q.Answer == AnswerType.Events)
+                if (decision.NotApplicable)
+                    md.Append($"- **{label}:** _Doesn't apply._\n");
+                else if (q.Answer == AnswerType.Events)
                 {
                     md.Append($"- **{label}:**\n");
                     foreach (var e in TimelineEvents.Read(JsonNode.Parse(decision.Value), q.IdPrefix))

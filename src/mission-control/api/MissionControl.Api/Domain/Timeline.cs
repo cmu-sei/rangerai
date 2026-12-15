@@ -87,7 +87,7 @@ public static class Timeline
         var question = scenarioType.AllQuestions.FirstOrDefault(q => q.Answer == AnswerType.Events) ?? scenarioType.Find("keyEvents")?.Question;
         var decision = question is null ? null : decisions.FirstOrDefault(d => d.QuestionId == question.Id);
         var visibility = question?.Visibility ?? "participant";
-        if (question is null || decision is null || Rank(visibility) > audience)
+        if (question is null || decision is null || decision.NotApplicable || Rank(visibility) > audience)
             return ([], new TimelineCounts(0, 0, 0, 0, 0));
         var value = JsonNode.Parse(decision.Value);
         var legacy = question.Answer == AnswerType.List && question.IdPrefix is null;   // plain strings: the record names each by its text
