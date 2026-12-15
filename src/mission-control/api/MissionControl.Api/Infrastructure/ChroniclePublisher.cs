@@ -10,7 +10,8 @@ public sealed record PublishResult(string ChronicleId, int Entries, int World, i
 
 /// <summary>
 /// Publishes a scenario's World and Intent to its Chronicle, whose id is the scenario's slug. The first publish
-/// creates the record with its whole history; after that only what changed is published: an add for each new item,
+/// creates the record with its whole history; after that only what changed is published: the record's own name, kind,
+/// scenario type and description when one of them did, an add for each new item,
 /// a revise (naming the entry it replaces) for each changed one, and a retract for each World or Intent item Mission
 /// Control wrote last that the scenario no longer has (an answer changed, removed, or recorded as not applying), so the
 /// next execution doesn't copy it. A planned event goes with every assignment of it. An item another app's still names
@@ -38,6 +39,10 @@ public sealed class ChroniclePublisher(ChronicleClient chronicle)
         if ((string?)existing["role"] == "execution")
             throw new ChronicleException(StatusCodes.Status409Conflict,
                 $"Chronicle's record {chronicleId} is an execution's, not this scenario's, so the scenario can't be published under that id. Rename the scenario's record by making the scenario again under another name.");
+
+        // What the record says about itself: a rename, or a newer version of the scenario type, is no item's change.
+        if (!ChronicleRecordBuilder.Same(Header(existing), Header(record)))
+            await chronicle.SetHeader(chronicleId, Header(record), ct);
 
         var have = ChronicleRecordBuilder.ItemsOf(existing).ToDictionary(x => (string)x.Item["id"]!, x => x.Item);
         var latest = new Dictionary<string, string>();
@@ -71,6 +76,16 @@ public sealed class ChroniclePublisher(ChronicleClient chronicle)
         }
         await chronicle.SetMembers(chronicleId, Rungs(members), ct);
         return Result(await chronicle.Get(chronicleId, ct) ?? existing, published, await Register(record, doc, ct));
+    }
+
+    /// <summary>A record's name, kind, scenario type and description: what an execution's record takes from it beside the items.</summary>
+    private static JsonObject Header(JsonObject record)
+    {
+        var header = new JsonObject();
+        foreach (var field in new[] { "name", "kind", "scenarioType", "description" })
+            if (record[field] is { } value)
+                header[field] = value.DeepClone();
+        return header;
     }
 
     /// <summary>

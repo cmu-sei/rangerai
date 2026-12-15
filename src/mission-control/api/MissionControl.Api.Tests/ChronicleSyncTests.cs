@@ -153,6 +153,50 @@ public class ChronicleSyncTests
     }
 
     [Fact]
+    public async Task A_rename_a_new_description_or_a_newer_scenario_type_version_reaches_the_record_itself_and_the_next_execution()
+    {
+        using var factory = new ApiFactory { ChronicleSync = true };
+        var chronicle = new FakeChronicle();
+        using var app = With(factory, chronicle);
+        var client = ApiFactory.SignedIn(app);
+        // A scenario type of its own, so a newer version of it can be published.
+        object Type(string question) => new
+        {
+            id = "drill", version = "0.0.0", name = "Drill", topology = false, drafts = Array.Empty<object>(),
+            stages = new object[] { new { number = 0, title = "Plan", questions = new[] { new { id = "intent", text = question, why = "w", answer = "text", path = "/engagement/intent" } } } }
+        };
+        async Task Publish(object type)
+        {
+            (await client.PutAsJsonAsync("/api/admin/scenario-types/drill", type)).EnsureSuccessStatusCode();
+            (await client.PostAsync("/api/admin/scenario-types/drill/publish", null)).EnsureSuccessStatusCode();
+        }
+        (await client.PostAsJsonAsync("/api/admin/scenario-types", new { name = "Drill" })).EnsureSuccessStatusCode();
+        await Publish(Type("What is it for?"));
+        var id = await CreateScenario(client, "Harbor Blackout", "drill");
+        await Flushed(app);
+        var first = (string)chronicle.Records["harbor-blackout"]["scenarioType"]!["version"]!;
+        Assert.Equal("Harbor Blackout", (string)chronicle.Records["harbor-blackout"]["name"]!);
+
+        (await client.PutAsJsonAsync($"/api/scenarios/{id}/name", new { name = "Harbor Blackout II" })).EnsureSuccessStatusCode();
+        (await Put(client, id, "intent", new { value = "Practise the first hour." })).EnsureSuccessStatusCode();
+        await Publish(Type("What is the drill for?"));
+        (await client.PostAsJsonAsync($"/api/scenarios/{id}/scenario-type-update", new { version = "0.2.0" })).EnsureSuccessStatusCode();
+        await Flushed(app);
+
+        var record = chronicle.Records["harbor-blackout"];
+        Assert.Equal(("Harbor Blackout II", "Practise the first hour."), ((string)record["name"]!, (string)record["description"]!));
+        Assert.Equal(("0.1.0", "0.2.0"), (first, (string)record["scenarioType"]!["version"]!));
+        Assert.Equal("synced", (string)(await ChronicleOf(client, id))["state"]!);
+        (await PostExecution(client, id)).EnsureSuccessStatusCode();
+        Assert.Equal((string)record["scenarioType"]!["version"]!, (string)chronicle.Records["harbor-blackout-x1"]["scenarioType"]!["version"]!);
+
+        // With nothing of it changed, the record's header isn't written again.
+        chronicle.Calls.Clear();
+        await Synced(app, id);
+        Assert.DoesNotContain(chronicle.Calls, c => c.EndsWith("/header", StringComparison.Ordinal));
+    }
+
+    [Fact]
     public async Task With_Chronicle_down_creating_and_editing_still_work_and_the_record_catches_up_when_it_is_back()
     {
         using var factory = new ApiFactory { ChronicleSync = true };
