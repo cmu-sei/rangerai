@@ -28,6 +28,8 @@
                 }
                 @if (entry.after !== undefined && entry.after !== null) {
                   <span class="after">{{ show(entry.after) }}</span>
+                } @else if (entry.type === 'answer') {
+                  <span class="after">Doesn’t apply</span>
                 }
                 @if (entry.reason) {
                   <span class="reason">{{ entry.reason }}</span>
