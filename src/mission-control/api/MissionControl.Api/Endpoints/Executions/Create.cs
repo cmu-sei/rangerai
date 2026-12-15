@@ -48,7 +48,7 @@ public class CreateEndpoint : IEndpoint
                 var scenario = state.Scenario;
                 // The request's filters read it before its turn came: read it again, as whoever went first left it.
                 await db.Entry(scenario).ReloadAsync(ct);
-                var findings = checks.Findings(state.ScenarioType, scenario, state.Decisions);
+                var findings = checks.Findings(state.ScenarioType, scenario, state.Decisions, state.Enclave);
                 if (ExecuteGate.Stops(findings) is { Count: > 0 } stops)
                     return Results.Json(new ChecksStopped("CHECKS_STOPPED",
                         $"{scenario.Name} can't be executed yet: {string.Join(" ", stops.Select(f => f.Message))}", stops), statusCode: StatusCodes.Status409Conflict);

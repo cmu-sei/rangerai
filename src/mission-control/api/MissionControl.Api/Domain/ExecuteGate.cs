@@ -26,6 +26,6 @@ public static class ExecuteGate
 /// </summary>
 public sealed class ExecuteChecks
 {
-    public Func<ScenarioType, Scenario, IReadOnlyList<Decision>, IReadOnlyList<Finding>> Findings { get; set; } =
-        (scenarioType, scenario, decisions) => Ledger.Progress(scenarioType, scenario, decisions).Gate.Findings;
+    public Func<ScenarioType, Scenario, IReadOnlyList<Decision>, Enclave?, IReadOnlyList<Finding>> Findings { get; set; } =
+        (scenarioType, scenario, decisions, enclave) => Ledger.Progress(scenarioType, scenario, decisions, enclave).Gate.Findings;
 }

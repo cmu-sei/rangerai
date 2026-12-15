@@ -13,7 +13,6 @@ public sealed record ReadinessFinding(string Severity, string Code, string Messa
 {
     public string? PlannedEventId { get; init; }
     public string? EventTitle { get; init; }
-    public string? Hint { get; init; }
 }
 
 /// <summary>

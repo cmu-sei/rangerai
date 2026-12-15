@@ -37,7 +37,7 @@ public class PreviewEndpoint : IEndpoint
                 if (await ScenarioState.Load(db, scenarioTypes, id, ct) is not { } state)
                     return ScenarioState.Missing(id);
                 var scenario = state.Scenario;
-                var findings = checks.Findings(state.ScenarioType, scenario, state.Decisions);
+                var findings = checks.Findings(state.ScenarioType, scenario, state.Decisions, state.Enclave);
                 var stops = ExecuteGate.Stops(findings);
                 var previous = await db.Runs.AsNoTracking().Where(r => r.ScenarioId == id).OrderByDescending(r => r.Id).FirstOrDefaultAsync(ct);
                 var edits = previous is null ? [] : await ExecutionPreview.EditsSince(db, previous, ct);

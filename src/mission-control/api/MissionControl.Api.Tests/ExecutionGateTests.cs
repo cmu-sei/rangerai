@@ -17,7 +17,7 @@ public partial class ExecutionTests
 
     /// <summary>A check that stops, on top of what the gate finds, as the structural checks will add.</summary>
     private static void Stop(WebApplicationFactory<Program> app, Finding? finding) =>
-        app.Services.GetRequiredService<ExecuteChecks>().Findings = (scenarioType, scenario, decisions) =>
+        app.Services.GetRequiredService<ExecuteChecks>().Findings = (scenarioType, scenario, decisions, enclave) =>
             [.. Ledger.Progress(scenarioType, scenario, decisions).Gate.Findings, .. finding is null ? Array.Empty<Finding>() : [finding]];
 
     private static async Task<JsonObject> Preview(HttpClient client, int scenario) =>
