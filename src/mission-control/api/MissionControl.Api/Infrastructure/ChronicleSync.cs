@@ -65,7 +65,7 @@ public sealed class ScenarioRecord(BuilderDb db, ScenarioTypeCatalog scenarioTyp
             var basis = await Endpoints.Executions.ExecutionPreview.Basis(db, scenario, enclave, ct);
             var doc = ScenarioDocument.Build(state.ScenarioType, scenario, state.Decisions, enclave);
             var result = await publisher.Publish(doc, scenario.Slug, scenario.Owner, scenario.Created, scenario.Updated,
-                await Memberships.Of(db, scenarioId, ct), ct);
+                await Memberships.Of(db, scenarioId, ct), state.ScenarioType, ct);
             var now = DateTime.UtcNow;
             var notes = RecordNote.Write(result.Notes);
             // Said once for the scenario, when a write first finds it so, not with every write after.

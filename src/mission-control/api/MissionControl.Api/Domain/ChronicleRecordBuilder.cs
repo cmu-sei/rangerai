@@ -10,7 +10,8 @@ namespace MissionControl.Api.Domain;
 /// A scenario's World and Intent as a Chronicle record (src/chronicle, schema 0.4.0), built from the pull document
 /// (<see cref="ScenarioDocument"/>). Each item carries the decision that set it: its time, who made it, person or
 /// agent, whether it is still proposed, and the reason. Devices, services and personas come from the Hosts, Services
-/// and Named Simulated Users answers (<see cref="WorldParser"/>).
+/// and Named Simulated Users answers (<see cref="WorldParser"/>). The adversary fact and the escalation ceiling are
+/// for whoever their question's visibility says, given the scenario type.
 /// </summary>
 /// <remarks>
 /// Who knows what: a planned event whose text names an organization or a persona gets <c>knownBy</c> that item, so the
@@ -22,7 +23,7 @@ public static partial class ChronicleRecordBuilder
 
     private sealed record Pending(string Part, JsonObject Item, JsonObject? Decision);
 
-    public static JsonObject Build(JsonObject doc, string chronicleId, string owner, DateTime created, DateTime updated)
+    public static JsonObject Build(JsonObject doc, string chronicleId, string owner, DateTime created, DateTime updated, ScenarioType? scenarioType = null)
     {
         var decisions = new Dictionary<string, JsonObject>();
         foreach (var d in (doc["decisions"] as JsonArray ?? []).OfType<JsonObject>())
@@ -48,6 +49,11 @@ public static partial class ChronicleRecordBuilder
         string? Fact(string topic, string? text, string question, string visibility = "participant", JsonArray? knownBy = null) =>
             string.IsNullOrWhiteSpace(text) ? null
                 : Add("world", "fact", WorldParser.SlugOf(Camel().Replace(topic, "-")), question, ("topic", topic), ("text", text), ("visibility", visibility), ("knownBy", knownBy));
+
+        // Who reads an answer is its question's to say (the question at the answer's place in the document); without the
+        // scenario type, or where it asks no such question, what the item has always been given.
+        string Visibility(string path, string otherwise) =>
+            scenarioType?.AllQuestions.FirstOrDefault(q => q.Path == path) is { } asked ? asked.Visibility ?? "participant" : otherwise;
 
         var eng = doc["engagement"] as JsonObject ?? [];
         var sc = doc["scenario"] as JsonObject ?? [];
@@ -80,7 +86,7 @@ public static partial class ChronicleRecordBuilder
         Fact("simulatedUsers", Text(net["simulatedUsers"]), "simulatedUsers", "excon");
         foreach (var e in Items(sc["groundTruth"]).Concat(Items(doc["groundTruth"])))
             Add("world", "fact", $"gt-{WorldParser.SlugOf(e.Id ?? e.Text)}", "groundTruth", ("topic", "groundTruth"), ("text", e.Text), ("visibility", e.Visibility));
-        Fact("groundTruth", Text(sc["adversary"]), "adversary", "excon");
+        Fact("groundTruth", Text(sc["adversary"]), "adversary", Visibility("/scenario/adversary", "excon"));
         // An id that ATT&CK doesn't have, or has revoked, is never published as a fact: the scenario's findings say why.
         foreach (var e in Items(sc["attackTechniques"]).Where(e => !ScenarioChecks.BadTechnique(e.Text)))
             Fact("attackTechnique", e.Text, "attackTechniques", e.Visibility);
@@ -126,7 +132,8 @@ public static partial class ChronicleRecordBuilder
             Add("intent", "teachingPoint", $"tp-{WorldParser.SlugOf(e.Text, 30)}", "teachingPoints", ("text", e.Text), ("visibility", e.Visibility));
         foreach (var (field, category) in new[] { ("rulesOfEngagement", "conduct"), ("escalationCeiling", "scope"), ("deadline", "timing") })
             if ((Text(eng[field]) ?? Text(sc[field])) is { } value)
-                Add("intent", "rule", $"rule-{category}", field, ("text", value), ("category", category), ("visibility", field == "escalationCeiling" ? "excon" : "participant"));
+                Add("intent", "rule", $"rule-{category}", field, ("text", value), ("category", category),
+                    ("visibility", Visibility(Text(eng[field]) is not null ? $"/engagement/{field}" : $"/scenario/{field}", field == "escalationCeiling" ? "excon" : "participant")));
         foreach (var (usage, question) in new[] { ("fixed", "fixedTerms"), ("banned", "bannedTerms") })
             foreach (var term in Texts(vocab[usage]).Where(t => t.Trim().Length > 0 && !t.Trim().Equals("none", StringComparison.OrdinalIgnoreCase)))
                 Add("intent", "term", $"term-{WorldParser.SlugOf(term, 30)}", question, ("text", term), ("usage", usage));
@@ -173,7 +180,8 @@ public static partial class ChronicleRecordBuilder
             ["lessons"] = new JsonArray(),
             ["history"] = history
         };
-        if ((Text(sc["description"]) ?? Text(eng["intent"])) is { } summaryText)
+        // What the record says of itself is read by everyone on it: the intent only where participants read the intent.
+        if ((Text(sc["description"]) ?? (Visibility("/engagement/intent", "participant") == "participant" ? Text(eng["intent"]) : null)) is { } summaryText)
             record["description"] = summaryText;
         return record;
     }

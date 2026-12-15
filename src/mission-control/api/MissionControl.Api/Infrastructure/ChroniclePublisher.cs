@@ -53,11 +53,12 @@ public sealed class ChroniclePublisher(ChronicleClient chronicle)
     /// <summary>
     /// Publishes the scenario, then names its <paramref name="members"/> as the record's: Owners are Designers, Deployers
     /// Excon and Participants Participants, so each person reads their own rung in Chronicle without anyone setting it twice.
+    /// <paramref name="scenarioType"/> is the scenario's, whose questions say who reads each answer.
     /// </summary>
     public async Task<PublishResult> Publish(JsonObject doc, string chronicleId, string owner, DateTime created, DateTime updated,
-        IReadOnlyList<Membership> members, CancellationToken ct)
+        IReadOnlyList<Membership> members, ScenarioType scenarioType, CancellationToken ct)
     {
-        var record = ChronicleRecordBuilder.Build(doc, chronicleId, owner, created, updated);
+        var record = ChronicleRecordBuilder.Build(doc, chronicleId, owner, created, updated, scenarioType);
         var existing = await chronicle.Get(chronicleId, ct);
         if (existing is null)
         {
