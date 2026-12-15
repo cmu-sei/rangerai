@@ -156,6 +156,19 @@ export interface FeedItem {
   visibility: string;
 }
 
+/** Something between an execution and its start. A stop refuses Start unless a person gives a reason; a warning refuses nothing. */
+export interface ReadinessFinding {
+  severity: string;
+  code: string;
+  message: string;
+  stage: number;
+  /** The event it is about; none for events the reader can't see. */
+  plannedEventId?: string;
+  eventTitle?: string;
+  /** What a person can do about it. */
+  hint?: string;
+}
+
 /** GET /api/scenarios/{id}/executions/{executionId}/timeline */
 export interface ExecutionTimeline {
   executionId: number;
@@ -167,6 +180,8 @@ export interface ExecutionTimeline {
   counts: { events: number; assigned: number; unassigned: number; proposed: number; needsApproval: number; happened?: number; remaining?: number };
   /** Newest first. */
   feed: FeedItem[];
+  /** What stands between the execution and its start, stops first; empty once the clock has started. */
+  readiness?: ReadinessFinding[];
 }
 
 /** A refusal or failure, with the API's code and its message, which is written as an instruction. */

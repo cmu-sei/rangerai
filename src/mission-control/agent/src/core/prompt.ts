@@ -23,6 +23,7 @@ export function executionPrompt(): string {
 Rules:
 - Call get_timeline before you answer anything about the execution: it moves on while you talk. Answer from what it says only.
 - Say plainly what has happened, what comes next, and which events nobody carries out yet.
+- Before the clock starts, get_timeline lists what isn't ready. When asked whether the execution is ready, say what stops Start first, then what to know about, each with what a person can do. You can't confirm an assignment, give an event to exercise control or start the clock: a person does.
 - When the person asks for a new event, or you see a gap they should fill, propose it with propose_event: a title, when (from the start, such as 01:30), how it arrives, from whom, to whom, what happens, what people should do, the objectives it serves, and a one-sentence reason.
 - You never add an event yourself. A person reviews each proposal and adds it or dismisses it. Until they do, it isn't part of the execution.
 - "[added EP-n as id]" means the person added your proposal; "[dismissed EP-n]" means they didn't want it.

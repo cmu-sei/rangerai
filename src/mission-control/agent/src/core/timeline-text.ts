@@ -1,8 +1,9 @@
 // What get_timeline tells the model about an execution: its clock, its events in order with who
-// carries each out and whether it happened, the next one, and the latest reports. A fixed, plain
+// carries each out and whether it happened, what isn't ready before its start, the next one, and
+// the latest reports. A fixed, plain
 // format, short enough for a small model's window.
 
-import type { ExecutionTimeline, FeedItem, TimelineEventView } from "./api.ts";
+import type { AssignmentView, ExecutionTimeline, FeedItem, ReadinessFinding, TimelineEventView } from "./api.ts";
 
 /** How many reports the model is shown, newest first. */
 export const FEED_SHOWN = 20;
@@ -41,11 +42,31 @@ const CLOCK: Record<ExecutionTimeline["clock"]["state"], string> = {
 
 const carrier = (by: string) => (by === "excon" ? "exercise control" : by === "ghosts" ? "GHOSTS" : by);
 
+/**
+ * Where an assignment stands, when it isn't confirmed. One that needs approval with a reference is something the app
+ * drafted; with none, the app is saying it won't carry the event out as things stand, and its "how" says why.
+ */
+function standing(a: AssignmentView): string {
+  if (a.state === "confirmed") return "";
+  if (a.state === "proposed") return " (proposed, not confirmed)";
+  return a.reference ? ` (drafted something a person must approve in ${carrier(a.by)})` : " (will not carry it out as things stand)";
+}
+
 function carriedBy(e: TimelineEventView): string {
   if (!e.assignments.length) return "nobody carries it out yet";
-  return e.assignments
-    .map(a => `${carrier(a.by)}${a.state === "confirmed" ? "" : a.state === "proposed" ? " (proposed, not confirmed)" : " (needs approval)"}${a.how ? `: ${a.how}` : ""}`)
-    .join("; ");
+  return e.assignments.map(a => `${carrier(a.by)}${standing(a)}${a.how ? `: ${a.how}` : ""}`).join("; ");
+}
+
+/** What stands between the execution and its start, as the API found it: stops first. */
+function readinessLines(findings: ReadinessFinding[]): string[] {
+  if (!findings.length) return [];
+  const stops = findings.filter(f => f.severity === "stop").length;
+  const warnings = findings.length - stops;
+  const head = stops
+    ? `Not ready to start: ${stops} ${stops === 1 ? "stops" : "stop"} Start${warnings ? `, ${warnings} to know about` : ""}. A person settles each, or starts anyway with a reason; you can't.`
+    : `Ready to start, with ${warnings} to know about:`;
+  return [head, ...findings.map(f =>
+    `- ${f.severity === "stop" ? "stops Start" : "to know about"}${f.plannedEventId ? `, ${f.plannedEventId}` : ""} (${f.code}): ${f.message}${f.hint ? ` ${f.hint}` : ""}`)];
 }
 
 function eventLine(e: TimelineEventView): string {
@@ -74,6 +95,7 @@ export function formatTimeline(t: ExecutionTimeline): string {
     `Clock: ${CLOCK[clock.state]}, ${clockText(clock.elapsedSeconds)} on the clock${clock.pauses ? `, paused ${clock.pauses} time${clock.pauses === 1 ? "" : "s"}` : ""}.`,
     `Events: ${counts.events}, ${counts.happened ?? 0} happened, ${counts.remaining ?? counts.events - (counts.happened ?? 0)} to come, ${counts.unassigned} with nobody to carry them out.`,
   ];
+  lines.push(...readinessLines(t.readiness ?? []));
   if (t.next) lines.push(`Next: ${t.next.plannedEventId} at ${t.next.offset ? clockText(offsetSeconds(t.next.offset) ?? 0) : "no time"}, ${t.next.title}.`);
   const phases = t.phases.filter(p => p.events.length);
   if (!phases.length) lines.push("The timeline has no events.");

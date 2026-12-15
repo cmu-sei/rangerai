@@ -9,7 +9,8 @@ namespace MissionControl.Api.Endpoints.Executions;
 /// GET /scenarios/{id}/executions/{executionId}/timeline — the execution's timeline, read from its record: each event
 /// with who carries it out, whether it has happened and its results, when it is due on a running clock, and whether it
 /// was added during the execution; the next event; counts; and the feed of what apps and people reported, newest
-/// first. Each caller sees what their audience may: a Participant what participants see, a Deployer what exercise
+/// first. Until the clock starts, <c>readiness</c> lists what stands between the execution and its start
+/// (<see cref="ExecutionReadiness"/>). Each caller sees what their audience may: a Participant what participants see, a Deployer what exercise
 /// control sees. With Chronicle not answering, it comes back empty, with why in <c>unavailable</c>.
 /// </summary>
 public class TimelineEndpoint : IEndpoint
@@ -30,7 +31,10 @@ public class TimelineEndpoint : IEndpoint
                     if (await chronicle.Get(chronicleId, ct) is not { } record)
                         return Results.Ok(empty with { Unavailable = $"Chronicle has no record {chronicleId}." });
                     var (phases, next, counts, feed) = Timeline.ForExecution(record, ExecutionRules.Audience(http), run.Elapsed(now), run.Clock == ClockState.Running, now);
-                    return Results.Ok(new ExecutionTimeline(run.Id, chronicleId, clock, null, phases, next, counts, feed));
+                    return Results.Ok(new ExecutionTimeline(run.Id, chronicleId, clock, null, phases, next, counts, feed)
+                    {
+                        Readiness = run.Clock == ClockState.NotStarted ? ExecutionReadiness.Check(record, ExecutionRules.Audience(http)) : []
+                    });
                 }
                 catch (ChronicleException e)
                 {

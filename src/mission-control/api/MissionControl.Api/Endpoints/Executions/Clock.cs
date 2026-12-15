@@ -11,6 +11,10 @@ namespace MissionControl.Api.Endpoints.Executions;
 /// doesn't answer leaves the clock where it was. Time paused doesn't count. Moves of one execution take turns, so two
 /// asked at once can't both pass on the same state; a milestone the record already holds (from a move that couldn't
 /// save the clock) moves the clock at the time the record gives it.
+///
+/// Start is refused, NOT_READY with the findings, while a readiness finding stops it (<see cref="ExecutionReadiness"/>),
+/// unless the person gives a reason to start anyway, which the start milestone's note keeps. A warning refuses nothing,
+/// and no other move asks.
 /// </summary>
 public static class ExecutionClock
 {
@@ -30,6 +34,25 @@ public static class ExecutionClock
                     if (Refusal(run, move) is { } refused)
                         return refused;
 
+                    var note = body?.Note;
+                    if (move == Move.Start)
+                    {
+                        // Starting anyway is never silent: it takes a reason, which the start milestone keeps.
+                        if (body?.Anyway is { } anyway && string.IsNullOrWhiteSpace(anyway))
+                            return ErrorResults.BadRequest("REASON_REQUIRED", "Starting anyway needs a reason: say why in a sentence.");
+                        if (await chronicle.Get(chronicleId, ct) is { } record
+                            && ExecutionReadiness.Check(record, ExecutionRules.Audience(http)).Where(f => f.Severity == ExecutionReadiness.Stop).ToList() is { Count: > 0 } stops)
+                        {
+                            if (body?.Anyway is null)
+                                return Results.Json(new NotReady("NOT_READY",
+                                    $"{run.Name} isn't ready to start: {string.Join(" ", stops.Select(f => f.Message))} Settle {(stops.Count == 1 ? "it" : "them")}, or start anyway with a reason.",
+                                    stops), statusCode: StatusCodes.Status409Conflict);
+                            var open = ExecutionReadiness.StoppedEvents(record);
+                            var passed = $"{ExecutionReadiness.Events(open)} {(open == 1 ? "was" : "were")} not ready. Reason for starting anyway: {body.Anyway.Trim()}";
+                            note = string.IsNullOrWhiteSpace(note) ? passed : $"{note.Trim()} {passed}";
+                        }
+                    }
+
                     var caller = Caller.From(http);
                     var (type, milestone) = move switch
                     {
@@ -38,7 +61,7 @@ public static class ExecutionClock
                         Move.Resume => ("resume", $"ms-resume-{run.Pauses}"),
                         _ => ("end", "ms-end")
                     };
-                    var now = await actions.Milestone(chronicleId, type, milestone, body?.Note, DateTime.UtcNow, new Actor(caller.User, caller.IsAgent), ct);
+                    var now = await actions.Milestone(chronicleId, type, milestone, note, DateTime.UtcNow, new Actor(caller.User, caller.IsAgent), ct);
 
                     switch (move)
                     {
@@ -91,7 +114,7 @@ public static class ExecutionClock
         run.Halted ? "it stopped on a failure" : run.TeardownRequested is not null ? "it is being torn down" : $"it is {run.State.ToString().ToLowerInvariant()}";
 }
 
-/// <summary>POST /scenarios/{id}/executions/{executionId}/start — starts the clock, publishing the start milestone. With a network, only once it is live. Body: an optional note.</summary>
+/// <summary>POST /scenarios/{id}/executions/{executionId}/start — starts the clock, publishing the start milestone. With a network, only once it is live. 409 NOT_READY, with the findings, while a readiness finding stops it. Body: an optional note, and <c>anyway</c>, the reason to start all the same.</summary>
 public class StartEndpoint : IEndpoint
 {
     public RouteHandlerBuilder Register(RouteGroupBuilder group, string tag) => ExecutionClock.Map(group, tag, ExecutionClock.Move.Start);
