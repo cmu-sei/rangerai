@@ -1,4 +1,6 @@
 import { TimelineEventView } from '../../core/models/execution.model';
+// Chronicle's one copy of how offsets read, which every app that reads them runs.
+import conformance from '../../../../../../chronicle/schema/offsets.conformance.json';
 import { answerText, carrierName, carriers, clockText, elapsedAt, eventsOf, offsetSeconds, offsetText, timelineSummary, wontCarryOut } from './execution-labels';
 
 const event = (id: string, by: string[] = []): TimelineEventView => ({
@@ -19,7 +21,8 @@ describe('execution labels', () => {
   it('reads an offset in every form the API takes', () => {
     expect(offsetSeconds('00:40')).toBe(2400);
     expect(offsetSeconds('1:05:30')).toBe(3930);
-    expect(offsetSeconds('00:05:30.5000000')).toBe(330);
+    expect(offsetSeconds('00:05:30.5000000')).toBe(330.5);   // another app's fraction of a second, kept
+    expect(offsetSeconds('00:05:59.9')).toBe(359.9);
     expect(offsetSeconds('T+00:10')).toBe(600);
     expect(offsetSeconds('90m')).toBe(5400);
     expect(offsetSeconds('1h30m')).toBe(5400);
@@ -27,6 +30,27 @@ describe('execution labels', () => {
     expect(offsetSeconds(offsetText('1.02:00:00'))).toBe(93600);   // as a day's offset is shown, so it can be edited and saved
     expect(offsetSeconds('')).toBeNull();
     expect(offsetSeconds('later')).toBeNull();
+  });
+
+  it('reads every offset of Chronicle’s conformance file as exactly its seconds', () => {
+    expect(conformance.accepted.length).toBeGreaterThan(0);
+    for (const { offset, seconds } of conformance.accepted) {
+      expect(offsetSeconds(offset), offset).toBe(seconds);
+    }
+  });
+
+  it('refuses every offset Chronicle’s conformance file refuses, and never reads one as zero', () => {
+    expect(conformance.refused.length).toBeGreaterThan(0);
+    for (const offset of conformance.refused) {
+      // T+5m is refused as an offset in a record. Typed by a person it is five minutes, as the API takes it; never zero,
+      // and never a negative one.
+      const read = offsetSeconds(offset);
+      if (read !== null) {
+        expect(offset.startsWith('-'), offset).toBe(false);
+        expect(read, offset).toBeGreaterThan(0);
+      }
+    }
+    expect(conformance.refused.filter(o => offsetSeconds(o) !== null)).toEqual(['T+5m']);
   });
 
   it('counts a running clock on from when it was read, and holds a paused one', () => {

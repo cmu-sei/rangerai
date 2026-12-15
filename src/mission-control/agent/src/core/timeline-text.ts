@@ -8,25 +8,31 @@ import type { AssignmentView, ExecutionTimeline, FeedItem, ReadinessFinding, Tim
 /** How many reports the model is shown, newest first. */
 export const FEED_SHOWN = 20;
 
-/** Seconds as 01:12:40. */
+/** Seconds as 01:12:40, for reading: a fraction of a second is not shown. */
 export function clockText(seconds: number): string {
   const s = Math.max(0, Math.floor(seconds));
   const pad = (n: number) => String(n).padStart(2, "0");
   return `${pad(Math.floor(s / 3600))}:${pad(Math.floor(s / 60) % 60)}:${pad(s % 60)}`;
 }
 
+/** Seconds as the offset an event stores: 01:12:40, and 00:05:30.5000000 when there is a fraction of a second. */
+export function offsetOf(seconds: number): string {
+  const ticks = Math.round((seconds - Math.floor(seconds)) * 1e7);
+  return ticks > 0 && ticks < 1e7 ? `${clockText(seconds)}.${String(ticks).padStart(7, "0")}` : clockText(seconds);
+}
+
 /**
  * A time from the start in seconds, in any form the API takes: 00:40 or 1:05:30 (hours and minutes, then seconds),
  * d.hh:mm:ss, 90m, 1h30m, 45s, with or without a leading T+. A fraction of a second (00:05:30.5000000, as another app
- * may write one) is read and dropped. Null when it isn't one.
+ * may write one) is kept: 330.5. Null when it isn't one.
  */
 export function offsetSeconds(offset: string | undefined | null): number | null {
   const text = (offset ?? "").trim().replace(/^T\+/i, "");
   if (!text) return null;
-  const clock = /^(?:(\d+)\.)?(\d{1,3}):(\d{2})(?::(\d{2})(?:\.\d{1,7})?)?$/.exec(text);
+  const clock = /^(?:(\d+)\.)?(\d{1,3}):(\d{2})(?::(\d{2}(?:\.\d{1,7})?))?$/.exec(text);
   if (clock) {
     const [, d, h, m, s] = clock;
-    if (Number(m) > 59 || Number(s ?? 0) > 59) return null;
+    if (Number(m) > 59 || Number(s ?? 0) >= 60) return null;
     return Number(d ?? 0) * 86400 + Number(h) * 3600 + Number(m) * 60 + Number(s ?? 0);
   }
   const units = /^(?:(\d+)h)?\s*(?:(\d+)m)?\s*(?:(\d+)s)?$/i.exec(text);

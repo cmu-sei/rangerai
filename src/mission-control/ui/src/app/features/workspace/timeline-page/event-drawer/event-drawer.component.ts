@@ -108,11 +108,13 @@ export class EventDrawerComponent {
       return;
     }
     const e = this.event();
+    // The editor shows the time without a fraction of a second; left as it was shown, the event keeps the time it had.
+    const offset = d.offset.trim();
     this.saved.emit({
       id: e?.id,
       title: d.title.trim(),
       phase: d.phase.trim() || undefined,
-      offset: d.offset.trim() || undefined,
+      offset: (e?.offset && offset === offsetText(e.offset) ? e.offset : offset) || undefined,
       channel: d.channel.trim() || undefined,
       from: d.from.trim() || undefined,
       to: d.to.split(',').map(t => t.trim()).filter(Boolean),

@@ -45,7 +45,7 @@ const stored: AnsweredView = {
   ]
 };
 
-async function render(options: { answer?: 'events' | 'list'; canEdit?: boolean; openStage?: number; value?: AnsweredView } = {}) {
+async function render(options: { answer?: 'events' | 'list'; canEdit?: boolean; openStage?: number; value?: AnsweredView; timeline?: ScenarioTimeline } = {}) {
   const api = {
     answer: vi.fn(() => of({})),
     giveToExcon: vi.fn(() => of({})),
@@ -57,7 +57,7 @@ async function render(options: { answer?: 'events' | 'list'; canEdit?: boolean; 
     scenarioType: signal(scenarioType(options.answer ?? 'events')),
     progress: signal({ stage: options.openStage ?? 1 }),
     canEdit: signal(options.canEdit ?? true),
-    timeline: signal(timeline),
+    timeline: signal(options.timeline ?? timeline),
     timelineError: signal(null),
     facts: signal({ objectives: [{ id: 'O1', text: 'Detect and triage' }, { id: 'O2', text: 'Contain the spread' }] }),
     answer: (id: string) => id === 'keyEvents' ? value : undefined,
@@ -227,6 +227,24 @@ describe('TimelinePageComponent', () => {
     expect(root.querySelector('.drawer')).toBeNull();
   });
 
+  it('keeps a fraction of a second in an offset when an event is edited and its time is left alone', async () => {
+    const late = { ...alert, offset: '00:05:30.5000000' };   // as another app may write one
+    const { fixture, api, root } = await render({ timeline: { ...timeline, phases: [{ name: 'Break-in', events: [phish, late] }, timeline.phases[1]] } });
+
+    root.querySelector<HTMLElement>('tr.event[data-id="E2"]')!.click();
+    await fixture.whenStable();
+    button(root.querySelector('.drawer')!, 'Edit event')!.click();
+    await fixture.whenStable();
+    const drawer = root.querySelector('.drawer')!;
+    expect(drawer.querySelector<HTMLInputElement>('[name="offset"]')!.value).toBe('00:05:30');   // shown without it
+    fill(drawer, 'from', 'Exercise control');
+    button(drawer, 'Save')!.click();
+    await fixture.whenStable();
+
+    const written = (api.answer.mock.calls[0] as unknown[])[2] as { offset?: string }[];
+    expect(written[1].offset).toBe('00:05:30.5000000');
+  });
+
   it('edits an event in place, keeping its id, and removes one', async () => {
     const { fixture, api, root } = await render();
 
@@ -243,7 +261,7 @@ describe('TimelinePageComponent', () => {
 
     const written = (api.answer.mock.calls[0] as unknown[])[2] as { id?: string; from?: string }[];
     expect(written.map(e => e.id)).toEqual(['E1', 'E2', 'E3']);
-    expect(written[1]).toEqual({ id: 'E2', title: alert.title, phase: 'Break-in', offset: '00:35', channel: 'Report', from: 'Exercise control' });
+    expect(written[1]).toEqual({ id: 'E2', title: alert.title, phase: 'Break-in', offset: '00:35:00', channel: 'Report', from: 'Exercise control' });   // the offset as it was, untouched
 
     button(root.querySelector('.drawer')!, 'Edit event')!.click();
     await fixture.whenStable();

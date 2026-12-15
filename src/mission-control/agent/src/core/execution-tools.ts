@@ -7,7 +7,7 @@ import type { AgentTool, AgentToolResult } from "@earendil-works/pi-agent-core";
 import { ApiError } from "./api.ts";
 import { checkArguments } from "./malformed.ts";
 import type { BuilderApi, ExecutionTimeline } from "./api.ts";
-import { formatTimeline, offsetSeconds, clockText } from "./timeline-text.ts";
+import { formatTimeline, offsetOf, offsetSeconds, clockText } from "./timeline-text.ts";
 import type { ToolDetails } from "./tools.ts";
 
 /** What the execution tools need from the API: reading only. */
@@ -144,7 +144,7 @@ export function createExecutionTools(ctx: ExecutionToolContext): AgentTool<any, 
 
       const event: ProposedEvent = { title };
       if (trimmed(params.phase)) event.phase = trimmed(params.phase);
-      if (at !== null) event.offset = clockText(at);
+      if (at !== null) event.offset = offsetOf(at);
       for (const key of ["channel", "from", "content", "expectedResponse"] as const) if (trimmed(params[key])) event[key] = trimmed(params[key]);
       const to = (params.to ?? []).map(x => x.trim()).filter(Boolean);
       if (to.length) event.to = to;
