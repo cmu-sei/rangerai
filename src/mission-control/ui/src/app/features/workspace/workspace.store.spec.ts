@@ -9,6 +9,33 @@ const doc = (chronicle: object, extra: object = {}) => ({ slug: 'harbor', name: 
 const waiting = { state: 'waiting', chronicleId: 'harbor', url: 'http://chronicle/events/harbor' };
 const synced = { ...waiting, state: 'synced', synced: '2026-12-04T12:00:00Z' };
 
+const question = (id: string, visibility?: string) => ({ id, text: `${id}?`, why: 'w', answer: 'text', path: `/${id}`, visibility });
+const mixedType = {
+  id: 'tabletop', version: '1', name: 'Tabletop',
+  drafts: [{ field: 'executiveSummary', dueAfterStage: 1, path: '/s', visibility: 'excon' }, { field: 'playerBrief', dueAfterStage: 2, path: '/b', visibility: 'participant' }],
+  stages: [
+    { number: 0, title: 'Context', questions: [question('audience'), question('sponsor', 'designer')] },
+    { number: 1, title: 'Ground truth', questions: [question('patientZero', 'excon')] },
+    { number: 2, title: 'Briefing', questions: [question('rules', 'participant')] }
+  ]
+};
+
+/** A store for a scenario of the mixed type, its second stage open, as someone with this membership and these app roles reads it. */
+function reader(yourRole: string | null, me: object) {
+  const api = {
+    pull: vi.fn(() => of(doc(synced))),
+    getProgress: vi.fn(() => of({ scenarioTypeId: 'tabletop', scenarioTypeVersion: '1', stage: 1, answered: [], gate: { passes: false, findings: [] }, yourRole })),
+    getScenarioType: vi.fn(() => of(mixedType)),
+    getTimeline: vi.fn(() => of({ phases: [], counts: {} }))
+  };
+  TestBed.configureTestingModule({
+    providers: [WorkspaceStore, { provide: BuilderApiService, useValue: api }, { provide: MeService, useValue: { me: signal(me) } }]
+  });
+  const store = TestBed.inject(WorkspaceStore);
+  store.load(7);
+  return store;
+}
+
 function setup(...documents: object[]) {
   const pull = vi.fn();
   documents.forEach(d => pull.mockReturnValueOnce(of(d)));
@@ -48,6 +75,32 @@ describe('WorkspaceStore', () => {
 
     vi.advanceTimersByTime(60_000);
     expect(api.pull).toHaveBeenCalledTimes(3);
+  });
+
+  it('shows someone who is only a Participant the questions and drafts participants read, and no stage left with nothing', () => {
+    const store = reader('Participant', { user: 'pat', admin: false, roles: [], permissions: [] });
+
+    expect(store.asParticipant()).toBe(true);
+    expect(store.scenarioType()!.stages.map(s => [s.number, s.questions.map(q => q.id)])).toEqual([[0, ['audience']], [2, ['rules']]]);
+    expect(store.scenarioType()!.drafts.map(d => d.field)).toEqual(['playerBrief']);
+    // The open stage has nothing for them: the page shows the last one before it that has.
+    expect(store.selectedStage()).toBe(0);
+  });
+
+  it('shows everyone else the whole scenario type: an editor, and a Participant who is a Range Operator or an Administrator', () => {
+    for (const [role, me] of [
+      ['Editor', { user: 'lee', admin: false, roles: [], permissions: [] }],
+      ['Participant', { user: 'ro', admin: false, roles: ['Range Operator'], permissions: ['DeployAny'] }],
+      ['Participant', { user: 'root', admin: true, roles: ['Administrator'], permissions: ['Administer', 'DeployAny'] }],
+      [null, { user: 'root', admin: true }]
+    ] as const) {
+      const store = reader(role, me);
+
+      expect(store.asParticipant(), `${role} ${me.user}`).toBe(false);
+      expect(store.scenarioType()!.stages.flatMap(s => s.questions).length).toBe(4);
+      expect(store.selectedStage()).toBe(1);
+      TestBed.resetTestingModule();
+    }
   });
 
   it('looks less often while Chronicle is down', () => {

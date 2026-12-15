@@ -23,6 +23,8 @@ export class SummaryPageComponent {
   protected readonly saved = signal('');
   protected readonly text = signal('');
   protected readonly dueAfter = computed(() => this.store.scenarioType()?.drafts.find(d => d.field === FIELD)?.dueAfterStage ?? 2);
+  /** The scenario type, as the person reads it, has the summary: a participant's has it only when participants read it. */
+  protected readonly readable = computed(() => !!this.store.scenarioType()?.drafts.some(d => d.field === FIELD));
   protected readonly isGateStage = computed(() => this.store.progress()?.stage === this.dueAfter());
 
   constructor() {

@@ -20,6 +20,7 @@ export class LogPageComponent {
   private readonly store = inject(WorkspaceStore);
   private readonly api = inject(BuilderApiService);
 
+  protected readonly asParticipant = this.store.asParticipant;
   protected readonly entries = signal<LogEntry[]>([]);
   /** Null until it has loaded, and when it can't be: the section is left out, and the log still shows. */
   protected readonly modelUse = signal<ModelUse | null>(null);

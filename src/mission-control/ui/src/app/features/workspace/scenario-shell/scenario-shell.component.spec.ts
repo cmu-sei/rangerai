@@ -11,7 +11,7 @@ class PageStub {}
 
 const scenarioType: ScenarioType = { id: 'k', version: '1', name: 'K', drafts: [], stages: [{ number: 0, title: 'Stage', questions: [] }] };
 
-async function harness() {
+async function harness(asParticipant = false, type: ScenarioType = scenarioType) {
   TestBed.configureTestingModule({
     providers: [provideRouter([{
       path: 'scenarios/:id', component: ScenarioShellComponent,
@@ -25,7 +25,7 @@ async function harness() {
       schemas: [NO_ERRORS_SCHEMA],
       providers: [{
         provide: WorkspaceStore,
-        useValue: { load: () => {}, scenarioId: signal(0), name: signal('S'), scenarioType: signal(scenarioType), progress: signal({}), selectedStage: signal(0), error: signal(null), canEdit: signal(true), canOwn: signal(true) }
+        useValue: { load: () => {}, scenarioId: signal(0), name: signal('S'), scenarioType: signal(type), progress: signal({}), selectedStage: signal(0), error: signal(null), canEdit: signal(!asParticipant), canOwn: signal(!asParticipant), asParticipant: signal(asParticipant) }
       }]
     }
   });
@@ -33,6 +33,23 @@ async function harness() {
 }
 
 describe('ScenarioShellComponent', () => {
+  it('leaves Summary out for a participant whose scenario type keeps the executive summary from participants', async () => {
+    const labels = (h: RouterTestingHarness) => Array.from((h.fixture.nativeElement as HTMLElement).querySelectorAll('nav.pages a')).map(a => a.textContent?.trim());
+    const without = await harness(true);
+    await without.navigateByUrl('/scenarios/7/questions');
+    expect(labels(without)).toEqual(['Context', 'Questions', 'Timeline', 'Decision Log', 'Finish', 'Members', 'Executions']);
+    TestBed.resetTestingModule();
+
+    const withIt = await harness(true, { ...scenarioType, drafts: [{ field: 'executiveSummary', dueAfterStage: 1, path: '/s' }] });
+    await withIt.navigateByUrl('/scenarios/7/questions');
+    expect(labels(withIt)).toContain('Summary');
+    TestBed.resetTestingModule();
+
+    const designer = await harness();
+    await designer.navigateByUrl('/scenarios/7/questions');
+    expect(labels(designer)).toContain('Summary');
+  });
+
   it('shows the stage rail on the Questions page only', async () => {
     const h = await harness();
     const rail = () => (h.fixture.nativeElement as HTMLElement).querySelector('aside.rail');

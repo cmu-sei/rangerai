@@ -46,7 +46,7 @@ async function render(documents: DocumentView[] = [readIn], me: Me | null = { us
       provideRouter([]),
       { provide: BuilderApiService, useValue: api },
       { provide: MeService, useValue: { me: signal(me) } },
-      { provide: WorkspaceStore, useValue: { scenarioId: () => 7, progress: signal(null), facts: signal({ chronicle }), yourRole: signal(role), canEdit: signal(role === 'Owner' || role === 'Editor' || !!me?.roles?.includes('Administrator') || (!me?.roles && !!me?.admin)), canOwn: signal(role === 'Owner' || !!me?.roles?.includes('Administrator') || (!me?.roles && !!me?.admin)), name: signal('Harbor Blackout'), schemaVersion: signal('0.1.0'), reloadDocument: vi.fn() } }
+      { provide: WorkspaceStore, useValue: { scenarioId: () => 7, progress: signal(null), facts: signal({ chronicle }), yourRole: signal(role), asParticipant: signal(role === 'Participant' && !me?.admin), canEdit: signal(role === 'Owner' || role === 'Editor' || !!me?.roles?.includes('Administrator') || (!me?.roles && !!me?.admin)), canOwn: signal(role === 'Owner' || !!me?.roles?.includes('Administrator') || (!me?.roles && !!me?.admin)), name: signal('Harbor Blackout'), schemaVersion: signal('0.1.0'), reloadDocument: vi.fn() } }
     ]
   });
   const fixture = TestBed.createComponent(FinishPageComponent);
@@ -58,6 +58,15 @@ const byText = (root: HTMLElement, selector: string, text: string) =>
   Array.from(root.querySelectorAll<HTMLElement>(selector)).find(e => e.textContent?.trim() === text);
 
 describe('FinishPageComponent', () => {
+  it('tells a participant that the exports and documents hold only what participants read', async () => {
+    const { root } = await render([readIn], { user: 'pat', admin: false, roles: [], permissions: [] }, 'Participant');
+    expect(root.querySelector('[data-testid="read-only"]')?.textContent).toContain('You see what participants read');
+    TestBed.resetTestingModule();
+
+    const owner = await render();
+    expect(owner.root.querySelector('[data-testid="read-only"]')).toBeNull();
+  });
+
   it('lists each document with its audience, format and library', async () => {
     const { root } = await render();
     const row = root.querySelector('.document')!;

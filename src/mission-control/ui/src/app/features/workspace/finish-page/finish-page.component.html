@@ -2,6 +2,9 @@
   <header class="head">
     <h1>Finish</h1>
     <p class="sub">Export the scenario at any stage. Its record in Chronicle keeps itself up to date.</p>
+    @if (store.asParticipant()) {
+      <p class="sub" data-testid="read-only">You see what participants read: the exports hold only that, and only the documents written for participants are listed.</p>
+    }
     @if (findings() > 0) {
       <p class="draft">{{ findings() }} open {{ findings() === 1 ? 'finding' : 'findings' }}. Exports and documents are marked as drafts.</p>
     }

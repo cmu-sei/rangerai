@@ -1,4 +1,4 @@
-import { Me, MembershipRole, Permission } from '../models/builder.model';
+import { Me, MembershipRole, Permission, ScenarioType } from '../models/builder.model';
 
 /**
  * What the person may do, from /api/me and their membership of a scenario. It only decides what the UI shows: the API
@@ -24,6 +24,28 @@ export function canEdit(me: Me | null | undefined, role: MembershipRole | null |
 /** Owners and Deployers deploy the scenario's range; so does a Range Operator (or Administrator), on any scenario. */
 export function canDeploy(me: Me | null | undefined, role: MembershipRole | null | undefined): boolean {
   return role === 'Owner' || role === 'Deployer' || can(me, 'DeployAny');
+}
+
+/**
+ * Only a Participant of the scenario: the API gives them what participants read and nothing else. A Range Operator or
+ * an Administrator reads all of it, whatever their membership.
+ */
+export function readsAsParticipant(me: Me | null | undefined, role: MembershipRole | null | undefined): boolean {
+  return role === 'Participant' && !hasRole(me, 'Administrator') && !can(me, 'DeployAny');
+}
+
+/** A question or draft participants read: one with no visibility, or "participant". */
+export function forParticipants(item: { visibility?: string | null }): boolean {
+  return !item.visibility || item.visibility === 'participant';
+}
+
+/** A scenario type as a participant reads it: the questions and drafts they may see, and no stage left with nothing. */
+export function participantType(scenarioType: ScenarioType): ScenarioType {
+  return {
+    ...scenarioType,
+    stages: scenarioType.stages.map(s => ({ ...s, questions: s.questions.filter(forParticipants) })).filter(s => s.questions.length),
+    drafts: scenarioType.drafts.filter(forParticipants)
+  };
 }
 
 function hasRole(me: Me | null | undefined, role: string): boolean {

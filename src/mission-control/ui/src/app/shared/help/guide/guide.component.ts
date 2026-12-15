@@ -91,7 +91,7 @@ export class GuideComponent {
     if (this.help.page() !== 'questions' || !scenario) {
       return null;
     }
-    const stage = scenario.scenarioType.stages[scenario.stage];
+    const stage = scenario.scenarioType.stages.find(s => s.number === scenario.stage);
     if (!stage) {
       return null;
     }

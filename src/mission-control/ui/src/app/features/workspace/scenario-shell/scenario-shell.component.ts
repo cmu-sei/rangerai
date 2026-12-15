@@ -31,12 +31,12 @@ export class ScenarioShellComponent implements OnInit {
     { initialValue: this.questionsOpen() }
   );
 
-  /** Topology shows only for a scenario type that has one. */
+  /** Topology shows only for a scenario type that has one, and Summary only to someone who reads the executive summary. */
   protected readonly pages = computed(() => [
     { path: 'context', label: 'Context' },
     { path: 'questions', label: 'Questions' },
     { path: 'timeline', label: 'Timeline' },
-    { path: 'summary', label: 'Summary' },
+    ...(this.store.asParticipant() && !this.store.scenarioType()?.drafts.some(d => d.field === 'executiveSummary') ? [] : [{ path: 'summary', label: 'Summary' }]),
     { path: 'log', label: 'Decision Log' },
     ...(this.store.scenarioType()?.topology ? [{ path: 'topology', label: 'Topology' }] : []),
     { path: 'finish', label: 'Finish' },

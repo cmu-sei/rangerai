@@ -14,10 +14,11 @@ const use: ModelUse = {
   stopReasons: [{ reason: 'stop', calls: 2 }, { reason: 'length', calls: 1 }]
 };
 
-async function render(modelUse = of(use)) {
+async function render(modelUse = of(use), yourRole: string | null = null) {
   const api = { getLog: vi.fn(() => of(entries)), getModelUse: vi.fn(() => modelUse) };
   TestBed.configureTestingModule({ providers: [WorkspaceStore, { provide: BuilderApiService, useValue: api }] });
   TestBed.inject(WorkspaceStore).scenarioId.set(7);
+  TestBed.inject(WorkspaceStore).progress.set({ yourRole } as never);
   const fixture = TestBed.createComponent(LogPageComponent);
   await fixture.whenStable();
   return { api, root: fixture.nativeElement as HTMLElement };
@@ -37,6 +38,15 @@ describe('LogPageComponent', () => {
     expect(section.querySelector('[data-testid="model-use-missing"]')?.textContent).toContain('1 of 3 calls came with no token counts');
     // The log itself is still there, above it.
     expect(root.querySelector('.table tbody tr')?.textContent).toContain('Port staff');
+  });
+
+  it('says to a participant that the log is of what participants read', async () => {
+    const { root } = await render(of(use), 'Participant');
+    expect(root.querySelector('.head .sub')?.textContent).toBe('The answers and drafts participants read, as they were decided, newest first.');
+    TestBed.resetTestingModule();
+
+    const all = await render();
+    expect(all.root.querySelector('.head .sub')?.textContent).toBe('Every answer, draft and proposal, newest first.');
   });
 
   it('still shows the decision log when model use can\'t be read', async () => {

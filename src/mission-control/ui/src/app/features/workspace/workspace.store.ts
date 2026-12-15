@@ -3,7 +3,7 @@ import { forkJoin, switchMap } from 'rxjs';
 import { BuilderApiService, errorMessage } from '../../core/services/builder-api.service';
 import { AnsweredView, ChronicleStatus, ScenarioType, Progress, ScenarioStatus } from '../../core/models/builder.model';
 import { ScenarioTimeline } from '../../core/models/execution.model';
-import { canDeploy, canEdit, canOwn } from '../../core/services/access';
+import { canDeploy, canEdit, canOwn, participantType, readsAsParticipant } from '../../core/services/access';
 import { MeService } from '../../core/services/me.service';
 
 /** What the scenario's head shows of it, read from the pull document. */
@@ -32,6 +32,7 @@ export class WorkspaceStore implements OnDestroy {
   readonly name = signal<string | null>(null);
   /** The version of the scenario format the pull document is in, read from the document itself. */
   readonly schemaVersion = signal<string | null>(null);
+  /** The scenario's type as the person reads it: for someone who is only a Participant, without what participants don't read. */
   readonly scenarioType = signal<ScenarioType | null>(null);
   readonly progress = signal<Progress | null>(null);
   readonly facts = signal<ScenarioFacts | null>(null);
@@ -50,6 +51,8 @@ export class WorkspaceStore implements OnDestroy {
   readonly canDeploy = computed(() => canDeploy(this.me(), this.yourRole()));
   /** Renames, archives, hands over decisions and manages members (Owner, Administrator). */
   readonly canOwn = computed(() => canOwn(this.me(), this.yourRole()));
+  /** Only a Participant: the API gives them what participants read, so the workspace shows no more than that. */
+  readonly asParticipant = computed(() => readsAsParticipant(this.me(), this.yourRole()));
   readonly answers = computed(() => new Map((this.progress()?.answered ?? []).map(a => [a.id, a] as const)));
 
   private openStage = -1;
@@ -66,7 +69,7 @@ export class WorkspaceStore implements OnDestroy {
       switchMap(progress => forkJoin({ progress: [progress], scenarioType: this.api.getScenarioType(progress.scenarioTypeId, progress.scenarioTypeVersion), doc: this.api.pull(scenarioId) }))
     ).subscribe({
       next: ({ progress, scenarioType, doc }) => {
-        this.scenarioType.set(scenarioType);
+        this.scenarioType.set(readsAsParticipant(this.me(), progress.yourRole) ? participantType(scenarioType) : scenarioType);
         this.readDocument(doc);
         this.apply(progress);
       },
@@ -143,7 +146,11 @@ export class WorkspaceStore implements OnDestroy {
   apply(progress: Progress): void {
     if (progress.stage !== this.openStage) {
       this.openStage = progress.stage;
-      this.selectedStage.set(progress.stage);
+      // The open stage, or, where the person isn't shown it, the last stage before it that they are.
+      const stages = this.scenarioType()?.stages ?? [];
+      const shown = stages.some(s => s.number === progress.stage) ? progress.stage
+        : (stages.filter(s => s.number < progress.stage).at(-1) ?? stages[0])?.number ?? progress.stage;
+      this.selectedStage.set(shown);
     }
     this.progress.set(progress);
     this.error.set(null);

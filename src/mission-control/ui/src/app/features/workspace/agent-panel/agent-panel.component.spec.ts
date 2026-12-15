@@ -24,7 +24,7 @@ async function render(busy: boolean, delegated = false, edit = true, items: Agen
   const agent = stubAgent(busy, delegated, items);
   TestBed.overrideComponent(AgentPanelComponent, { set: { providers: [{ provide: AgentService, useValue: agent }] } });
   TestBed.configureTestingModule({
-    providers: [{ provide: WorkspaceStore, useValue: { scenarioId: () => 1, progress: signal({}), canEdit: signal(edit), canOwn: signal(edit) } }]
+    providers: [{ provide: WorkspaceStore, useValue: { scenarioId: () => 1, progress: signal({}), canEdit: signal(edit), canOwn: signal(edit), asParticipant: signal(false) } }]
   });
   const fixture = TestBed.createComponent(AgentPanelComponent);
   await fixture.whenStable();

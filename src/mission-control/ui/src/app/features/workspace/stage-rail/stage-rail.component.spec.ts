@@ -35,6 +35,19 @@ const stages = (f: ComponentFixture<unknown>) =>
   Array.from((f.nativeElement as HTMLElement).querySelectorAll<HTMLButtonElement>('button.stage'));
 
 describe('StageRailComponent', () => {
+  it('says only how much of the open stage is answered to someone who reads part of the scenario, not what its gate waits for', async () => {
+    const some = TestBed.createComponent(StageRailComponent);
+    some.componentRef.setInput('scenarioType', scenarioType);
+    some.componentRef.setInput('progress', progress({ answered: [answered('c', 1), answered('d', 1), answered('e', 1)] }));
+    some.componentRef.setInput('plain', true);
+    await some.whenStable();
+
+    expect(stages(some)[1].querySelector('.note')?.textContent?.trim()).toBe('Open');   // not "Draft due"
+    some.componentRef.setInput('progress', progress({}));
+    await some.whenStable();
+    expect(stages(some)[1].querySelector('.note')?.textContent?.trim()).toBe('2 open');
+  });
+
   it('shows each stage with its answered count and its state', async () => {
     const rows = stages(await render(progress({})));
 

@@ -22,7 +22,7 @@ export class QuestionsPageComponent {
   private readonly api = inject(BuilderApiService);
   private readonly snackBar = inject(MatSnackBar);
 
-  protected readonly stage = computed(() => this.store.scenarioType()?.stages[this.store.selectedStage()] ?? null);
+  protected readonly stage = computed(() => this.store.scenarioType()?.stages.find(s => s.number === this.store.selectedStage()) ?? null);
   protected readonly answeredCount = computed(() => {
     const stage = this.stage();
     return stage ? stage.questions.filter(q => this.store.answers().has(q.id)).length : 0;
@@ -35,10 +35,10 @@ export class QuestionsPageComponent {
     });
   }
 
-  /** What the checks found, by the question whose answer it is in. */
+  /** What the checks found, by the question whose answer it is in. They are the designers': a participant is shown none. */
   protected readonly findings = computed(() => {
     const byQuestion = new Map<string, Finding[]>();
-    for (const finding of checkFindings(this.store.progress()?.gate)) {
+    for (const finding of this.store.asParticipant() ? [] : checkFindings(this.store.progress()?.gate)) {
       if (finding.questionId) {
         byQuestion.set(finding.questionId, [...(byQuestion.get(finding.questionId) ?? []), finding]);
       }

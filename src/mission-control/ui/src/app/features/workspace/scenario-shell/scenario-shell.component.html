@@ -13,7 +13,7 @@
     <aside class="rail" data-tour="rail">
       @if (store.scenarioType(); as scenarioType) {
         @if (store.progress(); as progress) {
-          <app-stage-rail [scenarioType]="scenarioType" [progress]="progress" [selected]="store.selectedStage()" (select)="pick($event)" />
+          <app-stage-rail [scenarioType]="scenarioType" [progress]="progress" [selected]="store.selectedStage()" [plain]="store.asParticipant()" (select)="pick($event)" />
         }
       }
     </aside>
