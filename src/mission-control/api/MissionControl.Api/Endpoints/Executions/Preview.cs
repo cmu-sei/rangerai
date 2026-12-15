@@ -49,16 +49,20 @@ public class PreviewEndpoint : IEndpoint
                 var shown = Access.SeesFindings(http);
                 // A stop that comes from the record lasts until the record is read again, and the app that caused it
                 // tells nobody when it lets go: so while there is one, the record is read again here, in the scenario's
-                // turn as every write of it is. If Chronicle can't be asked, the stop stands as it was last found.
+                // turn as every write of it is. Only if that is quick: when someone has the turn, or Chronicle doesn't
+                // answer within a few seconds or can't be asked, the stop stands as it was last found.
                 if (shown && RecordNote.Read(await db.Scenarios.AsNoTracking().Where(s => s.Id == id).Select(s => s.ChronicleNotes).FirstOrDefaultAsync(ct))
                         .Any(n => n.Code == RecordNote.NamesRemoved))
                 {
-                    using var turn = await locks.Hold(KeyedLocks.Scenario(id), ct);
+                    using var turn = locks.TryHold(KeyedLocks.Scenario(id));
+                    using var quick = CancellationTokenSource.CreateLinkedTokenSource(ct);
+                    quick.CancelAfter(RecordPatience);
                     try
                     {
-                        await record.WriteRead(id, ct);
+                        if (turn is not null)
+                            await record.WriteRead(id, quick.Token);
                     }
-                    catch (Exception e) when (e is ChronicleException or ScenarioTypeUnpublishedException)
+                    catch (Exception e) when (e is ChronicleException or ScenarioTypeUnpublishedException || (e is OperationCanceledException && !ct.IsCancellationRequested))
                     {
                     }
                 }
@@ -94,6 +98,9 @@ public class PreviewEndpoint : IEndpoint
                     shown ? changes : [], networkChanged, ChronicleStatus.Of(scenario, chronicle.Value)));
             })
             .Requires(Need.ReadScenario).ReadsExecution().WithTags(tag);
+
+    /// <summary>How long the preview waits for Chronicle when it reads a record again to see whether it still stops the execution.</summary>
+    private static readonly TimeSpan RecordPatience = TimeSpan.FromSeconds(3);
 }
 
 /// <summary>

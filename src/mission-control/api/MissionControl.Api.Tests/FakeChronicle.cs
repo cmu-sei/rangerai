@@ -33,8 +33,13 @@ public sealed class FakeChronicle : HttpMessageHandler
     /// <summary>One request at a time: the home page reads several records at once, and the fake's lists aren't made for that.</summary>
     private readonly SemaphoreSlim turn = new(1, 1);
 
+    /// <summary>How long each answer takes, as a slow Chronicle's would.</summary>
+    public TimeSpan Delay { get; set; }
+
     protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken ct)
     {
+        if (Delay > TimeSpan.Zero)
+            await Task.Delay(Delay, ct);
         await turn.WaitAsync(ct);
         try
         {

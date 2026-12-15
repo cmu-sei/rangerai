@@ -38,6 +38,22 @@ public sealed class KeyedLocks
         return new Turn(this, key, gate);
     }
 
+    /// <summary>Takes <paramref name="key"/>'s turn if nobody has it, without waiting; null when someone does.</summary>
+    public IDisposable? TryHold(string key)
+    {
+        SemaphoreSlim gate;
+        lock (gates)
+        {
+            var entry = gates.TryGetValue(key, out var found) ? found : (Gate: new SemaphoreSlim(1, 1), Wanted: 0);
+            gate = entry.Gate;
+            gates[key] = (gate, entry.Wanted + 1);
+        }
+        if (gate.Wait(0))
+            return new Turn(this, key, gate);
+        Leave(key);
+        return null;
+    }
+
     private void Leave(string key)
     {
         lock (gates)
