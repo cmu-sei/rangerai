@@ -333,6 +333,52 @@ public class ScenarioChecksTests
     public void A_time_slots_length_is_never_shorter_than_the_words_allow(string prose, int? minutes) =>
         Assert.Equal(minutes, (int?)ScenarioChecks.Duration(prose)?.TotalMinutes);
 
+    // A count before a length, or days nobody counted: more than the one length said, so none is read.
+    [Theory]
+    [InlineData("Three 8-hour days")]
+    [InlineData("Two 4-hour days")]
+    [InlineData("Two 8 hour days")]
+    [InlineData("Three eight-hour days")]
+    [InlineData("3 4-hour days")]
+    [InlineData("Two four-hour exercises")]
+    [InlineData("Three 2-hour workshops")]
+    [InlineData("Four one-hour slots")]
+    [InlineData("Two 90-minute halves")]
+    [InlineData("Three half-day workshops")]
+    [InlineData("Three half-day tabletops")]
+    [InlineData("Both days, 4 hours")]
+    [InlineData("4 hours on both mornings")]
+    [InlineData("8-hour days")]
+    [InlineData("Two half-days, then 4 hours")]
+    [InlineData("Days 1-2, 4 hours")]
+    [InlineData("Day 1-2: 4 hours")]
+    [InlineData("Multi-day, 8 hours")]
+    [InlineData("Three consecutive 8-hour days")]
+    [InlineData("First day: 4 hours. Second day: 4 hours.")]
+    [InlineData("Week 1: 4 hours. Week 2: 4 hours")]
+    [InlineData("4 hours/day")]
+    [InlineData("4 hours, Tuesdays")]
+    [InlineData("4 hours, repeated the next morning")]
+    [InlineData("4 hours * 3")]
+    [InlineData("Three workshops of two hours")]
+    [InlineData("Two exercises of four hours")]
+    [InlineData("4 hours on two dates")]
+    public void A_time_slot_that_says_a_length_more_than_once_gives_no_length(string prose) =>
+        Assert.Null(ScenarioChecks.Duration(prose));
+
+    [Fact]
+    public void An_event_on_a_later_day_of_several_counted_days_is_not_stopped()
+    {
+        var answers = Sound();
+        answers["timeSlot"] = "Three 8-hour days";
+        answers["keyEvents"] = new[] { Event("Lights out", "00:10", objectiveIds: ["O1"]), Event("Second morning", "1.09:00:00", objectiveIds: ["O2"]) };
+
+        var findings = Run(answers);
+
+        Assert.DoesNotContain(findings, f => f.Code == ScenarioChecks.TimeOutsideDuration);
+        Only(findings, ScenarioChecks.TimeNoDuration);
+    }
+
     // An event at a time each slot plainly allows is never stopped.
     [Theory]
     [InlineData("Two days of play, then a half-day review", "2.03:00:00")]   // in the review, on the third morning

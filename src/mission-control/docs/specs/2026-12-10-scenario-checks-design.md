@@ -110,6 +110,8 @@ How each check reads what it needs:
     ("4 hours (09:00 to 13:00)", "Two days (48 hours)").
   - No length is read from hedged words ("about an hour", "roughly", "at least", "or so", "or more", "no hard limit",
     "may run over"), from repeats ("three two-hour sessions", "2 hours on each of 3 days", "3 rounds of 2 hours"),
+    from a count before a length ("three 8-hour days", "two four-hour exercises"), from days nobody counted ("8-hour
+    days", "4 hours on both days", "days 1 and 2"),
     from a span of dates or several days of the week ("4-6 March", "Monday and Wednesday"), or from lengths with
     nothing to say how they join ("45 minutes to 1 hour", "09:00 to 13:00, a one-hour review").
 

@@ -336,8 +336,9 @@ public static partial class ScenarioChecks
     /// <item>Days beside hours of the clock ("Two days, 09:00 to 17:00", "Monday to Wednesday, 0900-1700", "Day 1: … Day 2: …") are whole days.</item>
     /// <item>Hours of the clock run from the first start to the last end ("09:00 to 12:00 and 13:00 to 16:00" is seven hours).</item>
     /// <item>Lengths said one after another add up ("Four hours, then a one-hour review"; "Morning: 4 hours. Afternoon: 4 hours").</item>
-    /// <item>Hedged words ("about an hour", "at least", "no hard limit"), repeats ("three two-hour sessions"), a span of dates,
-    /// several days of the week, or lengths with nothing to say how they join, give no length.</item>
+    /// <item>Hedged words ("about an hour", "at least", "no hard limit"), repeats ("three two-hour sessions", "three 8-hour
+    /// days", "4 hours on both days"), a span of dates, several days of the week, or lengths with nothing to say how they
+    /// join, give no length.</item>
     /// </list>
     /// </summary>
     public static TimeSpan? Duration(string? prose)
@@ -346,7 +347,11 @@ public static partial class ScenarioChecks
             return null;
         // "1h30m" as "1h 30m", so each part is read on its own.
         var text = Compound().Replace(prose.ToLowerInvariant(), "$1 $2");
-        if (Hedged().IsMatch(text) || Repeated().IsMatch(text) || SeveralDates(text))
+        if (Hedged().IsMatch(text) || Repeated().IsMatch(text) || Counted().IsMatch(text) || SeveralDates(text))
+            return null;
+        // Days nobody counted ("8-hour days", "both days", "days 1 and 2"): more than one, and not said how many.
+        var counted = Length().Matches(text);
+        if (Days().Matches(text).Any(d => !counted.Any(m => m.Index < d.Index && d.Index < m.Index + m.Length)))
             return null;
 
         // What the prose says of time, in the order it says it.
@@ -745,8 +750,20 @@ public static partial class ScenarioChecks
     private static partial Regex Break();
 
     // More than one of something, so the lengths said don't add up to the whole.
-    [GeneratedRegex(@"\b(?:sessions?|blocks?|periods?|rounds?|phases?|parts?|shifts?|iterations?|runs|waves?|rotations?|modules?|lessons?|classes|sittings?|meetings?|each|every|per|daily|nightly|weekly|times|twice|thrice|mornings|afternoons|evenings|nights|weekends?|overnight|fortnight\w*|months?|years?)\b|×|\bx\s*\d|\d\s*x\b")]
+    [GeneratedRegex(@"\b(?:sessions?|blocks?|periods?|rounds?|phases?|parts?|shifts?|iterations?|runs|waves?|rotations?|modules?|lessons?|classes|sittings?|meetings?|each|every|per|daily|nightly|weekly|times|twice|thrice|mornings|afternoons|evenings|nights|weekends?|overnight|fortnight\w*|months?|years?
+            |workshops|exercises|slots|windows|halves|sprints|drills|stints|dates|occasions|both|several|multiple|couple|consecutive|successive|repeat\w*|again|recurring
+            |multi[\s-]?(?:day|week|session|part|stage|phase)\w*|(?:mon|tues?|wed(?:nes)?|thu(?:rs)?|fri|sat(?:ur)?|sun)days
+            |(?:first|second|third|fourth|fifth|next|following|last|final|1st|2nd|3rd|\d+th)\s+(?:day|week|night|morning|afternoon|evening)
+            |weeks?\s*\#?\d|days?\s*\#?\d+\s*(?:-|–|—|to|and|&)\s*\d)\b
+        |×|\*|\bx\s*\d|\d\s*x\b|/\s*(?:day|week|wk|session)\b|\d\s+\d+/\d", RegexOptions.IgnorePatternWhitespace)]
     private static partial Regex Repeated();
+
+    // A count before a length: "three 8-hour days", "two four-hour exercises", "three half-day workshops".
+    [GeneratedRegex(@"(?<![\w.:])(?:\d+|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve)\s+(?:half\b|(?:\d+(?:\.\d+)?|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve)(?:\s+and\s+a\s+half)?[\s-]*(?:weeks?|wks?|days?|hours?|hrs?|h|minutes?|mins?|m)(?![\w]))")]
+    private static partial Regex Counted();
+
+    [GeneratedRegex(@"\b(?:days|weeks|wks)\b")]
+    private static partial Regex Days();
 
     // Words that say the length isn't firm, so no event can be held to it.
     [GeneratedRegex(@"\b(?:about|around|roughly|approx\w*|circa|some|nearly|almost|or\s+so|or\s+more|or\s+longer|or\s+less|or\s+thereabouts|give\s+or\s+take|more\s+or\s+less|plus\s+or\s+minus|at\s+least|at\s+minimum|minimum|more\s+than|over|upwards?\s+of|no\s+(?:hard\s+|fixed\s+|firm\s+|set\s+|time\s+|strict\s+)*(?:limit|deadline|end)|open[\s-]ended|unlimited|flexible|self[\s-]paced|as\s+(?:long\s+as|needed|required)|if\s+(?:needed|required|necessary)|typically|usually|normally|nominal\w*|estimated?|expected|probably|maybe|perhaps|likely|possibly|may|might|can|could|should|extend\w*|overrun\w*|unless|until\s+(?:done|finished|complete\w*)|depend\w*|varies|variable|tbd|tbc|to\s+be\s+(?:determined|decided|confirmed|defined))\b|\d\s*ish\b|[~≈±?]|\d\s*\+(?!\s*\d)")]
