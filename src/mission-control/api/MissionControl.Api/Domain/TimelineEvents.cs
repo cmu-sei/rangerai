@@ -27,9 +27,12 @@ public sealed record TimelineEvent(
 
     public IReadOnlyList<string> ObjectiveIds { get; init; } = ObjectiveIds ?? [];
 
-    /// <summary>The offset as a TimeSpan; null when there is none, or it isn't one: an offset is never negative.</summary>
+    /// <summary>
+    /// The offset as a TimeSpan; null when there is none, or it isn't one. It has the form Chronicle's schema gives an
+    /// offset, so it is never negative, and one cut short ("00:00:.") is not read as zero.
+    /// </summary>
     public TimeSpan? OffsetSpan =>
-        Offset is { } o && TimeSpan.TryParseExact(o, "c", CultureInfo.InvariantCulture, out var t) && t >= TimeSpan.Zero ? t : null;
+        Offset is { } o && TimelineEvents.OffsetForm().IsMatch(o) && TimeSpan.TryParseExact(o, "c", CultureInfo.InvariantCulture, out var t) ? t : null;
 }
 
 /// <summary>
@@ -38,6 +41,10 @@ public sealed record TimelineEvent(
 /// </summary>
 public static partial class TimelineEvents
 {
+    /// <summary>An offset as Chronicle's schema has it: [d.]hh:mm:ss[.fffffff].</summary>
+    [GeneratedRegex(@"^([0-9]+\.)?[0-9]{2}:[0-9]{2}:[0-9]{2}(\.[0-9]{1,7})?\z")]
+    internal static partial Regex OffsetForm();
+
     /// <summary>What an id without a prefix of its question's is given: E1, E2…</summary>
     public const string DefaultPrefix = "E";
 
