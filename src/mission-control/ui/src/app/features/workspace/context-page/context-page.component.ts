@@ -1,4 +1,4 @@
-import { ChangeDetectionStrategy, Component, OnInit, computed, inject, linkedSignal, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, effect, inject, linkedSignal, signal, untracked } from '@angular/core';
 import { DatePipe, DecimalPipe } from '@angular/common';
 import { ActivatedRoute, Router } from '@angular/router';
 import { SourceKind, SourceView } from '../../../core/models/builder.model';
@@ -17,7 +17,7 @@ import { WorkspaceStore } from '../workspace.store';
   templateUrl: './context-page.component.html',
   styleUrls: ['./context-page.component.scss']
 })
-export class ContextPageComponent implements OnInit {
+export class ContextPageComponent {
   private readonly api = inject(BuilderApiService);
   protected readonly store = inject(WorkspaceStore);
   private readonly router = inject(Router);
@@ -37,8 +37,14 @@ export class ContextPageComponent implements OnInit {
   protected readonly fetching = signal(false);
   protected readonly error = signal<string | null>(null);
 
-  ngOnInit(): void {
-    this.api.getSources(this.store.scenarioId()).subscribe({ next: s => this.sources.set(s), error: e => this.error.set(errorMessage(e)) });
+  constructor() {
+    // Sources are for the scenario's designers: the API refuses anyone else, so nobody else asks. Who the person is on
+    // this scenario arrives with its progress, which may be after the page opens.
+    effect(() => {
+      if (this.store.canEdit()) {
+        untracked(() => this.api.getSources(this.store.scenarioId()).subscribe({ next: s => this.sources.set(s), error: e => this.error.set(errorMessage(e)) }));
+      }
+    });
   }
 
   protected field(target: { set(value: string): void }, event: Event): void {

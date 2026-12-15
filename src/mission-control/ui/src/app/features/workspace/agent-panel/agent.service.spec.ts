@@ -161,3 +161,30 @@ describe('AgentService delegation', () => {
     expect(service.items().at(-1)).toMatchObject({ kind: 'tool', summary: 'Carrying on' });
   });
 });
+
+describe('AgentService turn endings', () => {
+  const EMPTY = 'The model sent an empty reply. Send your message again.';
+  const LIMIT = 'The model reached its output limit before it finished. Send your message again, or ask for less at once.';
+
+  for (const [name, message] of [['an empty reply', EMPTY], ['a reply cut off at the output limit', LIMIT]]) {
+    it(`shows a line for ${name}, and the next message still goes to the agent`, async () => {
+      const { service, agent, emit, settle } = setup(progress(0, false));
+
+      await service.send('draft the summary');
+      emit({ type: 'busy', busy: true });
+      emit({ type: 'error', message });
+      emit({ type: 'busy', busy: false });
+      await settle();
+
+      expect(service.items().at(-1)).toEqual({ kind: 'error', text: message });
+      expect(service.busy()).toBe(false);
+      // Not the banner that stops the panel: that is for an agent that can't start.
+      expect(service.error()).toBeNull();
+
+      await service.send('again, shorter');
+
+      expect(agent.send).toHaveBeenLastCalledWith('again, shorter');
+      expect(service.items().at(-1)).toEqual({ kind: 'user', text: 'again, shorter' });
+    });
+  }
+});

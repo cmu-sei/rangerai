@@ -155,13 +155,11 @@ export class HomeComponent implements OnInit {
     if (s.archived) {
       return 'Archived.';
     }
+    const updated = `Updated ${new DatePipe('en-US').transform(s.updated, 'MMM d')}.`;
     if (!ready(s)) {
-      return `Stage ${s.stage}. Updated ${new DatePipe('en-US').transform(s.updated, 'MMM d')}.`;
+      return `Stage ${s.stage}. ${updated}`;
     }
-    const released = s.released ? `, released ${new DatePipe('en-US').transform(s.released, 'MMM d')}` : '';
-    return s.changedSinceRelease
-      ? `Version ${s.releasedVersion}${released}. Changed since; release it again to include the changes.`
-      : `Version ${s.releasedVersion}${released}.`;
+    return s.version ? `${updated} Last executed as version ${s.version}.` : updated;
   }
 
   /** How many executions, and how many of those are running. */
@@ -293,7 +291,7 @@ export class HomeComponent implements OnInit {
 /** How often the executions are read again while one is under way. */
 const REFRESH_MS = 15_000;
 
-/** Released: ready to execute. */
+/** Its last gate passes: ready to execute. */
 function ready(s: ScenarioSummary): boolean {
-  return s.status === 'ready' || !!s.releasedVersion;
+  return s.status === 'ready';
 }

@@ -86,7 +86,7 @@ public class DecisionTests
         var agent = factory.Client(agent: true);
         var id = await CreateScenario(factory.Client());
 
-        var first = await Put(agent, id, "complements", new { value = "None", who = "proposed", reason = "Nothing was named" });
+        var first = await Put(agent, id, "complements", new { value = "The spring exercise", who = "proposed", reason = "It was named in the brief" });
         var second = await Put(agent, id, "complements", new { value = "The annual drill", who = "proposed", reason = "Better fit" });
 
         Assert.Equal(HttpStatusCode.OK, first.StatusCode);

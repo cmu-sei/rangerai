@@ -2,15 +2,15 @@ import { ChangeDetectionStrategy, Component, computed, effect, inject, signal } 
 import { RouterLink } from '@angular/router';
 import { map } from 'rxjs';
 import { DocumentView, PluginView } from '../../../core/models/builder.model';
-import { BuilderApiService, ChroniclePublished, errorMessage } from '../../../core/services/builder-api.service';
+import { BuilderApiService, errorMessage } from '../../../core/services/builder-api.service';
 import { can } from '../../../core/services/access';
 import { MeService } from '../../../core/services/me.service';
 import { AUDIENCES, FORMATS } from '../../../shared/labels/document-labels';
 import { WorkspaceStore } from '../workspace.store';
 
 /**
- * The scenario leaving the builder: its JSON, the documents its scenario type's libraries offer, and the apps it will
- * be sent to. Nothing here waits for the last gate; open findings only mark each output as a draft.
+ * The scenario leaving the builder: its JSON, the documents its scenario type's libraries offer, where its Chronicle
+ * record stands, and the apps it will be sent to. Nothing here waits for the last gate; open findings only mark each output as a draft.
  */
 @Component({
   selector: 'app-finish-page',
@@ -25,8 +25,8 @@ export class FinishPageComponent {
   protected readonly api = inject(BuilderApiService);
   protected readonly me = inject(MeService).me;
   protected readonly administer = computed(() => can(this.me(), 'Administer'));
-  /** Owners and Administrators publish to Chronicle. */
-  protected readonly canPublish = computed(() => this.store.canOwn());
+  /** Where the scenario's Chronicle record stands; Mission Control writes it, nobody here does. */
+  protected readonly chronicle = computed(() => this.store.facts()?.chronicle ?? null);
 
   protected readonly plugins = signal<PluginView[]>([]);
   /** The plugin whose address is being entered, and what's typed so far. */
@@ -42,10 +42,8 @@ export class FinishPageComponent {
   protected readonly text = signal<string | null>(null);
   protected readonly sendNote = signal<string | null>(null);
   protected readonly error = signal<string | null>(null);
-  protected readonly published = signal<ChroniclePublished | null>(null);
-  protected readonly publishing = signal(false);
-  protected readonly publishError = signal<string | null>(null);
-  protected readonly findings = computed(() => this.store.progress()?.gate.findings.length ?? 0);
+  /** Stops only: a warning from a check stops nothing, so it doesn't make an output a draft. */
+  protected readonly findings = computed(() => this.store.progress()?.gate.findings.filter(f => f.severity === 'stop').length ?? 0);
 
   constructor() {
     this.api.getPlugins().subscribe({ next: p => this.plugins.set(p), error: e => this.error.set(errorMessage(e)) });
@@ -65,23 +63,6 @@ export class FinishPageComponent {
       }
       const text = shown === 'json' ? this.api.pull(id).pipe(map(doc => JSON.stringify(doc, null, 2))) : this.api.exportMarkdown(id);
       text.subscribe({ next: t => this.text.set(t), error: e => this.error.set(errorMessage(e)) });
-    });
-  }
-
-  protected publish(): void {
-    this.publishing.set(true);
-    this.publishError.set(null);
-    this.api.publishChronicle(this.store.scenarioId()).subscribe({
-      next: p => {
-        this.published.set(p);
-        this.publishing.set(false);
-        this.store.reloadDocument(); // a publish finishes an unfinished release, which the scenario's head shows
-      },
-      error: e => {
-        this.publishError.set(errorMessage(e));
-        this.publishing.set(false);
-        this.store.reloadDocument();
-      }
     });
   }
 

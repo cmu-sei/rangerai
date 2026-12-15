@@ -1,21 +1,24 @@
 import { ChangeDetectionStrategy, Component, computed, input, output, signal } from '@angular/core';
 import { DatePipe } from '@angular/common';
 import { RouterLink } from '@angular/router';
-import { AnsweredView, AnswerValue, ScenarioTypeQuestion } from '../../../../core/models/builder.model';
+import { AnsweredView, AnswerValue, Finding, ScenarioTypeQuestion } from '../../../../core/models/builder.model';
 import { eventsOf, itemText, offsetText } from '../../../../shared/execution/execution-labels';
 import { spaced } from '../../../../shared/labels/question-label';
+import { CitationsComponent } from '../../../../shared/citations/citations.component';
 import { TermTextComponent } from '../../../../shared/help/term-text/term-text.component';
 
 /**
  * One design question as a ledger row: its short label and full text, its answer, and who gave it.
  * The mark in the margin is the provenance: filled cobalt for stated, violet for proposed by the
  * agent, a hollow ring for open. Editing opens in place, with the recommended answer one click away. The timeline (an
- * events answer) is shown here and edited on the Timeline page, so there is one place its events change.
+ * events answer) is shown here and edited on the Timeline page, so there is one place its events change. A question
+ * that doesn't apply to the scenario is recorded so, with the reason, and shown as "Doesn't apply". What the scenario
+ * checks found in the answer is listed under it, and so are the passages of the sources it cites, as chips that open.
  */
 @Component({
   selector: 'app-question-row',
   standalone: true,
-  imports: [DatePipe, RouterLink, TermTextComponent],
+  imports: [CitationsComponent, DatePipe, RouterLink, TermTextComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './question-row.component.html',
   styleUrls: ['./question-row.component.scss']
@@ -26,8 +29,17 @@ export class QuestionRowComponent {
   /** False for a stage that isn't open: its questions can't be answered yet. */
   readonly editable = input(true);
   readonly save = output<AnswerValue>();
+  /** The person says the question doesn't apply to this scenario; the value is the reason. */
+  readonly notApplicable = output<string>();
+  /** What the scenario checks found in this answer. */
+  readonly findings = input<Finding[]>([]);
+  /** The scenario, to open the passages the answer cites. */
+  readonly scenarioId = input(0);
 
   protected readonly editing = signal(false);
+  /** The editor is asking why the question doesn't apply. */
+  protected readonly dismissing = signal(false);
+  protected readonly reason = signal('');
   protected readonly draft = signal('');
   protected readonly whyShown = signal(false);
 
@@ -54,7 +66,27 @@ export class QuestionRowComponent {
     const value = this.answer()?.value;
     const options = this.question().options ?? [];
     this.draft.set(Array.isArray(value) ? value.map(itemText).join('\n') : value ?? (this.question().answer === 'choice' ? options[0] ?? '' : ''));
+    this.dismissing.set(false);
+    this.reason.set(this.answer()?.notApplicable ? this.answer()?.reason ?? '' : '');
     this.editing.set(true);
+  }
+
+  /** "item 2" for a finding about one item of a list. */
+  protected place(finding: Finding): string {
+    return finding.item === null || finding.item === undefined ? '' : `Item ${finding.item + 1}: `;
+  }
+
+  protected reasonTyped(event: Event): void {
+    this.reason.set((event.target as HTMLTextAreaElement).value);
+  }
+
+  protected submitNotApplicable(): void {
+    const reason = this.reason().trim();
+    if (!reason) {
+      return;
+    }
+    this.notApplicable.emit(reason);
+    this.editing.set(false);
   }
 
   protected submit(): void {

@@ -63,13 +63,9 @@
             <p>No app has taken this event. If nobody does, it waits for a person to do it by hand during the execution.</p>
           }
           @if (canAssign() && !hasExcon()) {
-            @if (inRecord()) {
-              <div class="end">
-                <button class="sb-button" [class.primary]="!e.assignments.length" type="button" [disabled]="busy()" (click)="giveToExcon.emit(e)">Give it to exercise control</button>
-              </div>
-            } @else {
-              <p class="hint">Release the scenario first. Then apps, and exercise control, can take this event.</p>
-            }
+            <div class="end">
+              <button class="sb-button" [class.primary]="!e.assignments.length" type="button" [disabled]="busy()" (click)="giveToExcon.emit(e)">Give it to exercise control</button>
+            </div>
           }
         </section>
       </div>

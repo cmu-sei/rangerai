@@ -63,3 +63,16 @@
   gap: 6px;
   margin-top: 8px;
 }
+
+// A source that disagrees with what the designer stated: their answer, then what the source says and where.
+.conflict {
+  margin-bottom: 10px;
+  padding-left: 10px;
+  border-left: 2px solid var(--sb-attention-line);
+  font-size: var(--sb-small);
+  color: var(--sb-muted);
+
+  .stated {
+    color: var(--sb-ink);
+  }
+}

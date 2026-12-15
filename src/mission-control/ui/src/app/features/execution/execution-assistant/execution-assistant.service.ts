@@ -48,14 +48,17 @@ export class ExecutionAssistantService {
     inject(DestroyRef).onDestroy(() => this.agent?.abort());
   }
 
-  /** Starts the assistant for the execution; one that only reads when the person can't run it. */
-  async start(scenarioId: number, executionId: number, readOnly = false): Promise<void> {
+  /**
+   * Starts the assistant for the execution; one that only reads when the person can't run it, and that can search the
+   * scenario's sources only for its designers.
+   */
+  async start(scenarioId: number, executionId: number, readOnly = false, sources = false): Promise<void> {
     this.scenarioId = scenarioId;
     this.executionId = executionId;
     this.started.set(true);
     try {
       const { createWebAgent } = await import('@mission-control/agent-web');
-      this.attach(await createWebAgent({ apiUrl: appRoot(), scenarioId, executionId, readOnly }));
+      this.attach(await createWebAgent({ apiUrl: appRoot(), scenarioId, executionId, readOnly, sources }));
     } catch (e) {
       this.error.set(`The assistant can't start: ${errorMessage(e)}`);
     }

@@ -7,14 +7,7 @@
     @if (underway(); as running) {
       <a class="sb-button" [routerLink]="['/scenarios', store.scenarioId(), 'executions', running.id]">Open the running execution</a>
     }
-    @if (store.canOwn() && store.facts(); as facts) {
-      @if (!facts.release || facts.release.changedSince) {
-        <button class="sb-button" [class.primary]="!facts.release" type="button" data-testid="release" [disabled]="releasing()" (click)="release()">
-          {{ releasing() ? 'Releasing…' : facts.release ? 'Release again' : 'Release' }}
-        </button>
-      }
-    }
-    @if (ready() && store.canDeploy()) {
+    @if (store.canDeploy()) {
       <button class="sb-button primary" type="button" data-testid="execute" (click)="executing.set(true)">
         <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M5 3l8 5-8 5z" /></svg>Execute
       </button>
@@ -32,11 +25,7 @@
   <div>
     <dt>Version</dt>
     <dd>
-      @if (store.facts()?.release; as release) {
-        {{ release.version }}, released {{ release.released | date: 'MMM d' }}@if (release.changedSince) {<span class="changed">{{ ' · changed since' }}</span>}
-      } @else {
-        Not released yet
-      }
+      @if (store.facts()?.version; as version) { {{ version }} } @else { No execution yet }
     </dd>
   </div>
   @if (owners().length) {
@@ -50,7 +39,31 @@
     <div><dt>Timeline</dt><dd><a routerLink="timeline">{{ text }}</a></dd></div>
   }
   <div><dt>Executions</dt><dd><a routerLink="executions">{{ executionsText() }}</a></dd></div>
+  @if (store.facts()?.chronicle; as chronicle) {
+    @if (chronicle.state !== 'off') {
+      <div data-testid="chronicle-status">
+        <dt>Chronicle</dt>
+        <dd>
+          @if (chronicle.state === 'synced') {
+            <a [href]="chronicle.url" target="_blank" rel="noopener">Up to date</a>
+          } @else if (chronicle.state === 'refused') {
+            <span class="sb-pill warn">Refused by Chronicle</span>
+          } @else {
+            <span class="waiting" [attr.title]="chronicle.error ?? null">Waiting for Chronicle</span>
+          }
+        </dd>
+      </div>
+    }
+  }
 </dl>
+@if (store.facts()?.chronicle; as chronicle) {
+  @if (chronicle.state === 'refused') {
+    <p class="record-says" role="status" data-testid="chronicle-refused">Chronicle would not take this scenario’s record, so what it holds is out of date. It said: {{ chronicle.error }} Mission Control tries again every few minutes, and at once when the scenario changes.</p>
+  }
+  @if (chronicle.state !== 'off' && chronicle.note) {
+    <p class="record-says" role="status" data-testid="chronicle-note">{{ chronicle.note }}</p>
+  }
+}
 
 @if (executing() && target(); as t) {
   <app-execute-dialog [scenario]="t" (closed)="executing.set(false)" (created)="executed()" />

@@ -109,6 +109,15 @@ public sealed class ChronicleClient
     public async Task ArchiveAsync(string chronicleId, bool archived = true, CancellationToken ct = default) =>
         await Send(HttpMethod.Put, $"{Path(chronicleId)}/archive", JsonSerializer.Serialize(new { archived }), ct);
 
+    /// <summary>
+    /// Sets what a record says about itself beside its items: <c>name</c>, <c>kind</c>, <c>scenarioType</c> and
+    /// <c>description</c>. All of it is set: a scenario type or description left out is cleared. No stream says it
+    /// changed (<see cref="SubscribeToChroniclesAsync"/> delivers each Chronicle once): read the record or the list again.
+    /// </summary>
+    /// <exception cref="ChronicleApiException">404 when there's no such Chronicle, or the API is from before this route; 400 for a blank name, a kind there isn't, or a scenario type without an id.</exception>
+    public async Task SetHeaderJsonAsync(string chronicleId, JsonObject header, CancellationToken ct = default) =>
+        await Send(HttpMethod.Put, $"{Path(chronicleId)}/header", header.ToJsonString(), ct);
+
     /// <summary>What the spec's validation finds in a stored Chronicle.</summary>
     public async Task<IReadOnlyList<Finding>> GetFindingsAsync(string chronicleId, CancellationToken ct = default) =>
         Read<List<Finding>>(await Send(HttpMethod.Get, $"{Path(chronicleId)}/findings", null, ct), Lenient) ?? [];

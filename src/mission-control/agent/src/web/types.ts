@@ -13,6 +13,24 @@ export interface QuestionCard {
   alternatives: string[];
   answer: "text" | "choice" | "list" | "events";
   options?: string[];
+  /**
+   * The card is about an answer the designer already stated, which a source disagrees with: what they stated, and the
+   * passages that say otherwise. They keep their answer or change it; the assistant does neither.
+   */
+  conflict?: { stated: unknown; passages: { source: number; name: string; passage: number; page?: number; heading?: string; quote?: string }[] };
+}
+
+/** A passage an answer or a proposal cites, as the API keeps it. */
+export interface Citation {
+  source: number;
+  name: string;
+  passage: number;
+  of: number;
+  offset?: number;
+  page?: number;
+  heading?: string;
+  quote?: string;
+  removed?: boolean;
 }
 
 export interface ProposalView {
@@ -23,6 +41,8 @@ export interface ProposalView {
   reason: string;
   proposedBy: string;
   status: "pending" | "applied" | "discarded";
+  /** The passages the proposed value came from. */
+  citations?: Citation[];
 }
 
 /** An event the assistant proposes for an execution, in the shape POST .../executions/{executionId}/events takes. */
@@ -65,6 +85,11 @@ export interface WebAgentOptions {
   model?: string;
   /** The person can read the scenario (or follow the execution) but not change it: the agent only reads, and says so. */
   readOnly?: boolean;
+  /**
+   * Whether the person may read the scenario's sources (an Owner, an Editor or an Administrator): without it the agent
+   * can't search them. When not given, it is whoever isn't readOnly.
+   */
+  sources?: boolean;
 }
 
 export type WebAgentEvent =
@@ -77,7 +102,10 @@ export type WebAgentEvent =
   /** During an execution: an event the assistant proposes. Nothing is added until a person adds it. */
   | { type: "eventProposal"; proposal: EventProposal }
   | { type: "busy"; busy: boolean }
-  /** The model call failed: the server is down, the model is unknown, the context is too long. */
+  /**
+   * The model call failed (the server is down, the model is unknown, the context is too long, the reply went quiet),
+   * or the reply ended with nothing to show for it: it was empty, or cut off at the model's output limit.
+   */
   | { type: "error"; message: string };
 
 export interface WebAgent {
@@ -88,6 +116,8 @@ export interface WebAgent {
   send(text: string): Promise<void>;
   /** The designer answered a card, which the page has already recorded. */
   answered(questionId: string, value: unknown): Promise<void>;
+  /** The designer said on a card that its question doesn't apply, which the page has already recorded with the reason. */
+  notApplicable(questionId: string, reason: string): Promise<void>;
   delegated(questionId: string): Promise<void>;
   /** Tells the assistant, with the next message, something the person did outside the conversation; it costs no model call. */
   note(text: string): void;

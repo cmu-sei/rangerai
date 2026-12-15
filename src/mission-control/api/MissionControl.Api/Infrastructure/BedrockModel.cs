@@ -32,9 +32,10 @@ public sealed class AwsBedrockModel(IOptions<ModelOptions> options) : IBedrockMo
     public async IAsyncEnumerable<object> ConverseStream(ConverseStreamRequest request, [EnumeratorCancellation] CancellationToken ct)
     {
         var response = await _client.Value.ConverseStreamAsync(request, ct);
-        using var stream = response.Stream;
+        var stream = response.Stream;
         // This SDK reads an event stream synchronously, so a worker reads it and hands each event over as it arrives.
-        // Leaving early disposes the stream, which ends the worker's read.
+        // Leaving early disposes the stream, which ends the worker's read. The client's Timeout is no help there: it
+        // covers the wait for the response's headers, not the events after them, so the caller sets the idle limit.
         var events = Channel.CreateUnbounded<object>(new UnboundedChannelOptions { SingleReader = true, SingleWriter = true });
         _ = Task.Run(() =>
         {
@@ -49,8 +50,22 @@ public sealed class AwsBedrockModel(IOptions<ModelOptions> options) : IBedrockMo
                 events.Writer.TryComplete(e);
             }
         }, CancellationToken.None);
-        await foreach (var e in events.Reader.ReadAllAsync(ct))
-            yield return e;
+        try
+        {
+            await foreach (var e in events.Reader.ReadAllAsync(ct))
+                yield return e;
+        }
+        finally
+        {
+            try
+            {
+                stream.Dispose();
+            }
+            catch (Exception)
+            {
+                // The SDK's decoder throws when it is disposed while the worker is still reading; the read has ended all the same.
+            }
+        }
     }
 
     private static AmazonBedrockRuntimeClient Build(ModelOptions options)
@@ -58,9 +73,19 @@ public sealed class AwsBedrockModel(IOptions<ModelOptions> options) : IBedrockMo
         var bedrock = options.Bedrock;
         var config = new AmazonBedrockRuntimeConfig
         {
-            RegionEndpoint = RegionEndpoint.GetBySystemName(bedrock.Region),
-            Timeout = TimeSpan.FromMinutes(options.TimeoutMinutes)
+            Timeout = TimeSpan.FromMinutes(options.TimeoutMinutes),
+            // One retry policy, not two: Model:Retries asks again and counts each attempt on the call's record,
+            // which the SDK's own retries would multiply and hide.
+            MaxErrorRetry = 0
         };
+        // One or the other: setting the region after the address would put the region's own back.
+        if (string.IsNullOrWhiteSpace(bedrock.ServiceUrl))
+            config.RegionEndpoint = RegionEndpoint.GetBySystemName(bedrock.Region);
+        else
+        {
+            config.ServiceURL = bedrock.ServiceUrl.Trim();
+            config.AuthenticationRegion = bedrock.Region;
+        }
         return !string.IsNullOrWhiteSpace(bedrock.AccessKey) && !string.IsNullOrWhiteSpace(bedrock.SecretKey)
             ? new AmazonBedrockRuntimeClient(new BasicAWSCredentials(bedrock.AccessKey.Trim(), bedrock.SecretKey.Trim()), config)
             : new AmazonBedrockRuntimeClient(FallbackCredentialsFactory.GetCredentials(), config);

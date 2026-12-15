@@ -53,34 +53,58 @@ public static class Ledger
     }
 
     /// <summary>
-    /// The open stage and its gate. The gate passes when every question is answered and every draft due after the stage
-    /// is written.
+    /// The open stage and its gate. The gate passes, and the stage can close, when every question is answered (or
+    /// recorded as not applying) and every draft due after the stage is written. Its findings also hold what the
+    /// scenario checks (<see cref="ScenarioChecks"/>) find in every answer so far: those never keep a stage open, and a
+    /// stop among them keeps the scenario from being executed.
     /// </summary>
-    public static ProgressView Progress(ScenarioType scenarioType, Scenario scenario, IReadOnlyList<Decision> decisions)
+    public static ProgressView Progress(ScenarioType scenarioType, Scenario scenario, IReadOnlyList<Decision> decisions) =>
+        Progress(scenarioType, scenario, decisions, null);
+
+    /// <param name="enclave">The scenario's enclave, for the check that compares the Hosts answer with it.</param>
+    public static ProgressView Progress(ScenarioType scenarioType, Scenario scenario, IReadOnlyList<Decision> decisions, Enclave? enclave)
     {
         var stage = scenarioType.Stages[scenario.Stage];
         var answered = decisions.ToDictionary(d => d.QuestionId);
         // Every stage up to the open one: a question the scenario type gained after its stage closed is asked like any other.
         var open = scenarioType.Stages.Take(scenario.Stage + 1)
             .SelectMany(s => s.Questions.Where(q => !answered.ContainsKey(q.Id)).Select(q => QuestionView.From(q, s.Number))).ToList();
-        var findings = open.Select(q => new Finding("stop", "QUESTION_OPEN", $"'{q.Id}' is not answered.", q.Stage)).ToList();
+        var findings = open.Select(q => new Finding(Finding.Stop, Finding.QuestionOpen, $"'{q.Id}' is not answered.", q.Stage, q.Id)).ToList();
 
         var drafts = ReadDrafts(scenario);
         List<string> draftsDue = open.All(q => q.Stage != stage.Number)
             ? scenarioType.Drafts.Where(d => d.DueAfterStage == stage.Number && IsBlank(drafts[d.Field])).Select(d => d.Field).ToList()
             : [];
-        findings.AddRange(draftsDue.Select(f => new Finding("stop", "DRAFT_MISSING", $"The {f} draft isn't written yet.", stage.Number)));
+        findings.AddRange(draftsDue.Select(f => new Finding(Finding.Stop, Finding.DraftMissing, $"The {f} draft isn't written yet.", stage.Number)));
+        var passes = findings.Count == 0;
+        findings.AddRange(ScenarioChecks.Run(scenarioType, scenario, decisions, enclave));
 
         return new ProgressView(
             scenarioType.Id,
             scenario.Stage,
             stage.Title,
             scenario.Stage == scenarioType.LastStage,
-            new GateView(findings.Count == 0, findings),
+            new GateView(passes, findings),
             open,
             scenarioType.AllQuestions.Where(q => answered.ContainsKey(q.Id)).Select(q => AnsweredView.From(answered[q.Id])).ToList(),
             draftsDue,
             scenario.Delegated) { ScenarioTypeVersion = scenarioType.Version };
+    }
+
+    /// <summary>
+    /// What the scenario still lacks in every stage, the ones not open yet too: each question nobody has answered and
+    /// each draft nobody has written, as the findings <see cref="Progress"/> makes of the open stage's. It is for
+    /// someone about to execute the scenario to read; what holds a stage closed is <see cref="Progress"/>'s alone.
+    /// </summary>
+    public static List<Finding> Lacks(ScenarioType scenarioType, Scenario scenario, IReadOnlyList<Decision> decisions)
+    {
+        var answered = decisions.Select(d => d.QuestionId).ToHashSet();
+        var drafts = ReadDrafts(scenario);
+        return scenarioType.Stages.SelectMany(s => s.Questions.Where(q => !answered.Contains(q.Id))
+                .Select(q => new Finding(Finding.Stop, Finding.QuestionOpen, $"'{q.Id}' is not answered.", s.Number, q.Id))
+                .Concat(scenarioType.Drafts.Where(d => d.DueAfterStage == s.Number && IsBlank(drafts[d.Field]))
+                    .Select(d => new Finding(Finding.Stop, Finding.DraftMissing, $"The {d.Field} draft isn't written yet.", s.Number))))
+            .ToList();
     }
 
     public static JsonObject ReadDrafts(Scenario scenario) => JsonNode.Parse(scenario.Drafts) as JsonObject ?? [];

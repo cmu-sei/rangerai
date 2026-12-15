@@ -11,7 +11,8 @@ describe('AdminNavComponent', () => {
     const links = Array.from((fixture.nativeElement as HTMLElement).querySelectorAll('a'));
     expect(links.map(a => [a.textContent?.trim(), a.getAttribute('href')])).toEqual([
       ['Scenario Types', '/admin/scenario-types'],
-      ['Template Libraries', '/admin/libraries']
+      ['Template Libraries', '/admin/libraries'],
+      ['Model Use', '/admin/model-use']
     ]);
   });
 });

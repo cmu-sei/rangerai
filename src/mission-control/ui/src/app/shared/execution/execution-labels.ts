@@ -1,5 +1,5 @@
 import { AnswerValue, EventKind, ScenarioType, ScenarioTypeQuestion, TimelineEvent } from '../../core/models/builder.model';
-import { ExecutionStatus, ExecutionView, PhaseView, TimelineEventView } from '../../core/models/execution.model';
+import { AssignmentView, ExecutionStatus, ExecutionView, PhaseView, TimelineEventView } from '../../core/models/execution.model';
 
 /** Who carries out an event, as people read it: GHOSTS, Exercise control, or the app's own name. */
 export function carrierName(by: string, long = false): string {
@@ -9,6 +9,15 @@ export function carrierName(by: string, long = false): string {
     case '': return 'Nobody yet';
     default: return by.charAt(0).toUpperCase() + by.slice(1);
   }
+}
+
+/**
+ * The app says it will not carry the event out as things stand: an assignment that needs approval with nothing drafted
+ * to approve (no reference). Its "how" is the app's own sentence saying why. With a reference, the app drafted something
+ * a person approves in that app.
+ */
+export function wontCarryOut(a: Pick<AssignmentView, 'state' | 'reference'>): boolean {
+  return a.state === 'needsApproval' && !a.reference;
 }
 
 /** An execution's status in a word or two. */
@@ -48,12 +57,16 @@ export function elapsedAt(e: ExecutionView, readAt: number, now: number): number
   return clock.state === 'running' ? clock.elapsedSeconds + Math.max(0, (now - readAt) / 1000) : clock.elapsedSeconds;
 }
 
-/** An offset as the timeline shows it: 00:05 for five minutes, 01:05:30 with seconds, 1d 02:00 past a day. */
+/**
+ * An offset as the timeline shows it: 00:05 for five minutes, 01:05:30 with seconds, 1d 02:00 past a day. A fraction of
+ * a second, which another app may write (00:05:30.5000000), is read and not shown: this is for showing, and what is
+ * stored keeps it.
+ */
 export function offsetText(offset: string | undefined | null): string {
   if (!offset) {
     return '';
   }
-  const m = /^(?:(\d+)\.)?(\d{1,2}):(\d{2})(?::(\d{2}))?$/.exec(offset.trim());
+  const m = /^(?:(\d+)\.)?(\d{1,2}):(\d{2})(?::(\d{2})(?:\.\d{1,7})?)?$/.exec(offset.trim());
   if (!m) {
     return offset;
   }
@@ -64,14 +77,15 @@ export function offsetText(offset: string | undefined | null): string {
 
 /**
  * An offset in seconds, in any form the API takes it: 00:40 or 1:05:30 (hours and minutes, and seconds), d.hh:mm:ss or
- * 1d 02:00 (as offsetText shows days), 90m, 1h30m, 45s, with or without a leading T+. Null when it isn't one.
+ * 1d 02:00 (as offsetText shows days), 90m, 1h30m, 45s, with or without a leading T+. A fraction of a second is kept
+ * (00:05:30.5000000 is 330.5). Null when it isn't one.
  */
 export function offsetSeconds(offset: string | undefined | null): number | null {
   const text = (offset ?? '').trim().replace(/^T\+/i, '');
   if (!text) {
     return null;
   }
-  const clock = /^(?:(\d+)(?:\.|\s*d\s+))?(\d{1,3}):(\d{2})(?::(\d{2}))?$/i.exec(text);
+  const clock = /^(?:(\d+)(?:\.|\s*d\s+))?(\d{1,3}):(\d{2})(?::(\d{2}(?:\.\d{1,7})?))?$/i.exec(text);
   if (clock) {
     const [, d, h, m, s] = clock;
     return Number(d ?? 0) * 86400 + Number(h) * 3600 + Number(m) * 60 + Number(s ?? 0);

@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "urn:ghosts:mission-control:exercise-document:v0",
   "title": "Mission Control exercise document, version 0",
-  "description": "What GET /api/scenarios/{id} returns: the Crucible Scenario Format. Version 0.6 covers the Tabletop Exercise (TTX) and Small Unit Team Exercise scenario types, and any an admin makes; a value under scenario or network may be text, a list of text, a list of items, or (keyEvents) a list of timeline events. status is building until the scenario is released, then ready; release says which version was released and when; executions counts its executions. network holds what the network module needs to build the scenario's range; deployments names the builder a deployment was built for.",
+  "description": "What GET /api/scenarios/{id} returns: the Crucible Scenario Format. Version 0.6 covers the Tabletop Exercise (TTX) and Small Unit Team Exercise scenario types, and any an admin makes; a value under scenario or network may be text, a list of text, a list of items, or (keyEvents) a list of timeline events. status is building until the scenario's last stage's gate passes, then ready (to execute); version is the version its last execution was made from; executions counts its executions; chronicle (in the pull answer only) says whether its Chronicle record holds it as it stands. network holds what the network module needs to build the scenario's range; deployments names the builder a deployment was built for.",
   "type": "object",
   "additionalProperties": false,
   "required": [
@@ -17,7 +17,7 @@
   ],
   "properties": {
     "schemaVersion": {
-      "const": "0.6.0"
+      "const": "0.7.0"
     },
     "scenarioType": {
       "type": "object",
@@ -54,7 +54,7 @@
       "minLength": 1
     },
     "status": {
-      "description": "building until the scenario is released to Chronicle, then ready to execute. Editing after a release leaves it ready, on the released version, until the next release.",
+      "description": "building while the scenario has open questions, drafts to write or anything else stopping its gate; ready (to execute) once its last stage's gate passes. A label: an execution can be made of a scenario still building.",
       "enum": [
         "building",
         "ready"
@@ -64,35 +64,49 @@
       "type": "integer",
       "minimum": 0
     },
-    "release": {
+    "version": {
+      "type": "integer",
+      "minimum": 1,
+      "description": "The version the scenario's last execution was made from; absent before the first. It moves on when an execution is made from content that changed since the one before."
+    },
+    "chronicle": {
       "type": "object",
       "additionalProperties": false,
       "required": [
-        "version",
-        "released",
-        "by",
-        "changedSince"
+        "state",
+        "chronicleId",
+        "url"
       ],
-      "description": "The last release; absent while the scenario is building.",
+      "description": "Present only in the pull answer: where the scenario's Chronicle record stands. Mission Control writes the record by itself.",
       "properties": {
-        "version": {
-          "type": "integer",
-          "minimum": 1
+        "state": {
+          "enum": [
+            "synced",
+            "waiting",
+            "refused",
+            "off"
+          ],
+          "description": "synced: the record holds the scenario as it stands. waiting: a change is on its way, or Chronicle couldn't be reached. refused: Chronicle answered and would not take the record; error is its reason. off: this Mission Control writes the record only when an execution is made."
         },
-        "released": {
-          "type": "string",
-          "format": "date-time"
-        },
-        "by": {
+        "chronicleId": {
           "type": "string"
         },
-        "changedSince": {
-          "type": "boolean",
-          "description": "Whether the scenario was edited after this release."
+        "url": {
+          "type": "string",
+          "description": "The record in Chronicle's UI."
         },
-        "incomplete": {
-          "type": "boolean",
-          "description": "Present and true only in the pull answer, when the release stopped part-way: executions wait until a release or publish finishes."
+        "synced": {
+          "type": "string",
+          "format": "date-time",
+          "description": "When the record was last written whole."
+        },
+        "error": {
+          "type": "string",
+          "description": "Why the last write failed, while one is waiting."
+        },
+        "note": {
+          "type": "string",
+          "description": "What the last write, though it succeeded, could not do: the record's name, kind, scenario type and description stay as they were on a Chronicle too old to change them."
         }
       }
     },
@@ -273,7 +287,6 @@
       "additionalProperties": false,
       "required": [
         "question",
-        "value",
         "who",
         "by",
         "via",
@@ -299,6 +312,10 @@
             }
           ]
         },
+        "notApplicable": {
+          "const": true,
+          "description": "The question doesn't apply to this scenario; reason says why."
+        },
         "who": {
           "enum": [
             "stated",
@@ -317,9 +334,84 @@
         "reason": {
           "type": "string"
         },
+        "citations": {
+          "type": "array",
+          "description": "The passages of the scenario's sources the answer came from. Given to the scenario's designers only; absent for anyone else, and for an answer that cites nothing.",
+          "items": {
+            "$ref": "#/$defs/citation"
+          }
+        },
         "time": {
           "type": "string",
           "format": "date-time"
+        }
+      },
+      "description": "One answered question. A question recorded as not applying to this scenario has notApplicable true, a reason, and no value; the document carries nothing else for it.",
+      "oneOf": [
+        {
+          "required": [
+            "value"
+          ],
+          "not": {
+            "required": [
+              "notApplicable"
+            ]
+          }
+        },
+        {
+          "required": [
+            "notApplicable",
+            "reason"
+          ],
+          "not": {
+            "required": [
+              "value"
+            ]
+          }
+        }
+      ]
+    },
+    "citation": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "A passage of one of the scenario's sources: the source's id and name, the passage's number among the source's passages (from 1), how many it has, the offset the passage starts at in the source's text, the PDF page or DOCX heading it is on, the words quoted, and whether the source has since been removed.",
+      "required": [
+        "source",
+        "name",
+        "passage",
+        "of"
+      ],
+      "properties": {
+        "source": {
+          "type": "integer"
+        },
+        "name": {
+          "type": "string"
+        },
+        "passage": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "of": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "offset": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "page": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "heading": {
+          "type": "string"
+        },
+        "quote": {
+          "type": "string"
+        },
+        "removed": {
+          "const": true
         }
       }
     },
@@ -349,8 +441,22 @@
           "type": "integer",
           "minimum": 0,
           "description": "The stage the finding is about."
+        },
+        "question": {
+          "type": "string",
+          "description": "The id of the question whose answer the finding is about."
+        },
+        "item": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "The place of the list item or event in that answer, from 0."
+        },
+        "hint": {
+          "type": "string",
+          "description": "What to do about it."
         }
-      }
+      },
+      "description": "Something wrong with the scenario as it stands. An open question or a missing draft (QUESTION_OPEN, DRAFT_MISSING) keeps its stage from closing. Every other finding comes from a scenario check: a stop keeps the scenario from being executed, and a warning stops nothing. Pull and export are never blocked; they carry the open findings."
     },
     "event": {
       "type": "object",

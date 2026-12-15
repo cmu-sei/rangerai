@@ -37,9 +37,11 @@ public static class TestApi
 
     public static ScenarioType ScenarioTypeOf(string id) => ScenarioTypes.Find(id)!;
 
-    /// <summary>A value every question of its type accepts.</summary>
+    /// <summary>A value every question of its type accepts, and that the scenario checks have nothing to stop: a time slot with a length, a real ATT&CK technique.</summary>
     public static object ValidValue(ScenarioTypeQuestion q) => q.Answer switch
     {
+        _ when q.Path == "/engagement/timeSlot" => "Four hours",
+        _ when q.Path == "/scenario/attackTechniques" => new[] { "T1566 Phishing" },
         AnswerType.Choice => q.Options![0],
         AnswerType.List or AnswerType.Events => new[] { $"Item for {q.Id}" },
         _ => $"Answer for {q.Id}"
@@ -71,13 +73,52 @@ public static class TestApi
         }
     }
 
+    /// <summary>What the preview says an execution would be made from, as a caller sends it back.</summary>
+    public static async Task<string> BasedOn(HttpClient client, int scenarioId) =>
+        (string)(await client.GetFromJsonAsync<JsonObject>($"/api/scenarios/{scenarioId}/executions/preview"))!["basedOn"]!;
+
+    /// <summary>
+    /// Makes an execution as the dialog does: with the preview's basedOn, read just before, unless <paramref name="body"/>
+    /// carries one of its own. A caller who can't read the preview sends one that names nothing.
+    /// </summary>
+    public static async Task<HttpResponseMessage> PostExecution(HttpClient client, int scenarioId, object? body = null)
+    {
+        var sent = System.Text.Json.JsonSerializer.SerializeToNode(body ?? new { }) as JsonObject ?? [];
+        if (!sent.ContainsKey("basedOn"))
+        {
+            var preview = await client.GetAsync($"/api/scenarios/{scenarioId}/executions/preview");
+            sent["basedOn"] = preview.IsSuccessStatusCode ? (string)(await Body(preview))["basedOn"]! : "unread";
+        }
+        return await client.PostAsJsonAsync($"/api/scenarios/{scenarioId}/executions", sent);
+    }
+
     public static async Task<string[]> FindingCodes(HttpClient client, int scenarioId) =>
         (await Progress(client, scenarioId))["gate"]!["findings"]!.AsArray().Select(f => (string)f!["code"]!).ToArray();
 
-    /// <summary>Setup shortcut: open a later stage without answering the earlier ones.</summary>
-    public static void SetStage(ApiFactory factory, int scenarioId, int stage)
+    /// <summary>Every scenario queued for Chronicle has been tried once: nothing is on its way.</summary>
+    public static Task Flushed(Microsoft.AspNetCore.Mvc.Testing.WebApplicationFactory<Program> app) => app.Services.GetRequiredService<ChronicleSync>().Flush();
+
+    /// <summary>
+    /// The scenario's record holds it as it stands: the queue flushed, then written here in its turn, which is what the
+    /// background sync does (and all there is with sync off). Returns what the write did.
+    /// </summary>
+    public static async Task<PublishResult> Synced(Microsoft.AspNetCore.Mvc.Testing.WebApplicationFactory<Program> app, int scenarioId)
     {
-        using var scope = factory.Services.CreateScope();
+        await Flushed(app);
+        using var turn = await app.Services.GetRequiredService<KeyedLocks>().Hold(KeyedLocks.Scenario(scenarioId), CancellationToken.None);
+        using var scope = app.Services.CreateScope();
+        return (await scope.ServiceProvider.GetRequiredService<ScenarioRecord>().Write(scenarioId, CancellationToken.None))!;
+    }
+
+    /// <summary>
+    /// Setup shortcut: open a later stage without answering the earlier ones. <paramref name="app"/> is the host the
+    /// test calls: asking the <see cref="ApiFactory"/> an app was made from starts a second host on the same database,
+    /// and with <see cref="ApiFactory.ChronicleSync"/> on that host's own sync, which has no Chronicle to reach, keeps
+    /// marking the scenario's record as behind after the test's host wrote it.
+    /// </summary>
+    public static void SetStage(Microsoft.AspNetCore.Mvc.Testing.WebApplicationFactory<Program> app, int scenarioId, int stage)
+    {
+        using var scope = app.Services.CreateScope();
         var db = scope.ServiceProvider.GetRequiredService<BuilderDb>();
         db.Scenarios.Single(s => s.Id == scenarioId).Stage = stage;
         db.SaveChanges();

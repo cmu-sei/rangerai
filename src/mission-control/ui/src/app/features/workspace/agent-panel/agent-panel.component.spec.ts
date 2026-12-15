@@ -2,11 +2,11 @@ import { signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { WorkspaceStore } from '../workspace.store';
 import { AgentPanelComponent } from './agent-panel.component';
-import { AgentService } from './agent.service';
+import { AgentItem, AgentService } from './agent.service';
 
-function stubAgent(busy: boolean, delegated = false) {
+function stubAgent(busy: boolean, delegated = false, items: AgentItem[] = []) {
   return {
-    items: signal([]),
+    items: signal(items),
     busy: signal(busy),
     delegated: signal(delegated),
     takeBack: vi.fn(() => Promise.resolve()),
@@ -20,11 +20,11 @@ function stubAgent(busy: boolean, delegated = false) {
   };
 }
 
-async function render(busy: boolean, delegated = false, edit = true) {
-  const agent = stubAgent(busy, delegated);
+async function render(busy: boolean, delegated = false, edit = true, items: AgentItem[] = []) {
+  const agent = stubAgent(busy, delegated, items);
   TestBed.overrideComponent(AgentPanelComponent, { set: { providers: [{ provide: AgentService, useValue: agent }] } });
   TestBed.configureTestingModule({
-    providers: [{ provide: WorkspaceStore, useValue: { scenarioId: () => 1, progress: signal({}), canEdit: signal(edit), canOwn: signal(edit) } }]
+    providers: [{ provide: WorkspaceStore, useValue: { scenarioId: () => 1, progress: signal({}), canEdit: signal(edit), canOwn: signal(edit), asParticipant: signal(false) } }]
   });
   const fixture = TestBed.createComponent(AgentPanelComponent);
   await fixture.whenStable();
@@ -77,4 +77,23 @@ describe('AgentPanelComponent', () => {
     const { agent } = await render(false);
     expect(agent.start).toHaveBeenCalledWith(1, false);
   });
+
+  for (const [name, line] of [
+    ['an empty reply', 'The model sent an empty reply. Send your message again.'],
+    ['a reply cut off at the output limit', 'The model reached its output limit before it finished. Send your message again, or ask for less at once.']
+  ]) {
+    it(`shows a plain line for ${name}, under what the agent said, and leaves the message box open`, async () => {
+      const { fixture } = await render(false, false, true, [
+        { kind: 'user', text: 'Draft the summary.' },
+        { kind: 'assistant', id: 'm-1', text: 'The summary begins' },
+        { kind: 'error', text: line }
+      ]);
+      const root = fixture.nativeElement as HTMLElement;
+
+      const lines = Array.from(root.querySelectorAll('.log > div')).map(d => [d.className, d.textContent?.trim()]);
+      expect(lines).toEqual([['user', 'Draft the summary.'], ['assistant', 'The summary begins'], ['error', line]]);
+      expect(root.querySelector('.banner')).toBeNull();
+      expect(root.querySelector('textarea')!.disabled).toBe(false);
+    });
+  }
 });

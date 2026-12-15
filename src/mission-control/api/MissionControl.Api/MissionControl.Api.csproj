@@ -23,6 +23,11 @@
   </ItemGroup>
 
   <ItemGroup>
+    <!-- MITRE ATT&CK's technique ids, built by tools/build-attack-index.mjs. The scenario checks and the lookup read it. -->
+    <EmbeddedResource Include="Data\attack-index.json" LogicalName="attack-index.json" />
+  </ItemGroup>
+
+  <ItemGroup>
     <ProjectReference Include="..\..\..\chronicle\Chronicle.Client\Chronicle.Client.csproj" />
   </ItemGroup>
 

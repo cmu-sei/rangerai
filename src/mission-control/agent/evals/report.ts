@@ -1,6 +1,6 @@
 // The pass bar (spec §12) and the report: one table per model, its median metrics, the verdict.
 //
-// Pass: the local model passes all ten checks in at least two of three runs (two thirds,
+// Pass: the local model passes all fifteen checks in at least two of three runs (two thirds,
 // rounded up, for another count), and no check passes on the frontier model in any run while
 // failing on the local model in every run. Time is reported; it doesn't decide.
 

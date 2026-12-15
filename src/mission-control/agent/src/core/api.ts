@@ -24,6 +24,33 @@ export interface AnsweredView {
   via: Via;
   reason?: string;
   time: string;
+  /** The question was recorded as not applying to this scenario: there is no value, and the reason says why. */
+  notApplicable?: boolean;
+  /** The passages of the scenario's sources the answer came from. Given to the scenario's designers only. */
+  citations?: Citation[];
+}
+
+/** What cites a passage: the source's id and the passage's number in it, as search_sources shows them, and optionally the words quoted. */
+export interface Cite {
+  source: number;
+  passage: number;
+  quote?: string;
+}
+
+/** A citation as the API keeps it on an answer or a proposal. */
+export interface Citation extends Cite {
+  /** The source's name. */
+  name: string;
+  /** How many passages the source has. */
+  of: number;
+  /** Where the passage starts in the source's text. */
+  offset?: number;
+  /** The PDF page the quoted words (or the passage) are on. */
+  page?: number;
+  /** The DOCX heading they are under. */
+  heading?: string;
+  /** The source has been removed since: the passage can't be opened. */
+  removed?: boolean;
 }
 
 export interface Finding {
@@ -32,11 +59,30 @@ export interface Finding {
   message: string;
   /** The stage it is about. */
   stage?: number;
+  /** The answer it is about. */
+  questionId?: string;
+  /** The place of the list item or event in that answer, from 0. */
+  item?: number;
+  /** What to do about it. */
+  hint?: string;
 }
 
+/** An open question or a missing draft, which keeps its stage from closing. Every other finding comes from a scenario check. */
+export const holdsStage = (f: Finding) => f.code === "QUESTION_OPEN" || f.code === "DRAFT_MISSING";
+
+/** `passes` says whether the open stage can close. A stop among the checks' findings keeps the scenario from being executed, not the stage from closing. */
 export interface Gate {
   passes: boolean;
   findings: Finding[];
+}
+
+/** A MITRE ATT&CK technique, from the index built into the API. */
+export interface AttackTechnique {
+  id: string;
+  name: string;
+  domains: string[];
+  revoked?: boolean;
+  deprecated?: boolean;
 }
 
 export interface Progress {
@@ -68,6 +114,12 @@ export interface PassageView {
   passage: number;
   of: number;
   text: string;
+  /** Where the passage starts in the source's text. */
+  offset?: number;
+  /** The PDF page it starts on. */
+  page?: number;
+  /** The DOCX heading it is under. */
+  heading?: string;
 }
 
 export interface ProposalView {
@@ -78,13 +130,29 @@ export interface ProposalView {
   reason: string;
   proposedBy: string;
   status: "pending" | "applied" | "discarded";
+  /** The passages the proposed value came from. */
+  citations?: Citation[];
 }
 
 export interface DecisionBody {
-  value: unknown;
+  value?: unknown;
   who?: Who;
   reason?: string;
   quote?: string;
+  /** The question doesn't apply to this scenario: no value, and a reason. */
+  notApplicable?: boolean;
+  /** The passages a proposed answer came from. The API refuses one that isn't there, and a stated answer that cites. */
+  cites?: Cite[];
+}
+
+export interface ProposalBody {
+  questionId: string;
+  value?: unknown;
+  reason: string;
+  /** The proposal is that the question doesn't apply. */
+  notApplicable?: boolean;
+  /** The passages the proposed value came from. */
+  cites?: Cite[];
 }
 
 /** Where an execution's clock is. Paused time doesn't count. */
@@ -156,6 +224,19 @@ export interface FeedItem {
   visibility: string;
 }
 
+/** Something between an execution and its start. A stop refuses Start unless a person gives a reason; a warning refuses nothing. */
+export interface ReadinessFinding {
+  severity: string;
+  code: string;
+  message: string;
+  stage: number;
+  /** The event it is about; none for events the reader can't see. */
+  plannedEventId?: string;
+  eventTitle?: string;
+  /** What a person can do about it. */
+  hint?: string;
+}
+
 /** GET /api/scenarios/{id}/executions/{executionId}/timeline */
 export interface ExecutionTimeline {
   executionId: number;
@@ -167,6 +248,8 @@ export interface ExecutionTimeline {
   counts: { events: number; assigned: number; unassigned: number; proposed: number; needsApproval: number; happened?: number; remaining?: number };
   /** Newest first. */
   feed: FeedItem[];
+  /** What stands between the execution and its start, stops first; empty once the clock has started. */
+  readiness?: ReadinessFinding[];
 }
 
 /** A refusal or failure, with the API's code and its message, which is written as an instruction. */
@@ -218,7 +301,7 @@ export class BuilderApi {
     return this.call("PUT", `/scenarios/${scenarioId}/decisions/${encodeURIComponent(questionId)}`, body);
   }
 
-  propose(scenarioId: number, body: { questionId: string; value: unknown; reason: string }): Promise<ProposalView> {
+  propose(scenarioId: number, body: ProposalBody): Promise<ProposalView> {
     return this.call("POST", `/scenarios/${scenarioId}/proposals`, body);
   }
 
@@ -228,6 +311,11 @@ export class BuilderApi {
 
   searchSources(scenarioId: number, query: string): Promise<PassageView[]> {
     return this.call("GET", `/scenarios/${scenarioId}/sources/search?q=${encodeURIComponent(query)}`);
+  }
+
+  /** ATT&CK techniques by id or name, best match first; revoked and deprecated ones come back flagged. Read only. */
+  async lookupTechniques(query: string): Promise<AttackTechnique[]> {
+    return (await this.call<{ techniques: AttackTechnique[] }>("GET", `/attack/techniques?q=${encodeURIComponent(query)}`)).techniques;
   }
 
   async putDraft(scenarioId: number, field: string, text: string): Promise<void> {
@@ -248,6 +336,16 @@ export class BuilderApi {
 
   createScenario(name: string, scenarioTypeId: string): Promise<{ id: number }> {
     return this.call("POST", "/scenarios", { name, scenarioTypeId });
+  }
+
+  /** Adds pasted text to the scenario's sources. A person's call: the API refuses the agent. */
+  addTextSource(scenarioId: number, name: string, text: string): Promise<{ id: number; name: string }> {
+    return this.call("POST", `/scenarios/${scenarioId}/sources/text`, { name, text });
+  }
+
+  /** Hands every remaining decision to the agent, or takes them back. The owner's call, as a person. */
+  setDelegation(scenarioId: number, on: boolean): Promise<{ delegated: boolean }> {
+    return this.call("PUT", `/scenarios/${scenarioId}/delegation`, { on });
   }
 
   pull(scenarioId: number): Promise<Record<string, any>> {

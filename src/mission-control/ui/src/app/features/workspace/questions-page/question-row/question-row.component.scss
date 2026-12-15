@@ -155,8 +155,28 @@
   font-style: italic;
 }
 
-.empty {
+.empty,
+.not-applicable {
   color: var(--sb-faint);
+}
+
+// What a check found in this answer: a status dot, what is wrong, and under it what to do.
+.finding {
+  display: flex;
+  align-items: baseline;
+  gap: 7px;
+  margin-top: 5px;
+  font-size: var(--sb-small);
+  color: var(--sb-attention);
+
+  &[data-severity='stop'] {
+    color: var(--sb-error);
+  }
+
+  small {
+    display: block;
+    color: var(--sb-muted);
+  }
 }
 
 .hint {

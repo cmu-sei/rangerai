@@ -584,8 +584,8 @@ public static partial class EnclaveDrafter
     {
         var net = doc["network"] as JsonObject ?? [];
         // An answer that says there is nothing ("None: no network segments") is no segment or host.
-        var segmentLines = Lines(net["segments"]).Where(l => !SaysNone().IsMatch(l)).ToList();
-        var hostLines = Lines(net["hosts"]).Where(l => !SaysNone().IsMatch(l)).ToList();
+        var segmentLines = Lines(net["segments"]).Where(l => !SaysNone(l)).ToList();
+        var hostLines = Lines(net["hosts"]).Where(l => !SaysNone(l)).ToList();
         // A scenario that says nothing about its network yet still gets one worth deploying: a small office.
         if (segmentLines.Count == 0 && hostLines.Count == 0)
             (segmentLines, hostLines) = (DefaultSegments.ToList(), DefaultHosts.ToList());
@@ -594,7 +594,7 @@ public static partial class EnclaveDrafter
             hostLines = DefaultHosts.Select(l => $"{first}:{l[(l.IndexOf(':') + 1)..]}").ToList();
         // A line that names nothing ("🙂", ": , ,") is no host.
         var parsedHosts = WorldParser.Hosts(hostLines, segmentLines.Select(l => Split(l).Name).ToList()).Where(h => h.Name.Any(char.IsLetterOrDigit)).ToList();
-        var services = WorldParser.Services(Lines(net["services"]).Where(l => !SaysNone().IsMatch(l)));
+        var services = WorldParser.Services(Lines(net["services"]).Where(l => !SaysNone(l)));
         var chronicleId = Text(doc["slug"]) ?? (string?)current["slug"] ?? "scenario";
         var org = FriendlyOrganization(doc);
         var orgTag = Initials(org);
@@ -885,7 +885,7 @@ public static partial class EnclaveDrafter
     }
 
     /// <summary>An answer's lines as their author meant them: without list markers, emphasis or code marks, and without headings, table rows and lines that say nothing.</summary>
-    private static IEnumerable<string> Lines(JsonNode? node) => Texts(node)
+    internal static IEnumerable<string> Lines(JsonNode? node) => Texts(node)
         .SelectMany(t => t.Split('\n'))
         .Where(l => !Regex.IsMatch(l, @"^\s*(#|\||[-=_*\s]*$)"))
         .Select(l => Regex.Replace(Regex.Replace(l, @"^\s*(?:[-*+•]|\d+[.)])\s+", ""), @"\*\*|__|`", "").Trim())
@@ -1009,9 +1009,42 @@ public static partial class EnclaveDrafter
     [GeneratedRegex(@"\b[a-z0-9-]+(?:\.[a-z0-9-]+)+\.(?:org|com|net|gov|mil|io|local|internal|lan)\b", RegexOptions.IgnoreCase)]
     private static partial Regex DomainToken();
 
-    // "None", "None - network segments", "N/A (tabletop)", "No network segments needed", "Not required": however it goes on.
-    [GeneratedRegex(@"^\W*(none|n/?a|nil|nothing|tbd|not (applicable|required|needed|used)|no (networks?|segments?|hosts?|enclaves?|topology|infrastructure|range|machines?|servers?|systems?))\b", RegexOptions.IgnoreCase)]
-    private static partial Regex SaysNone();
+    /// <summary>
+    /// Whether a line is a placeholder, which says there is nothing or that nobody has said yet: "None", "None (no
+    /// network segments)", "N/A (tabletop)", "TBD", "Not specified", "No network segments needed". Only the bare
+    /// placeholder counts, with at most a parenthesis after it, or the same said twice ("None: no network segments").
+    /// A line that goes on to say what there is ("None, except DC01", "N/A for the lab, see the range guide") is a
+    /// real answer, and so is a sentence that only opens with such a word ("None of the hosts are patched"). The
+    /// drafter reads a placeholder as no answer, and the scenario checks report one
+    /// (<see cref="ScenarioChecks.AnswerIsPlaceholder"/>): both ask here, so they always agree.
+    /// </summary>
+    public static bool SaysNone(string line)
+    {
+        if (Placeholder().Match(line) is not { Success: true } match)
+            return false;
+        // What follows a colon, a dash or a comma must itself say nothing: otherwise it is the answer.
+        var rest = match.Groups["rest"].Value.Trim();
+        return rest.Length == 0 || NothingNamed().IsMatch(rest) || SaysNone(rest);
+    }
+
+    // The placeholder words, then only what such an answer goes on to say: the thing there is none of ("None network
+    // segments"), "needed", "yet", "for this scenario"; then the end, a parenthesis, or more after punctuation (rest).
+    [GeneratedRegex(@"^\W*(?:
+            (?:tbd|tbc|to\s+be\s+(?:determined|decided|confirmed|defined))\b.*
+          | (?: (?:none|n/?a|nil|nothing|not\s+(?:applicable|required|needed|used|specified|defined|decided|known|determined|set))
+                (?:\s+(?:network|networks?|segments?|hosts?|enclaves?|topology|infrastructure|range|machines?|servers?|systems?|services?))*
+              | no\s+(?:(?:additional|other|specific|separate|dedicated|live|real|notional|network)\s+)*
+                (?:networks?|segments?|hosts?|enclaves?|topology|infrastructure|range|machines?|servers?|systems?|services?)
+                (?:\s+(?:networks?|segments?|hosts?|enclaves?|topology|infrastructure|range|machines?|servers?|systems?|services?))*
+                (?:\s+(?:is|are))? )
+            (?:\s+(?:yet|needed|required|used|specified|planned|defined|identified|apply|applicable|at\s+all|at\s+this\s+time|(?:for|in)\s+(?:this|the)\s+[\w-]+))*
+            \s*(?: [.!?…]* | [(\[].*[)\]]\s*[.!?…]* | [:;,/|–—-]\s*(?<rest>.*) )
+        )$", RegexOptions.IgnoreCase | RegexOptions.IgnorePatternWhitespace | RegexOptions.Singleline)]
+    private static partial Regex Placeholder();
+
+    // "network segments", "the hosts": the thing there is none of, said after "None:" or "None -".
+    [GeneratedRegex(@"^(?:the\s+)?(?:networks?|segments?|hosts?|enclaves?|topology|infrastructure|range|machines?|servers?|systems?|services?)(?:\s+(?:networks?|segments?|hosts?|enclaves?|topology|infrastructure|range|machines?|servers?|systems?|services?))*\W*$", RegexOptions.IgnoreCase)]
+    private static partial Regex NothingNamed();
 
     /// <summary>A site's or segment's name made from an answer that said there was none ("none-network-segments").</summary>
     [GeneratedRegex(@"^[a-z][a-z0-9._-]{0,31}$")]

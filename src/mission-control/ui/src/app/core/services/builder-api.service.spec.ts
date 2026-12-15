@@ -9,11 +9,9 @@ function setup() {
 }
 
 describe('BuilderApiService', () => {
-  it('releases a scenario and reads its timeline', () => {
+  it('reads a scenario\'s timeline, and gives and confirms who carries out an event', () => {
     const { api, backend } = setup();
 
-    api.release(7).subscribe();
-    expect(backend.expectOne(r => r.method === 'POST' && r.url === '/api/scenarios/7/release').request.body).toBeNull();
     api.getTimeline(7).subscribe();
     backend.expectOne('/api/scenarios/7/timeline');
     api.giveToExcon(7, 'pe-e2').subscribe();
@@ -26,13 +24,24 @@ describe('BuilderApiService', () => {
   it('creates an execution, and lists every execution', () => {
     const { api, backend } = setup();
 
-    api.createExecution(7, 'December cohort').subscribe();
+    api.getExecutionPreview(7).subscribe();
+    backend.expectOne('/api/scenarios/7/executions/preview');
+    api.createExecution(7, 'December cohort', '12.41.ab12cd34ef56').subscribe();
     expect(backend.expectOne(r => r.method === 'POST' && r.url === '/api/scenarios/7/executions').request.body)
-      .toEqual({ name: 'December cohort', coreVersion: null, coreScope: null });
+      .toEqual({ name: 'December cohort', coreVersion: null, coreScope: null, basedOn: '12.41.ab12cd34ef56' });   // the preview's, as it came
     api.getAllExecutions().subscribe();
     expect(backend.expectOne(r => r.url === '/api/executions').request.params.keys()).toEqual([]);
     api.moveClock(7, 3, 'pause').subscribe();
     backend.expectOne(r => r.method === 'POST' && r.url === '/api/scenarios/7/executions/3/pause');
+    backend.verify();
+  });
+
+  it('sends the reason to start anyway apart from the start milestone’s note, which participants read', () => {
+    const { api, backend } = setup();
+
+    api.startAnyway(7, 3, 'The NPC emails are optional today.').subscribe();
+    expect(backend.expectOne(r => r.method === 'POST' && r.url === '/api/scenarios/7/executions/3/start').request.body)
+      .toEqual({ anyway: 'The NPC emails are optional today.' });
     backend.verify();
   });
 

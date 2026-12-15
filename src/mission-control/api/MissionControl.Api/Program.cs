@@ -30,6 +30,8 @@ builder.Services.AddOptions<ModelOptions>().Bind(builder.Configuration.GetSectio
     .Validate(o => o.IsLocal || o.IsBedrock, $"Model:Method must be '{ModelOptions.MethodLocal}' or '{ModelOptions.MethodBedrock}'.")
     .ValidateOnStart();
 builder.Services.AddSingleton<IBedrockModel, AwsBedrockModel>();
+builder.Services.AddSingleton<BedrockCaching>();
+builder.Services.AddScoped<ModelCallLog>();
 builder.Services.AddHttpClient(ChatCompletionsEndpoint.Client)
     .ConfigureHttpClient((sp, client) =>
         client.Timeout = TimeSpan.FromMinutes(sp.GetRequiredService<IOptions<ModelOptions>>().Value.TimeoutMinutes));
@@ -71,6 +73,11 @@ if (builder.Configuration.GetSection(ChronicleTokenOptions.Section).Get<Chronicl
 }
 builder.Services.AddScoped<ChronicleClient>();
 builder.Services.AddScoped<ChroniclePublisher>();
+// Each scenario's record is kept up to date in the background, from the moment the scenario is made.
+builder.Services.AddScoped<ScenarioRecord>();
+builder.Services.AddSingleton<ChronicleSync>();
+builder.Services.AddHostedService(sp => sp.GetRequiredService<ChronicleSync>());
+builder.Services.AddSingleton<AppNames>();
 builder.Services.AddScoped<AsBuiltRelay>();
 builder.Services.AddScoped<TimelineActions>();
 builder.Services.Configure<EnclaveDraftOptions>(builder.Configuration.GetSection(EnclaveDraftOptions.Section));
@@ -108,7 +115,9 @@ using (var scope = app.Services.CreateScope())
     // EnsureCreated leaves an existing file alone, so tables added since are made here, idempotently.
     Memberships.Prepare(db);
     ScenarioTable.Prepare(db);
+    CitationColumns.Prepare(db);
     RunTable.Prepare(db);
+    ModelCallTable.Prepare(db);
     if (mode == AuthMode.Local)
         app.Services.GetRequiredService<LocalUsers>().Prepare();
     var scenarioTypes = scope.ServiceProvider.GetRequiredService<ScenarioTypeCatalog>();

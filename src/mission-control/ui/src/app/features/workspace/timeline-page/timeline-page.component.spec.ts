@@ -45,7 +45,7 @@ const stored: AnsweredView = {
   ]
 };
 
-async function render(options: { answer?: 'events' | 'list'; canEdit?: boolean; openStage?: number; value?: AnsweredView } = {}) {
+async function render(options: { answer?: 'events' | 'list'; canEdit?: boolean; openStage?: number; value?: AnsweredView; timeline?: ScenarioTimeline } = {}) {
   const api = {
     answer: vi.fn(() => of({})),
     giveToExcon: vi.fn(() => of({})),
@@ -57,7 +57,7 @@ async function render(options: { answer?: 'events' | 'list'; canEdit?: boolean; 
     scenarioType: signal(scenarioType(options.answer ?? 'events')),
     progress: signal({ stage: options.openStage ?? 1 }),
     canEdit: signal(options.canEdit ?? true),
-    timeline: signal(timeline),
+    timeline: signal(options.timeline ?? timeline),
     timelineError: signal(null),
     facts: signal({ objectives: [{ id: 'O1', text: 'Detect and triage' }, { id: 'O2', text: 'Contain the spread' }] }),
     answer: (id: string) => id === 'keyEvents' ? value : undefined,
@@ -95,6 +95,22 @@ describe('TimelinePageComponent', () => {
     expect(cells).toEqual(['1.01', '00:05', 'Phishing email reaches the billing clerkE1O1', 'Email', 'Attacker', 'Billing staff', 'GHOSTS', 'Send email workflow']);
     expect(root.querySelector('tr.event[data-id="E2"] td.by')?.textContent?.trim()).toBe('Nobody yet');
     expect(root.querySelector('tr.event[data-id="E3"] .how')?.textContent).toContain('Proposed, confirm it');
+  });
+
+  it('marks what an app drafted as needing approval, and what an app will not carry out as not scheduled, with the app’s reason', async () => {
+    const { fixture, store, root } = await render();
+    const needs = (reference?: string) => ({ ...timeline, phases: [timeline.phases[0], { name: 'Spread', events: [{ ...chat,
+      assignments: [{ id: 'as-ghosts-pe-e3', by: 'ghosts', how: 'Not scheduled: this event has no time.', reference, state: 'needsApproval' as const, standing: 'stated' }] }] }] });
+
+    store.timeline.set(needs('draft-1'));
+    await fixture.whenStable();
+    expect(root.querySelector('tr.event[data-id="E3"] .how')?.textContent).toContain('Needs approval');
+
+    store.timeline.set(needs());
+    await fixture.whenStable();
+    const how = root.querySelector('tr.event[data-id="E3"] .how')!;
+    expect(how.textContent?.replace(/\s+/g, ' ').trim()).toBe('Not scheduled: this event has no time. Not scheduled');
+    expect(how.querySelector('.sb-tag')!.classList).toContain('warn');
   });
 
   it('filters by who carries the events out, and searches them', async () => {
@@ -167,17 +183,20 @@ describe('TimelinePageComponent', () => {
     expect(api.confirmAssignment).toHaveBeenCalledWith(7, 'as-ghosts-pe-e3');
   });
 
-  it("asks for the release first when the event isn't in the scenario's record", async () => {
-    const { fixture, root, store } = await render();
+  it("gives an event that isn't in the scenario's record yet to exercise control all the same", async () => {
+    const { fixture, api, root, store } = await render();
     store.timeline.set({ ...timeline, phases: [{ name: 'Break-in', events: [{ ...alert, inRecord: false }] }] });
     await fixture.whenStable();
 
     root.querySelector<HTMLElement>('tr.event[data-id="E2"]')!.click();
     await fixture.whenStable();
 
+    expect(root.querySelector('tr.event[data-id="E2"]')?.textContent).toContain('On its way to Chronicle');
     const drawer = root.querySelector('.drawer')!;
-    expect(button(drawer, 'Give it to exercise control')).toBeUndefined();
-    expect(drawer.textContent).toContain('Release the scenario first.');
+    expect(drawer.textContent).not.toMatch(/release/i);
+    button(drawer, 'Give it to exercise control')!.click();
+
+    expect(api.giveToExcon).toHaveBeenCalledWith(7, 'pe-e2');   // the API brings the record up to date first
   });
 
   it('adds an event in its place by time, writing the whole timeline answer with the others kept as they are', async () => {
@@ -208,6 +227,24 @@ describe('TimelinePageComponent', () => {
     expect(root.querySelector('.drawer')).toBeNull();
   });
 
+  it('keeps a fraction of a second in an offset when an event is edited and its time is left alone', async () => {
+    const late = { ...alert, offset: '00:05:30.5000000' };   // as another app may write one
+    const { fixture, api, root } = await render({ timeline: { ...timeline, phases: [{ name: 'Break-in', events: [phish, late] }, timeline.phases[1]] } });
+
+    root.querySelector<HTMLElement>('tr.event[data-id="E2"]')!.click();
+    await fixture.whenStable();
+    button(root.querySelector('.drawer')!, 'Edit event')!.click();
+    await fixture.whenStable();
+    const drawer = root.querySelector('.drawer')!;
+    expect(drawer.querySelector<HTMLInputElement>('[name="offset"]')!.value).toBe('00:05:30');   // shown without it
+    fill(drawer, 'from', 'Exercise control');
+    button(drawer, 'Save')!.click();
+    await fixture.whenStable();
+
+    const written = (api.answer.mock.calls[0] as unknown[])[2] as { offset?: string }[];
+    expect(written[1].offset).toBe('00:05:30.5000000');
+  });
+
   it('edits an event in place, keeping its id, and removes one', async () => {
     const { fixture, api, root } = await render();
 
@@ -224,7 +261,7 @@ describe('TimelinePageComponent', () => {
 
     const written = (api.answer.mock.calls[0] as unknown[])[2] as { id?: string; from?: string }[];
     expect(written.map(e => e.id)).toEqual(['E1', 'E2', 'E3']);
-    expect(written[1]).toEqual({ id: 'E2', title: alert.title, phase: 'Break-in', offset: '00:35', channel: 'Report', from: 'Exercise control' });
+    expect(written[1]).toEqual({ id: 'E2', title: alert.title, phase: 'Break-in', offset: '00:35:00', channel: 'Report', from: 'Exercise control' });   // the offset as it was, untouched
 
     button(root.querySelector('.drawer')!, 'Edit event')!.click();
     await fixture.whenStable();

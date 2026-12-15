@@ -24,6 +24,8 @@ export class StageRailComponent {
   readonly scenarioType = input.required<ScenarioType>();
   readonly progress = input.required<Progress>();
   readonly selected = input(0);
+  /** For someone who only reads part of the scenario: how much is answered, and not what the stage's gate waits for. */
+  readonly plain = input(false);
   readonly select = output<number>();
 
   protected readonly stages = computed<StageView[]>(() => {
@@ -43,6 +45,9 @@ export class StageRailComponent {
       case 'locked':
         return `Opens after stage ${number - 1}`;
       default: {
+        if (this.plain()) {
+          return answered < total ? `${total - answered} open` : 'Open';
+        }
         const gate = this.progress().gate;
         if (gate.passes) {
           return this.progress().lastStage ? 'Complete' : 'Ready to close';

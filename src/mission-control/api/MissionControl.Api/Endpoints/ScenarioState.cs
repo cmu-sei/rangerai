@@ -6,6 +6,9 @@ using MissionControl.Api.Infrastructure;
 
 namespace MissionControl.Api.Endpoints;
 
+/// <summary>A scenario is on a scenario type, or a version of one, that isn't published on this server.</summary>
+public sealed class ScenarioTypeUnpublishedException(string message) : InvalidOperationException(message);
+
 /// <summary>A scenario with its scenario type and the rows the ledger rules read, loaded together.</summary>
 public sealed record ScenarioState(Scenario Scenario, ScenarioType ScenarioType, List<Decision> Decisions)
 {
@@ -15,12 +18,16 @@ public sealed record ScenarioState(Scenario Scenario, ScenarioType ScenarioType,
         if (scenario is null)
             return null;
         var scenarioType = scenarioTypes.Find(scenario.ScenarioTypeId, scenario.ScenarioTypeVersion)
-                   ?? throw new InvalidOperationException($"Scenario {id} is on scenario type '{scenario.ScenarioTypeId}' {scenario.ScenarioTypeVersion}, which isn't published here.");
+                   ?? throw new ScenarioTypeUnpublishedException($"Scenario {id} is on scenario type '{scenario.ScenarioTypeId}' {scenario.ScenarioTypeVersion}, which isn't published here.");
         var decisions = await db.Decisions.Where(d => d.ScenarioId == id).ToListAsync(ct);
-        return new ScenarioState(scenario, scenarioType, decisions);
+        var enclave = scenarioType.Topology ? await db.Enclaves.AsNoTracking().FirstOrDefaultAsync(e => e.ScenarioId == id, ct) : null;
+        return new ScenarioState(scenario, scenarioType, decisions) { Enclave = enclave };
     }
 
     public static IResult Missing(int id) => ErrorResults.NotFound("SCENARIO_UNKNOWN", $"There is no scenario {id}.");
 
-    public ProgressView Progress() => Ledger.Progress(ScenarioType, Scenario, Decisions);
+    /// <summary>The scenario's enclave as it was when the scenario was loaded, for the checks to read; none without a network.</summary>
+    public Enclave? Enclave { get; init; }
+
+    public ProgressView Progress() => Ledger.Progress(ScenarioType, Scenario, Decisions, Enclave);
 }

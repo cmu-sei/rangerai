@@ -1,7 +1,10 @@
 <section class="sheet">
   <header class="head">
     <h1>Finish</h1>
-    <p class="sub">Export the scenario or publish it to Chronicle at any stage.</p>
+    <p class="sub">Export the scenario at any stage. Its record in Chronicle keeps itself up to date.</p>
+    @if (store.asParticipant()) {
+      <p class="sub" data-testid="read-only">You see what participants read: the exports hold only that, and only the documents written for participants are listed.</p>
+    }
     @if (findings() > 0) {
       <p class="draft">{{ findings() }} open {{ findings() === 1 ? 'finding' : 'findings' }}. Exports and documents are marked as drafts.</p>
     }
@@ -75,38 +78,32 @@
 
   <section class="block" aria-labelledby="finish-chronicle">
     <h2 id="finish-chronicle">Chronicle</h2>
-    <div class="chronicle" data-testid="chronicle-card" [class.done]="published()">
+    <div class="chronicle" data-testid="chronicle-card" [class.done]="chronicle()?.state === 'synced'">
       <span class="chronicle-mark" aria-hidden="true">C</span>
       <div class="chronicle-text">
-        <span class="chronicle-description">Publish this scenario’s World and Intent to the event record. Apps such as GraySpace and GHOSTS can add entries as the event runs.</span>
-        @if (published(); as p) {
-          <p class="chronicle-result" role="status" data-testid="chronicle-result">
-            <span class="ok">Published · {{ p.entries }} entries</span>
-            @if (p.releasedVersion) {
-              <span class="count" data-testid="chronicle-version">Ready to execute as version <strong>{{ p.releasedVersion }}</strong></span>
+        <span class="chronicle-description">Mission Control keeps this scenario’s World and Intent in its event record as you build. Apps such as GraySpace and GHOSTS add entries there.</span>
+        @if (chronicle(); as c) {
+          <p class="chronicle-result" data-testid="chronicle-status">
+            @if (c.state === 'synced') {
+              <span class="ok">In Chronicle, up to date</span>
+            } @else if (c.state === 'refused') {
+              <span class="sb-pill warn">Refused by Chronicle</span>
+              <span data-testid="chronicle-error">Chronicle would not take the record, so what it holds is out of date. It said: {{ c.error }} Mission Control tries again every few minutes, and at once when the scenario changes.</span>
+            } @else if (c.state === 'waiting') {
+              <span class="waiting">Waiting for Chronicle</span>
+              @if (c.error) { <span data-testid="chronicle-error">{{ c.error }} Mission Control keeps trying.</span> }
+            } @else {
+              <span>Written to Chronicle when an execution is made.</span>
             }
-            <span class="count"><strong>{{ p.parts.world }}</strong> World</span>
-            <span class="count"><strong>{{ p.parts.intent }}</strong> Intent</span>
-            @if (p.subscribers) {
-              <span class="count" data-testid="chronicle-subscribers"><strong>{{ p.subscribers }}</strong> subscribers</span>
-            }
-            <code>{{ p.chronicleId }}</code>
+            <code>{{ c.chronicleId }}</code>
           </p>
-        }
-        @if (publishError(); as message) {
-          <p class="chronicle-error" role="alert" data-testid="chronicle-error">{{ message }}</p>
         }
       </div>
       <div class="chronicle-actions">
-        @if (published(); as p) {
-          <a class="sb-button" id="chronicle-open" data-testid="chronicle-open" [href]="p.url" target="_blank" rel="noopener">Open in Chronicle ↗</a>
-        }
-        @if (canPublish()) {
-          <button class="sb-button primary" type="button" id="chronicle-publish" data-testid="chronicle-publish" [disabled]="publishing()" (click)="publish()">
-            {{ publishing() ? 'Publishing…' : published() ? 'Publish again' : 'Publish to Chronicle' }}
-          </button>
-        } @else {
-          <span class="hint" data-testid="chronicle-owner-only">The scenario’s owners publish it.</span>
+        @if (chronicle(); as c) {
+          @if (c.state === 'synced' || c.synced) {
+            <a class="sb-button" id="chronicle-open" data-testid="chronicle-open" [href]="c.url" target="_blank" rel="noopener">Open in Chronicle ↗</a>
+          }
         }
       </div>
     </div>

@@ -12,9 +12,13 @@
         </div>
       </header>
 
-      @if (stage.number === progress.stage) {
+      <!-- What a stage waits for is the designers' business: a participant is shown what they read, and no gate. -->
+      @if (store.asParticipant()) {
+        <!-- No gate. -->
+      } @else if (stage.number === progress.stage) {
         <app-gate-panel
           [gate]="progress.gate"
+          [questions]="questions()"
           [lastStage]="progress.lastStage"
           [canAdvance]="store.canEdit()"
           (advance)="advance()" />
@@ -29,7 +33,9 @@
         <p class="note done">Closed.</p>
       }
 
-      @if (!store.canEdit()) {
+      @if (store.asParticipant()) {
+        <p class="note read-only" data-testid="read-only">You see what participants read: the questions, drafts and documents meant for them. Its owners and editors change the scenario.</p>
+      } @else if (!store.canEdit()) {
         <p class="note read-only" data-testid="read-only">You can read this scenario. Its owners and editors change it.</p>
       }
       <div class="ledger-caption">
@@ -41,8 +47,11 @@
             [attr.data-tour]="first ? 'ledger' : null"
             [question]="question"
             [answer]="store.answer(question.id)"
+            [findings]="findings().get(question.id) ?? []"
+            [scenarioId]="store.scenarioId()"
             [editable]="store.canEdit() && stage.number <= progress.stage"
-            (save)="save(question.id, $event)" />
+            (save)="save(question.id, $event)"
+            (notApplicable)="notApplicable(question.id, $event)" />
         }
       </div>
     </section>

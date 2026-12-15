@@ -18,16 +18,18 @@ public class UploadEndpoint : IEndpoint
                     return refused;
                 if (file is null)
                     return ErrorResults.BadRequest("FILE_REQUIRED", "Choose a file to add.");
-                var name = Path.GetFileName(file.FileName);
+                // The type is read from the name as it was sent; what is kept and shown is the cleaned name.
+                var sent = Path.GetFileName(file.FileName);
+                var name = SourceText.CleanName(sent) is { Length: > 0 } clean ? clean : "Uploaded file";
                 if (file.Length > SourceText.MaxFileBytes)
                     return ErrorResults.TooLarge("SOURCE_TOO_LARGE", $"{name} is over {SourceText.MaxFileBytes / 1024 / 1024} MB. Add the parts that matter.");
 
                 using var stream = new MemoryStream();
                 await file.CopyToAsync(stream, ct);
-                string? text;
+                SourceContent? text;
                 try
                 {
-                    text = SourceText.FromFile(stream.ToArray(), name);
+                    text = SourceText.Read(stream.ToArray(), sent);
                 }
                 catch (Exception e) when (e is not OperationCanceledException)
                 {

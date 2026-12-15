@@ -11,34 +11,40 @@ namespace MissionControl.Api.Domain;
 /// </summary>
 public static class ScenarioDocument
 {
-    public const string SchemaVersion = "0.6.0";
+    public const string SchemaVersion = "0.7.0";
 
     /// <summary>
-    /// "building" until the scenario is released, then "ready": a released version is in Chronicle to execute. Editing
-    /// after a release leaves it ready, on the released version, until the next release.
+    /// "building" while the scenario has open questions, drafts to write or anything else stopping its gate; "ready" (to
+    /// execute) once its last stage's gate passes and no check stops it. It is a label: an execution can be made of a scenario still building.
     /// </summary>
-    public static string Status(Scenario scenario) => scenario.ReleasedVersion is null ? "building" : "ready";
+    /// <param name="enclave">The scenario's enclave, as Execute reads it (<see cref="ExecuteGate.Findings"/>): a check that stops Execute keeps the scenario building.</param>
+    public static string Status(ScenarioType scenarioType, Scenario scenario, IReadOnlyList<Decision> decisions, Enclave? enclave) =>
+        Status(Ledger.Progress(scenarioType, scenario, decisions, enclave));
+
+    private static string Status(ProgressView progress) =>
+        progress is { LastStage: true, Gate: { Passes: true } gate } && !gate.Findings.Any(f => f.StopsExecute()) ? "ready" : "building";
 
     /// <param name="executions">How many executions the scenario has had, for the document's count.</param>
-    public static JsonObject Build(ScenarioType scenarioType, Scenario scenario, IReadOnlyList<Decision> decisions, Enclave? enclave = null, int executions = 0)
+    /// <param name="citations">
+    /// Whether each decision carries the passages it cites: for the scenario's designers only. Off for everything else
+    /// made from the document, so neither a rendered document nor the Chronicle record holds a source's words.
+    /// </param>
+    public static JsonObject Build(ScenarioType scenarioType, Scenario scenario, IReadOnlyList<Decision> decisions, Enclave? enclave = null, int executions = 0,
+        bool citations = false)
     {
+        // One reading, with the enclave, for the status and the findings: the status never says ready beside a stop.
+        var progress = Ledger.Progress(scenarioType, scenario, decisions, enclave);
         var doc = new JsonObject
         {
             ["schemaVersion"] = SchemaVersion,
             ["scenarioType"] = new JsonObject { ["id"] = scenarioType.Id, ["version"] = scenario.ScenarioTypeVersion, ["kind"] = scenarioType.Kind ?? ScenarioType.DefaultKind },
             ["slug"] = scenario.Slug,
             ["name"] = scenario.Name,
-            ["status"] = Status(scenario),
+            ["status"] = Status(progress),
             ["stage"] = scenario.Stage
         };
-        if (scenario.ReleasedVersion is { } released)
-            doc["release"] = new JsonObject
-            {
-                ["version"] = released,
-                ["released"] = scenario.Released,
-                ["by"] = scenario.ReleasedBy,
-                ["changedSince"] = scenario.Updated > scenario.Released
-            };
+        if (scenario.Version is { } version)
+            doc["version"] = version;
         doc["executions"] = executions;
 
         var byQuestion = decisions.ToDictionary(d => d.QuestionId);
@@ -47,12 +53,14 @@ public static class ScenarioDocument
         {
             if (!byQuestion.TryGetValue(q.Id, out var decision))
                 continue;
+            // A question that doesn't apply has no place in the document: only its decision says so, and why.
             var value = JsonNode.Parse(decision.Value);
-            Place(doc, q.Path, Shape(q, value));
+            if (!decision.NotApplicable)
+                Place(doc, q.Path, Shape(q, value));
             var entry = new JsonObject
             {
                 ["question"] = q.Id,
-                ["value"] = value?.DeepClone(),
+                [decision.NotApplicable ? "notApplicable" : "value"] = decision.NotApplicable ? true : value?.DeepClone(),
                 ["who"] = Name(decision.Who),
                 ["by"] = decision.DecidedBy,
                 ["via"] = Name(decision.Via),
@@ -60,6 +68,8 @@ public static class ScenarioDocument
             };
             if (decision.Reason is not null)
                 entry["reason"] = decision.Reason;
+            if (citations && Citations.View(decision.Citations) is { } cited)
+                entry["citations"] = JsonSerializer.SerializeToNode(cited, Citations.Json);
             record.Add(entry);
         }
 
@@ -69,12 +79,23 @@ public static class ScenarioDocument
                 Place(doc, draft.Path, text.DeepClone());
 
         doc["decisions"] = record;
-        doc["findings"] = new JsonArray(Ledger.Progress(scenarioType, scenario, decisions).Gate.Findings
-            .Select(f => (JsonNode?)new JsonObject { ["severity"] = f.Severity, ["code"] = f.Code, ["message"] = f.Message, ["stage"] = f.Stage })
-            .ToArray());
+        doc["findings"] = new JsonArray(progress.Gate.Findings.Select(f => (JsonNode?)Finding(f)).ToArray());
         if (enclave is not null)
             doc["deployments"] = new JsonArray(Deployment(enclave));
         return doc;
+    }
+
+    /// <summary>A finding as the document carries it: where it is and what to do about it, when it says.</summary>
+    private static JsonObject Finding(Finding f)
+    {
+        var finding = new JsonObject { ["severity"] = f.Severity, ["code"] = f.Code, ["message"] = f.Message, ["stage"] = f.Stage };
+        if (f.QuestionId is not null)
+            finding["question"] = f.QuestionId;
+        if (f.Item is { } item)
+            finding["item"] = item;
+        if (f.Hint is not null)
+            finding["hint"] = f.Hint;
+        return finding;
     }
 
     /// <summary>The deployment built for the scenario on GraySpace: its enclave's slug, and the version GraySpace stored once it's saved there.</summary>

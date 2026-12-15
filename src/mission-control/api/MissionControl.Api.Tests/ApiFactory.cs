@@ -26,8 +26,15 @@ public sealed class ApiFactory : WebApplicationFactory<Program>
 
     public string Database { get; }
 
-    /// <summary>Whether creating a scenario creates its Chronicle; off, so tests never reach a Chronicle they didn't fake.</summary>
-    public bool ChroniclePublishOnCreate { get; init; }
+    /// <summary>
+    /// Whether scenarios' Chronicle records are kept up to date in the background; off, so tests never reach a Chronicle
+    /// they didn't fake. On, nothing is written until a test flushes the queue (<see cref="TestApi.Flushed"/>), unless
+    /// <see cref="ChronicleSyncDebounce"/> says sooner.
+    /// </summary>
+    public bool ChronicleSync { get; init; }
+
+    /// <summary>The wait between a change and its write, in milliseconds: an hour, so only a flush writes.</summary>
+    public int ChronicleSyncDebounce { get; init; } = 3_600_000;
 
     /// <summary>
     /// Local mode, so callers are signed-in users with roles rather than whoever X-Forwarded-User names (in None mode,
@@ -55,7 +62,11 @@ public sealed class ApiFactory : WebApplicationFactory<Program>
         builder.UseSetting("ConnectionStrings:Builder", $"Data Source={Database}");
         builder.UseSetting("ScenarioTypes:Directory", ScenarioTypesDirectory);
         builder.UseSetting("Libraries:Directory", LibrariesDirectory);
-        builder.UseSetting("Chronicle:PublishOnCreate", ChroniclePublishOnCreate ? "true" : "false");
+        builder.UseSetting("Chronicle:Sync", ChronicleSync ? "true" : "false");
+        builder.UseSetting("Chronicle:SyncDebounceMilliseconds", ChronicleSyncDebounce.ToString());
+        builder.UseSetting("Chronicle:SyncRetrySeconds", "0.05");
+        // The wait doubles after each failure: capped low, so a slow machine never leaves a test waiting out a long one.
+        builder.UseSetting("Chronicle:SyncRetryMaxSeconds", "0.5");
         builder.UseSetting("GraySpace:SharedDeployment", SharedDeployment ? "true" : "false");
         builder.UseSetting("GraySpace:RetryDelayMilliseconds", "1");   // retries are made, without the wait between
         builder.UseSetting("Runs:PollSeconds", "0");   // the tests step runs themselves (RunSteps)
@@ -64,6 +75,7 @@ public sealed class ApiFactory : WebApplicationFactory<Program>
         builder.UseSetting("Model:Local:Url", "http://localhost:5299");
         builder.UseSetting("Model:Local:Model", "fake");
         builder.UseSetting("Model:Local:ApiKey", "");
+        builder.UseSetting("Model:RetryDelayMilliseconds", "1");   // a busy model is asked again, without the wait between
         if (Local)
         {
             builder.UseSetting("Authorization:Mode", "Local");
@@ -114,7 +126,10 @@ public sealed class ApiFactory : WebApplicationFactory<Program>
     protected override void Dispose(bool disposing)
     {
         base.Dispose(disposing);
-        try { File.Delete(Database); }
-        catch (IOException) { }
+        // Idle pooled connections hold the file and its write-ahead log open: let them go, then take all three files.
+        Microsoft.Data.Sqlite.SqliteConnection.ClearAllPools();
+        foreach (var file in new[] { Database, Database + "-wal", Database + "-shm" })
+            try { File.Delete(file); }
+            catch (IOException) { }
     }
 }

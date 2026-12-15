@@ -126,7 +126,7 @@
                 <a class="title" [routerLink]="['/scenarios', s.id, 'questions']">{{ s.name }}</a>
                 @if (s.yourRole; as role) { <span class="sb-pill role" [class.info]="role === 'Owner'">{{ role }}</span> }
                 <div class="where">
-                  @if (isReady(s)) { <span class="sb-dot" [class.ok]="!s.changedSinceRelease" [class.warn]="s.changedSinceRelease"></span> }
+                  @if (isReady(s)) { <span class="sb-dot ok"></span> }
                   {{ where(s) }}
                 </div>
               </td>

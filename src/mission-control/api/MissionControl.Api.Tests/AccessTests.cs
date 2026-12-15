@@ -176,7 +176,6 @@ public class AccessTests
 
         await Refused(await factory.Client("pat").PutAsJsonAsync($"/api/scenarios/{id}/name", new { name = "Renamed" }), "NOT_OWNER");
         await Refused(await Member(factory.Client("pat"), id, "eve", "Editor"), "NOT_OWNER");
-        await Refused(await factory.Client("pat").PostAsync($"/api/scenarios/{id}/chronicle", null), "NOT_OWNER");
         Assert.Equal(HttpStatusCode.OK, (await factory.Client("lee").PutAsJsonAsync($"/api/scenarios/{id}/name", new { name = "Renamed" })).StatusCode);
         Assert.Equal(HttpStatusCode.OK, (await factory.Client().PutAsJsonAsync($"/api/scenarios/{id}/archive", new { archived = true })).StatusCode);
     }

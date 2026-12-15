@@ -9,6 +9,12 @@ the parts they need. See the [concept brief](chronicle.html) for why, and the
 `Chronicle` is the spec as a C# library, with no dependencies. Reference it to read and write Chronicles;
 apps in other languages use the JSON Schemas in [`schema/`](schema/), which are generated from it.
 
+A planned event's offset is never negative, and every app reads one the same way:
+[`schema/offsets.conformance.json`](schema/offsets.conformance.json) lists offsets with the seconds each means and
+strings that must be refused, and every app that reads offsets runs it in its tests. GHOSTS carries an event out at
+the whole minute at or before its offset. See the
+[schema design](docs/specs/2026-11-10-chronicle-schema-design.md) for the rule in full.
+
 ```csharp
 using Chronicle;
 
@@ -71,6 +77,7 @@ One controller per resource, in `Controllers/Api/`:
 | | `GET /api/chronicles/stream` | Follow the records, as server-sent events: a `chronicle` event (the list's shape) for each record the caller may see, `ready` (data: how many), then one for each new record; a `heartbeat` every 15 s when quiet |
 | | `GET /api/chronicles/{id}` | One Chronicle, as an audience sees it |
 | | `PUT /api/chronicles/{id}/archive` | `{ "archived": true }` hides it from the list; `false` brings it back. Reads and publishes are unaffected |
+| | `PUT /api/chronicles/{id}/header` | `{ "name", "kind", "scenarioType", "description" }`: what the record says about itself beside its items, kept current by the app the scenario is designed in. Items, history, id and role are untouched; needs Designer. What a new record is refused for in these fields is refused here the same way (400), and a blank name too. No stream announces it: the records stream carries each record once, when it is new, and a record's own stream carries its entries, so an app that shows a record's name reads the record or the list again |
 | | `GET /api/chronicles/{id}/findings` | The spec's validation findings |
 | | `POST /api/chronicles/validate` | Check a record; stores nothing |
 | `EntriesController` | `GET /api/chronicles/{id}/entries` | The history, filtered |

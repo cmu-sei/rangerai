@@ -1,6 +1,6 @@
 {
   "id": "ctf-competition",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "name": "Capture the Flag Competition",
   "kind": "exercise",
   "description": "Players or teams solve challenges or attack and defend services for points on a scoreboard.",
@@ -214,7 +214,8 @@
           "text": "What should the team take away even if the exercise goes wrong? One per item (controllers only).",
           "why": "They steer the review when the tasks don't go to plan.",
           "answer": "list",
-          "path": "/teachingPoints"
+          "path": "/teachingPoints",
+          "visibility": "excon"
         }
       ]
     },

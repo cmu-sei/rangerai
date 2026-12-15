@@ -1,7 +1,7 @@
 <section class="sheet">
   <header class="head">
     <h1>Decision Log</h1>
-    <p class="sub">Every answer, draft and proposal, newest first.</p>
+    <p class="sub">{{ asParticipant() ? 'The answers and drafts participants read, as they were decided, newest first.' : 'Every answer, draft and proposal, newest first.' }}</p>
   </header>
 
   <div class="table">
@@ -28,6 +28,8 @@
                 }
                 @if (entry.after !== undefined && entry.after !== null) {
                   <span class="after">{{ show(entry.after) }}</span>
+                } @else if (entry.type === 'answer') {
+                  <span class="after">Doesn’t apply</span>
                 }
                 @if (entry.reason) {
                   <span class="reason">{{ entry.reason }}</span>
@@ -44,4 +46,12 @@
       </tbody>
     </table>
   </div>
+
+  @if (modelUse(); as use) {
+    <section class="model-use" aria-labelledby="model-use-title">
+      <h2 id="model-use-title">Model Use</h2>
+      <p class="sub">What the agent's model calls for this scenario cost, as the model's provider counted them. Nothing of what was said is kept.</p>
+      <app-model-use [use]="use" />
+    </section>
+  }
 </section>

@@ -30,7 +30,8 @@ public class OutputsTests
 
         Assert.Equal(HttpStatusCode.OK, export.StatusCode);
         Assert.Equal("harbor-blackout.scenario.json", FileName(export));
-        var pulled = await owner.GetFromJsonAsync<JsonObject>($"/api/scenarios/{id}");
+        var pulled = (await owner.GetFromJsonAsync<JsonObject>($"/api/scenarios/{id}"))!;
+        pulled.Remove("chronicle");   // where its record stands is the pull answer's to say, not the file's
         Assert.True(JsonNode.DeepEquals(pulled, JsonNode.Parse(await export.Content.ReadAsStringAsync())));
     }
 

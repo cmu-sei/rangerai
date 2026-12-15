@@ -43,6 +43,26 @@ public sealed class ChroniclesController(ChronicleStore store, MembershipStore m
             ? ChronicleSummary.From(record, body.Archived, Rung)
             : ChronicleNotFound(id);
 
+    /// <summary>
+    /// Sets what a record says about itself beside its items: its name, kind, scenario type and description, so the app
+    /// a scenario is designed in keeps them current after it is renamed or moved to another version of its scenario
+    /// type. Its items, history, id and role stay as they are, and an execution started earlier keeps what it copied.
+    /// No stream announces it: an app that shows these reads the record or the list again.
+    /// </summary>
+    [HttpPut("{id}/header")]
+    [Requires(Need.Designer)]
+    [ProducesResponseType<ChronicleSummary>(StatusCodes.Status200OK)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status400BadRequest)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound)]
+    public async Task<ActionResult<ChronicleSummary>> SetHeader(string id, [FromBody] PutHeader body, CancellationToken ct)
+    {
+        if (string.IsNullOrWhiteSpace(body.Name))
+            return Problem(StatusCodes.Status400BadRequest, "BAD_NAME", "A record needs a name.");
+        return await store.SetHeader(id, body.Name.Trim(), body.Kind, body.ScenarioType, body.Description, ct) is { } record
+            ? ChronicleSummary.From(record, store.All().First(c => c.Record.Id == id).Archived, Rung)
+            : ChronicleNotFound(id);
+    }
+
     /// <summary>One Chronicle, as an audience may see it. The X-Chronicle-Rung header says the caller's rung.</summary>
     [HttpGet("{id}")]
     [Requires(Need.Participant)]

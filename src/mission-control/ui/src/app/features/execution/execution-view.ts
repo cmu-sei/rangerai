@@ -1,7 +1,7 @@
 // What the execution page works out from the execution's timeline: each event's result as the table shows it, where
 // the "now" line goes, and the feed's times on the execution's clock. Pure, so the specs check them directly.
 import { ClockView, FeedItem, TimelineEventView } from '../../core/models/execution.model';
-import { carrierName, clockText, offsetSeconds } from '../../shared/execution/execution-labels';
+import { carrierName, clockText, offsetSeconds, wontCarryOut } from '../../shared/execution/execution-labels';
 
 export type Tone = '' | 'ok' | 'info' | 'warn' | 'bad' | 'agent';
 
@@ -27,7 +27,8 @@ export function howText(event: TimelineEventView): string {
 }
 
 /**
- * What the Result column says of an event: done (with what was reported), up next, due now, needs someone, or waiting.
+ * What the Result column says of an event: done (with what was reported), up next, due now, needs someone, not
+ * scheduled (every app that answered says it won't carry it out), not confirmed, or waiting.
  * <paramref name="elapsed"/> is the time on the clock; null before it starts.
  */
 export function resultOf(event: TimelineEventView, nextId: string | null, elapsed: number | null): EventResult {
@@ -39,6 +40,9 @@ export function resultOf(event: TimelineEventView, nextId: string | null, elapse
   const due = elapsed !== null && at !== null && at <= elapsed;
   if (!event.assignments.length) {
     return { label: due ? 'Due, needs someone' : 'Needs someone', tone: 'warn', detail: 'Nobody carries it out; do it by hand' };
+  }
+  if (event.assignments.every(wontCarryOut)) {
+    return { label: 'Not scheduled', tone: 'warn', detail: howText(event) };
   }
   if (event.assignments.every(a => a.state !== 'confirmed')) {
     return { label: 'Not confirmed', tone: 'agent', detail: howText(event) };

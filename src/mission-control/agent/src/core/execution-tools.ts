@@ -7,7 +7,7 @@ import type { AgentTool, AgentToolResult } from "@earendil-works/pi-agent-core";
 import { ApiError } from "./api.ts";
 import { checkArguments } from "./malformed.ts";
 import type { BuilderApi, ExecutionTimeline } from "./api.ts";
-import { formatTimeline, offsetSeconds, clockText } from "./timeline-text.ts";
+import { formatTimeline, offsetOf, offsetSeconds, clockText } from "./timeline-text.ts";
 import type { ToolDetails } from "./tools.ts";
 
 /** What the execution tools need from the API: reading only. */
@@ -95,7 +95,7 @@ export function createExecutionTools(ctx: ExecutionToolContext): AgentTool<any, 
   const getTimeline = tool({
     name: "get_timeline",
     label: "Timeline",
-    description: "Returns the execution's clock, each event in order with when it is due, who carries it out and whether it has happened, the next event, and the latest reports, newest first.",
+    description: "Returns the execution's clock, each event in order with when it is due, who carries it out and whether it has happened, the next event, and the latest reports, newest first. Before the clock starts it also lists what isn't ready: what stops Start and what to know about.",
     parameters: Type.Object({}),
     execute: async () => {
       const t = await ctx.api.executionTimeline(ctx.scenarioId, ctx.executionId);
@@ -144,7 +144,7 @@ export function createExecutionTools(ctx: ExecutionToolContext): AgentTool<any, 
 
       const event: ProposedEvent = { title };
       if (trimmed(params.phase)) event.phase = trimmed(params.phase);
-      if (at !== null) event.offset = clockText(at);
+      if (at !== null) event.offset = offsetOf(at);
       for (const key of ["channel", "from", "content", "expectedResponse"] as const) if (trimmed(params[key])) event[key] = trimmed(params[key]);
       const to = (params.to ?? []).map(x => x.trim()).filter(Boolean);
       if (to.length) event.to = to;

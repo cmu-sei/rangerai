@@ -58,6 +58,9 @@ public partial class ExecutionTests
 
         public List<(string Route, string? Body)> Calls { get; } = [];
 
+        /// <summary>Called with each request's route before it is answered: what happens while GraySpace is asked.</summary>
+        public Action<string>? OnCall { get; set; }
+
         private int jobs;
 
         /// <summary>What GraySpace's check of an enclave answers: nothing wrong, unless a test says otherwise.</summary>
@@ -95,6 +98,7 @@ public partial class ExecutionTests
             var body = request.Content is null ? null : await request.Content.ReadAsStringAsync(ct);
             var route = $"{request.Method.Method} {path}";
             Calls.Add((route, body));
+            OnCall?.Invoke(route);
             return Answer(request.Method.Method, path, body);
         }
 
@@ -257,14 +261,13 @@ public partial class ExecutionTests
             });
         });
 
-    /// <summary>GraySpace connected at deployment abc, and a released scenario whose enclave is harbor-blackout, prefix harborbl.</summary>
+    /// <summary>GraySpace connected at deployment abc, and a scenario whose enclave is harbor-blackout, prefix harborbl.</summary>
     private static async Task<(HttpClient Client, int Scenario)> Ready(WebApplicationFactory<Program> app, string user = "dev", string scenarioTypeId = SmallUnitType,
         string name = "Harbor Blackout")
     {
         var client = ApiFactory.SignedIn(app, user);
         (await client.PutAsJsonAsync("/api/grayspace", new { url = $"{Server}/deployments/abc", token = Token })).EnsureSuccessStatusCode();
         var id = await CreateScenario(client, name, scenarioTypeId);
-        (await client.PostAsync($"/api/scenarios/{id}/release", null)).EnsureSuccessStatusCode();
         return (client, id);
     }
 
@@ -277,7 +280,7 @@ public partial class ExecutionTests
     /// <summary>Makes an execution of a scenario with a network: 202, as its network is built.</summary>
     private static async Task<JsonObject> Start(HttpClient client, int scenario, object? body = null)
     {
-        var response = await client.PostAsJsonAsync($"/api/scenarios/{scenario}/executions", body ?? new { });
+        var response = await PostExecution(client, scenario, body ?? new { });
         Assert.Equal(HttpStatusCode.Accepted, response.StatusCode);
         return await Body(response);
     }
@@ -561,7 +564,7 @@ public partial class ExecutionTests
 
         var shipped = await Start(client, id);
         var asked = await Start(client, id, new { coreVersion = "grayspace/2026.10", coreScope = "full" });
-        var wrong = await client.PostAsJsonAsync($"/api/scenarios/{id}/executions", new { coreScope = "huge" });
+        var wrong = await PostExecution(client, id, new { coreScope = "huge" });
 
         Assert.Equal(("grayspace/2026.11", "tier1"), ((string)shipped["network"]!["coreVersion"]!, (string)shipped["network"]!["coreScope"]!));
         Assert.Equal(("grayspace/2026.10", "full"), ((string)asked["network"]!["coreVersion"]!, (string)asked["network"]!["coreScope"]!));
@@ -579,9 +582,9 @@ public partial class ExecutionTests
         using var app = With(factory, grayspace);
         var (client, id) = await Ready(app);
 
-        var refused = await client.PostAsJsonAsync($"/api/scenarios/{id}/executions", new { });
+        var refused = await PostExecution(client, id, new { });
         grayspace.ValidationStatus = HttpStatusCode.InternalServerError;
-        var unchecked_ = await client.PostAsJsonAsync($"/api/scenarios/{id}/executions", new { });
+        var unchecked_ = await PostExecution(client, id, new { });
 
         Assert.Equal((HttpStatusCode.UnprocessableEntity, "ENCLAVE_INVALID"), (refused.StatusCode, await Code(refused)));
         Assert.Contains("0 free static addresses", await refused.Content.ReadAsStringAsync());
@@ -626,9 +629,9 @@ public partial class ExecutionTests
         var agent = ApiFactory.SignedIn(app, "dev", agent: true);
 
         Assert.Equal(HttpStatusCode.OK, (await lee.GetAsync($"/api/scenarios/{id}/executions")).StatusCode);
-        Assert.Equal("NOT_A_DEPLOYER", await Code(await lee.PostAsJsonAsync($"/api/scenarios/{id}/executions", new { })));
+        Assert.Equal("NOT_A_DEPLOYER", await Code(await PostExecution(lee, id, new { })));
         Assert.Equal("NOT_A_DEPLOYER", await Code(await lee.DeleteAsync($"/api/scenarios/{id}/executions/{run}")));
-        Assert.Equal("AGENT_CANNOT_EXECUTE", await Code(await agent.PostAsJsonAsync($"/api/scenarios/{id}/executions", new { })));
+        Assert.Equal("AGENT_CANNOT_EXECUTE", await Code(await PostExecution(agent, id, new { })));
         Assert.Equal("EXECUTION_UNKNOWN", await Code(await owner.GetAsync($"/api/scenarios/{id}/executions/{run + 1}")));
     }
 

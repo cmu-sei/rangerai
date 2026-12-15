@@ -1,10 +1,15 @@
 import { beforeEach, describe, expect, it } from "vitest";
+import { readFileSync } from "node:fs";
 import type { AgentTool } from "@earendil-works/pi-agent-core";
 import { ApiError } from "../src/core/api.ts";
 import { createExecutionTools } from "../src/core/execution-tools.ts";
 import type { EventProposal, ExecutionToolContext } from "../src/core/execution-tools.ts";
 import { clockText, formatTimeline, offsetSeconds } from "../src/core/timeline-text.ts";
 import { FakeApi } from "./fake-api.ts";
+
+// Chronicle's one copy of how offsets read, which every app that reads them runs.
+const conformance: { accepted: { offset: string; seconds: number }[]; refused: string[] } = JSON.parse(
+  readFileSync(new URL("../../../chronicle/schema/offsets.conformance.json", import.meta.url), "utf8"));
 
 let api: FakeApi;
 let ctx: ExecutionToolContext;
@@ -104,6 +109,13 @@ describe("propose_event", () => {
     expect(proposals).toHaveLength(0);
   });
 
+  it("keeps a fraction of a second in the time it is given", async () => {
+    await run("propose_event", { ...reporter, offset: "00:05:30.5" });
+    await run("propose_event", { ...reporter, offset: "1h30m" });
+
+    expect(proposals.map(p => p.event.offset)).toEqual(["00:05:30.5000000", "01:30:00"]);
+  });
+
   it("refuses a time it can't read, and says how to write one", async () => {
     const result = await run("propose_event", { ...reporter, offset: "half past" });
 
@@ -148,9 +160,63 @@ describe("timeline text", () => {
     expect(offsetSeconds("90m")).toBe(5400);
     expect(offsetSeconds("1h30m")).toBe(5400);
     expect(offsetSeconds("1.02:00:00")).toBe(93600);
+    expect(offsetSeconds("00:05:30.5000000")).toBe(330.5);   // another app's fraction of a second, kept
+    expect(offsetSeconds("00:05:59.9")).toBe(359.9);
     expect(offsetSeconds("00:75")).toBeNull();
     expect(offsetSeconds("soon")).toBeNull();
     expect(clockText(4360)).toBe("01:12:40");
+  });
+
+  it("reads every offset of Chronicle's conformance file as exactly its seconds", () => {
+    expect(conformance.accepted.length).toBeGreaterThan(0);
+    for (const { offset, seconds } of conformance.accepted) expect(offsetSeconds(offset), offset).toBe(seconds);
+  });
+
+  it("refuses every offset Chronicle's conformance file refuses, and never reads one as zero", () => {
+    expect(conformance.refused.length).toBeGreaterThan(0);
+    for (const offset of conformance.refused) {
+      // T+5m is refused as an offset in a record. Typed by a person or a model it is five minutes, as the API takes
+      // it; never zero, and never a negative one.
+      const read = offsetSeconds(offset);
+      if (read !== null) {
+        expect(offset.startsWith("-"), offset).toBe(false);
+        expect(read, offset).toBeGreaterThan(0);
+      }
+    }
+    expect(conformance.refused.filter(o => offsetSeconds(o) !== null)).toEqual(["T+5m"]);
+  });
+
+  it("lists what stands between the execution and its start, stops first, with what a person can do", () => {
+    const t = api.timeline;
+    const out = formatTimeline({
+      ...t,
+      clock: { ...t.clock, state: "notStarted", elapsedSeconds: 0 },
+      readiness: [
+        { severity: "stop", code: "ASSIGNMENT_PROPOSED", message: "“Staff report locked files in chat” is proposed, not confirmed.", stage: 0, plannedEventId: "pe-e3", hint: "Open the event and press Confirm: it is one click." },
+        { severity: "warning", code: "EVENT_UNCARRIED", message: "Nobody carries out “Backup server goes offline”.", stage: 0, plannedEventId: "pe-e4" },
+      ],
+    });
+
+    expect(out).toContain("Not ready to start: 1 stops Start, 1 to know about. A person settles each, or starts anyway with a reason; you can't.");
+    expect(out).toContain("- stops Start, pe-e3 (ASSIGNMENT_PROPOSED): “Staff report locked files in chat” is proposed, not confirmed. Open the event and press Confirm: it is one click.");
+    expect(out).toContain("- to know about, pe-e4 (EVENT_UNCARRIED): Nobody carries out “Backup server goes offline”.");
+    expect(out.indexOf("Not ready to start")).toBeLessThan(out.indexOf("Phase Break-in:"));
+    // Warnings alone never hold Start, and nothing is said of readiness when there is nothing to say.
+    expect(formatTimeline({ ...t, readiness: [{ severity: "warning", code: "EVENT_UNCARRIED", message: "Nobody carries out it.", stage: 0 }] }))
+      .toContain("Ready to start, with 1 to know about:");
+    expect(formatTimeline({ ...t, readiness: [] })).not.toContain("to start");
+  });
+
+  it("says an app that won't carry an event out in the app's own words, and a draft as waiting for approval in the app", () => {
+    const t = api.timeline;
+    const event = t.phases[0].events[0];
+    const withAssignment = (a: Partial<typeof event.assignments[0]>) =>
+      formatTimeline({ ...t, phases: [{ name: "Break-in", events: [{ ...event, assignments: [{ id: "as-1", by: "steamfitter", state: "needsApproval", standing: "stated", ...a }] }] }] });
+
+    expect(withAssignment({ how: "Not scheduled: this event has no time. Give it a time.", reference: undefined }))
+      .toContain("steamfitter (will not carry it out as things stand): Not scheduled: this event has no time. Give it a time.");
+    expect(withAssignment({ how: "Draft workflow", reference: "draft-1" }))
+      .toContain("steamfitter (drafted something a person must approve in steamfitter): Draft workflow");
   });
 
   it("shows at most twenty reports and says how many there are", () => {

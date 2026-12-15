@@ -1,10 +1,15 @@
 <section class="sheet">
   <header class="head">
     <h1>Executive Summary</h1>
-    <p class="sub">Save a summary before closing stage {{ dueAfter() }}. You can write it yourself or have the agent draft it from your answers.</p>
+    @if (store.asParticipant()) {
+      @if (!readable()) { <p class="sub" data-testid="not-for-participants">The executive summary isn’t among what participants read.</p> }
+    } @else {
+      <p class="sub">Save a summary before closing stage {{ dueAfter() }}. You can write it yourself or have the agent draft it from your answers.</p>
+    }
   </header>
 
-  @if (isGateStage() && store.progress(); as progress) {
+  @if (!store.asParticipant() || readable()) {
+  @if (!store.asParticipant() && isGateStage() && store.progress(); as progress) {
     <app-gate-panel [gate]="progress.gate" [lastStage]="progress.lastStage" [canAdvance]="store.canEdit()" />
   }
 
@@ -18,4 +23,5 @@
       </div>
     }
   </div>
+  }
 </section>

@@ -22,6 +22,8 @@
 
   <ItemGroup>
     <None Include="Fixtures\*.json" CopyToOutputDirectory="PreserveNewest" />
+    <!-- Chronicle's one copy of how offsets read; OffsetConformanceTests runs it. -->
+    <None Include="..\..\..\chronicle\schema\offsets.conformance.json" Link="Fixtures\offsets.conformance.json" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 
   <ItemGroup>

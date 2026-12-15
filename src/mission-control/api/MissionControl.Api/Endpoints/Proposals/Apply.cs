@@ -40,11 +40,13 @@ public class ApplyEndpoint : IEndpoint
                 decision.Via = Via.Person;
                 decision.Reason = proposal.Reason;
                 decision.Quote = null;
+                // The one stated answer that cites: the owner took a value the agent drew from a source, and can still open it.
+                decision.Citations = proposal.Citations;
                 decision.Time = now;
                 proposal.Status = ProposalStatus.Applied;
                 proposal.Decided = now;
                 state.Scenario.Updated = now;
                 await db.SaveChangesAsync(ct);
                 return Results.Ok(ProposalView.From(proposal));
-            }).Requires(Need.EditScenario).WithTags(tag);
+            }).Requires(Need.EditScenario).SyncsChronicle().WithTags(tag);
 }

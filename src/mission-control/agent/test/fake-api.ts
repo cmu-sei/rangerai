@@ -3,7 +3,7 @@
 // one authority rule the tools depend on: the agent can't overwrite a stated answer.
 
 import { ApiError } from "../src/core/api.ts";
-import type { AnsweredView, ExecutionTimeline, Finding, PassageView, Progress, ProposalView, QuestionView, TimelineEventView } from "../src/core/api.ts";
+import type { AnsweredView, AttackTechnique, Citation, Cite, DecisionBody, ExecutionTimeline, Finding, PassageView, Progress, ProposalBody, ProposalView, QuestionView, TimelineEventView } from "../src/core/api.ts";
 import type { ToolApi } from "../src/core/tools.ts";
 
 const QUESTIONS: QuestionView[] = [
@@ -62,6 +62,14 @@ export function sampleTimeline(): ExecutionTimeline {
   };
 }
 
+/** A corner of ATT&CK: a technique, its sub-technique, and the revoked id that sub-technique replaced. */
+export const TECHNIQUES: AttackTechnique[] = [
+  { id: "T1566", name: "Phishing", domains: ["enterprise"] },
+  { id: "T1566.002", name: "Spearphishing Link", domains: ["enterprise"] },
+  { id: "T1192", name: "Spearphishing Link", domains: ["enterprise"], revoked: true },
+  { id: "T1026", name: "Multiband Communication", domains: ["enterprise"], deprecated: true },
+];
+
 export class FakeApi implements ToolApi {
   stage = 0;
   delegated = false;
@@ -69,13 +77,17 @@ export class FakeApi implements ToolApi {
   readonly proposals: ProposalView[] = [];
   readonly drafts = new Map<string, string>();
   /** The context sources; a search returns the sources that contain any of the query's longer words. */
-  readonly sources: { id: number; name: string; text: string }[] = [];
+  readonly sources: { id: number; name: string; text: string; page?: number }[] = [];
   /** The next call throws this, once. */
   fail?: ApiError;
   /** The execution's timeline, as GET .../executions/{executionId}/timeline answers. */
   timeline: ExecutionTimeline = sampleTimeline();
   /** Each timeline read, as scenarioId/executionId. */
   readonly timelineReads: string[] = [];
+  /** What the scenario checks found, shown after the gate's own findings. */
+  findings: Finding[] = [];
+  /** Each technique lookup's query. */
+  readonly lookups: string[] = [];
   /** The scenario's objectives in its pull document. */
   objectives = [{ id: "O1", text: "Detect and triage" }, { id: "O2", text: "Contain the spread" }];
 
@@ -111,7 +123,10 @@ export class FakeApi implements ToolApi {
       lastStage: this.stage === 1,
       gate: {
         passes: open.length === 0,
-        findings: open.map((q): Finding => ({ severity: "stop", code: "QUESTION_OPEN", message: `'${q.id}' is not answered.`, stage: this.stage })),
+        findings: [
+          ...open.map((q): Finding => ({ severity: "stop", code: "QUESTION_OPEN", message: `'${q.id}' is not answered.`, stage: this.stage, questionId: q.id })),
+          ...this.findings,
+        ],
       },
       open,
       answered: [...this.answers.values()],
@@ -121,22 +136,48 @@ export class FakeApi implements ToolApi {
     };
   }
 
-  async putDecision(_scenarioId: number, questionId: string, body: { value: unknown; who?: "stated" | "proposed"; reason?: string; quote?: string }): Promise<AnsweredView> {
+  /** Each decision the tools put, as they sent it. */
+  readonly puts: { questionId: string; body: DecisionBody }[] = [];
+
+  async putDecision(_scenarioId: number, questionId: string, body: DecisionBody): Promise<AnsweredView> {
     this.check();
+    this.puts.push({ questionId, body });
     if (this.answers.get(questionId)?.who === "stated")
       throw new ApiError(409, "STATED", `'${questionId}' was stated by dev. Use propose_change to suggest a different value.`);
+    if (body.cites?.length && body.who === "stated")
+      throw new ApiError(400, "CITATION_ON_STATED", `'${questionId}' can't be recorded as stated with cites: a stated answer is the designer's own words. An answer taken from a source is proposed.`);
+    // As the API does for the agent: a placeholder is no answer.
+    if (!body.notApplicable && [body.value].flat().some(v => typeof v === "string" && /^(none|n\/a|tbd|not specified)$/i.test(v.trim())))
+      throw new ApiError(400, "PLACEHOLDER", `That is a placeholder, not an answer to '${questionId}'. If the question doesn't apply to this scenario, call mark_not_applicable with the reason. Otherwise give the real answer.`);
+    const citations = this.cited(body.cites);
     const answer: AnsweredView = {
-      id: questionId, stage: 0, value: body.value, who: body.who ?? "proposed", by: "dev", via: "agent", reason: body.reason, time: "2026-10-29T12:00:00Z",
+      id: questionId, stage: 0, value: body.notApplicable ? null : body.value, who: body.who ?? "proposed", by: "dev", via: "agent", reason: body.reason,
+      time: "2026-10-29T12:00:00Z", ...(body.notApplicable ? { notApplicable: true } : {}), ...(citations.length ? { citations } : {}),
     };
     this.answers.set(questionId, answer);
     return answer;
   }
 
-  async propose(_scenarioId: number, body: { questionId: string; value: unknown; reason: string }): Promise<ProposalView> {
+  /** As the API does: a citation names a passage that is there, and a quote that is in it. Each source here is one passage. */
+  private cited(cites: Cite[] = []): Citation[] {
+    return cites.map(c => {
+      const source = this.sources.find(s => s.id === c.source);
+      if (!source || c.passage !== 1)
+        throw new ApiError(400, "CITATION_UNKNOWN", `There is no passage ${c.passage} of source ${c.source} on this scenario. Cite a passage search_sources returned, by its source id and passage number.`);
+      // As the API does: the quote is compared as the fence showed the passage, and kept as the passage has it.
+      const quote = c.quote ? kept(source.text, c.quote) : undefined;
+      if (c.quote && !quote)
+        throw new ApiError(400, "CITATION_QUOTE_NOT_FOUND", `The quote “${c.quote}” isn't in passage 1 of source ${source.id} (“${source.name}”). Copy the words exactly as the passage has them, or leave the quote out.`);
+      return { ...c, ...(quote ? { quote } : {}), name: source.name, of: 1, offset: 0, ...(source.page ? { page: source.page } : {}) };
+    });
+  }
+
+  async propose(_scenarioId: number, body: ProposalBody): Promise<ProposalView> {
     this.check();
+    const citations = this.cited(body.cites);
     const proposal: ProposalView = {
       id: this.proposals.length + 1, questionId: body.questionId, before: this.answers.get(body.questionId)?.value ?? null,
-      after: body.value, reason: body.reason, proposedBy: "dev", status: "pending",
+      after: body.notApplicable ? null : body.value, reason: body.reason, proposedBy: "dev", status: "pending", ...(citations.length ? { citations } : {}),
     };
     this.proposals.push(proposal);
     return proposal;
@@ -147,7 +188,17 @@ export class FakeApi implements ToolApi {
     const words = query.toLowerCase().split(/[^a-z0-9]+/).filter(w => w.length >= 4);
     return this.sources
       .filter(s => words.some(w => s.text.toLowerCase().includes(w)))
-      .map(s => ({ source: { id: s.id, name: s.name }, passage: 1, of: 1, text: s.text }));
+      .map(s => ({ source: { id: s.id, name: s.name }, passage: 1, of: 1, text: s.text, offset: 0, ...(s.page ? { page: s.page } : {}) }));
+  }
+
+  /** As the API ranks them: the id itself, ids that start with the query, then names that contain it; those still in use first. */
+  async lookupTechniques(query: string): Promise<AttackTechnique[]> {
+    this.check();
+    this.lookups.push(query);
+    const q = query.trim().toLowerCase();
+    const rank = (t: AttackTechnique) => t.id.toLowerCase() === q ? 0 : t.id.toLowerCase().startsWith(q) ? 1 : t.name.toLowerCase().includes(q) ? 2 : -1;
+    return TECHNIQUES.filter(t => rank(t) >= 0)
+      .sort((a, b) => rank(a) - rank(b) || Number(!!(a.revoked || a.deprecated)) - Number(!!(b.revoked || b.deprecated)) || a.id.localeCompare(b.id));
   }
 
   async putDraft(_scenarioId: number, field: string, text: string): Promise<void> {
@@ -163,7 +214,7 @@ export class FakeApi implements ToolApi {
 
   async pull(_scenarioId: number): Promise<Record<string, any>> {
     this.check();
-    return { schemaVersion: "0.6.0", objectives: this.objectives };
+    return { schemaVersion: "0.7.0", objectives: this.objectives };
   }
 
   async advance(_scenarioId: number): Promise<{ stage: number }> {
@@ -171,4 +222,15 @@ export class FakeApi implements ToolApi {
     this.stage++;
     return { stage: this.stage };
   }
+}
+
+/** The words of <text> that <quote> names, read as the API reads a quote: escapes undone, invisible characters passed over, any whitespace one space. */
+function kept(text: string, quote: string): string | undefined {
+  const invisible = "[\\u200b-\\u200f\\u00ad\\u2060\\ufeff]*";
+  for (const candidate of [quote.replace(/&(amp|lt|gt|quot);/g, (_, e: string) => ({ amp: "&", lt: "<", gt: ">", quot: '"' })[e]!), quote]) {
+    const pattern = candidate.trim().split(/\s+/).map(w => [...w].map(c => c.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")).join(invisible)).join("\\s+");
+    const found = text.match(new RegExp(pattern));
+    if (found) return found[0].replace(/\s+/g, " ");
+  }
+  return undefined;
 }

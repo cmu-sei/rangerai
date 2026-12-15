@@ -27,6 +27,10 @@ public static class Projection
     /// <exception cref="ChronicleException">The entry breaks a rule; the record is unchanged.</exception>
     public static ChronicleRecord Append(ChronicleRecord record, Entry entry)
     {
+        // Checked here and not on replay: a history stored before the rule still loads, and validation reports it.
+        if (Validation.NegativeOffset(entry.Item) is { } negative)
+            throw new ChronicleException(Validation.OffsetNegative, $"Entry {entry.Id}: {negative}", entry);
+
         var state = Replay(record);
         var stored = entry with { Sequence = state.LastSequence + 1 };
         state.Apply(stored);

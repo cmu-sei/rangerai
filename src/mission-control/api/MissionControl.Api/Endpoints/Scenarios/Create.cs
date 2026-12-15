@@ -2,6 +2,7 @@
 
 using System.Text.Json.Nodes;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Options;
 using MissionControl.Api.Domain;
 using MissionControl.Api.Infrastructure;
 
@@ -10,46 +11,53 @@ namespace MissionControl.Api.Endpoints.Scenarios;
 public record CreateScenario(string? Name, string? ScenarioTypeId);
 
 /// <summary>
-/// A scenario in a list. <see cref="Status"/> is building until it is released, then ready (to execute);
-/// <see cref="ReleasedVersion"/> and <see cref="Released"/> are the last release's, <see cref="ChangedSinceRelease"/> whether
-/// it was edited after it, and <see cref="Executions"/> how many executions it has had.
+/// A scenario in a list. <see cref="Status"/> is building, or ready (to execute) once its last stage's gate passes;
+/// <see cref="Version"/> is the version its last execution was made from, <see cref="Executions"/> how many it has had,
+/// and <see cref="Chronicle"/> where its Chronicle record stands.
 /// </summary>
 public record ScenarioSummary(
     int Id, string Slug, string Name, string ScenarioTypeId, string ScenarioTypeVersion, string Owner, int Stage, DateTime Created, DateTime Updated, bool Archived,
     string? YourRole = null)
 {
     public string Status { get; init; } = "building";
-    public int? ReleasedVersion { get; init; }
-    public DateTime? Released { get; init; }
-    public bool ChangedSinceRelease { get; init; }
-
-    /// <summary>The last release or publish didn't finish: nothing executes until one does.</summary>
-    public bool ReleaseIncomplete { get; init; }
+    public int? Version { get; init; }
     public int Executions { get; init; }
+    public ChronicleStatus? Chronicle { get; init; }
 
     /// <summary>The scenario, the caller's membership of it (Owner, Editor, Deployer or Participant), if any, and its executions' count.</summary>
-    public static ScenarioSummary From(Scenario s, MembershipRole? yourRole = null, int executions = 0) =>
+    public static ScenarioSummary From(Scenario s, string status, ChronicleOptions chronicle, MembershipRole? yourRole = null, int executions = 0) =>
         new(s.Id, s.Slug, s.Name, s.ScenarioTypeId, s.ScenarioTypeVersion, s.Owner, s.Stage, s.Created, s.Updated, s.Archived, yourRole?.ToString())
         {
-            Status = ScenarioDocument.Status(s),
-            ReleasedVersion = s.ReleasedVersion,
-            Released = s.Released,
-            ChangedSinceRelease = s.Released is { } at && s.Updated > at,
-            ReleaseIncomplete = s.ReleasePending && s.ReleasedVersion is not null,
-            Executions = executions
+            Status = status,
+            Version = s.Version,
+            Executions = executions,
+            Chronicle = ChronicleStatus.Of(s, chronicle)
         };
+
+    /// <summary>The same, reading the scenario's answers for its status.</summary>
+    public static async Task<ScenarioSummary> Of(BuilderDb db, ScenarioTypeCatalog scenarioTypes, ChronicleOptions chronicle, Scenario s, CancellationToken ct,
+        MembershipRole? yourRole = null)
+    {
+        var decisions = await db.Decisions.AsNoTracking().Where(d => d.ScenarioId == s.Id).ToListAsync(ct);
+        var enclave = await db.Enclaves.AsNoTracking().FirstOrDefaultAsync(e => e.ScenarioId == s.Id, ct);
+        return From(s, StatusOf(scenarioTypes, s, decisions, enclave), chronicle, yourRole, await db.Runs.CountAsync(r => r.ScenarioId == s.Id, ct));
+    }
+
+    /// <summary>Building, for a scenario whose scenario type isn't here to say.</summary>
+    public static string StatusOf(ScenarioTypeCatalog scenarioTypes, Scenario s, IReadOnlyList<Decision> decisions, Enclave? enclave) =>
+        scenarioTypes.Find(s.ScenarioTypeId, s.ScenarioTypeVersion) is { } scenarioType ? ScenarioDocument.Status(scenarioType, s, decisions, enclave) : "building";
 }
 
 /// <summary>
-/// POST /scenarios — a new scenario on a scenario type's first stage. The caller becomes its owner. Its Chronicle (id:
-/// the slug) is created with it, so the Chronicle lists the scenario from the start; a Chronicle that doesn't answer
-/// doesn't stop the scenario, and the Finish page's publish creates the record then.
+/// POST /scenarios — a new scenario on a scenario type's first stage. The caller becomes its owner. Its Chronicle
+/// record (id: the slug) is written in the background from now on, so Chronicle lists the scenario from the start; a
+/// Chronicle that doesn't answer doesn't stop or slow the scenario, and the record catches up when it does.
 /// </summary>
 public class CreateEndpoint : IEndpoint
 {
     public RouteHandlerBuilder Register(RouteGroupBuilder group, string tag) =>
         group.MapPost("/scenarios", async (CreateScenario body, HttpContext http, ScenarioTypeCatalog scenarioTypes, BuilderDb db,
-            ChronicleClient chronicle, ChroniclePublisher publisher, ILogger<CreateEndpoint> log, CancellationToken ct) =>
+            ChronicleSync sync, IOptions<ChronicleOptions> chronicle, CancellationToken ct) =>
         {
             var name = body.Name?.Trim();
             if (string.IsNullOrEmpty(name))
@@ -96,26 +104,7 @@ public class CreateEndpoint : IEndpoint
                 }
             await db.SaveChangesAsync(ct);
 
-            if (chronicle.PublishOnCreate)
-                await PublishToChronicle(scenario, scenarioType, db, publisher, log, ct);
-            return Results.Created($"/api/scenarios/{scenario.Id}", ScenarioSummary.From(scenario, MembershipRole.Owner));
+            sync.Request(scenario.Id);
+            return Results.Created($"/api/scenarios/{scenario.Id}", await ScenarioSummary.Of(db, scenarioTypes, chronicle.Value, scenario, ct, MembershipRole.Owner));
         }).Requires(Need.CreateScenarios).WithTags(tag);
-
-    private static async Task PublishToChronicle(Scenario scenario, ScenarioType scenarioType, BuilderDb db, ChroniclePublisher publisher,
-        ILogger log, CancellationToken ct)
-    {
-        using var timeout = CancellationTokenSource.CreateLinkedTokenSource(ct);
-        timeout.CancelAfter(TimeSpan.FromSeconds(10));
-        try
-        {
-            var decisions = await db.Decisions.Where(d => d.ScenarioId == scenario.Id).ToListAsync(ct);
-            var doc = ScenarioDocument.Build(scenarioType, scenario, decisions);
-            await publisher.Publish(doc, scenario.Slug, scenario.Owner, scenario.Created, scenario.Updated, await Memberships.Of(db, scenario.Id, ct),
-                timeout.Token);
-        }
-        catch (Exception e) when (e is ChronicleException || (e is OperationCanceledException && !ct.IsCancellationRequested))
-        {
-            log.LogWarning("Scenario {Slug} was created, but its Chronicle wasn't: {Reason}", scenario.Slug, e.Message);
-        }
-    }
 }

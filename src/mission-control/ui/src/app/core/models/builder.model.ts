@@ -64,6 +64,8 @@ export interface ScenarioType extends ScenarioTypeSummary {
   topology?: boolean;
   /** What kind of exercise it is. */
   description?: string;
+  /** How this scenario type takes the scenario checks, by a check's code: a check it doesn't name keeps its own severity. */
+  checks?: Record<string, 'stop' | 'warning' | 'off'>;
 }
 
 /** Chronicle's kinds of event. An experiment is one where every participant is a machine. */
@@ -128,20 +130,33 @@ export interface ScenarioSummary {
   archived: boolean;
   /** The caller's membership of the scenario; absent when they have none (an Administrator or Range Operator sees it anyway). */
   yourRole?: MembershipRole | null;
-  /** building until it is released; ready (to execute) after. An older API leaves it out, which means building. */
+  /** building while it has open questions, drafts or stops; ready (to execute) once its last gate passes. An older API leaves it out, which means building. */
   status?: ScenarioStatus;
-  /** The last release's version (1, 2…) and time; absent while building. */
-  releasedVersion?: number;
-  released?: string;
-  /** Edited after its last release: executions still run the released version until the next release. */
-  changedSinceRelease?: boolean;
-  /** The last release or publish didn't finish: nothing executes until one does. */
-  releaseIncomplete?: boolean;
+  /** The version its last execution was made from; absent before the first. */
+  version?: number;
+  /** Where its Chronicle record stands. */
+  chronicle?: ChronicleStatus;
   /** How many executions it has had. */
   executions?: number;
 }
 
 export type ScenarioStatus = 'building' | 'ready';
+
+/**
+ * Where a scenario's Chronicle record stands. Mission Control writes the record by itself: synced when it holds the
+ * scenario as it is, waiting while a change is on its way or Chronicle couldn't be reached (error says why), refused
+ * when Chronicle answered and would not take the record (error is its reason; waiting won't mend it), off when this
+ * Mission Control only writes it as an execution is made. note is what a write that succeeded could not do (the
+ * record's name couldn't be updated because Chronicle is older, say).
+ */
+export interface ChronicleStatus {
+  state: 'synced' | 'waiting' | 'refused' | 'off';
+  chronicleId: string;
+  url: string;
+  synced?: string;
+  error?: string;
+  note?: string;
+}
 
 /** A person's role on one scenario. */
 export type MembershipRole = 'Owner' | 'Editor' | 'Deployer' | 'Participant';
@@ -183,6 +198,37 @@ export interface SourceView {
   characters: number;
   addedBy: string;
   added: string;
+  /** How many pages a PDF source has; none for a source without pages. */
+  pages?: number;
+}
+
+/**
+ * A passage an answer or a proposal cites: the source's id and name, the passage's number among the source's passages,
+ * where it starts in the source's text, the PDF page or DOCX heading the quoted words are on, and the quote. The API
+ * gives citations to the scenario's owners and editors only.
+ */
+export interface Citation {
+  source: number;
+  name: string;
+  passage: number;
+  of: number;
+  offset?: number;
+  page?: number;
+  heading?: string;
+  quote?: string;
+  /** The source has been removed since: the passage can't be opened. */
+  removed?: boolean;
+}
+
+/** One passage of a source, as opening a citation reads it. */
+export interface PassageView {
+  source: { id: number; name: string };
+  passage: number;
+  of: number;
+  text: string;
+  offset: number;
+  page?: number;
+  heading?: string;
 }
 
 export interface QuestionView {
@@ -204,6 +250,10 @@ export interface AnsweredView {
   via: Via;
   reason?: string;
   time: string;
+  /** Someone recorded that the question doesn't apply to this scenario: there is no value, and the reason says why. */
+  notApplicable?: boolean;
+  /** The passages of the scenario's sources the answer came from; absent when it cites none. */
+  citations?: Citation[];
 }
 
 export interface Finding {
@@ -212,8 +262,21 @@ export interface Finding {
   message: string;
   /** The stage it is about. */
   stage: number;
+  /** The answer it is about. */
+  questionId?: string | null;
+  /** The place of the list item or event in that answer, from 0. */
+  item?: number | null;
+  /** What to do about it. */
+  hint?: string | null;
 }
 
+/** An open question or a missing draft, which keeps its stage from closing. Every other finding comes from a scenario check. */
+export const holdsStage = (f: Finding) => f.code === 'QUESTION_OPEN' || f.code === 'DRAFT_MISSING';
+
+/** What the scenario checks found: a stop keeps the scenario from being executed, a warning stops nothing. Neither holds a stage. */
+export const checkFindings = (gate: Gate | undefined | null) => (gate?.findings ?? []).filter(f => !holdsStage(f));
+
+/** `passes` says whether the open stage can close; the findings also hold what the checks found in every answer so far. */
 export interface Gate {
   passes: boolean;
   findings: Finding[];
@@ -244,6 +307,8 @@ export interface ProposalView {
   reason: string;
   proposedBy: string;
   status: 'pending' | 'applied' | 'discarded';
+  /** The passages the proposed value came from. */
+  citations?: Citation[];
 }
 
 export interface LogEntry {
@@ -255,6 +320,28 @@ export interface LogEntry {
   by: string;
   via: Via;
   reason?: string;
+}
+
+/** One model's calls and the tokens its provider counted. `input` is everything the model read; the cache counts are parts of it. */
+export interface ModelUseByModel {
+  model: string;
+  calls: number;
+  input: number;
+  output: number;
+  cacheRead: number;
+  cacheWrite: number;
+  /** Calls the provider sent no counts for, so the totals are short by those. */
+  missing: number;
+}
+
+/** What the model was used for, added up: for one scenario, or (in Admin) for all of them. */
+export interface ModelUse {
+  calls: number;
+  /** Times a call was made again because the model was busy or unreachable. */
+  retries: number;
+  byModel: ModelUseByModel[];
+  /** How calls ended: the model's finish_reason, or error, timeout, cancelled or none. */
+  stopReasons: { reason: string; calls: number }[];
 }
 
 export interface ApiError {

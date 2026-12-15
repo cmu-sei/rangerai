@@ -1,4 +1,5 @@
 // Mission Control's executions and timelines, as the API serializes them. Null fields are left out of its JSON.
+import { ChronicleStatus } from './builder.model';
 import { RunState } from './grayspace.model';
 
 /** Where an execution's clock is. Paused time doesn't count. */
@@ -47,7 +48,7 @@ export interface ExecutionProgress {
   carriedOutBy: string[];
 }
 
-/** One execution of a scenario: its own Chronicle record, the released version it was made from, its clock and its network. */
+/** One execution of a scenario: its own Chronicle record, the scenario's version it was made from, its clock and its network. */
 export interface ExecutionView {
   id: number;
   scenarioId: number;
@@ -77,6 +78,7 @@ export interface AssignmentView {
   /** ghosts, excon, or another app. */
   by: string;
   how?: string;
+  /** The app's own handle for what it will use. With needsApproval: what it drafted; none means it won't carry the event out as things stand. */
   reference?: string;
   state: AssignmentState;
   standing: string;
@@ -146,17 +148,60 @@ export interface ScenarioTimeline {
   counts: TimelineCounts;
 }
 
-/** POST /api/scenarios/{id}/release */
-export interface ScenarioReleased {
-  chronicleId: string;
-  entries: number;
-  parts: { world: number; intent: number };
-  subscribers: number;
-  url: string;
+/** Something a check found. A stop refuses an execution, unless it is an open question or a missing draft. */
+export interface ExecutionFinding {
+  severity: string;
+  code: string;
+  message: string;
+  stage: number;
+}
+
+/**
+ * Something between an execution and its start: an event that won't happen as its timeline says. A stop holds Start
+ * until it is settled or the person gives a reason to start anyway; a warning holds nothing.
+ */
+export interface ReadinessFinding extends ExecutionFinding {
+  /** The event it is about; none when it counts events the reader can't see. */
+  plannedEventId?: string;
+  eventTitle?: string;
+  /** What a person can do about it. */
+  hint?: string;
+}
+
+/** One answer or draft that changed since the previous execution was made. */
+export interface ExecutionChange {
+  target: string;
+  label: string;
+  type: 'answer' | 'draft' | 'update';
+  before?: unknown;
+  after?: unknown;
+  by: string;
+  via: string;
+  time: string;
+}
+
+/** GET /api/scenarios/{id}/executions/preview: what an execution made now would be made from. */
+export interface ExecutionPreview {
+  /**
+   * Which scenario this describes. It is sent back with the execution as it came, and means nothing here: the API
+   * refuses the execution if anything it is made from changed after it.
+   */
+  basedOn: string;
+  status: 'building' | 'ready';
+  /** The version the execution would carry. */
   version: number;
-  released: string;
-  releasedBy: string;
-  status: 'ready';
+  canExecute: boolean;
+  /** Checks that refuse the execution. */
+  stops: ExecutionFinding[];
+  /** What the scenario still lacks in every stage, the ones not open yet too: open questions and missing drafts. They don't refuse it. */
+  lacks: ExecutionFinding[];
+  /** The same, counted by stage: only the stages that lack something. */
+  lacksByStage?: { stage: number; title: string; questions: number; drafts: number }[];
+  warnings: ExecutionFinding[];
+  previous?: { id: number; name: string; scenarioVersion?: number; created: string } | null;
+  changes: ExecutionChange[];
+  networkChanged: boolean;
+  chronicle: ChronicleStatus;
 }
 
 /** What Chronicle holds as an assignment, as giving an event to exercise control or confirming one answers. */
@@ -203,6 +248,8 @@ export interface ExecutionTimeline {
   counts: TimelineCounts;
   /** The record's As Run, newest first, at most 200. */
   feed: FeedItem[];
+  /** What stands between the execution and its start, stops first. Empty once the clock has started. */
+  readiness?: ReadinessFinding[];
 }
 
 /** POST .../executions/{executionId}/events: an event added during the execution, and who may see it. */

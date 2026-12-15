@@ -3,7 +3,7 @@ import { MatSnackBar, MatSnackBarModule } from '@angular/material/snack-bar';
 import { AnswerValue, TimelineEvent } from '../../../core/models/builder.model';
 import { AssignmentView, TimelineEventView } from '../../../core/models/execution.model';
 import { BuilderApiService, errorMessage } from '../../../core/services/builder-api.service';
-import { carrierName, carriers, eventsOf, eventsQuestion, offsetSeconds, offsetText } from '../../../shared/execution/execution-labels';
+import { carrierName, carriers, eventsOf, eventsQuestion, offsetSeconds, offsetText, wontCarryOut } from '../../../shared/execution/execution-labels';
 import { WorkspaceStore } from '../workspace.store';
 import { EventDrawerComponent } from './event-drawer/event-drawer.component';
 
@@ -51,6 +51,7 @@ export class TimelinePageComponent {
   protected readonly busy = signal(false);
 
   protected readonly carrierName = carrierName;
+  protected readonly wontCarryOut = wontCarryOut;
   protected readonly offsetText = offsetText;
 
   /** The question the timeline answers, and its stage. */

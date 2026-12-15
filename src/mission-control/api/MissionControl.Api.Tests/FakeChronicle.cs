@@ -16,6 +16,9 @@ public sealed class FakeChronicle : HttpMessageHandler
     public Dictionary<string, JsonObject> Records { get; } = [];
     public Dictionary<string, JsonObject> Subscribers { get; } = [];
     public bool HasSubscribers { get; set; } = true;
+
+    /// <summary>Whether it has PUT /header; a Chronicle from before it answers 404.</summary>
+    public bool HasHeaderRoute { get; set; } = true;
     public List<string> Calls { get; } = [];
 
     /// <summary>Each record's members, as the last PUT /members named them.</summary>
@@ -30,8 +33,13 @@ public sealed class FakeChronicle : HttpMessageHandler
     /// <summary>One request at a time: the home page reads several records at once, and the fake's lists aren't made for that.</summary>
     private readonly SemaphoreSlim turn = new(1, 1);
 
+    /// <summary>How long each answer takes, as a slow Chronicle's would.</summary>
+    public TimeSpan Delay { get; set; }
+
     protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken ct)
     {
+        if (Delay > TimeSpan.Zero)
+            await Task.Delay(Delay, ct);
         await turn.WaitAsync(ct);
         try
         {
@@ -85,6 +93,16 @@ public sealed class FakeChronicle : HttpMessageHandler
                 else
                     part.Add(item.DeepClone());
                 return Json(body.ToJsonString(), HttpStatusCode.Created);
+            case ("PUT", 4) when path[3] == "header":
+                if (!HasHeaderRoute || !Records.TryGetValue(path[2], out var headed))
+                    return Json("{}", HttpStatusCode.NotFound);
+                foreach (var field in new[] { "name", "kind", "scenarioType", "description" })
+                {
+                    headed.Remove(field);
+                    if (body![field] is { } value)
+                        headed[field] = value.DeepClone();
+                }
+                return Json("{}");
             case ("PUT", 4) when path[3] == "members":
                 Members[path[2]] = node!.AsArray();
                 return new HttpResponseMessage(HttpStatusCode.NoContent);
@@ -110,7 +128,7 @@ public sealed class FakeChronicle : HttpMessageHandler
         var record = new JsonObject
         {
             ["schemaVersion"] = "0.4.0", ["id"] = id, ["name"] = (string?)body["name"] ?? (string?)scenario["name"], ["kind"] = scenario["kind"]?.DeepClone(),
-            ["role"] = "execution", ["seededFrom"] = new JsonArray(scenarioId), ["created"] = DateTime.UtcNow.ToString("O"),
+            ["scenarioType"] = scenario["scenarioType"]?.DeepClone(), ["role"] = "execution", ["seededFrom"] = new JsonArray(scenarioId), ["created"] = DateTime.UtcNow.ToString("O"),
             ["world"] = scenario["world"]?.DeepClone() ?? new JsonArray(), ["intent"] = scenario["intent"]?.DeepClone() ?? new JsonArray(),
             ["asBuilt"] = new JsonArray((scenario["asBuilt"] as JsonArray ?? []).OfType<JsonObject>().Where(i => (string?)i["kind"] == "assignment").Select(i => (JsonNode)i.DeepClone()).ToArray()),
             ["asRun"] = new JsonArray(), ["lessons"] = new JsonArray(), ["history"] = new JsonArray()

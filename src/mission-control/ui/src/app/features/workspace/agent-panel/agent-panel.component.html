@@ -31,7 +31,11 @@
         <p>The agent suggests an answer to each question in this stage. You can also enter answers on the Questions page.</p>
         <p>Type “you decide” to have the agent answer all remaining questions across all stages.</p>
       } @else {
-        <p data-testid="agent-read-only">You can read this scenario but not change it, so the agent only reads it too. Ask it about the scenario and its sources.</p>
+        @if (store.asParticipant()) {
+          <p data-testid="agent-read-only">You see what participants read, so the agent reads only that too, and changes nothing. Ask it about the scenario.</p>
+        } @else {
+          <p data-testid="agent-read-only">You can read this scenario but not change it, so the agent only reads it too. Ask it about the scenario and its sources.</p>
+        }
       }
       <div class="intro-actions">
         @if (store.canEdit()) {
@@ -59,12 +63,14 @@
           [card]="item.card"
           [disabled]="agent.busy()"
           (answer)="answered(item.card, $event)"
+          (notApplicable)="agent.notApplicableCard(item.card, $event)"
           (delegate)="agent.delegateCard(item.card)" />
       }
       @case ('proposal') {
         <app-proposal-card
           [proposal]="item.proposal"
           [isOwner]="store.canEdit()"
+          [scenarioId]="store.scenarioId()"
           (apply)="agent.decide(item.proposal, 'apply')"
           (discard)="agent.decide(item.proposal, 'discard')" />
       }

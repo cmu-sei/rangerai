@@ -398,6 +398,53 @@ public class GraySpaceTests
     }
 
     [Fact]
+    public async Task Deploy_answer_carries_network_warnings_and_they_never_refuse_a_deploy()
+    {
+        using var factory = new ApiFactory { SharedDeployment = false };
+        var grayspace = new FakeGraySpace();
+        var made = Making(grayspace);
+        using var app = With(factory, grayspace);
+        var admin = Client(app);
+        (await Connect(admin, Server)).EnsureSuccessStatusCode();
+        var id = await CreateScenario(admin, scenarioTypeId: SmallUnitType);
+        (await admin.GetAsync($"/api/grayspace/offers?scenario={id}")).EnsureSuccessStatusCode();
+        var dep = made.Keys.Single();
+        var at = $"/deployments/{dep}/api/v1";
+        grayspace.Routes[$"GET /api/v1/deployments/{dep}"] = () => Json(new JsonObject { ["id"] = dep, ["options"] = new JsonObject() }.ToJsonString());
+        grayspace.Routes[$"GET {at}/core"] = () => Json("""{"version":null,"status":"not_deployed"}""");
+        grayspace.Routes[$"GET {at}/core/versions"] = () => Json("""[{"name":"grayspace/2026.11"}]""");
+        grayspace.Routes[$"GET {at}/capabilities?version=grayspace%2F2026.11&scope=tier1"] = () =>
+            Json("""{"images":[{"name":"ubuntu-24.04","type":"lxc","os_family":"ubuntu","memory":1024},{"name":"grayspace-alpine","type":"lxc","os_family":"alpine","memory":256}],"roles":[],"dns":{"tlds":["com"]},"cas":[],"isps":[{"name":"Lumen","locations":["Chicago"]}]}""");
+        grayspace.Routes[$"GET {at}/attachment-points?version=grayspace%2F2026.11&scope=tier1"] = () => Json("""[{"router":"lum-chi","isp":"Lumen","location":"Chicago"}]""");
+        grayspace.Routes[$"PUT {at}/draft"] = () => Json("{}");
+        grayspace.Routes[$"POST {at}/deploy"] = () => Json("""{"job":{"id":"job-r1","kind":"rollout","state":"queued"}}""", HttpStatusCode.Accepted);
+        var slug = (string)(await admin.GetFromJsonAsync<JsonObject>($"/api/scenarios/{id}/enclave"))!["spec"]!["slug"]!;
+        grayspace.Routes[$"PUT {at}/enclaves/{slug}"] = () => Json("""{"version":"sha256:aa","created":true,"findings":[]}""");
+        // The network answers say nothing yet: placeholders where the hosts and segments should be.
+        using (var scope = app.Services.CreateScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<BuilderDb>();
+            db.Scenarios.Single(s => s.Id == id).Stage = 3;
+            db.SaveChanges();
+        }
+        (await Put(admin, id, "hosts", new { value = new[] { "TBD" } })).EnsureSuccessStatusCode();
+        (await Put(admin, id, "segments", new { value = new[] { "None (no network segments)" } })).EnsureSuccessStatusCode();
+
+        var answer = await admin.PostAsync($"/api/scenarios/{id}/enclave/deploy", null);
+        var body = JsonNode.Parse(await answer.Content.ReadAsStringAsync())!;
+
+        // The deploy goes ahead with the small office, and says which answers it had nothing from, beside anything it repaired.
+        Assert.Equal(HttpStatusCode.OK, answer.StatusCode);
+        Assert.Equal("job-r1", (string)body["enclave"]!["jobId"]!);
+        Assert.Equal(3, grayspace.BodyOf($"PUT {at}/enclaves/{slug}")["hosts"]!.AsArray().Count);
+        Assert.Equal(["dc01", "files01", "staff-ws"], body["enclave"]!["spec"]!["hosts"]!.AsArray().Select(h => (string)h!["name"]!));
+        var findings = body["findings"]!.AsArray();
+        Assert.Equal(["segments", "hosts"], findings.Select(f => (string)f!["questionId"]!));
+        Assert.All(findings, f => Assert.Equal(("ANSWER_IS_PLACEHOLDER", "warning"), ((string)f!["code"]!, (string)f["severity"]!)));
+        Assert.All(findings, f => Assert.Contains("small office", (string)f!["hint"]!));
+    }
+
+    [Fact]
     public async Task Status_asks_the_saved_GraySpace_whether_it_answers_now()
     {
         using var factory = new ApiFactory();

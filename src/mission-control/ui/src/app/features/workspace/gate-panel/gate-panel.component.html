@@ -19,3 +19,29 @@
     </span>
   }
 </section>
+@if (checks().length) {
+  <section class="checks" data-testid="checks" aria-label="What the checks found">
+    <p class="summary">
+      @if (stops()) {
+        <span class="sb-pill bad">{{ stops() }} {{ stops() === 1 ? 'stop' : 'stops' }}</span>
+        Fix {{ stops() === 1 ? 'it' : 'them' }} before the scenario can be executed.
+      }
+      @if (warnings()) {
+        <span class="sb-pill warn">{{ warnings() }} {{ warnings() === 1 ? 'warning' : 'warnings' }}</span>
+        @if (!stops()) { Nothing is stopped. }
+      }
+    </p>
+    <ul class="sb-checks">
+      @for (finding of checks(); track $index) {
+        <li [attr.data-severity]="finding.severity">
+          <span class="sb-dot" [class.bad]="finding.severity === 'stop'" [class.warn]="finding.severity === 'warning'" aria-hidden="true"></span>
+          <span>
+            @if (where(finding); as place) { <span class="where">{{ place }}:</span> }
+            {{ finding.message }}
+            @if (finding.hint) { <small>{{ finding.hint }}</small> }
+          </span>
+        </li>
+      }
+    </ul>
+  </section>
+}

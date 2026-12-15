@@ -31,14 +31,20 @@ export class ScenarioShellComponent implements OnInit {
     { initialValue: this.questionsOpen() }
   );
 
-  /** Topology shows only for a scenario type that has one. */
+  /** The Topology pages: how the network is designed and built, which a participant doesn't read. */
+  protected readonly onTopology = toSignal(
+    this.router.events.pipe(filter(e => e instanceof NavigationEnd), map(() => this.topologyOpen())),
+    { initialValue: this.topologyOpen() }
+  );
+
+  /** Topology shows only for a scenario type that has one, and not to a participant; Summary only to someone who reads the executive summary. */
   protected readonly pages = computed(() => [
     { path: 'context', label: 'Context' },
     { path: 'questions', label: 'Questions' },
     { path: 'timeline', label: 'Timeline' },
-    { path: 'summary', label: 'Summary' },
+    ...(this.store.asParticipant() && !this.store.scenarioType()?.drafts.some(d => d.field === 'executiveSummary') ? [] : [{ path: 'summary', label: 'Summary' }]),
     { path: 'log', label: 'Decision Log' },
-    ...(this.store.scenarioType()?.topology ? [{ path: 'topology', label: 'Topology' }] : []),
+    ...(this.store.scenarioType()?.topology && !this.store.asParticipant() ? [{ path: 'topology', label: 'Topology' }] : []),
     { path: 'finish', label: 'Finish' },
     { path: 'members', label: 'Members' },
     { path: 'executions', label: 'Executions' }
@@ -64,6 +70,10 @@ export class ScenarioShellComponent implements OnInit {
   /** A stage picked on the rail shows on the Questions page. */
   protected pick(stage: number): void {
     this.store.selectedStage.set(stage);
+  }
+
+  private topologyOpen(): boolean {
+    return !!this.route.snapshot.firstChild?.routeConfig?.path?.startsWith('topology');
   }
 
   private questionsOpen(): boolean {

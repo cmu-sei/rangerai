@@ -1,13 +1,13 @@
 import { ChangeDetectionStrategy, Component, computed, input, output } from '@angular/core';
 import { ExecutionTimeline, ExecutionView } from '../../core/models/execution.model';
-import { EXECUTION_STATUS, clockText, offsetText } from '../../shared/execution/execution-labels';
+import { EXECUTION_STATUS, clockText, offsetText, wontCarryOut } from '../../shared/execution/execution-labels';
 
 export type ClockMove = 'start' | 'pause' | 'resume' | 'end';
 
 /**
  * The strip across an execution's page: its status, its clock (ticking while it runs), how many events are done,
  * waiting and in need of someone, the next event, and what the person can do: add an event, start, pause or resume,
- * and end.
+ * and end. While a readiness finding stops the start, Start reads "Start anyway…" and is no longer the primary button.
  */
 @Component({
   selector: 'app-execution-strip',
@@ -22,7 +22,8 @@ export type ClockMove = 'start' | 'pause' | 'resume' | 'end';
           <span class="sb-pill ok">{{ t.counts.happened ?? 0 }} done</span>
           <span class="sb-pill">{{ waiting() }} waiting</span>
           @if (needsSomeone()) { <span class="sb-pill warn">{{ needsSomeone() }} {{ needsSomeone() === 1 ? 'needs' : 'need' }} someone</span> }
-          @if (t.counts.proposed + t.counts.needsApproval) { <span class="sb-pill agent">{{ t.counts.proposed + t.counts.needsApproval }} to confirm</span> }
+          @if (toConfirm()) { <span class="sb-pill agent">{{ toConfirm() }} to confirm</span> }
+          @if (notScheduled()) { <span class="sb-pill warn">{{ notScheduled() }} not scheduled</span> }
         </span>
         @if (t.next && execution().clock.state !== 'ended') {
           <span class="next" data-testid="next"><strong>Next@if (t.next.offset) { at {{ offsetText(t.next.offset) }}}:</strong> {{ t.next.title }}</span>
@@ -38,8 +39,8 @@ export type ClockMove = 'start' | 'pause' | 'resume' | 'end';
           @switch (execution().clock.state) {
             @case ('notStarted') {
               @if (execution().status !== 'removed') {
-                <button class="sb-button primary" type="button" data-testid="start" [disabled]="busy() || !startable()" [attr.title]="startable() ? null : 'The network isn’t live yet.'" (click)="move.emit('start')">
-                  <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M5 3l8 5-8 5z" /></svg>Start
+                <button class="sb-button" [class.primary]="!stops()" type="button" data-testid="start" [disabled]="busy() || !startable()" [attr.title]="startable() ? null : 'The network isn’t live yet.'" (click)="move.emit('start')">
+                  <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M5 3l8 5-8 5z" /></svg>{{ stops() ? 'Start anyway…' : 'Start' }}
                 </button>
               }
             }
@@ -84,6 +85,8 @@ export class ExecutionStripComponent {
   /** The person may run the execution: an Owner, a Deployer, a Range Operator or an Administrator. */
   readonly canControl = input(false);
   readonly busy = input(false);
+  /** How many readiness findings stop the start. */
+  readonly stops = input(0);
   readonly move = output<ClockMove>();
   readonly addEvent = output<void>();
 
@@ -94,6 +97,11 @@ export class ExecutionStripComponent {
   protected readonly startable = computed(() => this.execution().status === 'ready');
   protected readonly needsSomeone = computed(() =>
     (this.timeline()?.phases ?? []).flatMap(p => p.events).filter(e => !e.happened && !e.assignments.length).length);
+  private readonly open = computed(() => (this.timeline()?.phases ?? []).flatMap(p => p.events).filter(e => !e.happened && !e.assignments.some(a => a.state === 'confirmed')));
+  /** Events an app proposed for, or drafted something for: a person confirms here, or approves in the app. */
+  protected readonly toConfirm = computed(() => this.open().filter(e => e.assignments.some(a => a.state !== 'confirmed' && !wontCarryOut(a))).length);
+  /** Events every app that answered says it won't carry out as things stand. */
+  protected readonly notScheduled = computed(() => this.open().filter(e => e.assignments.length && e.assignments.every(wontCarryOut)).length);
   protected readonly waiting = computed(() => {
     const t = this.timeline();
     return t ? Math.max(0, (t.counts.remaining ?? 0) - this.needsSomeone()) : 0;

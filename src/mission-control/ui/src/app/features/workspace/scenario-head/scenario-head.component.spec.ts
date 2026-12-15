@@ -6,10 +6,10 @@ import { BuilderApiService } from '../../../core/services/builder-api.service';
 import { ScenarioFacts, WorkspaceStore } from '../workspace.store';
 import { ScenarioHeadComponent } from './scenario-head.component';
 
-const building: ScenarioFacts = { slug: 'harbor', status: 'building', release: null, executions: 0, objectives: [] };
-const released: ScenarioFacts = {
-  slug: 'harbor', status: 'ready', release: { version: 2, released: '2026-12-04T12:00:00Z', by: 'lee', changedSince: false }, executions: 2, objectives: []
-};
+const synced = { state: 'synced' as const, chronicleId: 'harbor', url: 'http://chronicle/events/harbor', synced: '2026-12-04T12:00:00Z' };
+const building: ScenarioFacts = { slug: 'harbor', status: 'building', version: null, chronicle: { ...synced, state: 'waiting', synced: undefined }, executions: 0, objectives: [] };
+const ready: ScenarioFacts = { slug: 'harbor', status: 'ready', version: 2, chronicle: synced, executions: 2, objectives: [] };
+const preview = { basedOn: 'r4', status: 'ready', version: 2, canExecute: true, stops: [], lacks: [], warnings: [], previous: null, changes: [], networkChanged: false, chronicle: synced };
 
 async function render(facts: ScenarioFacts, options: { own?: boolean; deploy?: boolean } = {}) {
   const api = {
@@ -18,7 +18,7 @@ async function render(facts: ScenarioFacts, options: { own?: boolean; deploy?: b
       { id: 3, scenarioId: 7, name: 'December cohort', status: 'running' },
       { id: 2, scenarioId: 7, name: 'Dry run', status: 'ended' }
     ])),
-    release: vi.fn(() => of({ version: 3 })),
+    getExecutionPreview: vi.fn(() => of(preview)),
     // What the Execute dialog reads when it opens.
     getScenarioType: vi.fn(() => of({ id: 'live', version: '1', name: 'Multi-team live fire', drafts: [], stages: [], topology: true })),
     getTimeline: vi.fn(() => of({ phases: [], counts: { events: 0, assigned: 0, unassigned: 0, proposed: 0, needsApproval: 0 } })),
@@ -49,65 +49,79 @@ const facts = (root: HTMLElement) => Object.fromEntries(Array.from(root.querySel
 
 describe('ScenarioHeadComponent', () => {
   it('names what the scenario is, and its facts', async () => {
-    const { root } = await render(released);
+    const { root } = await render(ready);
 
     expect(root.querySelector('.sb-label')?.textContent?.trim()).toBe('Scenario · Exercise, Multi-team live fire');
     expect(root.querySelector('h1')?.textContent?.trim()).toBe('Harbor Port Ransomware');
     expect(facts(root)).toEqual({
-      Status: 'Ready to execute', Version: '2, released Dec 4', Owner: 'lee', Network: 'Built for each execution',
-      Timeline: '3 events in 2 phases', Executions: '2, one running'
+      Status: 'Ready to execute', Version: '2', Owner: 'lee', Network: 'Built for each execution',
+      Timeline: '3 events in 2 phases', Executions: '2, one running', Chronicle: 'Up to date'
     });
+    expect(root.querySelector('[data-testid="chronicle-status"] a')?.getAttribute('href')).toBe('http://chronicle/events/harbor');
     expect(root.querySelector('a[href="/scenarios/7/executions/3"]')?.textContent?.trim()).toBe('Open the running execution');
   });
 
-  it('offers Release while building, and releases', async () => {
-    const { fixture, api, store, root } = await render(building);
+  it('says a scenario is building, with Execute all the same and nothing to release or publish', async () => {
+    const { root } = await render(building);
 
     expect(facts(root)['Status']).toBe('Building');
-    expect(facts(root)['Version']).toBe('Not released yet');
-    expect(root.querySelector('[data-testid="execute"]')).toBeNull();
-    const release = root.querySelector<HTMLButtonElement>('[data-testid="release"]')!;
-    expect(release.textContent?.trim()).toBe('Release');
-    release.click();
-    await fixture.whenStable();
-
-    expect(api.release).toHaveBeenCalledWith(7);
-    expect(store.reloadDocument).toHaveBeenCalled();
-    expect(store.loadTimeline).toHaveBeenCalled();
+    expect(facts(root)['Version']).toBe('No execution yet');
+    expect(root.querySelector('[data-testid="execute"]')).not.toBeNull();
+    expect(root.querySelector('[data-testid="release"]')).toBeNull();
+    expect(root.textContent).not.toMatch(/releas|publish/i);
   });
 
-  it('offers Release again only once the scenario changed since its release, and Execute once it is ready', async () => {
-    const same = await render(released);
-    expect(same.root.querySelector('[data-testid="release"]')).toBeNull();
-    expect(same.root.querySelector('[data-testid="execute"]')).not.toBeNull();
+  it('says plainly, with the reason, when Chronicle refused the record', async () => {
+    const { root } = await render({ ...building, chronicle: { ...building.chronicle!, state: 'refused', error: 'The record names a side it doesn’t have.' } });
+
+    expect(root.querySelector('[data-testid="chronicle-status"] .sb-pill.warn')?.textContent?.trim()).toBe('Refused by Chronicle');
+    expect(root.querySelector('[data-testid="chronicle-status"] .waiting')).toBeNull();
+    const why = root.querySelector('[data-testid="chronicle-refused"]')!;
+    expect(why.getAttribute('role')).toBe('status');
+    expect(why.textContent).toContain('It said: The record names a side it doesn’t have.');
+    expect(why.textContent).toContain('tries again every few minutes');
+  });
+
+  it('says what a write to Chronicle could not do, under the facts, and nothing when there is no note', async () => {
+    const note = 'The record’s name couldn’t be updated: this Chronicle is older and keeps the name it was made with.';
+    const { root } = await render({ ...ready, chronicle: { ...synced, note } });
+
+    expect(root.querySelector('[data-testid="chronicle-status"] a')?.textContent?.trim()).toBe('Up to date');
+    const said = root.querySelector('[data-testid="chronicle-note"]')!;
+    expect(said.getAttribute('role')).toBe('status');
+    expect(said.textContent?.trim()).toBe(note);
     TestBed.resetTestingModule();
 
-    const changed = await render({ ...released, release: { ...released.release!, changedSince: true } });
-    expect(changed.root.querySelector('[data-testid="release"]')?.textContent?.trim()).toBe('Release again');
-    expect(facts(changed.root)['Version']).toBe('2, released Dec 4 · changed since');
+    const plain = await render(ready);
+    expect(plain.root.querySelector('[data-testid="chronicle-note"]')).toBeNull();
   });
 
-  it('opens Execute from the head', async () => {
-    const { fixture, root } = await render(released);
+  it('says quietly when Chronicle hasn\'t taken the scenario yet, with why on hover, and nothing when it isn\'t kept there', async () => {
+    const down = await render({ ...building, chronicle: { ...building.chronicle!, error: 'Chronicle is not reachable.' } });
+    const waiting = down.root.querySelector('[data-testid="chronicle-status"] .waiting')!;
+    expect(waiting.textContent?.trim()).toBe('Waiting for Chronicle');
+    expect(waiting.getAttribute('title')).toBe('Chronicle is not reachable.');
+    expect(down.root.querySelector('[data-testid="chronicle-status"] a')).toBeNull();
+    TestBed.resetTestingModule();
+
+    const off = await render({ ...ready, chronicle: { ...synced, state: 'off' } });
+    expect(off.root.querySelector('[data-testid="chronicle-status"]')).toBeNull();
+  });
+
+  it('opens Execute from the head, and reads the scenario again once an execution is made', async () => {
+    const { fixture, store, root } = await render(ready);
 
     root.querySelector<HTMLButtonElement>('[data-testid="execute"]')!.click();
     await fixture.whenStable();
 
     expect(root.querySelector('app-execute-dialog [role="dialog"] h2')?.textContent?.trim()).toBe('Execute Harbor Port Ransomware?');
+    expect(root.querySelector('app-execute-dialog .sb-checks')?.textContent).toContain('It will be version 2');
+    (fixture.componentInstance as unknown as { executed(): void }).executed();
+    expect(store.reloadDocument).toHaveBeenCalled();
   });
 
-  it('says in Execute when the last release is unfinished, as the pull document reports it', async () => {
-    const { fixture, root } = await render({ ...released, release: { ...released.release!, incomplete: true } });
-
-    root.querySelector<HTMLButtonElement>('[data-testid="execute"]')!.click();
-    await fixture.whenStable();
-
-    expect(root.querySelector('app-execute-dialog .sb-checks li[data-tone="bad"]')?.textContent).toContain('The last release didn’t finish');
-  });
-
-  it("hides Release from someone who doesn't own the scenario, and Execute from someone who can't execute it", async () => {
-    const { root } = await render(released, { own: false, deploy: false });
-    expect(root.querySelector('[data-testid="release"]')).toBeNull();
+  it("hides Execute from someone who can't execute the scenario", async () => {
+    const { root } = await render(ready, { own: false, deploy: false });
     expect(root.querySelector('[data-testid="execute"]')).toBeNull();
   });
 });

@@ -2201,13 +2201,13 @@
           ]
         },
         "offset": {
-          "description": "When it is planned, as an offset from the start of the event, such as 01:40:00.",
+          "description": "When it is planned, as an offset from the start of the event, such as 01:40:00, or 1.02:00:00 past a day. It is never negative: an entry that carries a negative offset is refused (PLANNED_EVENT_OFFSET_NEGATIVE).",
           "$comment": "Represents a System.TimeSpan value.",
           "type": [
             "string",
             "null"
           ],
-          "pattern": "^-?(\\d+\\.)?\\d{2}:\\d{2}:\\d{2}(\\.\\d{1,7})?$"
+          "pattern": "^(\\d+\\.)?\\d{2}:\\d{2}:\\d{2}(\\.\\d{1,7})?$"
         },
         "after": {
           "description": "The planned events it waits on (the Cyber DEM's SourceIDs, when they are cyber events).",

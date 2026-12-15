@@ -226,6 +226,8 @@ export interface DeployAnswer {
   outcome?: 'started' | 'nothing' | 'unknown';
   /** What ties this deploy's calls together in the GraySpace calls panel and the API's log. */
   operation?: string | null;
+  /** What the scenario checks found in the network answers, such as a placeholder where the hosts should be. They warn; they never stop a deploy. */
+  findings?: { severity: string; code: string; message: string; hint?: string | null }[];
 }
 
 export interface EnclaveAnswer<T = unknown> {

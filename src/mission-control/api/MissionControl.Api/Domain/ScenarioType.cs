@@ -49,8 +49,21 @@ public partial record ScenarioType(string Id, string Version, string Name, List<
     /// <summary>Who may see a piece of a scenario: everyone, exercise control and designers, or designers only.</summary>
     public static readonly string[] Visibilities = ["participant", "excon", "designer"];
 
+    /// <summary>
+    /// What the scenario's log names its own entries: a delegation, and an update to a new version of the scenario type.
+    /// No question or draft may have one of these names, nor a draft a question's: the log tells its entries apart by name.
+    /// </summary>
+    public static readonly string[] LogNames = ["delegation", "scenario type version"];
+
     /// <summary>The one default a question can have: a new scenario answers it with the scenario's own name.</summary>
     public const string ScenarioNameDefault = "scenarioName";
+
+    /// <summary>
+    /// How this scenario type takes the scenario checks (<see cref="ScenarioChecks"/>), by a check's code: "stop",
+    /// "warning", or "off" for a check it doesn't want. A check it doesn't name keeps its own severity.
+    /// </summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public Dictionary<string, string>? Checks { get; init; }
 
     [JsonIgnore]
     public IEnumerable<ScenarioTypeQuestion> AllQuestions => Stages.SelectMany(s => s.Questions);
@@ -172,7 +185,8 @@ public sealed partial class ScenarioTypeCatalog
     public static ScenarioType Read(string json, string source)
     {
         var scenarioType = JsonSerializer.Deserialize<ScenarioType>(json, Json) ?? throw new InvalidOperationException($"{source}: empty scenario type file.");
-        if (Problem(scenarioType) is { } problem)
+        // One already here may have names that a new one is refused: the log hides what it can't tell apart.
+        if (Problem(scenarioType, names: false) is { } problem)
             throw new InvalidOperationException($"{source}: {problem}");
         return scenarioType;
     }
@@ -235,7 +249,11 @@ public sealed partial class ScenarioTypeCatalog
     /// Null when the scenario type keeps every rule; otherwise the first rule it breaks. An unfinished draft may have no
     /// stages, or stages with no questions yet; a published scenario type may not.
     /// </summary>
-    public static string? Problem(ScenarioType scenarioType, bool finished = true)
+    /// <param name="names">
+    /// Whether a draft named as a question, or either named as the log names its own entries, is a problem: it is for a
+    /// scenario type being made, edited or published, and not for one read from where it is kept.
+    /// </param>
+    public static string? Problem(ScenarioType scenarioType, bool finished = true, bool names = true)
     {
         if (scenarioType.Id is null || !ScenarioTypeId().IsMatch(scenarioType.Id))
             return $"The scenario type id \"{scenarioType.Id}\" must be lower-case words joined by hyphens.";
@@ -243,6 +261,15 @@ public sealed partial class ScenarioTypeCatalog
             return "Give the scenario type a name.";
         if (scenarioType.Kind is not null && !ScenarioType.Kinds.Contains(scenarioType.Kind))
             return $"The kind \"{scenarioType.Kind}\" must be one of {string.Join(", ", ScenarioType.Kinds)}.";
+        foreach (var (code, severity) in scenarioType.Checks ?? [])
+        {
+            if (!ScenarioChecks.Codes.Contains(code))
+                return $"There is no check '{code}'. The checks are {string.Join(", ", ScenarioChecks.Codes)}.";
+            if (!ScenarioChecks.Settings.Contains(severity))
+                return $"The check '{code}' is set to '{severity}'; use one of {string.Join(", ", ScenarioChecks.Settings)}.";
+            if (ScenarioChecks.AlwaysStop.Contains(code) && severity != Finding.Stop)
+                return $"The check '{code}' always stops an execution; a scenario type can't set it to '{severity}'.";
+        }
         if (scenarioType.Stages is null || (finished && scenarioType.Stages.Count == 0))
             return "a scenario type needs at least one stage.";
         var ids = new HashSet<string>();
@@ -264,6 +291,8 @@ public sealed partial class ScenarioTypeCatalog
                     return $"question id '{q?.Id}' in stage {i} must be letters and digits, starting with a lower-case letter.";
                 if (!ids.Add(q.Id))
                     return $"question id '{q.Id}' is used twice.";
+                if (names && ScenarioType.LogNames.Contains(q.Id))
+                    return $"question id '{q.Id}' is what the log calls one of its own entries; give the question another id.";
                 if (string.IsNullOrWhiteSpace(q.Text))
                     return $"question '{q.Id}' has no text.";
                 if (q.Path is null || !q.Path.StartsWith('/'))
@@ -286,6 +315,10 @@ public sealed partial class ScenarioTypeCatalog
         {
             if (draft?.Field is null || draft.Path is null || !draft.Path.StartsWith('/'))
                 return $"draft '{draft?.Field}' needs a field and a path starting with '/'.";
+            if (names && ids.Contains(draft.Field))
+                return $"draft '{draft.Field}' has the name of a question; the log tells them apart by name, so give the draft another.";
+            if (names && ScenarioType.LogNames.Contains(draft.Field))
+                return $"draft '{draft.Field}' is what the log calls one of its own entries; give the draft another name.";
             if (draft.DueAfterStage < 0 || draft.DueAfterStage >= scenarioType.Stages.Count)
                 return $"draft '{draft.Field}' is due after stage {draft.DueAfterStage}, which doesn't exist.";
             if (draft.Visibility is not null && !ScenarioType.Visibilities.Contains(draft.Visibility))

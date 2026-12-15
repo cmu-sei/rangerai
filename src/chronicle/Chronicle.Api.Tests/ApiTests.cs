@@ -89,6 +89,61 @@ public class ApiTests(ApiFactory factory) : IClassFixture<ApiFactory>
             (await http.PutAsync("/api/chronicles/nope/archive", new StringContent("""{ "archived": true }""", Encoding.UTF8, "application/json"))).StatusCode);
     }
 
+    [Theory]
+    [InlineData(""" "name": "x", "kind": "nope" """)]
+    [InlineData(""" "name": "x" """)]
+    [InlineData(""" "kind": "training" """)]
+    [InlineData(""" "name": "x", "kind": "training", "scenarioType": {} """)]
+    [InlineData(""" "name": "x", "kind": "training", "scenarioType": { "version": "1.0" } """)]
+    public async Task A_name_kind_or_scenario_type_a_new_record_is_refused_for_is_refused_the_same_when_set_later(string header)
+    {
+        var id = await NewChronicle();
+        StringContent Body(string json) => new(json, Encoding.UTF8, "application/json");
+
+        var create = await http.PostAsync("/api/chronicles", Body($$"""{ "schemaVersion": "0.1.0", "id": "t-{{Guid.NewGuid():N}}", "created": "2026-01-01T00:00:00Z", {{header}} }"""));
+        var set = await http.PutAsync($"/api/chronicles/{id}/header", Body($$"""{ {{header}} }"""));
+
+        Assert.Equal((HttpStatusCode.BadRequest, HttpStatusCode.BadRequest), (create.StatusCode, set.StatusCode));
+        Assert.Equal("Test", (string)JsonNode.Parse(await http.GetStringAsync($"/api/chronicles/{id}"))!["name"]!);
+    }
+
+    [Fact]
+    public async Task A_records_name_kind_scenario_type_and_description_are_set_and_its_next_execution_copies_them()
+    {
+        var id = await NewChronicle();
+        var add = Entry.Add(id, Part.World, new Fact { Id = "f", Text = "one" }, Me, DateTimeOffset.UtcNow);
+        (await http.PostAsync($"/api/chronicles/{id}/entries", Json(add))).EnsureSuccessStatusCode();
+        StringContent Header(string json) => new(json, Encoding.UTF8, "application/json");
+
+        var set = await http.PutAsync($"/api/chronicles/{id}/header",
+            Header("""{ "name": "Harbor Blackout II", "kind": "exercise", "scenarioType": { "id": "tabletop", "version": "2.0" }, "description": "A port loses power." }"""));
+
+        Assert.Equal(HttpStatusCode.OK, set.StatusCode);
+        Assert.Equal("Harbor Blackout II", (string)JsonNode.Parse(await set.Content.ReadAsStringAsync())!["name"]!);
+        var record = JsonNode.Parse(await http.GetStringAsync($"/api/chronicles/{id}"))!;
+        Assert.Equal(("Harbor Blackout II", "exercise", "tabletop", "2.0", "A port loses power."),
+            ((string)record["name"]!, (string)record["kind"]!, (string)record["scenarioType"]!["id"]!, (string)record["scenarioType"]!["version"]!, (string)record["description"]!));
+        // Nothing else of the record changes, and it is the same after a restart.
+        Assert.Single(record["world"]!.AsArray());
+        Assert.Single(record["history"]!.AsArray());
+        var reloaded = new ChronicleStore(factory.Services.GetRequiredService<IConfiguration>().GetConnectionString("Chronicle")!, NullLogger<ChronicleStore>.Instance);
+        reloaded.Load();
+        Assert.Equal(("Harbor Blackout II", EventKind.Exercise, "2.0", 1), (reloaded.Get(id)!.Name, reloaded.Get(id)!.Kind, reloaded.Get(id)!.ScenarioType!.Version, reloaded.Get(id)!.World.Count));
+
+        var execution = await http.PostAsync($"/api/chronicles/{id}/executions", Header($$"""{ "id": "{{id}}-x1" }"""));
+        var copy = JsonNode.Parse(await execution.Content.ReadAsStringAsync())!;
+        Assert.Equal(("Harbor Blackout II", "exercise", "2.0"), ((string)copy["name"]!, (string)copy["kind"]!, (string)copy["scenarioType"]!["version"]!));
+
+        // Left out, the scenario type and the description are cleared; a name is required; an execution's record keeps its own.
+        (await http.PutAsync($"/api/chronicles/{id}/header", Header("""{ "name": "Harbor Blackout II", "kind": "training" }"""))).EnsureSuccessStatusCode();
+        var cleared = JsonNode.Parse(await http.GetStringAsync($"/api/chronicles/{id}"))!;
+        Assert.Null(cleared["scenarioType"]);
+        Assert.Null(cleared["description"]);
+        Assert.Equal(HttpStatusCode.BadRequest, (await http.PutAsync($"/api/chronicles/{id}/header", Header("""{ "name": " ", "kind": "training" }"""))).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await http.PutAsync("/api/chronicles/nope/header", Header("""{ "name": "x", "kind": "training" }"""))).StatusCode);
+        Assert.Equal("2.0", (string)JsonNode.Parse(await http.GetStringAsync($"/api/chronicles/{id}-x1"))!["scenarioType"]!["version"]!);
+    }
+
     [Fact]
     public async Task A_read_is_the_audience_asked_for_and_otherwise_the_callers_rung()
     {

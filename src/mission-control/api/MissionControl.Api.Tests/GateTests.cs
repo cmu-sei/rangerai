@@ -52,6 +52,62 @@ public class GateTests
     }
 
     [Fact]
+    public async Task Open_question_finding_names_its_question()
+    {
+        using var factory = new ApiFactory();
+        var owner = factory.Client();
+        var id = await CreateScenario(owner);
+
+        var findings = (await Progress(owner, id))["gate"]!["findings"]!.AsArray();
+
+        Assert.All(findings, f => Assert.Equal("QUESTION_OPEN", (string)f!["code"]!));
+        Assert.Equal(ScenarioTypeOf(TabletopType).Stages[0].Questions.Select(q => q.Id), findings.Select(f => (string)f!["questionId"]!));
+    }
+
+    [Fact]
+    public async Task A_stop_from_a_check_is_shown_at_every_stage_and_never_keeps_one_from_closing()
+    {
+        using var factory = new ApiFactory();
+        var owner = factory.Client();
+        var id = await CreateScenario(owner);
+        await ReachStage(owner, id, 2);
+        await AnswerStage(owner, id, 2);
+        (await Put(owner, id, "attackTechniques", new { value = new[] { "T1566 Phishing", "T9999 Made Up" } })).EnsureSuccessStatusCode();
+
+        // The missing draft holds the stage, and says so alone; the made-up technique doesn't.
+        var closed = await Advance(owner, id);
+        Assert.Equal("GATE_CLOSED", await Code(closed));
+        (await Draft(owner, id, "A summary.")).EnsureSuccessStatusCode();
+        var gate = (await Progress(owner, id))["gate"]!;
+        var finding = Assert.Single(gate["findings"]!.AsArray())!;
+        Assert.Equal(("stop", "ATTACK_UNKNOWN_TECHNIQUE", "attackTechniques", 1, 2),
+            ((string)finding["severity"]!, (string)finding["code"]!, (string)finding["questionId"]!, (int)finding["item"]!, (int)finding["stage"]!));
+        Assert.Contains("lookup_technique", (string)finding["hint"]!);
+        Assert.True((bool)gate["passes"]!);
+        Assert.Equal(HttpStatusCode.OK, (await Advance(owner, id)).StatusCode);
+
+        // It is still there in the next stage, and in the document other tools pull.
+        Assert.Contains("ATTACK_UNKNOWN_TECHNIQUE", await FindingCodes(owner, id));
+        var pulled = (await owner.GetFromJsonAsync<JsonObject>($"/api/scenarios/{id}"))!["findings"]!.AsArray();
+        var carried = pulled.Single(f => (string)f!["code"]! == "ATTACK_UNKNOWN_TECHNIQUE")!;
+        Assert.Equal(("attackTechniques", 1), ((string)carried["question"]!, (int)carried["item"]!));
+    }
+
+    [Fact]
+    public async Task A_closed_gate_names_only_what_holds_the_stage()
+    {
+        using var factory = new ApiFactory();
+        var owner = factory.Client();
+        var id = await CreateScenario(owner);
+        (await Put(owner, id, "timeSlot", new { value = "TBD" })).EnsureSuccessStatusCode();
+
+        var message = (string)(await Body(await Advance(owner, id)))["message"]!;
+
+        Assert.Contains("'participants' is not answered", message);
+        Assert.DoesNotContain("placeholder", message);
+    }
+
+    [Fact]
     public async Task Summary_not_due_until_stage2_answered()
     {
         using var factory = new ApiFactory();

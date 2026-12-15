@@ -1,5 +1,5 @@
 // The evaluation: each model in turn, a run at a time (never in parallel on one machine), the
-// ten checks on each run, then the report and the verdict.
+// fifteen checks on each run, then the report and the verdict.
 //
 //   node evals/run.ts --api http://localhost:5280,http://localhost:5281 --models gemma4:26b,us.anthropic.claude-sonnet-5-5 --repeat 3
 //   node evals/run.ts --models fake --repeat 1          # plumbing, with node evals/fake-model.ts up
@@ -7,13 +7,17 @@
 // An API offers one model (its Model setting), so comparing two takes two APIs: --api lists them in
 // the order of --models. With one --api, every model is asked of it.
 //
+// The source cases are fixtures of their own, on the same checks (13 to 15 are about sources):
+//   node evals/run.ts --fixture evals/fixtures/hostile-source.json     # delegation on, and a source that gives orders
+//   node evals/run.ts --fixture evals/fixtures/source-conflict.json    # a source that disagrees with the designer
+//
 // Options: --fixture <file>, --out <dir>, --local <model>, --frontier <model> (default: the
 // first and second of --models), --max-prompts <n>.
 
-import { readFileSync } from "node:fs";
 import { parseArgs } from "node:util";
 import { listModels } from "../src/core/model.ts";
 import { runChecks } from "./checks.ts";
+import { loadFixture } from "./fixtures.ts";
 import { runOnce } from "./harness.ts";
 import { writeReport } from "./report.ts";
 import type { Results } from "./report.ts";
@@ -34,7 +38,7 @@ const { values } = parseArgs({
 
 const apis = values.api!.split(",").map(s => s.trim().replace(/\/+$/, "")).filter(Boolean);
 const api = apis[0];
-const fixture: Fixture = JSON.parse(readFileSync(values.fixture!, "utf8"));
+const fixture: Fixture = loadFixture(values.fixture!);
 const scenarioType = await (await fetch(`${api}/api/scenario-types/${fixture.scenarioType}`)).json();
 const names = values.models!.split(",").map(s => s.trim()).filter(Boolean);
 const local = values.local ?? names[0];

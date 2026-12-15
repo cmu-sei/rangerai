@@ -285,6 +285,19 @@ textarea.sb-field {
   &.agent { color: var(--sb-agent-ink); border-color: var(--sb-agent-line); background: var(--sb-agent-soft); }
 }
 
+// A pill that opens something, such as a citation's passage.
+button.sb-pill {
+  background: var(--sb-surface);
+  font-family: var(--sb-font);
+  cursor: pointer;
+
+  &:hover,
+  &[aria-expanded='true'] {
+    border-color: var(--sb-person);
+    color: var(--sb-person);
+  }
+}
+
 .sb-dot {
   display: inline-block;
   flex: none;
@@ -384,6 +397,8 @@ textarea.sb-field {
   li:last-child { border-bottom: 0; }
   .sb-dot { position: relative; top: -1px; }
   small { display: block; font-size: var(--sb-small); color: var(--sb-muted); }
+  // The rest of a long item's lines, folded.
+  li summary { font-size: var(--sb-small); color: var(--sb-muted); cursor: pointer; }
 }
 
 // The routed page fills the window above the footer.

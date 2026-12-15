@@ -12,21 +12,31 @@ namespace MissionControl.Api.Domain;
 /// </summary>
 public static partial class ScenarioMarkdown
 {
-    public static string Build(ScenarioType scenarioType, Scenario scenario, IReadOnlyList<Decision> decisions)
+    /// <param name="enclave">The scenario's enclave, so the findings are the ones Execute reads.</param>
+    /// <param name="listFindings">Whether the reader is given the findings one by one; without it, only how many stops are open.</param>
+    /// <param name="audience">Who reads it: anyone but the designers gets only the answers and drafts they may read, and not who gave them or why.</param>
+    public static string Build(ScenarioType scenarioType, Scenario scenario, IReadOnlyList<Decision> decisions, Enclave? enclave, bool listFindings = true,
+        Audience audience = Audience.Designers)
     {
-        var findings = Ledger.Progress(scenarioType, scenario, decisions).Gate.Findings;
+        var findings = Ledger.Progress(scenarioType, scenario, decisions, enclave).Gate.Findings;
+        // A warning stops nothing, so it doesn't make the scenario a draft; it is still listed.
+        var stops = findings.Count(f => f.Severity == Finding.Stop);
         var byQuestion = decisions.ToDictionary(d => d.QuestionId);
         var drafts = Ledger.ReadDrafts(scenario);
         var md = new StringBuilder();
 
-        if (findings.Count > 0)
-            md.Append($"> Draft: {findings.Count} {(findings.Count == 1 ? "finding" : "findings")} open.\n\n");
+        if (stops > 0)
+            md.Append($"> Draft: {stops} {(stops == 1 ? "finding" : "findings")} open.\n\n");
         md.Append($"# {scenario.Name}\n\n{scenarioType.Name}, scenario type version {scenario.ScenarioTypeVersion}. Open stage: {scenario.Stage}.\n");
 
         foreach (var stage in scenarioType.Stages)
         {
+            // A stage with nothing its reader may read isn't listed.
+            if (!stage.Questions.Any(q => AudienceFilter.Sees(audience, q.Visibility))
+                && !scenarioType.Drafts.Any(d => d.DueAfterStage == stage.Number && AudienceFilter.Sees(audience, d.Visibility)))
+                continue;
             md.Append($"\n## Stage {stage.Number}: {stage.Title}\n\n");
-            foreach (var q in stage.Questions)
+            foreach (var q in stage.Questions.Where(q => AudienceFilter.Sees(audience, q.Visibility)))
             {
                 var label = q.Label ?? q.Id;
                 if (!byQuestion.TryGetValue(q.Id, out var decision))
@@ -34,7 +44,9 @@ public static partial class ScenarioMarkdown
                     md.Append($"- **{label}:** _Not answered yet._\n");
                     continue;
                 }
-                if (q.Answer == AnswerType.Events)
+                if (decision.NotApplicable)
+                    md.Append($"- **{label}:** _Doesn't apply._\n");
+                else if (q.Answer == AnswerType.Events)
                 {
                     md.Append($"- **{label}:**\n");
                     foreach (var e in TimelineEvents.Read(JsonNode.Parse(decision.Value), q.IdPrefix))
@@ -48,19 +60,20 @@ public static partial class ScenarioMarkdown
                 }
                 else
                     md.Append($"- **{label}:** {Indent(JsonNode.Parse(decision.Value)?.GetValue<string>() ?? "", "  ")}\n");
-                md.Append($"  _{Provenance(decision)}_\n");
+                if (audience == Audience.Designers)
+                    md.Append($"  _{Provenance(decision)}_\n");
             }
 
-            foreach (var draft in scenarioType.Drafts.Where(d => d.DueAfterStage == stage.Number))
+            foreach (var draft in scenarioType.Drafts.Where(d => d.DueAfterStage == stage.Number && AudienceFilter.Sees(audience, d.Visibility)))
                 if (drafts[draft.Field] is JsonValue text && !string.IsNullOrWhiteSpace(text.GetValue<string>()))
                     md.Append($"\n### {Spaced(draft.Field)}\n\n{text.GetValue<string>().Trim()}\n");
         }
 
-        if (findings.Count > 0)
+        if (listFindings && findings.Count > 0)
         {
             md.Append("\n## Open Findings\n\n");
             foreach (var f in findings)
-                md.Append($"- Stage {f.Stage}: {f.Message}\n");
+                md.Append($"- Stage {f.Stage}{(f.Severity == Finding.Warning ? ", warning" : "")}: {f.Message}{(f.Hint is null ? "" : $" {f.Hint}")}\n");
         }
         return md.ToString();
     }

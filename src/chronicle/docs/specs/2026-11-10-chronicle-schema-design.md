@@ -152,11 +152,24 @@ a person who starts it is also its Designer. `name` defaults to the scenario's n
 reader holds a rung on (the list's shape, with `yourRung`, archived ones marked), then a `ready` event whose data is
 how many were sent, then a `chronicle` event for each new record the reader may see, as it is stored. A quiet stream
 sends a `heartbeat` event every 15 seconds. It carries new records only; an app follows a record's entries on that
-record's own stream.
+record's own stream. A record's header set later (`PUT /api/chronicles/{id}/header`) is on neither: each record is sent
+once, which followers rely on to pick each execution up once, and the header has no entry. An app that shows a
+record's name, kind, scenario type or description reads the record or the list again. An execution's record carries
+its scenario's header as it was when the execution was started.
 
 **A phase on a planned event.** `plannedEvent.phase` is an optional string, the phase's name. Events with the same
 phase are grouped, and phases are ordered by their earliest event: the smallest offset, and among phases with no
 offset, the first to appear. `PlannedEvent.ByPhase` does the grouping.
+
+**An offset on a planned event.** `plannedEvent.offset` is an optional time from the start of an execution, written
+as `hh:mm:ss`, or `d.hh:mm:ss` past a day (`01:40:00`, `1.02:00:00`). It is never negative. An entry that adds or
+revises a planned event with a negative offset is refused with 422 `PLANNED_EVENT_OFFSET_NEGATIVE`, validation
+reports the same code as an error for a record that holds one, and the schemas' pattern takes no leading minus. A
+string that isn't an offset at all (`T+5m`, `soon`) is refused with 400; it is never stored and never read as zero.
+Every app reads an offset the same way: [`schema/offsets.conformance.json`](../../schema/offsets.conformance.json)
+lists offsets with the seconds each means, and strings that must be refused, and every app that reads offsets runs
+it in its tests (Chronicle, Mission Control and GHOSTS do). An app that works in coarser steps rounds down: GHOSTS
+carries an event out at the whole minute at or before its offset.
 
 **Assignments.** An `assignment`, in the As Built, is an app's statement that it will carry out a planned event:
 

@@ -3,9 +3,9 @@
 namespace MissionControl.Api.Infrastructure;
 
 /// <summary>
-/// One request at a time for each key, in this process (the database is one file, so there is one). A scenario's
-/// release and the executions made from it take turns, as do the moves of an execution's clock, since each reads, writes
-/// to Chronicle and then saves.
+/// One request at a time for each key, in this process (the database is one file, so there is one). The writes of a
+/// scenario's Chronicle record and the executions made from it take turns, as do the moves of an execution's clock,
+/// since each reads, writes to Chronicle and then saves.
 /// </summary>
 public sealed class KeyedLocks
 {
@@ -36,6 +36,22 @@ public sealed class KeyedLocks
             throw;
         }
         return new Turn(this, key, gate);
+    }
+
+    /// <summary>Takes <paramref name="key"/>'s turn if nobody has it, without waiting; null when someone does.</summary>
+    public IDisposable? TryHold(string key)
+    {
+        SemaphoreSlim gate;
+        lock (gates)
+        {
+            var entry = gates.TryGetValue(key, out var found) ? found : (Gate: new SemaphoreSlim(1, 1), Wanted: 0);
+            gate = entry.Gate;
+            gates[key] = (gate, entry.Wanted + 1);
+        }
+        if (gate.Wait(0))
+            return new Turn(this, key, gate);
+        Leave(key);
+        return null;
     }
 
     private void Leave(string key)

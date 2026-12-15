@@ -139,13 +139,15 @@ describe('ContextPageComponent', () => {
     expect(navigate).toHaveBeenCalledWith(['../questions'], expect.anything());
   });
 
-  it('shows a Participant the sources read-only: nothing to add, upload, remove or rename', async () => {
-    const { root } = await render([source(1, 'Brief', 'text', 120)], false);
+  it('shows a Participant or a Deployer no sources, and asks the API for none: nothing to read, add, upload, remove or rename', async () => {
+    const { root, api } = await render([source(1, 'Brief', 'text', 120)], false);
+    expect(api.getSources).not.toHaveBeenCalled();
     expect(root.querySelector('.panel.add')).toBeNull();
     expect(root.querySelector('form.rename')).toBeNull();
     expect(root.querySelector('input[type="file"]')).toBeNull();
     expect([...root.querySelectorAll('button')].map(b => b.textContent?.trim())).not.toContain('Remove');
     expect(root.querySelector('[data-testid="read-only"]')).not.toBeNull();
-    expect(root.textContent).toContain('Brief');
+    expect(root.textContent).not.toContain('Brief');
+    expect(root.textContent).not.toContain('Sources');
   });
 });

@@ -42,7 +42,7 @@ public sealed class TimelineActions(ChronicleClient chronicle)
         var items = Items(record);
         if (!items.TryGetValue(plannedEventId, out var planned) || (string?)planned["kind"] != "plannedEvent" || Hidden(planned, audience))
             throw new TimelineException(StatusCodes.Status404NotFound, "EVENT_UNKNOWN",
-                $"The record {chronicleId} has no event {plannedEventId}. Release (or publish) the scenario first if the event is new.");
+                $"The record {chronicleId} has no event {plannedEventId}.");
         var id = $"as-{Excon}-{plannedEventId}";
         var assignment = new JsonObject
         {
@@ -53,7 +53,7 @@ public sealed class TimelineActions(ChronicleClient chronicle)
         {
             if (Hidden(current, audience))
                 throw new TimelineException(StatusCodes.Status404NotFound, "EVENT_UNKNOWN",
-                    $"The record {chronicleId} has no event {plannedEventId}. Release (or publish) the scenario first if the event is new.");
+                    $"The record {chronicleId} has no event {plannedEventId}.");
             if ((string?)current["state"] == "confirmed" && (string?)current["how"] == (string?)assignment["how"])
                 return current;
             await chronicle.Append(chronicleId, ChronicleRecordBuilder.Entry(chronicleId, "asBuilt", assignment, DateTime.UtcNow, null, actor.Author(),
@@ -68,7 +68,8 @@ public sealed class TimelineActions(ChronicleClient chronicle)
     /// <summary>
     /// Confirms an app's proposed assignment: revises its state to confirmed, stated. One confirmed already is left alone.
     /// One that needs approval is refused: what the app drafted is approved in that app (GHOSTS keeps a drafted workflow
-    /// out of n8n until then), and confirming it here would have the app carry out something nobody approved.
+    /// out of n8n until then), and confirming it here would have the app carry out something nobody approved. With no
+    /// reference there is no draft: the app is saying it won't carry the event out, and the refusal gives its reason.
     /// </summary>
     public async Task<JsonObject> Confirm(string chronicleId, string assignmentId, Actor actor, int audience, CancellationToken ct)
     {
@@ -78,8 +79,10 @@ public sealed class TimelineActions(ChronicleClient chronicle)
         if ((string?)current["state"] == "confirmed" && (string?)current["standing"] is null or "stated")
             return current;
         if ((string?)current["state"] == "needsApproval")
-            throw new TimelineException(StatusCodes.Status409Conflict, "NEEDS_APPROVAL",
-                $"{(string?)current["by"]} drafted something new to carry out {(string?)current["of"]}. A person approves the draft in {(string?)current["by"]}, which then confirms it; it can't be confirmed here.");
+            throw new TimelineException(StatusCodes.Status409Conflict, "NEEDS_APPROVAL", string.IsNullOrWhiteSpace((string?)current["reference"])
+                // Nothing drafted: the app is saying it won't carry the event out, and confirming that would say the opposite.
+                ? $"{(string?)current["by"]} will not carry out {(string?)current["of"]} as things stand{((string?)current["how"] is { Length: > 0 } how ? $". It says: {how}" : ".")} It can't be confirmed here; give the event to exercise control instead."
+                : $"{(string?)current["by"]} drafted something new to carry out {(string?)current["of"]}. A person approves the draft in {(string?)current["by"]}, which then confirms it; it can't be confirmed here.");
         var confirmed = (JsonObject)current.DeepClone();
         confirmed["state"] = "confirmed";
         confirmed.Remove("standing");
@@ -145,7 +148,8 @@ public sealed class TimelineActions(ChronicleClient chronicle)
     }
 
     /// <summary>
-    /// A milestone of the execution's clock (start, pause, resume, end), as Mission Control controls it; everyone sees it.
+    /// A milestone of the execution's clock (start, pause, resume, end), as Mission Control controls it; everyone sees
+    /// it, and its note, so nothing goes in the note that participants shouldn't read.
     /// One already in the record with this id and type (published by a move whose answer was lost, or that couldn't save
     /// the clock afterwards) publishes nothing more, so the move can be asked again instead of being refused for good.
     /// Answers when the milestone happened: the time the record already holds for it, otherwise <paramref name="at"/>.
@@ -174,6 +178,30 @@ public sealed class TimelineActions(ChronicleClient chronicle)
         await chronicle.Append(chronicleId, ChronicleRecordBuilder.Entry(chronicleId, "asRun", milestone, at, null, actor.Author(),
             $"The execution {(type switch { "start" => "started", "pause" => "paused", "resume" => "resumed", _ => "ended" })}.", op, revises), ct);
         return at;
+    }
+
+    /// <summary>The id of the observation that keeps why an execution was started while events weren't ready.</summary>
+    public const string StartedAnywayId = "ob-start-anyway";
+
+    /// <summary>
+    /// Keeps why a person started the execution while <paramref name="events"/> events weren't ready: an observation by
+    /// that person about the start milestone, for exercise control only. The milestone itself is for everyone, and a
+    /// reason written by exercise control, with a count of events some can't see, isn't. One already in the record
+    /// (from a start that couldn't save the clock afterwards) publishes nothing more.
+    /// </summary>
+    public async Task StartedAnyway(string chronicleId, string milestoneId, int events, string reason, DateTime at, Actor actor, CancellationToken ct)
+    {
+        var record = await Record(chronicleId, ct);
+        if (Items(record).ContainsKey(StartedAnywayId))
+            return;
+        var observation = new JsonObject
+        {
+            ["kind"] = "observation", ["id"] = StartedAnywayId, ["at"] = at.ToUniversalTime().ToString("O"), ["by"] = actor.User,
+            ["text"] = $"Started anyway: {ExecutionReadiness.Events(events)} {(events == 1 ? "was" : "were")} not ready. Reason: {reason.Trim()}",
+            ["about"] = new JsonArray(milestoneId), ["visibility"] = "excon"
+        };
+        await chronicle.Append(chronicleId, ChronicleRecordBuilder.Entry(chronicleId, "asRun", observation, at, null, actor.Author(),
+            "Why the execution was started while events weren't ready."), ct);
     }
 
     private static DateTime? When(JsonObject item) =>

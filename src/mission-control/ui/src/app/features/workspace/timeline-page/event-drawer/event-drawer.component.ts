@@ -44,8 +44,6 @@ export class EventDrawerComponent {
   readonly canChange = input(false);
   /** The person may say who carries an event out (an Owner, an Editor or an Administrator). */
   readonly canAssign = input(false);
-  /** The scenario has a record, so its events can be given to someone. */
-  readonly published = input(false);
   readonly busy = input(false);
   readonly phases = input<string[]>([]);
   readonly channels = input<string[]>([]);
@@ -71,8 +69,6 @@ export class EventDrawerComponent {
     return e ? `Event · ${e.id}` : 'New event';
   });
   protected readonly hasExcon = computed(() => (this.event()?.assignments ?? []).some(a => a.by === 'excon'));
-  /** Apps take events from the scenario's record: until the event is there, nobody can be given it. */
-  protected readonly inRecord = computed(() => this.published() && this.event()?.inRecord !== false);
 
   private readonly host = inject(ElementRef<HTMLElement>);
 
@@ -112,11 +108,15 @@ export class EventDrawerComponent {
       return;
     }
     const e = this.event();
+    // The editor shows the time without a fraction of a second; left as it was shown, the event keeps the time it had,
+    // whichever the editor started from: the event, or what a new one starts from (an assistant's proposal).
+    const had = (e ?? this.initial())?.offset;
+    const offset = d.offset.trim();
     this.saved.emit({
       id: e?.id,
       title: d.title.trim(),
       phase: d.phase.trim() || undefined,
-      offset: d.offset.trim() || undefined,
+      offset: (had && offset === offsetText(had) ? had : offset) || undefined,
       channel: d.channel.trim() || undefined,
       from: d.from.trim() || undefined,
       to: d.to.split(',').map(t => t.trim()).filter(Boolean),

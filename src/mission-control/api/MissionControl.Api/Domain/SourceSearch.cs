@@ -4,7 +4,11 @@ using System.Text.RegularExpressions;
 
 namespace MissionControl.Api.Domain;
 
-public record Passage(Source Source, int Number, int Of, string Text);
+/// <summary>
+/// One passage of a source: its number among the source's passages (from 1), its text, the offset it starts at in the
+/// source's text, the PDF page it starts on, and the DOCX heading it is under, when the source has them.
+/// </summary>
+public record Passage(Source Source, int Number, int Of, string Text, int Offset = 0, int? Page = null, string? Heading = null);
 
 /// <summary>
 /// Finds the passages of a scenario's sources that a question is about, by the words they share. No embeddings,
@@ -29,11 +33,7 @@ public static partial class SourceSearch
         if (terms.Count == 0)
             return [];
         return sources
-            .SelectMany(source =>
-            {
-                var passages = Passages(source.Text);
-                return passages.Select((text, i) => (Passage: new Passage(source, i + 1, passages.Count, text), Score: Score(text, terms)));
-            })
+            .SelectMany(source => Of(source).Select(passage => (Passage: passage, Score: Score(passage.Text, terms))))
             .Where(p => p.Score > 0)
             .OrderByDescending(p => p.Score)
             .Take(MaxResults)
@@ -41,38 +41,89 @@ public static partial class SourceSearch
             .ToList();
     }
 
-    /// <summary>Paragraphs packed into passages of about 1,200 characters; a longer paragraph is cut between words.</summary>
-    public static List<string> Passages(string text)
+    /// <summary>Every passage of <paramref name="source"/>, in order. A source is never edited, so a passage keeps its number while its source exists.</summary>
+    public static List<Passage> Of(Source source)
     {
-        var passages = new List<string>();
+        var cut = Cut(source.Text);
+        var pages = source.Pages();
+        var headings = source.HeadingList();
+        return cut.Select((p, i) => new Passage(source, i + 1, cut.Count, p.Text, p.Offset, PageAt(pages, p.Offset), HeadingAt(headings, p.Offset, p.Text.Length))).ToList();
+    }
+
+    /// <summary>The page (from 1) that <paramref name="offset"/> is on; null for a source without pages.</summary>
+    public static int? PageAt(IReadOnlyList<int>? pageStarts, int offset)
+    {
+        if (pageStarts is not { Count: > 0 })
+            return null;
+        var page = 1;
+        for (var i = 0; i < pageStarts.Count; i++)
+            if (pageStarts[i] <= offset)
+                page = i + 1;
+        return page;
+    }
+
+    /// <summary>
+    /// The heading the text at <paramref name="offset"/> is under: the last one at or before it, or, for a passage that
+    /// opens before its first heading, the first one inside it. Null for a source without headings.
+    /// </summary>
+    public static string? HeadingAt(IReadOnlyList<SourceHeading>? headings, int offset, int length = 0) =>
+        headings is not { Count: > 0 } ? null
+            : (headings.LastOrDefault(h => h.Offset <= offset) ?? headings.FirstOrDefault(h => h.Offset < offset + length))?.Text;
+
+    /// <summary>The passages' texts, as <see cref="Cut"/> makes them.</summary>
+    public static List<string> Passages(string text) => Cut(text).Select(p => p.Text).ToList();
+
+    /// <summary>
+    /// Paragraphs packed into passages of about 1,200 characters, each with the offset it starts at in
+    /// <paramref name="text"/>; a longer paragraph is cut between words.
+    /// </summary>
+    public static List<(string Text, int Offset)> Cut(string text)
+    {
+        var passages = new List<(string Text, int Offset)>();
         var current = "";
-        foreach (var paragraph in text.Split("\n\n").SelectMany(Pieces))
+        var start = 0;
+        var at = 0;
+        foreach (var paragraph in text.Split("\n\n"))
         {
-            if (current.Length > 0 && current.Length + 2 + paragraph.Length > PassageLength)
+            foreach (var (piece, offset) in Pieces(paragraph, at))
             {
-                passages.Add(current);
-                current = "";
+                if (current.Length > 0 && current.Length + 2 + piece.Length > PassageLength)
+                {
+                    passages.Add((current, start));
+                    current = "";
+                }
+                if (current.Length == 0)
+                    start = offset;
+                current = current.Length == 0 ? piece : $"{current}\n\n{piece}";
             }
-            current = current.Length == 0 ? paragraph : $"{current}\n\n{paragraph}";
+            at += paragraph.Length + 2;
         }
         if (current.Length > 0)
-            passages.Add(current);
+            passages.Add((current, start));
         return passages;
     }
 
-    private static IEnumerable<string> Pieces(string paragraph)
+    /// <summary>A paragraph in pieces no longer than a passage, each with its offset in the text the paragraph starts at <paramref name="at"/> in.</summary>
+    private static IEnumerable<(string Text, int Offset)> Pieces(string paragraph, int at)
     {
-        var rest = paragraph.Trim();
-        while (rest.Length > PassageLength)
+        var from = 0;
+        var to = paragraph.Length;
+        while (to > from && char.IsWhiteSpace(paragraph[to - 1]))
+            to--;
+        while (true)
         {
-            var cut = rest.LastIndexOf(' ', PassageLength);
-            if (cut <= 0)
-                cut = PassageLength;
-            yield return rest[..cut].Trim();
-            rest = rest[cut..].Trim();
+            while (from < to && char.IsWhiteSpace(paragraph[from]))
+                from++;
+            if (to - from <= PassageLength)
+                break;
+            var cut = paragraph.LastIndexOf(' ', from + PassageLength, PassageLength);
+            if (cut <= from)
+                cut = from + PassageLength;
+            yield return (paragraph[from..cut].Trim(), at + from);
+            from = cut;
         }
-        if (rest.Length > 0)
-            yield return rest;
+        if (to > from)
+            yield return (paragraph[from..to], at + from);
     }
 
     /// <summary>A passage with more of the query's words beats one that repeats a single word.</summary>
