@@ -11,7 +11,8 @@ namespace MissionControl.Api.Infrastructure;
 /// Where a scenario's Chronicle record stands, for a page to say: <c>synced</c> (it holds the scenario as it is),
 /// <c>waiting</c> (a change is on its way, or Chronicle couldn't be reached: <see cref="Error"/> says why),
 /// <c>refused</c> (Chronicle answered and would not take the record, or the scenario's type isn't published here so
-/// there is none to offer: <see cref="Error"/> is the reason, and waiting won't mend it), or <c>off</c> when Mission Control isn't set to keep records up to date by itself.
+/// there is none to offer: <see cref="Error"/> is the reason, and waiting won't mend it), or <c>off</c> when Mission
+/// Control isn't set to keep records up to date by itself.
 /// </summary>
 public record ChronicleStatus(string State, string ChronicleId, string Url, DateTime? Synced, string? Error)
 {
