@@ -340,6 +340,11 @@ export class BuilderApiService {
     return this.http.post<ExecutionView>(`${this.base}/scenarios/${id}/executions/${executionId}/${move}`, note ? { note } : {});
   }
 
+  /** Starts an execution's clock while a readiness finding stops it: the reason goes into the start milestone's note. */
+  startAnyway(id: number, executionId: number, reason: string): Observable<ExecutionView> {
+    return this.http.post<ExecutionView>(`${this.base}/scenarios/${id}/executions/${executionId}/start`, { anyway: reason });
+  }
+
   /** The execution's timeline from its record: each event, whether it happened and its results, the next, counts, and the feed. */
   getExecutionTimeline(id: number, executionId: number): Observable<ExecutionTimeline> {
     return this.http.get<ExecutionTimeline>(`${this.base}/scenarios/${id}/executions/${executionId}/timeline`);

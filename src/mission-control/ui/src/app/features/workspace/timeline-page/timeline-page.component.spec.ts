@@ -97,6 +97,22 @@ describe('TimelinePageComponent', () => {
     expect(root.querySelector('tr.event[data-id="E3"] .how')?.textContent).toContain('Proposed, confirm it');
   });
 
+  it('marks what an app drafted as needing approval, and what an app will not carry out as not scheduled, with the app’s reason', async () => {
+    const { fixture, store, root } = await render();
+    const needs = (reference?: string) => ({ ...timeline, phases: [timeline.phases[0], { name: 'Spread', events: [{ ...chat,
+      assignments: [{ id: 'as-ghosts-pe-e3', by: 'ghosts', how: 'Not scheduled: this event has no time.', reference, state: 'needsApproval' as const, standing: 'stated' }] }] }] });
+
+    store.timeline.set(needs('draft-1'));
+    await fixture.whenStable();
+    expect(root.querySelector('tr.event[data-id="E3"] .how')?.textContent).toContain('Needs approval');
+
+    store.timeline.set(needs());
+    await fixture.whenStable();
+    const how = root.querySelector('tr.event[data-id="E3"] .how')!;
+    expect(how.textContent?.replace(/\s+/g, ' ').trim()).toBe('Not scheduled: this event has no time. Not scheduled');
+    expect(how.querySelector('.sb-tag')!.classList).toContain('warn');
+  });
+
   it('filters by who carries the events out, and searches them', async () => {
     const { fixture, root } = await render();
     const seg = root.querySelector('[aria-label="Carried out by"]')!;

@@ -22,8 +22,12 @@
         </div>
       </header>
 
+      @if (readiness().length) {
+        <app-execution-readiness [findings]="readiness()" (open)="openEvent($event)" />
+      }
+
       <app-execution-strip [execution]="e" [timeline]="timeline()" [elapsed]="elapsed()" [canControl]="canControl()" [busy]="busy()"
-        (move)="move($event)" (addEvent)="addEvent()" />
+        [stops]="stops().length" (move)="move($event)" (addEvent)="addEvent()" />
 
       @if (detail(); as d) {
         <app-execution-network [detail]="d" [canControl]="canControl()" [busy]="busy()" (retry)="retry()" (teardown)="teardown()" />
@@ -55,6 +59,9 @@
         <app-execution-drawer [event]="s" [clock]="e.clock.state" [canControl]="canControl()" [busy]="busy()" [objectives]="objectives()"
           (closed)="open.set(null)" (carriedOut)="carryOut($event)" (giveToExcon)="giveToExcon($event)"
           (confirmAssignment)="confirmAssignment($event.event, $event.assignment)" />
+      }
+      @if (startingAnyway() && stops().length) {
+        <app-start-anyway-dialog [stops]="stops()" [busy]="busy()" [error]="startError()" (closed)="startingAnyway.set(false)" (start)="startAnyway($event)" />
       }
       @if (adding()) {
         <app-event-drawer [event]="null" [editing]="true" [structured]="true" [canChange]="true" [busy]="busy()" [phases]="phaseNames()"

@@ -1,5 +1,5 @@
 import { AnswerValue, EventKind, ScenarioType, ScenarioTypeQuestion, TimelineEvent } from '../../core/models/builder.model';
-import { ExecutionStatus, ExecutionView, PhaseView, TimelineEventView } from '../../core/models/execution.model';
+import { AssignmentView, ExecutionStatus, ExecutionView, PhaseView, TimelineEventView } from '../../core/models/execution.model';
 
 /** Who carries out an event, as people read it: GHOSTS, Exercise control, or the app's own name. */
 export function carrierName(by: string, long = false): string {
@@ -9,6 +9,15 @@ export function carrierName(by: string, long = false): string {
     case '': return 'Nobody yet';
     default: return by.charAt(0).toUpperCase() + by.slice(1);
   }
+}
+
+/**
+ * The app says it will not carry the event out as things stand: an assignment that needs approval with nothing drafted
+ * to approve (no reference). Its "how" is the app's own sentence saying why. With a reference, the app drafted something
+ * a person approves in that app.
+ */
+export function wontCarryOut(a: Pick<AssignmentView, 'state' | 'reference'>): boolean {
+  return a.state === 'needsApproval' && !a.reference;
 }
 
 /** An execution's status in a word or two. */

@@ -1,5 +1,5 @@
 import { TimelineEventView } from '../../core/models/execution.model';
-import { answerText, carrierName, carriers, clockText, elapsedAt, eventsOf, offsetSeconds, offsetText, timelineSummary } from './execution-labels';
+import { answerText, carrierName, carriers, clockText, elapsedAt, eventsOf, offsetSeconds, offsetText, timelineSummary, wontCarryOut } from './execution-labels';
 
 const event = (id: string, by: string[] = []): TimelineEventView => ({
   number: 1, id, plannedEventId: `pe-${id}`, title: id, to: [], objectiveIds: [], visibility: 'excon',
@@ -51,6 +51,13 @@ describe('execution labels', () => {
     ]);
     expect(answerText([{ id: 'E1', title: 'Kickoff' }, 'Phish'])).toBe('Kickoff; Phish');
     expect(answerText(null)).toBe('—');
+  });
+
+  it('reads needs approval with nothing drafted as the app saying it won’t carry the event out', () => {
+    expect(wontCarryOut({ state: 'needsApproval' })).toBe(true);
+    expect(wontCarryOut({ state: 'needsApproval', reference: 'draft-1' })).toBe(false);
+    expect(wontCarryOut({ state: 'proposed' })).toBe(false);
+    expect(wontCarryOut({ state: 'confirmed' })).toBe(false);
   });
 
   it('sums a timeline up', () => {

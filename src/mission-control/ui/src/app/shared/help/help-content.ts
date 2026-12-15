@@ -176,14 +176,19 @@ export const PAGES: Record<PageId, PageHelp> = {
     name: 'Execution',
     lead: 'This page shows one execution of the scenario while it runs.',
     steps: [
-      'When the network is live, or the execution needs no network, select Start. The clock runs. The apps carry out their events by the clock.',
+      'Before you start, read the list above Start. It shows each event that will not happen as the timeline says. Select one to open its event. There you can confirm what an app proposed or give the event to exercise control.',
+      'When the network is live, or the execution needs no network, select Start. The clock runs. The apps carry out their events by the clock. While the list has something that stops the start, the button reads Start anyway and asks for your reason. Mission Control keeps the reason in the execution’s record.',
       'The timeline shows the result of each event. The red line marks the current time. Events above the line are due. Events below the line come later.',
       'Select an event to see what happened. When a person carries out an event by hand, select Do it now to record it.',
       'To add an event to this execution only, select Add event. The scenario does not change.',
       'Ask the assistant what happened, or ask it for an event to fill a gap. The assistant proposes an event. You add the event or dismiss it.',
       'Pause stops the clock. End ends the execution. After the execution ends, select Tear down to remove its network.'
     ],
-    done: 'The execution ended. Its Chronicle record keeps what happened for the review.'
+    done: 'The execution ended. Its Chronicle record keeps what happened for the review.',
+    notes: [
+      'Three things stop the start: an app proposed how to carry out an event and nobody confirmed it, an app drafted something that a person must approve in that app, or an app says it will not carry out the event as things stand. In the last case, the list shows the app’s own reason.',
+      'An event that nobody carries out does not stop the start. A person does it by hand during the execution.'
+    ]
   },
   admin: {
     name: 'Admin',
@@ -233,7 +238,10 @@ export const CONCEPTS: Concept[] = [
     body: [
       'The timeline is the scenario’s ordered events. A phase is a named group of consecutive events.',
       'An app, such as GHOSTS, or exercise control carries out each event. When an app matches an event from its wording only, Mission Control marks the match for a person to confirm.',
-      'An event that nobody carries out waits for a person to do it by hand.'
+      'When an app has nothing that fits an event, it drafts something new. A person approves the draft in that app.',
+      'An app can also say that it will not carry out an event as things stand, for example because the event has no time. Mission Control shows the app’s own reason and marks the event Not scheduled.',
+      'An event that nobody carries out waits for a person to do it by hand.',
+      'Before an execution starts, its page lists every event that is not ready.'
     ]
   },
   {
@@ -328,6 +336,7 @@ export const GLOSSARY: Term[] = [
   { id: 'timeline-term', term: 'Timeline', definition: 'The scenario’s ordered events, also called the master scenario events list (MSEL).', where: 'The Timeline page.', match: ['MSEL'] },
   { id: 'phase', term: 'Phase', definition: 'A named group of consecutive events on the timeline.', where: 'The Timeline page.' },
   { id: 'ready', term: 'Ready to execute', definition: 'A scenario whose last stage passes, with no open questions, no drafts to write and no check that stops it.', where: 'The home page and the scenario’s header.' },
+  { id: 'not-scheduled', term: 'Not scheduled', definition: 'An app says it will not carry out the event as things stand, and gives its reason. Change what the app asks for, or give the event to exercise control.', where: 'The Timeline page and an execution’s page.' },
   { id: 'carried-out-by', term: 'Carried out by', definition: 'The app or the people who make an event happen during an execution.', where: 'The Timeline page.' },
   { id: 'aar', term: 'After-Action Review', definition: 'The discussion after play about what happened, why, and what to change.', where: 'Questions about endings and outputs.', match: ['after-action review', 'AAR'] },
   { id: 'adjudication', term: 'Adjudication', definition: 'The process an assigned controller uses to decide the outcome of a participant’s action.', where: 'A question in the rules of play.', match: ['adjudication'] },

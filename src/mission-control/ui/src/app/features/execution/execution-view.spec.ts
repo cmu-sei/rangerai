@@ -26,6 +26,10 @@ describe('execution view', () => {
     expect(resultOf(event('pe-4', '00:01:00', { assignments: [] }), null, 600).label).toBe('Due, needs someone');
     const proposed = event('pe-5', '01:00:00', { assignments: [{ id: 'a', by: 'ghosts', how: 'Chat workflow', state: 'proposed', standing: 'proposed' }] });
     expect(resultOf(proposed, null, 600)).toEqual({ label: 'Not confirmed', tone: 'agent', detail: 'Chat workflow' });
+    const refused = event('pe-7', undefined, { assignments: [{ id: 'c', by: 'ghosts', how: 'Not scheduled: this event has no time.', state: 'needsApproval', standing: 'stated' }] });
+    expect(resultOf(refused, null, 600)).toEqual({ label: 'Not scheduled', tone: 'warn', detail: 'Not scheduled: this event has no time.' });
+    // Something drafted (it has a reference) waits for approval: not confirmed, as before.
+    expect(resultOf({ ...refused, assignments: [{ ...refused.assignments[0], reference: 'draft-1' }] }, null, 600).label).toBe('Not confirmed');
     const excon = event('pe-6', '01:00:00', { assignments: [{ id: 'b', by: 'excon', state: 'confirmed', standing: 'stated' }] });
     expect(resultOf(excon, null, 600).detail).toBe('Delivered by a person');
   });

@@ -6,7 +6,7 @@ import { GraySpaceStatus } from '../../core/models/grayspace.model';
 import { ExecutionChange, ExecutionPreview, ExecutionView, ScenarioTimeline } from '../../core/models/execution.model';
 import { BuilderApiService, errorCode, errorMessage } from '../../core/services/builder-api.service';
 import { DialogComponent } from '../components/dialog/dialog.component';
-import { carrierName, carriers } from './execution-labels';
+import { carrierName, carriers, wontCarryOut } from './execution-labels';
 
 /** The scenario to execute, as the home page's list and the scenario's head both know it. */
 export interface ExecuteTarget {
@@ -188,7 +188,13 @@ export class ExecuteDialogComponent implements OnInit {
           list.push({ tone: 'warn', title: `${counts.unassigned} event${counts.unassigned === 1 ? ' has' : 's have'} nobody to carry ${counts.unassigned === 1 ? 'it' : 'them'} out`,
             detail, fix: { label: counts.unassigned === 1 ? 'Assign it first' : 'Assign them first', page: 'timeline' } });
         }
-        const waiting = counts.proposed + counts.needsApproval;
+        // An app that says it won't carry an event out (needs approval, with nothing drafted) isn't waiting to be confirmed.
+        const refused = events.filter(e => e.assignments.length && e.assignments.every(wontCarryOut)).length;
+        const waiting = events.filter(e => e.assignments.some(a => a.state !== 'confirmed' && !wontCarryOut(a))).length;
+        if (refused) {
+          list.push({ tone: 'warn', title: `${refused} event${refused === 1 ? '' : 's'} will not be carried out as things stand`,
+            detail: 'The app that would carry ' + (refused === 1 ? 'it' : 'them') + ' out says why on the timeline.', fix: { label: refused === 1 ? 'Review it' : 'Review them', page: 'timeline' } });
+        }
         if (waiting) {
           list.push({ tone: 'warn', title: `${waiting} event${waiting === 1 ? ' waits' : 's wait'} for a person to confirm who carries ${waiting === 1 ? 'it' : 'them'} out`,
             fix: { label: 'Review them', page: 'timeline' } });
