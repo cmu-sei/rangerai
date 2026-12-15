@@ -99,8 +99,20 @@ public static partial class Validation
         return findings;
     }
 
+    /// <summary>The code for a planned event whose offset is before the start.</summary>
+    public const string OffsetNegative = "PLANNED_EVENT_OFFSET_NEGATIVE";
+
+    /// <summary>What is wrong with <paramref name="item"/>'s offset, in words; null when nothing is. An offset is never negative.</summary>
+    public static string? NegativeOffset(Item? item) =>
+        item is PlannedEvent { Offset: { } offset } p && offset < TimeSpan.Zero
+            ? $"'{p.Id}' has the offset {offset:c}; an offset is from the start and never negative."
+            : null;
+
     private static void CheckKind(Item item, Action<string, string, string?> error, Action<string, string, string?> warn)
     {
+        if (NegativeOffset(item) is { } negative)
+            error(OffsetNegative, negative, item.Id);
+
         switch (item)
         {
             case Assignment a when string.IsNullOrWhiteSpace(a.By):

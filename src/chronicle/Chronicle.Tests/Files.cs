@@ -14,6 +14,7 @@ public static class Files
 
     public static string RecordSchema => Path.Combine(Root(), "schema", "chronicle-record.v0.schema.json");
     public static string EntrySchema => Path.Combine(Root(), "schema", "chronicle-entry.v0.schema.json");
+    public static string OffsetsConformance => Path.Combine(Root(), "schema", "offsets.conformance.json");
     public static string Sample => Path.Combine(Root(), "samples", "harbor-ttx.chronicle.json");
 
     private static bool Updating => Environment.GetEnvironmentVariable("CHRONICLE_UPDATE") == "1";
