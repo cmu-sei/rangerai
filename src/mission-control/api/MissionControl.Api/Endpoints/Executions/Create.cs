@@ -21,7 +21,8 @@ public record ChecksStopped(string Code, string Message, IReadOnlyList<Finding> 
 /// <summary>
 /// POST /scenarios/{id}/executions — makes an execution of the scenario as it stands. It is the one gate: 409
 /// CHECKS_STOPPED, with the findings, while a check stops it (<see cref="ExecuteGate"/>; open questions and missing drafts
-/// don't). Nobody executes a scenario they weren't shown: 400 BASED_ON_REQUIRED without the preview's <c>basedOn</c>, and
+/// don't), or while the scenario's record holds another app's item that names an event taken off the timeline
+/// (<c>RECORD_NAMES_REMOVED</c>, read from the record again first). Nobody executes a scenario they weren't shown: 400 BASED_ON_REQUIRED without the preview's <c>basedOn</c>, and
 /// 409 VERSION_CHANGED when anything an execution is made from (an answer, a draft, the enclave, the name) changed after
 /// it. That is checked when the request's turn comes, again against the very reading the scenario's record was written
 /// from, and once more when Chronicle has taken it (the scenario's revision, which moves on with every such change),
@@ -67,6 +68,20 @@ public class CreateEndpoint : IEndpoint
                 var basis = await ExecutionPreview.Basis(db, scenario, await db.Enclaves.AsNoTracking().FirstOrDefaultAsync(e => e.ScenarioId == id, ct), ct);
                 if (body.BasedOn != basis.Token)
                     return Changed(scenario);
+                // The record was last found to hold another app's item that names an event taken off the timeline, and
+                // Chronicle would refuse to seed from it. It is read again, since that app may have let go meanwhile,
+                // and refused here if not: before GraySpace is asked for anything.
+                if (RecordNote.Read(scenario.ChronicleNotes).Any(n => n.Code == RecordNote.NamesRemoved))
+                {
+                    if (await record.WriteRead(id, ct) is not { } fresh)
+                        return ScenarioState.Missing(id);
+                    if (fresh.Notes != basis.Notes)
+                        return Changed(scenario);
+                    var named = RecordNote.Read(fresh.Notes).Where(n => n.Code == RecordNote.NamesRemoved)
+                        .Select(n => new Finding(Finding.Stop, n.Code, n.Message, scenario.Stage)).ToList();
+                    return Results.Json(new ChecksStopped("CHECKS_STOPPED",
+                        $"{scenario.Name} can't be executed yet: {string.Join(" ", named.Select(f => f.Message))}", named), statusCode: StatusCodes.Status409Conflict);
+                }
                 var network = state.ScenarioType.Topology;
                 var scope = body?.CoreScope?.Trim() is { Length: > 0 } s ? s : null;
                 if (scope is not (null or "full" or "tier1"))

@@ -148,7 +148,9 @@ changed, and retracts each World or Intent item Mission Control wrote that the s
 removed or recorded as not applying). An event taken off the timeline always goes, with its assignments, so nothing
 carries out what the designer removed. Any other item stays while another app's item still names it (a record that
 names what isn't there can't seed an execution), and the Execute preview says so in a warning (`RECORD_KEEPS_REMOVED`);
-it also warns when another app's item still names a removed event (`RECORD_NAMES_REMOVED`). The scenario stays marked as behind until the
+it also warns when another app's item still names a removed event (`RECORD_NAMES_REMOVED`). Making an execution then
+reads the record again and answers `CHECKS_STOPPED` with that finding, before GraySpace is asked, until the other app
+lets go of the event or it is put back on the timeline. The scenario stays marked as behind until the
 write has succeeded, and is cleared only if its revision is still the one read before it: a change that lands while
 Chronicle is written to, a write that is cancelled, or a process that is killed leaves it marked, and it is written
 again. A write Chronicle can't be reached for is tried again after `Chronicle:SyncRetrySeconds` (5), doubling up to

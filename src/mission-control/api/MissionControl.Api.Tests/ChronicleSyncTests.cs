@@ -188,15 +188,15 @@ public class ChronicleSyncTests
         var names = Assert.Single(notes, n => n.Code == "RECORD_NAMES_REMOVED").Message;
         Assert.All(new[] { "Ransom note", "ghosts", "pe-follow-up" }, word => Assert.Contains(word, names));
 
-        // Chronicle won't seed an execution from a record that names what isn't there: Execute says so in words.
-        chronicle.Before = r => r.Method == HttpMethod.Post && r.RequestUri!.AbsolutePath.EndsWith("/executions", StringComparison.Ordinal)
-            ? FakeChronicle.Json("""{"code":"INVALID_CHRONICLE","findings":[{"severity":"error","code":"UNRESOLVED_REFERENCE","message":"'pe-follow-up' names 'pe-e2', which isn't in the Chronicle."}]}""", (HttpStatusCode)422)
-            : null;
-        var refused = await PostExecution(client, id);
-        var why = await Body(refused);
-        Assert.Equal((HttpStatusCode.Conflict, "SCENARIO_RECORD_REFUSED"), (refused.StatusCode, (string)why["code"]!));
-        Assert.All(new[] { "names something that is no longer there", "'pe-follow-up' names 'pe-e2'" }, word => Assert.Contains(word, (string)why["message"]!));
-        chronicle.Before = null;
+        // Chronicle wouldn't seed an execution from a record that names what isn't there: Execute reads the record
+        // again and refuses first, with the finding, before anything else is asked for.
+        chronicle.Calls.Clear();
+        var stopped = await PostExecution(client, id);
+        var why = await Body(stopped);
+        Assert.Equal((HttpStatusCode.Conflict, "CHECKS_STOPPED"), (stopped.StatusCode, (string)why["code"]!));
+        Assert.Equal("RECORD_NAMES_REMOVED", (string)Assert.Single(why["findings"]!.AsArray())!["code"]!);
+        Assert.Contains("putting the event back on the timeline", (string)why["message"]!);
+        Assert.DoesNotContain(chronicle.Calls, c => c.EndsWith("/executions", StringComparison.Ordinal));
 
         // The other app lets go of both. The next write takes Daily Wave out, which the dialog hadn't shown: read again.
         var latest = chronicle.Entries(record).ToLookup(e => (string)e["itemId"]!, e => (string)e["id"]!);
@@ -205,9 +205,46 @@ public class ChronicleSyncTests
         Assert.Equal("VERSION_CHANGED", await Code(await PostExecution(client, id)));
         Assert.Empty(await Notes());
         Assert.False(chronicle.Has(record, "org-daily-wave"));
+        // A reference Mission Control doesn't know of is Chronicle's to find: Execute passes its findings on, in words.
+        chronicle.Before = r => r.Method == HttpMethod.Post && r.RequestUri!.AbsolutePath.EndsWith("/executions", StringComparison.Ordinal)
+            ? FakeChronicle.Json("""{"code":"INVALID_CHRONICLE","findings":[{"severity":"error","code":"UNRESOLVED_REFERENCE","message":"'per-npc' names 'org-x', which isn't in the Chronicle."}]}""", (HttpStatusCode)422)
+            : null;
+        var refused = await PostExecution(client, id);
+        var said = await Body(refused);
+        Assert.Equal((HttpStatusCode.Conflict, "SCENARIO_RECORD_REFUSED"), (refused.StatusCode, (string)said["code"]!));
+        Assert.All(new[] { "names something that is no longer there", "'per-npc' names 'org-x'" }, word => Assert.Contains(word, (string)said["message"]!));
+        chronicle.Before = null;
         (await PostExecution(client, id)).EnsureSuccessStatusCode();
         Assert.All(new[] { "pe-e2", "org-daily-wave" }, item => Assert.False(chronicle.Has("harbor-blackout-x1", item), item));
         Assert.True(chronicle.Has("harbor-blackout-x1", "pe-follow-up"));
+    }
+
+    [Fact]
+    public async Task An_event_another_app_revised_still_goes_when_the_designer_takes_it_off_and_an_event_of_that_apps_own_stays()
+    {
+        using var factory = new ApiFactory { ChronicleSync = true };
+        var chronicle = new FakeChronicle();
+        using var app = With(factory, chronicle);
+        var client = ApiFactory.SignedIn(app);
+        var id = await CreateScenario(client);
+        SetStage(app, id, ScenarioTypeOf(TabletopType).LastStage);
+        (await Put(client, id, "keyEvents", new { value = new[] { "Phishing email", "Ransom note" } })).EnsureSuccessStatusCode();
+        await Flushed(app);
+        // Another app gives the second event a time, takes it, and plans an event of its own.
+        const string record = "harbor-blackout";
+        var revised = (JsonObject)chronicle.Item(record, "pe-e2").DeepClone();
+        revised["offset"] = "00:45:00";
+        chronicle.Publish(record, "intent", revised, "ghosts", (string)chronicle.Entries(record).Last(e => (string?)e["itemId"] == "pe-e2")["id"]!);
+        chronicle.Publish(record, "asBuilt", new JsonObject { ["kind"] = "assignment", ["id"] = "as-ghosts-pe-e2", ["of"] = "pe-e2", ["by"] = "ghosts", ["state"] = "confirmed" }, "ghosts");
+        chronicle.Publish(record, "intent", new JsonObject { ["kind"] = "plannedEvent", ["id"] = "pe-ghosts-own", ["title"] = "Background mail" }, "ghosts");
+
+        (await Put(client, id, "keyEvents", new { value = new[] { "Phishing email" } })).EnsureSuccessStatusCode();
+        await Flushed(app);
+
+        Assert.All(new[] { "pe-e2", "as-ghosts-pe-e2" }, item => Assert.False(chronicle.Has(record, item), item));
+        Assert.All(new[] { "pe-e1", "pe-ghosts-own" }, item => Assert.True(chronicle.Has(record, item), item));
+        (await PostExecution(client, id)).EnsureSuccessStatusCode();
+        Assert.False(chronicle.Has("harbor-blackout-x1", "pe-e2"));
     }
 
     [Fact]
