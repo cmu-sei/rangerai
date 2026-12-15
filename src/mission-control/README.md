@@ -108,7 +108,8 @@ stand; Mission Control shows the app's own `how`. Design:
 | `PUT /api/scenarios/{id}/decisions/{questionId}` | With `{ "notApplicable": true, "reason": "…" }` and no value, records that the question doesn't apply. The agent is refused a placeholder (`PLACEHOLDER`), unless it is the answer the question recommends. `cites` that name no source or passage are refused (`CITATION_INVALID`) |
 
 A scenario type may change a check's severity, or turn it off, in an optional `checks` block of its file:
-`"checks": { "VOCAB_BANNED_TERM": "warning", "REF_UNKNOWN_PARTY": "off" }`. The codes and their defaults are in the
+`"checks": { "VOCAB_BANNED_TERM": "warning", "REF_UNKNOWN_PARTY": "off" }`. Two can't be lowered or turned off:
+`ATTACK_UNKNOWN_TECHNIQUE` and `ATTACK_REVOKED_TECHNIQUE` always stop Execute. The codes and their defaults are in the
 [scenario checks design](docs/specs/2026-12-10-scenario-checks-design.md).
 
 ### The API, for sources and citations

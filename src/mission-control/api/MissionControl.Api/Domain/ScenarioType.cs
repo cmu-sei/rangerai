@@ -256,6 +256,8 @@ public sealed partial class ScenarioTypeCatalog
                 return $"There is no check '{code}'. The checks are {string.Join(", ", ScenarioChecks.Codes)}.";
             if (!ScenarioChecks.Settings.Contains(severity))
                 return $"The check '{code}' is set to '{severity}'; use one of {string.Join(", ", ScenarioChecks.Settings)}.";
+            if (ScenarioChecks.AlwaysStop.Contains(code) && severity != Finding.Stop)
+                return $"The check '{code}' always stops an execution; a scenario type can't set it to '{severity}'.";
         }
         if (scenarioType.Stages is null || (finished && scenarioType.Stages.Count == 0))
             return "a scenario type needs at least one stage.";

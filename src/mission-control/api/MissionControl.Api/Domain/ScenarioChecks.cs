@@ -59,6 +59,9 @@ public static partial class ScenarioChecks
 
     public static readonly string[] Settings = [Finding.Stop, Finding.Warning, Off];
 
+    /// <summary>The checks a scenario type can't lower or turn off: a technique ATT&amp;CK doesn't have, or has revoked, always stops Execute.</summary>
+    public static readonly string[] AlwaysStop = [AttackUnknownTechnique, AttackRevokedTechnique];
+
     // Where the checks find their answers.
     private const string Techniques = "/scenario/attackTechniques";
     private const string KeyEvents = "/scenario/keyEvents";
@@ -168,7 +171,7 @@ public static partial class ScenarioChecks
         var findings = new List<Finding>();
         foreach (var finding in reading.Findings)
         {
-            var setting = scenarioType.Checks?.GetValueOrDefault(finding.Code) ?? finding.Severity;
+            var setting = AlwaysStop.Contains(finding.Code) ? Finding.Stop : scenarioType.Checks?.GetValueOrDefault(finding.Code) ?? finding.Severity;
             if (setting != Off)
                 findings.Add(finding with { Severity = setting });
         }

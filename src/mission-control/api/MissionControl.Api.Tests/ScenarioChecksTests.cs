@@ -663,16 +663,34 @@ public class ScenarioChecksTests
     [Fact]
     public void Scenario_type_can_lower_a_stop_or_turn_a_check_off()
     {
-        var lenient = Type with { Checks = new() { [ScenarioChecks.VocabBannedTerm] = "warning", [ScenarioChecks.AttackUnknownTechnique] = "off", [ScenarioChecks.EventNoTime] = "stop" } };
+        var lenient = Type with { Checks = new() { [ScenarioChecks.VocabBannedTerm] = "warning", [ScenarioChecks.RefUnknownParty] = "off", [ScenarioChecks.EventNoTime] = "stop" } };
         var answers = Sound();
         answers["description"] = "The cyber 9/11 comes to the port.";
-        answers["attackTechniques"] = new[] { "T9999 Made Up" };
         answers["keyEvents"] = new[] { Event("Lights out", offset: null, objectiveIds: ["O1", "O2"]) };
 
         var findings = Run(answers, lenient);
 
         Assert.Equal([(ScenarioChecks.EventNoTime, Finding.Stop), (ScenarioChecks.VocabBannedTerm, Finding.Warning)], findings.Select(f => (f.Code, f.Severity)).Order());
         Assert.Equal([ScenarioChecks.EventNoTime], findings.Where(f => f.StopsExecute()).Select(f => f.Code));
+    }
+
+    [Fact]
+    public void A_made_up_or_revoked_technique_stops_Execute_whatever_the_scenario_type_says()
+    {
+        // Even a scenario type built in code with the check turned off can't let one through.
+        var lenient = Type with { Checks = new() { [ScenarioChecks.AttackUnknownTechnique] = "off", [ScenarioChecks.AttackRevokedTechnique] = "warning" } };
+        var answers = Sound();
+        answers["attackTechniques"] = new[] { "T9999 Made Up" };
+
+        Assert.Equal([ScenarioChecks.AttackUnknownTechnique], Run(answers, lenient).Where(f => f.StopsExecute()).Select(f => f.Code));
+
+        // And a scenario type file that tries is refused when it is read.
+        string File(string checks) => $$"""
+            {"id":"t","version":"1","name":"T","checks":{{checks}},"stages":[{"number":0,"title":"S","questions":[{"id":"a","text":"A?","why":"","answer":"text","path":"/a"}]}],"drafts":[]}
+            """;
+        foreach (var checks in new[] { """{"ATTACK_UNKNOWN_TECHNIQUE":"off"}""", """{"ATTACK_REVOKED_TECHNIQUE":"warning"}""" })
+            Assert.Contains("always stops an execution", Assert.Throws<InvalidOperationException>(() => ScenarioTypeCatalog.Read(File(checks), "t.json")).Message);
+        Assert.Equal("stop", ScenarioTypeCatalog.Read(File("""{"ATTACK_UNKNOWN_TECHNIQUE":"stop"}"""), "t.json").Checks![ScenarioChecks.AttackUnknownTechnique]);
     }
 
     [Fact]
