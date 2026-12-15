@@ -91,6 +91,8 @@ export interface WebAgent {
   send(text: string): Promise<void>;
   /** The designer answered a card, which the page has already recorded. */
   answered(questionId: string, value: unknown): Promise<void>;
+  /** The designer said on a card that its question doesn't apply, which the page has already recorded with the reason. */
+  notApplicable(questionId: string, reason: string): Promise<void>;
   delegated(questionId: string): Promise<void>;
   /** Tells the assistant, with the next message, something the person did outside the conversation; it costs no model call. */
   note(text: string): void;

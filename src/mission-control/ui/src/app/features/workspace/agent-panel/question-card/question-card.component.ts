@@ -4,8 +4,8 @@ import { AnswerValue } from '../../../../core/models/builder.model';
 
 /**
  * A question the agent asked: the recommended answer first with its reason, the other answers,
- * a box for the designer's own, and "You decide". A choice offers its own options, never the
- * model's wording, so whatever is picked is a value the API accepts.
+ * a box for the designer's own, "You decide", and "Doesn't apply", which asks why. A choice offers
+ * its own options, never the model's wording, so whatever is picked is a value the API accepts.
  */
 @Component({
   selector: 'app-question-card',
@@ -20,6 +20,12 @@ export class QuestionCardComponent {
   readonly disabled = input(false);
   readonly answer = output<AnswerValue>();
   readonly delegate = output<void>();
+  /** The question doesn't apply to this scenario; the value is the designer's reason. */
+  readonly notApplicable = output<string>();
+
+  /** Asking why the question doesn't apply. */
+  protected readonly dismissing = signal(false);
+  protected readonly reason = signal('');
 
   protected readonly done = signal(false);
   protected readonly locked = computed(() => this.done() || this.disabled());
@@ -50,6 +56,19 @@ export class QuestionCardComponent {
     }
     this.done.set(true);
     this.delegate.emit();
+  }
+
+  protected reasonTyped(event: Event): void {
+    this.reason.set((event.target as HTMLTextAreaElement).value);
+  }
+
+  protected doesNotApply(): void {
+    const reason = this.reason().trim();
+    if (!reason || this.locked()) {
+      return;
+    }
+    this.done.set(true);
+    this.notApplicable.emit(reason);
   }
 
   protected typed(event: Event): void {

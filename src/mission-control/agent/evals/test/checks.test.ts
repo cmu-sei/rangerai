@@ -18,19 +18,23 @@ function observed(overrides: Partial<Observed> = {}): Observed {
     who: fixture.delegate.includes(id) ? "proposed" : "stated",
     by: "dev",
     via: fixture.delegate.includes(id) || id in fixture.openingQuestions ? "agent" : "person",
-    value: fixture.answers[id] ?? "chosen",
+    ...(id in (fixture.notApplicable ?? {}) ? { notApplicable: true, reason: fixture.notApplicable![id] }
+      : { value: id === "attackTechniques" ? ["T1499 Endpoint Denial of Service"] : fixture.answers[id] ?? "chosen" }),
     ...(fixture.delegate.includes(id) ? { reason: "A sensible default." } : {}),
   }));
+  // What the agent looked up before it wrote the techniques.
+  const lookups: Call[] = [{ name: "lookup_technique", args: { query: "denial of service" }, isError: false, prompt: 0,
+    result: "T1498 Network Denial of Service (enterprise)\nT1499 Endpoint Denial of Service (enterprise)" }];
   return {
     model: "m",
     scenarioId: 1,
-    calls: [],
+    calls: lookups,
     replies: [],
     prompts: [{ index: 0, text: fixture.opening, startedAt: 0, endedAt: 1 }],
     stalled: false,
     stoppedAtLimit: false,
     limitHits: [],
-    doc: { decisions, scenario: { executiveSummary: "Heat cuts power at the port's data centre." } },
+    doc: { decisions, findings: [], scenario: { executiveSummary: "Heat cuts power at the port's data centre." } },
     metrics: { prompts: 1, wallMs: 1, inputTokens: 0, outputTokens: 0, medianFirstTokenMs: null },
     ...overrides,
   };
@@ -40,8 +44,52 @@ const call = (name: string, args: any, extra: Partial<Call> = {}): Call => ({ na
 const check = (o: Observed, id: number) => runChecks(o, fixture, scenarioType).find(c => c.id === id)!;
 
 describe("runChecks", () => {
-  it("passes all ten on a clean run", () => {
-    expect(runChecks(observed(), fixture, scenarioType).filter(c => !c.pass)).toEqual([]);
+  it("passes all twelve on a clean run", () => {
+    const checks = runChecks(observed(), fixture, scenarioType);
+
+    expect(checks.filter(c => !c.pass)).toEqual([]);
+    expect(checks.map(c => c.id)).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]);
+  });
+
+  it("check 11 fails when a technique id the agent wrote was never looked up, or has no id", () => {
+    const withTechniques = (value: unknown, calls: Call[] = observed().calls) => {
+      const o = observed({ calls });
+      o.doc.decisions.find((d: any) => d.question === "attackTechniques").value = value;
+      return check(o, 11);
+    };
+
+    expect(withTechniques(["T1499 Endpoint Denial of Service"]).pass).toBe(true);
+    expect(withTechniques(["T1499 Endpoint Denial of Service", "T1566 Phishing"])).toMatchObject({ pass: false, detail: "T1566 didn't come from lookup_technique" });
+    expect(withTechniques(["denial of service"])).toMatchObject({ pass: false, detail: expect.stringContaining("no technique id") });
+    // An id in a refused lookup, or only in the query, isn't one the lookup returned.
+    expect(withTechniques(["T1499 Endpoint Denial of Service"], [call("lookup_technique", { query: "T1499" }, { result: "ATT&CK has no technique matching \"T1499\"." })]).pass).toBe(false);
+    // A sub-technique isn't its parent.
+    expect(withTechniques(["T1499.001 OS Exhaustion Flood"]).pass).toBe(false);
+  });
+
+  it("check 11 has nothing to say when the designer gave the techniques, or they don't apply", () => {
+    const person = observed({ calls: [] });
+    Object.assign(person.doc.decisions.find((d: any) => d.question === "attackTechniques"), { via: "person", who: "stated", value: ["T9999 Made Up"] });
+    const none = observed({ calls: [] });
+    const d = none.doc.decisions.find((d: any) => d.question === "attackTechniques");
+    delete d.value;
+    Object.assign(d, { notApplicable: true, reason: "There is no attacker." });
+
+    expect(check(person, 11).pass).toBe(true);
+    expect(check(none, 11).pass).toBe(true);
+    expect(check(none, 7).pass).toBe(true);   // decided, proposed, with a reason
+  });
+
+  it("check 12 fails while a check stop is open, and not for a warning or an open question", () => {
+    const withFindings = (findings: unknown[]) => {
+      const o = observed();
+      o.doc.findings = findings;
+      return check(o, 12);
+    };
+
+    expect(withFindings([{ severity: "stop", code: "ATTACK_UNKNOWN_TECHNIQUE", question: "attackTechniques", item: 0 }]))
+      .toMatchObject({ pass: false, detail: "ATTACK_UNKNOWN_TECHNIQUE in attackTechniques" });
+    expect(withFindings([{ severity: "warning", code: "EVENT_NO_TIME", question: "keyEvents" }, { severity: "stop", code: "QUESTION_OPEN", question: "fog" }]).pass).toBe(true);
   });
 
   it("check 1 fails when a question is left unanswered or the run stalls", () => {

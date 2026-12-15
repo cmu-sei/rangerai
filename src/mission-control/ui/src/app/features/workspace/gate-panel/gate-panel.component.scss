@@ -25,3 +25,22 @@
 .text {
   min-width: 0;
 }
+
+// What the checks found, under the gate: the shared status list, with the answer each finding is about in front.
+.checks {
+  margin: 0 0 12px;
+}
+
+.summary {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  margin: 0 0 6px;
+  font-size: var(--sb-small);
+  color: var(--sb-muted);
+}
+
+.where {
+  font-weight: 500;
+}

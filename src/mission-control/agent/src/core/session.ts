@@ -55,7 +55,7 @@ export const EXECUTION_READ_ONLY_NOTE =
   "Answer their questions from the timeline and what has happened. Don't propose events.";
 
 /** The tools that save something: a call to one of them is progress, not a loop. */
-const SAVES = new Set(["record_answer", "record_answers", "add_event", "propose_change", "draft", "advance_stage", "propose_event"]);
+const SAVES = new Set(["record_answer", "record_answers", "add_event", "propose_change", "mark_not_applicable", "draft", "advance_stage", "propose_event"]);
 
 export class BuilderSession {
   readonly agent: Agent;
@@ -151,6 +151,11 @@ export class BuilderSession {
   /** The designer answered a card; the UI has already recorded it. */
   answered(questionId: string, value: unknown): Promise<void> {
     return this.prompt(`[answered ${questionId}: ${JSON.stringify(value)}]`);
+  }
+
+  /** The designer said on a card that its question doesn't apply; the UI has already recorded it. */
+  notApplicable(questionId: string, reason: string): Promise<void> {
+    return this.prompt(`[answered ${questionId}: doesn't apply. ${reason}]`);
   }
 
   /** The designer pressed "You decide" on a card. */

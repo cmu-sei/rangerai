@@ -20,7 +20,9 @@
   <div class="answer">
     @if (!editing()) {
       @if (answer(); as a) {
-        @if (question().answer === 'events') {
+        @if (a.notApplicable) {
+          <div class="value not-applicable">Doesn’t apply</div>
+        } @else if (question().answer === 'events') {
           <ul class="items events">
             @for (e of events(); track $index) {
               <li>@if (e.offset) { <span class="when">{{ offsetText(e.offset) }}</span> }{{ e.title }}</li>
@@ -45,6 +47,16 @@
         @if (a.reason) {
           <div class="reason">{{ a.reason }}</div>
         }
+        @for (finding of findings(); track $index) {
+          <div class="finding" [attr.data-severity]="finding.severity">
+            <span class="sb-dot" [class.bad]="finding.severity === 'stop'" [class.warn]="finding.severity === 'warning'" aria-hidden="true"></span>
+            <span>
+              <span class="visually-hidden">{{ finding.severity === 'stop' ? 'Stop' : 'Warning' }}:</span>
+              {{ place(finding) }}{{ finding.message }}
+              @if (finding.hint) { <small>{{ finding.hint }}</small> }
+            </span>
+          </div>
+        }
       } @else {
         <div class="empty">
           Not answered
@@ -56,6 +68,14 @@
     } @else {
       <div class="editor">
         <p class="why">{{ question().why }}</p>
+        @if (dismissing()) {
+          <textarea class="sb-field reason-field" rows="2" placeholder="Why it doesn’t apply to this scenario" [value]="reason()" (input)="reasonTyped($event)"
+            [attr.aria-label]="'Why ' + label() + ' doesn’t apply'"></textarea>
+          <div class="actions">
+            <button class="sb-button primary save-not-applicable" type="button" [disabled]="!reason().trim()" (click)="submitNotApplicable()">Save</button>
+            <button class="sb-button ghost" type="button" (click)="dismissing.set(false)">Back</button>
+          </div>
+        } @else {
         @switch (question().answer) {
           @case ('choice') {
             <select class="sb-field" [value]="draft()" (change)="typed($event)" [attr.aria-label]="label()">
@@ -76,8 +96,10 @@
           @if (question().recommended) {
             <button class="sb-button use-recommended" type="button" (click)="useRecommended()">Use the recommended answer</button>
           }
+          <button class="sb-button doesnt-apply" type="button" (click)="dismissing.set(true)">Doesn’t apply</button>
           <button class="sb-button ghost" type="button" (click)="cancel()">Cancel</button>
         </div>
+        }
       </div>
     }
   </div>

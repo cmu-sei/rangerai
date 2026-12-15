@@ -6,9 +6,13 @@ using MissionControl.Api.Infrastructure;
 
 namespace MissionControl.Api.Endpoints.Proposals;
 
-public record CreateProposal(string? QuestionId, JsonNode? Value, string? Reason);
+/// <param name="NotApplicable">The proposal is that the question doesn't apply to this scenario: no value is given.</param>
+public record CreateProposal(string? QuestionId, JsonNode? Value, string? Reason, bool NotApplicable = false);
 
-/// <summary>POST /scenarios/{id}/proposals — suggest a change to a stated answer. Nothing changes until the owner applies it.</summary>
+/// <summary>
+/// POST /scenarios/{id}/proposals — suggest a change to a stated answer, or that its question doesn't apply
+/// (<c>notApplicable</c>). Nothing changes until the owner applies it.
+/// </summary>
 public class CreateEndpoint : IEndpoint
 {
     public RouteHandlerBuilder Register(RouteGroupBuilder group, string tag) =>
@@ -25,16 +29,21 @@ public class CreateEndpoint : IEndpoint
                     return ErrorResults.Conflict("NOT_STATED", $"'{question.Id}' isn't stated. Record it with record_answer instead.");
                 if (string.IsNullOrWhiteSpace(body.Reason))
                     return ErrorResults.BadRequest("REASON_REQUIRED", $"A proposal to change '{question.Id}' needs a one-sentence reason.");
-                if (Ledger.ValidateValue(question, body.Value, out var canonical, JsonNode.Parse(existing.Value)) is { } invalid)
+                JsonNode? canonical = null;
+                if (body.NotApplicable && body.Value is not null)
+                    return ErrorResults.BadRequest("VALUE_INVALID", $"'{question.Id}' either has a value or doesn't apply, not both.");
+                if (!body.NotApplicable && Ledger.ValidateValue(question, body.Value, out canonical, JsonNode.Parse(existing.Value)) is { } invalid)
                     return ErrorResults.BadRequest("VALUE_INVALID", invalid);
 
                 var caller = Caller.From(http);
+                if (caller.IsAgent && !body.NotApplicable && ScenarioChecks.PlaceholderIn(question, canonical) is { } placeholder)
+                    return ErrorResults.BadRequest("PLACEHOLDER", Decisions.PutEndpoint.NoPlaceholder(question.Id, placeholder));
                 var proposal = new Proposal
                 {
                     ScenarioId = id,
                     QuestionId = question.Id,
                     Before = existing.Value,
-                    After = canonical!.ToJsonString(Ledger.Storage),
+                    After = canonical?.ToJsonString(Ledger.Storage) ?? Decision.NoValue,
                     Reason = body.Reason.Trim(),
                     ProposedBy = caller.User,
                     Via = caller.Via,

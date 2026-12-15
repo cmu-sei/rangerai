@@ -106,6 +106,11 @@ export class BuilderApiService {
     return this.http.put<AnsweredView>(`${this.base}/scenarios/${id}/decisions/${encodeURIComponent(questionId)}`, { value });
   }
 
+  /** Records that a question doesn't apply to this scenario, and why: it counts as answered, and the scenario carries nothing for it. */
+  notApplicable(id: number, questionId: string, reason: string): Observable<AnsweredView> {
+    return this.http.put<AnsweredView>(`${this.base}/scenarios/${id}/decisions/${encodeURIComponent(questionId)}`, { notApplicable: true, reason });
+  }
+
   getProposals(id: number, status?: ProposalView['status']): Observable<ProposalView[]> {
     return this.http.get<ProposalView[]>(`${this.base}/scenarios/${id}/proposals`, { params: status ? { status } : {} });
   }

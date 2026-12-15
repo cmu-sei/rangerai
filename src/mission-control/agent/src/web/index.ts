@@ -78,6 +78,7 @@ export const createWebAgent: CreateWebAgent = async (options: WebAgentOptions & 
     },
     send: text => session.prompt(text),
     answered: (questionId, value) => session.answered(questionId, value),
+    notApplicable: (questionId, reason) => session.notApplicable(questionId, reason),
     delegated: questionId => session.delegated(questionId),
     note: text => session.note(text),
     abort: () => session.abort(),

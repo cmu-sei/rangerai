@@ -282,7 +282,6 @@
       "additionalProperties": false,
       "required": [
         "question",
-        "value",
         "who",
         "by",
         "via",
@@ -308,6 +307,10 @@
             }
           ]
         },
+        "notApplicable": {
+          "const": true,
+          "description": "The question doesn't apply to this scenario; reason says why."
+        },
         "who": {
           "enum": [
             "stated",
@@ -330,7 +333,31 @@
           "type": "string",
           "format": "date-time"
         }
-      }
+      },
+      "description": "One answered question. A question recorded as not applying to this scenario has notApplicable true, a reason, and no value; the document carries nothing else for it.",
+      "oneOf": [
+        {
+          "required": [
+            "value"
+          ],
+          "not": {
+            "required": [
+              "notApplicable"
+            ]
+          }
+        },
+        {
+          "required": [
+            "notApplicable",
+            "reason"
+          ],
+          "not": {
+            "required": [
+              "value"
+            ]
+          }
+        }
+      ]
     },
     "finding": {
       "type": "object",
@@ -358,8 +385,22 @@
           "type": "integer",
           "minimum": 0,
           "description": "The stage the finding is about."
+        },
+        "question": {
+          "type": "string",
+          "description": "The id of the question whose answer the finding is about."
+        },
+        "item": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "The place of the list item or event in that answer, from 0."
+        },
+        "hint": {
+          "type": "string",
+          "description": "What to do about it."
         }
-      }
+      },
+      "description": "Something wrong with the scenario as it stands. An open question or a missing draft (QUESTION_OPEN, DRAFT_MISSING) keeps its stage from closing. Every other finding comes from a scenario check: a stop keeps the scenario from being executed, and a warning stops nothing. Pull and export are never blocked; they carry the open findings."
     },
     "event": {
       "type": "object",

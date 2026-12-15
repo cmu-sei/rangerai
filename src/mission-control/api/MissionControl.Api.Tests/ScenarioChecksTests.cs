@@ -1,0 +1,518 @@
+// Copyright 2017 Carnegie Mellon University. All Rights Reserved. See LICENSE.md file for terms.
+
+using System.Text.Json;
+using System.Text.Json.Nodes;
+using MissionControl.Api.Domain;
+
+namespace MissionControl.Api.Tests;
+
+/// <summary>
+/// The scenario checks, each named by its code: a scenario that passes it (<see cref="Sound"/>, which has no finding
+/// at all) and the same scenario with the one thing wrong.
+/// </summary>
+public class ScenarioChecksTests
+{
+    private static ScenarioTypeQuestion Q(string id, string path, AnswerType answer = AnswerType.Text, string? prefix = null, string? visibility = null) =>
+        new(id, $"{id}?", "w", null, answer, null, path, prefix, visibility);
+
+    private static readonly Domain.ScenarioType Type = new("checked", "1", "Checked",
+    [
+        new ScenarioTypeStage(0, "Engagement", [Q("participants", "/engagement/participants"), Q("timeSlot", "/engagement/timeSlot")]),
+        new ScenarioTypeStage(1, "Objectives", [Q("objectives", "/objectives", AnswerType.List, "O"), Q("rulesOfEngagement", "/engagement/rulesOfEngagement")]),
+        new ScenarioTypeStage(2, "Scenario",
+        [
+            Q("description", "/scenario/description"),
+            Q("groundTruth", "/groundTruth", AnswerType.List, "GT", "excon"),
+            Q("attackTechniques", "/scenario/attackTechniques", AnswerType.List, visibility: "excon"),
+            Q("keyEvents", "/scenario/keyEvents", AnswerType.Events, "E", "excon")
+        ]),
+        new ScenarioTypeStage(3, "Network",
+        [
+            Q("segments", "/network/segments", AnswerType.List), Q("hosts", "/network/hosts", AnswerType.List), Q("personas", "/network/personas", AnswerType.List)
+        ]),
+        new ScenarioTypeStage(4, "Names", [Q("organizations", "/names/organizations", AnswerType.List), Q("bannedTerms", "/vocabulary/banned", AnswerType.List)])
+    ], [], Topology: true);
+
+    private static object Event(string title, string? offset = "00:10", string? from = null, string[]? to = null, string? content = null, string? channel = null, string[]? objectiveIds = null) =>
+        new { title, offset, from, to, content, channel, objectiveIds };
+
+    /// <summary>A scenario every check passes.</summary>
+    private static Dictionary<string, object> Sound() => new()
+    {
+        ["participants"] = "Harbor operations staff",
+        ["timeSlot"] = "Four hours, then a one-hour review",
+        ["objectives"] = new[] { "Restore power to the cranes", "Tell the public what happened" },
+        ["rulesOfEngagement"] = "No live malware.",
+        ["description"] = "The port loses power on a winter night.",
+        ["groundTruth"] = new[] { "A contractor cut the feeder cable" },
+        ["attackTechniques"] = new[] { "T1566 Phishing", "T1003.001 LSASS Memory" },
+        ["keyEvents"] = new[]
+        {
+            Event("Lights out", "00:10", "City Power", ["Harbor operations staff"], "Power is out across the port.", "phone", ["O1"]),
+            Event("Press call", "02:00", "Dana Whitlock", objectiveIds: ["O2"])
+        },
+        ["segments"] = new[] { "corp-lan: the offices" },
+        ["hosts"] = new[] { "corp-lan: dc01, domain controller, Ubuntu, 1", "corp-lan: IT Server, file server, Ubuntu, 1" },
+        ["personas"] = new[] { "Dana Whitlock: press officer, City Power" },
+        ["organizations"] = new[] { "City Power: friendly" },
+        ["bannedTerms"] = new[] { "cyber 9/11" }
+    };
+
+    private static readonly Enclave Built = new() { Spec = """{"hosts":[{"name":"dc01"},{"name":"it-server"},{"name":"www","internet":{}}]}""" };
+
+    private static List<Finding> Run(Dictionary<string, object> answers, Domain.ScenarioType? type = null, Enclave? enclave = null, string[]? notApplicable = null)
+    {
+        type ??= Type;
+        var json = new JsonSerializerOptions(JsonSerializerDefaults.Web) { DefaultIgnoreCondition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull };
+        var decisions = new List<Decision>();
+        foreach (var (id, value) in answers)
+        {
+            var (question, stage) = type.Find(id)!.Value;
+            // As the API stores it: checked, and events with their ids.
+            var applies = notApplicable?.Contains(id) != true;
+            Assert.Null(Ledger.ValidateValue(question, JsonSerializer.SerializeToNode(value, json), out var stored));
+            decisions.Add(new Decision
+            {
+                QuestionId = id, Stage = stage, Value = applies ? stored!.ToJsonString() : Decision.NoValue, Who = Who.Stated, DecidedBy = "dev", Via = Via.Person,
+                Reason = applies ? null : "It doesn't apply here.", Time = DateTime.UtcNow
+            });
+        }
+        return Ledger.Progress(type, new Scenario { Stage = type.LastStage }, decisions, enclave ?? Built).Gate.Findings;
+    }
+
+    private static List<Finding> With(string id, object value, Enclave? enclave = null)
+    {
+        var answers = Sound();
+        answers[id] = value;
+        return Run(answers, enclave: enclave);
+    }
+
+    private static Finding Only(List<Finding> findings, string code) => Assert.Single(findings, f => f.Code == code);
+
+    [Fact]
+    public void A_sound_scenario_has_no_findings()
+    {
+        var findings = Run(Sound());
+
+        Assert.True(findings.Count == 0, string.Join("\n", findings.Select(f => $"{f.Code}: {f.Message}")));
+    }
+
+    [Fact]
+    public void Every_check_has_a_test_named_by_its_code() =>
+        Assert.All(ScenarioChecks.Codes, code => Assert.NotNull(typeof(ScenarioChecksTests).GetMethod(code)));
+
+    // ---- ATT&CK ----
+
+    [Fact]
+    public void ATTACK_UNKNOWN_TECHNIQUE()
+    {
+        var finding = Only(With("attackTechniques", new[] { "T1566 Phishing", "T9999 Made Up" }), ScenarioChecks.AttackUnknownTechnique);
+
+        Assert.Equal((Finding.Stop, "attackTechniques", 1, 2), (finding.Severity, finding.QuestionId, finding.Item, finding.Stage));
+        Assert.Contains("T9999", finding.Message);
+        Assert.Contains("lookup_technique", finding.Hint);
+        Assert.True(finding.StopsExecute());
+    }
+
+    [Fact]
+    public void An_unknown_id_with_a_real_name_is_told_the_id_the_lookup_finds()
+    {
+        var finding = Only(With("attackTechniques", new[] { "T9999 Phishing" }), ScenarioChecks.AttackUnknownTechnique);
+
+        Assert.Contains("T1566 Phishing", finding.Hint);
+    }
+
+    [Fact]
+    public void ATTACK_REVOKED_TECHNIQUE()
+    {
+        // T1192 Spearphishing Link: one of the revoked ids a technique search once returned.
+        var finding = Only(With("attackTechniques", new[] { "T1192 Spearphishing Link" }), ScenarioChecks.AttackRevokedTechnique);
+
+        Assert.Equal((Finding.Stop, "attackTechniques", 0), (finding.Severity, finding.QuestionId, finding.Item));
+        Assert.Contains("T1566.002", finding.Hint);   // what replaced it
+    }
+
+    [Fact]
+    public void ATTACK_DEPRECATED_TECHNIQUE()
+    {
+        var deprecated = AttackIndex.Default.Techniques.First(t => t is { Deprecated: true, Revoked: false });
+
+        var finding = Only(With("attackTechniques", new[] { $"{deprecated.Id} {deprecated.Name}" }), ScenarioChecks.AttackDeprecatedTechnique);
+
+        Assert.Equal(Finding.Warning, finding.Severity);
+        Assert.False(finding.StopsExecute());
+    }
+
+    [Fact]
+    public void ATTACK_NO_ID()
+    {
+        var finding = Only(With("attackTechniques", new[] { "phishing" }), ScenarioChecks.AttackNoId);
+
+        Assert.Equal((Finding.Warning, 0), (finding.Severity, finding.Item));
+        Assert.Contains("T1566", finding.Hint);
+    }
+
+    [Fact]
+    public void Sub_technique_ids_are_read_in_any_case_and_after_a_list_mark()
+    {
+        Assert.Empty(With("attackTechniques", new[] { "T1003.001 LSASS Memory", "t1566: phishing", "- T1059.001 PowerShell" }));
+        Only(With("attackTechniques", new[] { "T1003.999 Not a sub-technique" }), ScenarioChecks.AttackUnknownTechnique);
+    }
+
+    // ---- Objectives ----
+
+    [Fact]
+    public void REF_UNKNOWN_OBJECTIVE()
+    {
+        var finding = Only(With("keyEvents", new[] { Event("Lights out", objectiveIds: ["O1", "O9"]), Event("Press call", objectiveIds: ["o2"]) }), ScenarioChecks.RefUnknownObjective);
+
+        Assert.Equal((Finding.Stop, "keyEvents", 0), (finding.Severity, finding.QuestionId, finding.Item));
+        Assert.Contains("O9", finding.Message);
+        Assert.Contains("O1, O2", finding.Hint);   // the objectives the scenario has
+    }
+
+    [Fact]
+    public void OBJECTIVE_UNSERVED()
+    {
+        var finding = Only(With("keyEvents", new[] { Event("Lights out", objectiveIds: ["O1"]) }), ScenarioChecks.ObjectiveUnserved);
+
+        Assert.Equal((Finding.Warning, "objectives", 1, 1), (finding.Severity, finding.QuestionId, finding.Item, finding.Stage));
+        Assert.Contains("O2", finding.Message);
+    }
+
+    // ---- Timing ----
+
+    [Fact]
+    public void TIME_OUTSIDE_DURATION()
+    {
+        var events = new[] { Event("Lights out", "04:30", objectiveIds: ["O1"]), Event("Press call", "05:00", objectiveIds: ["O2"]), Event("Too late", "05:01") };
+
+        var finding = Only(With("keyEvents", events), ScenarioChecks.TimeOutsideDuration);
+
+        // Four hours and the one-hour review after it: 05:00 is the end, and inside.
+        Assert.Equal((Finding.Stop, "keyEvents", 2), (finding.Severity, finding.QuestionId, finding.Item));
+        Assert.Contains("05:01", finding.Message);
+        Assert.Contains("05:00", finding.Message);
+    }
+
+    [Fact]
+    public void TIME_NO_DURATION()
+    {
+        var answers = Sound();
+        answers["timeSlot"] = "One afternoon in March";
+        answers["keyEvents"] = new[] { Event("Lights out", "23:00", objectiveIds: ["O1", "O2"]) };
+
+        var findings = Run(answers);
+
+        // It says it can't read the length, and so stops no event for its time.
+        var finding = Only(findings, ScenarioChecks.TimeNoDuration);
+        Assert.Equal((Finding.Warning, "timeSlot", 0), (finding.Severity, finding.QuestionId, finding.Stage));
+        Assert.DoesNotContain(findings, f => f.Code == ScenarioChecks.TimeOutsideDuration);
+    }
+
+    [Theory]
+    [InlineData("Four hours, then a one-hour review", 300)]
+    [InlineData("4h", 240)]
+    [InlineData("90 minutes", 90)]
+    [InlineData("1h30m", 90)]
+    [InlineData("One and a half hours", 90)]
+    [InlineData("2 hours and 15 minutes", 135)]
+    [InlineData("A four-hour block on Tuesday morning", null)]   // a block: one of several, for all it says
+    [InlineData("A four-hour slot on Tuesday morning", 240)]
+    [InlineData("4 hours (09:00 to 13:00)", 240)]
+    [InlineData("4 March 2027, 09:00 to 13:00, one 15-minute break", 240)]
+    [InlineData("09:00 to 13:00 on each of two days", null)]
+    [InlineData("09:00 to 13:00", 240)]
+    [InlineData("0900-1300", 240)]
+    [InlineData("9 am to 1:30 pm", 270)]
+    [InlineData("22:00 to 02:00", 240)]
+    [InlineData("Two days", 2880)]
+    [InlineData("FY 2026-2027, about 3 hours", 180)]
+    [InlineData("One afternoon in March", null)]
+    [InlineData("Three two-hour sessions", null)]
+    [InlineData("2 hours on each of 3 days", null)]
+    [InlineData("45 minutes to 1 hour", null)]
+    [InlineData("", null)]
+    public void A_time_slots_length_is_read_where_it_is_plain(string prose, int? minutes) =>
+        Assert.Equal(minutes, (int?)ScenarioChecks.Duration(prose)?.TotalMinutes);
+
+    [Fact]
+    public void EVENT_NO_TIME()
+    {
+        var finding = Only(With("keyEvents", new[] { Event("Lights out", objectiveIds: ["O1", "O2"]), Event("Sometime", offset: null) }), ScenarioChecks.EventNoTime);
+
+        Assert.Equal((Finding.Warning, "keyEvents", 1), (finding.Severity, finding.QuestionId, finding.Item));
+        Assert.Contains("E2", finding.Message);
+    }
+
+    // ---- Parties, hosts ----
+
+    [Fact]
+    public void REF_UNKNOWN_PARTY()
+    {
+        var events = new[]
+        {
+            Event("Lights out", from: "The Daily Tide", to: ["harbor operations staff", "Exercise control"], objectiveIds: ["O1", "O2"]),
+            Event("Call", "00:20", from: "city power", to: ["Dana Whitlock"])
+        };
+
+        var finding = Only(With("keyEvents", events), ScenarioChecks.RefUnknownParty);
+
+        Assert.Equal((Finding.Warning, "keyEvents", 0), (finding.Severity, finding.QuestionId, finding.Item));
+        Assert.Contains("The Daily Tide", finding.Message);
+        Assert.Contains("City Power", finding.Hint);
+    }
+
+    [Fact]
+    public void Parties_are_not_checked_until_the_organizations_and_people_are_answered()
+    {
+        var answers = Sound();
+        answers.Remove("organizations");
+        answers["keyEvents"] = new[] { Event("Lights out", from: "The Daily Tide", objectiveIds: ["O1", "O2"]) };
+
+        Assert.DoesNotContain(Run(answers), f => f.Code == ScenarioChecks.RefUnknownParty);
+    }
+
+    [Fact]
+    public void HOST_NOT_IN_ENCLAVE()
+    {
+        var hosts = new[] { "corp-lan: dc01, domain controller, Ubuntu, 1", "corp-lan: IT Server, file server, Ubuntu, 1", "corp-lan: mail01, mail, Ubuntu, 1" };
+        var missing = Only(With("hosts", hosts), ScenarioChecks.HostNotInEnclave);
+        Assert.Equal((Finding.Warning, "hosts", 2), (missing.Severity, missing.QuestionId, missing.Item));
+        Assert.Contains("mail01", missing.Message);
+
+        // And the reverse: a host in the enclave that the answer doesn't list. One on the internet comes from Services.
+        var extra = Only(With("hosts", new[] { "corp-lan: dc01, domain controller, Ubuntu, 1" }), ScenarioChecks.HostNotInEnclave);
+        Assert.Null(extra.Item);
+        Assert.Contains("it-server", extra.Message);
+        Assert.DoesNotContain("www", extra.Message);
+    }
+
+    [Fact]
+    public void No_enclave_skips_the_host_check()
+    {
+        var answers = Sound();
+        answers["hosts"] = new[] { "corp-lan: mail01, mail, Ubuntu, 1" };
+
+        Assert.Empty(Ledger.Progress(Type, new Scenario { Stage = 4 }, Decisions(answers)).Gate.Findings);
+        Assert.Empty(Run(answers, enclave: new Enclave { Spec = "{}" }));   // nothing drafted yet
+    }
+
+    private static List<Decision> Decisions(Dictionary<string, object> answers) => answers.Select(a =>
+    {
+        var (question, stage) = Type.Find(a.Key)!.Value;
+        Ledger.ValidateValue(question, JsonSerializer.SerializeToNode(a.Value, new JsonSerializerOptions(JsonSerializerDefaults.Web)), out var stored);
+        return new Decision { QuestionId = a.Key, Stage = stage, Value = stored!.ToJsonString(), Who = Who.Stated, DecidedBy = "dev", Via = Via.Person, Time = DateTime.UtcNow };
+    }).ToList();
+
+    // ---- What participants read ----
+
+    [Fact]
+    public void VOCAB_BANNED_TERM()
+    {
+        // In an inject: the timeline is exercise control's, but what an event sends is read by whoever it is sent to.
+        var events = new[] { Event("Lights out", content: "Is this the Cyber 9/11 everyone feared?", channel: "email", objectiveIds: ["O1", "O2"]) };
+        var inject = Only(With("keyEvents", events), ScenarioChecks.VocabBannedTerm);
+        Assert.Equal((Finding.Stop, "keyEvents", 0), (inject.Severity, inject.QuestionId, inject.Item));
+        Assert.True(inject.StopsExecute());
+
+        // In an answer participants read.
+        var answer = Only(With("description", "Some call it a cyber  9/11."), ScenarioChecks.VocabBannedTerm);
+        Assert.Equal(("description", null), (answer.QuestionId, answer.Item));
+    }
+
+    [Fact]
+    public void A_banned_term_is_a_whole_word_and_exercise_control_may_write_it()
+    {
+        var answers = Sound();
+        answers["bannedTerms"] = new[] { "war", "hack" };
+        answers["description"] = "A warning reaches the wharf.";
+        answers["groundTruth"] = new[] { "It was a hack of the feeder controls" };   // exercise control's
+        answers["keyEvents"] = new[] { Event("The hack is found", objectiveIds: ["O1", "O2"]) };   // a title on exercise control's timeline
+
+        Assert.Empty(Run(answers));
+    }
+
+    [Fact]
+    public void GROUND_TRUTH_LEAK()
+    {
+        var finding = Only(With("description", "The port loses power. A contractor cut the\nfeeder cable, as it turns out."), ScenarioChecks.GroundTruthLeak);
+
+        Assert.Equal((Finding.Warning, "description"), (finding.Severity, finding.QuestionId));
+        Assert.Contains("GT1", finding.Message);
+    }
+
+    // ---- Placeholders ----
+
+    [Fact]
+    public void ANSWER_IS_PLACEHOLDER()
+    {
+        var finding = Only(With("rulesOfEngagement", "Not specified"), ScenarioChecks.AnswerIsPlaceholder);
+
+        Assert.Equal((Finding.Warning, "rulesOfEngagement", null, 1), (finding.Severity, finding.QuestionId, finding.Item, finding.Stage));
+        Assert.False(finding.StopsExecute());
+        Assert.Contains("doesn't apply", finding.Hint);
+    }
+
+    [Fact]
+    public void Network_placeholder_hint_names_the_small_office()
+    {
+        var answers = Sound();
+        answers["segments"] = new[] { "None (no network segments)" };
+        answers["hosts"] = new[] { "TBD" };
+
+        var findings = Run(answers);
+
+        Assert.Equal(["segments", "hosts"], findings.Select(f => f.QuestionId));
+        Assert.All(findings, f => Assert.Equal((ScenarioChecks.AnswerIsPlaceholder, 0), (f.Code, f.Item)));
+        Assert.All(findings, f => Assert.Contains("small office", f.Hint));
+    }
+
+    /// <summary>Lines that say nothing. The drafter's own test reads the same list (ValidTopologyTests), so the check and the drafter can't drift apart.</summary>
+    public static TheoryData<string> Placeholders =>
+    [
+        "None", "None: no network segments", "None - network segments", "None network segments", "none (this is a tabletop)", "None (no network segments)",
+        "N/A", "n/a (tabletop)", "No network segments", "No network segments needed", "No network segments are needed for this scenario", "Not applicable.",
+        "Not required", "Not specified", "- None", "TBD", "TBD by the range team", "To be determined", "Nothing yet", "None needed for this exercise"
+    ];
+
+    /// <summary>Real answers that only open with such a word.</summary>
+    public static TheoryData<string> NotPlaceholders =>
+    [
+        "None of the hosts are patched", "No hosts are patched", "Nothing leaves the range without sign-off", "No-fly zone ops: the air cell",
+        "No live malware", "Not specified by the sponsor, so the team chooses", "Nominal network: corp-lan", "NATO: friendly", "Nagios: monitoring"
+    ];
+
+    [Theory]
+    [MemberData(nameof(Placeholders))]
+    public void Check_and_drafter_agree(string line)
+    {
+        Assert.True(EnclaveDrafter.SaysNone(line));
+        Only(With("rulesOfEngagement", line), ScenarioChecks.AnswerIsPlaceholder);
+        Assert.Equal(0, Only(With("segments", new[] { line }), ScenarioChecks.AnswerIsPlaceholder).Item);
+    }
+
+    [Theory]
+    [MemberData(nameof(NotPlaceholders))]
+    public void A_sentence_that_only_opens_with_a_placeholder_word_is_an_answer(string line)
+    {
+        Assert.False(EnclaveDrafter.SaysNone(line));
+        Assert.DoesNotContain(With("rulesOfEngagement", line), f => f.Code == ScenarioChecks.AnswerIsPlaceholder);
+    }
+
+    [Fact]
+    public void The_drafter_keeps_a_host_whose_line_only_opens_with_a_placeholder_word()
+    {
+        var doc = JsonNode.Parse("""{"name":"Continent","network":{"segments":["corp-lan: offices"],"hosts":["corp-lan: none-such, None of the hosts are patched, Ubuntu, 1", "No hosts are patched"]}}""")!.AsObject();
+
+        var spec = EnclaveDrafter.Draft(doc, new JsonObject { ["slug"] = "continent", ["prefix"] = "continen" }, [], [], new EnclaveDraftOptions());
+
+        Assert.Equal(2, spec["hosts"]!.AsArray().Count);   // both lines are hosts: neither is read as "no hosts"
+    }
+
+    // ---- Doesn't apply ----
+
+    [Fact]
+    public void A_question_that_does_not_apply_has_nothing_to_check()
+    {
+        var answers = Sound();
+        answers["rulesOfEngagement"] = "n/a";
+        answers["attackTechniques"] = new[] { "T9999 Made Up" };
+        answers["hosts"] = new[] { "TBD" };
+
+        Assert.Empty(Run(answers, notApplicable: ["rulesOfEngagement", "attackTechniques", "hosts"]));
+    }
+
+    // ---- Where the checks look, and how a scenario type takes them ----
+
+    [Fact]
+    public void Checks_find_answers_by_path()
+    {
+        // The same answers under other question ids.
+        var renamed = Type with
+        {
+            Stages = Type.Stages.Select(s => s with { Questions = s.Questions.Select(q => q with { Id = $"q{q.Id}" }).ToList() }).ToList()
+        };
+        var answers = Sound().ToDictionary(a => $"q{a.Key}", a => a.Value);
+        answers["qattackTechniques"] = new[] { "T9999 Made Up" };
+
+        Assert.Equal("qattackTechniques", Only(Run(answers, renamed), ScenarioChecks.AttackUnknownTechnique).QuestionId);
+    }
+
+    [Fact]
+    public void Missing_path_skips_the_check()
+    {
+        // No objectives, time slot, vocabulary, ground truth or network in this scenario type: only the checks its answers allow.
+        var small = new Domain.ScenarioType("small", "1", "Small",
+        [
+            new ScenarioTypeStage(0, "Only", [Q("techniques", "/scenario/somewhereElse", AnswerType.List), Q("keyEvents", "/scenario/keyEvents", AnswerType.Events, "E")])
+        ], []);
+        var answers = new Dictionary<string, object>
+        {
+            ["techniques"] = new[] { "T9999 Made Up" },
+            ["keyEvents"] = new[] { Event("Lights out", "23:00", "Nobody", objectiveIds: ["O9"]) }
+        };
+
+        Assert.Empty(Run(answers, small));
+    }
+
+    [Fact]
+    public void Scenario_type_can_lower_a_stop_or_turn_a_check_off()
+    {
+        var lenient = Type with { Checks = new() { [ScenarioChecks.VocabBannedTerm] = "warning", [ScenarioChecks.AttackUnknownTechnique] = "off", [ScenarioChecks.EventNoTime] = "stop" } };
+        var answers = Sound();
+        answers["description"] = "The cyber 9/11 comes to the port.";
+        answers["attackTechniques"] = new[] { "T9999 Made Up" };
+        answers["keyEvents"] = new[] { Event("Lights out", offset: null, objectiveIds: ["O1", "O2"]) };
+
+        var findings = Run(answers, lenient);
+
+        Assert.Equal([(ScenarioChecks.EventNoTime, Finding.Stop), (ScenarioChecks.VocabBannedTerm, Finding.Warning)], findings.Select(f => (f.Code, f.Severity)).Order());
+        Assert.Equal([ScenarioChecks.EventNoTime], findings.Where(f => f.StopsExecute()).Select(f => f.Code));
+    }
+
+    [Fact]
+    public void Unknown_check_code_fails_at_load()
+    {
+        string File(string checks) => $$"""
+            {"id":"t","version":"1","name":"T","checks":{{checks}},"stages":[{"number":0,"title":"S","questions":[{"id":"a","text":"A?","why":"","answer":"text","path":"/a"}]}],"drafts":[]}
+            """;
+
+        Assert.Equal("warning", ScenarioTypeCatalog.Read(File("""{"VOCAB_BANNED_TERM":"warning"}"""), "t.json").Checks![ScenarioChecks.VocabBannedTerm]);
+        Assert.Contains("There is no check 'VOCAB_BANNED'", Assert.Throws<InvalidOperationException>(() => ScenarioTypeCatalog.Read(File("""{"VOCAB_BANNED":"warning"}"""), "t.json")).Message);
+        Assert.Contains("'error'", Assert.Throws<InvalidOperationException>(() => ScenarioTypeCatalog.Read(File("""{"VOCAB_BANNED_TERM":"error"}"""), "t.json")).Message);
+        // The gate's own findings aren't checks: a scenario type can't turn an open question off.
+        Assert.Contains("QUESTION_OPEN", Assert.Throws<InvalidOperationException>(() => ScenarioTypeCatalog.Read(File("""{"QUESTION_OPEN":"off"}"""), "t.json")).Message);
+        // A scenario type without the block is written without it.
+        Assert.DoesNotContain("checks", JsonSerializer.Serialize(Type, ScenarioTypeCatalog.Json));
+    }
+
+    // ---- The gate ----
+
+    [Fact]
+    public void A_stop_from_a_check_stops_Execute_and_never_holds_a_stage_closed()
+    {
+        var answers = Sound();
+        answers["attackTechniques"] = new[] { "T9999 Made Up" };
+        answers.Remove("bannedTerms");
+
+        var gate = Ledger.Progress(Type, new Scenario { Stage = 4 }, Decisions(answers), Built).Gate;
+
+        // The open question holds the stage; the check's stop is there to be seen, and is all that stops Execute.
+        Assert.False(gate.Passes);
+        Assert.Equal([(Finding.QuestionOpen, true, false), (ScenarioChecks.AttackUnknownTechnique, false, true)], gate.Findings.Select(f => (f.Code, f.HoldsStage(), f.StopsExecute())));
+        answers["bannedTerms"] = new[] { "cyber 9/11" };
+        Assert.True(Ledger.Progress(Type, new Scenario { Stage = 4 }, Decisions(answers), Built).Gate.Passes);
+    }
+
+    [Fact]
+    public void Checks_read_every_answer_so_far_not_only_the_open_stage()
+    {
+        var answers = Sound().Where(a => Type.Find(a.Key)!.Value.Stage <= 2).ToDictionary(a => a.Key, a => a.Value);
+        answers["rulesOfEngagement"] = "TBD";
+
+        var finding = Assert.Single(Ledger.Progress(Type, new Scenario { Stage = 2 }, Decisions(answers)).Gate.Findings);
+
+        Assert.Equal((ScenarioChecks.AnswerIsPlaceholder, 1), (finding.Code, finding.Stage));
+    }
+}

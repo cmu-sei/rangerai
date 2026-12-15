@@ -3,7 +3,7 @@
 // one authority rule the tools depend on: the agent can't overwrite a stated answer.
 
 import { ApiError } from "../src/core/api.ts";
-import type { AnsweredView, ExecutionTimeline, Finding, PassageView, Progress, ProposalView, QuestionView, TimelineEventView } from "../src/core/api.ts";
+import type { AnsweredView, AttackTechnique, DecisionBody, ExecutionTimeline, Finding, PassageView, Progress, ProposalBody, ProposalView, QuestionView, TimelineEventView } from "../src/core/api.ts";
 import type { ToolApi } from "../src/core/tools.ts";
 
 const QUESTIONS: QuestionView[] = [
@@ -62,6 +62,14 @@ export function sampleTimeline(): ExecutionTimeline {
   };
 }
 
+/** A corner of ATT&CK: a technique, its sub-technique, and the revoked id that sub-technique replaced. */
+export const TECHNIQUES: AttackTechnique[] = [
+  { id: "T1566", name: "Phishing", domains: ["enterprise"] },
+  { id: "T1566.002", name: "Spearphishing Link", domains: ["enterprise"] },
+  { id: "T1192", name: "Spearphishing Link", domains: ["enterprise"], revoked: true },
+  { id: "T1026", name: "Multiband Communication", domains: ["enterprise"], deprecated: true },
+];
+
 export class FakeApi implements ToolApi {
   stage = 0;
   delegated = false;
@@ -76,6 +84,10 @@ export class FakeApi implements ToolApi {
   timeline: ExecutionTimeline = sampleTimeline();
   /** Each timeline read, as scenarioId/executionId. */
   readonly timelineReads: string[] = [];
+  /** What the scenario checks found, shown after the gate's own findings. */
+  findings: Finding[] = [];
+  /** Each technique lookup's query. */
+  readonly lookups: string[] = [];
   /** The scenario's objectives in its pull document. */
   objectives = [{ id: "O1", text: "Detect and triage" }, { id: "O2", text: "Contain the spread" }];
 
@@ -111,7 +123,10 @@ export class FakeApi implements ToolApi {
       lastStage: this.stage === 1,
       gate: {
         passes: open.length === 0,
-        findings: open.map((q): Finding => ({ severity: "stop", code: "QUESTION_OPEN", message: `'${q.id}' is not answered.`, stage: this.stage })),
+        findings: [
+          ...open.map((q): Finding => ({ severity: "stop", code: "QUESTION_OPEN", message: `'${q.id}' is not answered.`, stage: this.stage, questionId: q.id })),
+          ...this.findings,
+        ],
       },
       open,
       answered: [...this.answers.values()],
@@ -121,22 +136,26 @@ export class FakeApi implements ToolApi {
     };
   }
 
-  async putDecision(_scenarioId: number, questionId: string, body: { value: unknown; who?: "stated" | "proposed"; reason?: string; quote?: string }): Promise<AnsweredView> {
+  async putDecision(_scenarioId: number, questionId: string, body: DecisionBody): Promise<AnsweredView> {
     this.check();
     if (this.answers.get(questionId)?.who === "stated")
       throw new ApiError(409, "STATED", `'${questionId}' was stated by dev. Use propose_change to suggest a different value.`);
+    // As the API does for the agent: a placeholder is no answer.
+    if (!body.notApplicable && [body.value].flat().some(v => typeof v === "string" && /^(none|n\/a|tbd|not specified)$/i.test(v.trim())))
+      throw new ApiError(400, "PLACEHOLDER", `That is a placeholder, not an answer to '${questionId}'. If the question doesn't apply to this scenario, call mark_not_applicable with the reason. Otherwise give the real answer.`);
     const answer: AnsweredView = {
-      id: questionId, stage: 0, value: body.value, who: body.who ?? "proposed", by: "dev", via: "agent", reason: body.reason, time: "2026-10-29T12:00:00Z",
+      id: questionId, stage: 0, value: body.notApplicable ? null : body.value, who: body.who ?? "proposed", by: "dev", via: "agent", reason: body.reason,
+      time: "2026-10-29T12:00:00Z", ...(body.notApplicable ? { notApplicable: true } : {}),
     };
     this.answers.set(questionId, answer);
     return answer;
   }
 
-  async propose(_scenarioId: number, body: { questionId: string; value: unknown; reason: string }): Promise<ProposalView> {
+  async propose(_scenarioId: number, body: ProposalBody): Promise<ProposalView> {
     this.check();
     const proposal: ProposalView = {
       id: this.proposals.length + 1, questionId: body.questionId, before: this.answers.get(body.questionId)?.value ?? null,
-      after: body.value, reason: body.reason, proposedBy: "dev", status: "pending",
+      after: body.notApplicable ? null : body.value, reason: body.reason, proposedBy: "dev", status: "pending",
     };
     this.proposals.push(proposal);
     return proposal;
@@ -148,6 +167,16 @@ export class FakeApi implements ToolApi {
     return this.sources
       .filter(s => words.some(w => s.text.toLowerCase().includes(w)))
       .map(s => ({ source: { id: s.id, name: s.name }, passage: 1, of: 1, text: s.text }));
+  }
+
+  /** As the API ranks them: the id itself, ids that start with the query, then names that contain it; those still in use first. */
+  async lookupTechniques(query: string): Promise<AttackTechnique[]> {
+    this.check();
+    this.lookups.push(query);
+    const q = query.trim().toLowerCase();
+    const rank = (t: AttackTechnique) => t.id.toLowerCase() === q ? 0 : t.id.toLowerCase().startsWith(q) ? 1 : t.name.toLowerCase().includes(q) ? 2 : -1;
+    return TECHNIQUES.filter(t => rank(t) >= 0)
+      .sort((a, b) => rank(a) - rank(b) || Number(!!(a.revoked || a.deprecated)) - Number(!!(b.revoked || b.deprecated)) || a.id.localeCompare(b.id));
   }
 
   async putDraft(_scenarioId: number, field: string, text: string): Promise<void> {

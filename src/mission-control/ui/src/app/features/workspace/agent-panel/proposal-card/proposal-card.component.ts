@@ -12,7 +12,7 @@ import { ProposalView } from '../../../../core/models/builder.model';
       <div class="title">The agent proposes a change to {{ proposal().questionId }}</div>
       <div class="change">
         <span class="before">{{ show(proposal().before) }}</span>
-        <span class="after">{{ show(proposal().after) }}</span>
+        <span class="after">{{ proposal().after === null ? 'Doesn’t apply' : show(proposal().after) }}</span>
       </div>
       <div class="reason">{{ proposal().reason }}</div>
       @if (proposal().status === 'pending') {

@@ -76,8 +76,17 @@ public class Decision
     public string QuestionId { get; set; } = string.Empty;
     public int Stage { get; set; }
 
-    /// <summary>The answer as JSON: a string, or an array of strings.</summary>
-    public string Value { get; set; } = "null";
+    /// <summary>
+    /// The answer as JSON: a string, an array of strings, or an array of events. JSON null records that the question
+    /// doesn't apply to this scenario (<see cref="NotApplicable"/>), and <see cref="Reason"/> says why.
+    /// </summary>
+    public string Value { get; set; } = NoValue;
+
+    /// <summary>What <see cref="Value"/> holds when the question doesn't apply.</summary>
+    public const string NoValue = "null";
+
+    /// <summary>Someone recorded that the question doesn't apply to this scenario: it counts as answered, and the scenario carries nothing for it.</summary>
+    public bool NotApplicable => Value == NoValue;
 
     public Who Who { get; set; }
     public string DecidedBy { get; set; } = string.Empty;

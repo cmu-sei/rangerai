@@ -42,7 +42,8 @@ export class FinishPageComponent {
   protected readonly text = signal<string | null>(null);
   protected readonly sendNote = signal<string | null>(null);
   protected readonly error = signal<string | null>(null);
-  protected readonly findings = computed(() => this.store.progress()?.gate.findings.length ?? 0);
+  /** Stops only: a warning from a check stops nothing, so it doesn't make an output a draft. */
+  protected readonly findings = computed(() => this.store.progress()?.gate.findings.filter(f => f.severity === 'stop').length ?? 0);
 
   constructor() {
     this.api.getPlugins().subscribe({ next: p => this.plugins.set(p), error: e => this.error.set(errorMessage(e)) });

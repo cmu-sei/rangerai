@@ -6,14 +6,22 @@ using MissionControl.Api.Infrastructure;
 
 namespace MissionControl.Api.Endpoints.Decisions;
 
-public record PutDecision(JsonNode? Value, Who? Who, string? Reason, string? Quote);
+/// <param name="NotApplicable">The question doesn't apply to this scenario: no value is given, and the reason says why.</param>
+public record PutDecision(JsonNode? Value, Who? Who, string? Reason, string? Quote, bool NotApplicable = false);
 
 /// <summary>
-/// PUT /scenarios/{id}/decisions/{questionId} — record an answer. A person's answer is always stated. The agent may
-/// record a stated answer only with the person's own words as its quote, and may never overwrite a stated one.
+/// PUT /scenarios/{id}/decisions/{questionId} — record an answer, or that the question doesn't apply to this scenario
+/// (<c>notApplicable</c>, with a reason and no value): it then counts as answered, and the scenario carries nothing for
+/// it. A person's answer is always stated. The agent may record a stated answer only with the person's own words as
+/// its quote, may never overwrite a stated one, and may not record a placeholder ("None", "N/A", "TBD"): 400 PLACEHOLDER.
 /// </summary>
 public class PutEndpoint : IEndpoint
 {
+    /// <summary>What the agent is told when it gives a placeholder for an answer.</summary>
+    public static string NoPlaceholder(string questionId, string placeholder) =>
+        $"“{EnclaveDrafter.OneLine(placeholder, 60)}” is a placeholder, not an answer to '{questionId}'. If the question doesn't apply to this scenario, " +
+        "call mark_not_applicable with the reason. Otherwise give the real answer.";
+
     public RouteHandlerBuilder Register(RouteGroupBuilder group, string tag) =>
         group.MapPut("/scenarios/{id:int}/decisions/{questionId}",
             async (int id, string questionId, PutDecision body, HttpContext http, ScenarioTypeCatalog scenarioTypes, BuilderDb db, CancellationToken ct) =>
@@ -43,10 +51,23 @@ public class PutEndpoint : IEndpoint
                             $"Recording '{questionId}' as proposed needs a one-sentence reason.");
                 }
 
-                if (Ledger.ValidateValue(question, body.Value, out var canonical, existing is null ? null : JsonNode.Parse(existing.Value)) is { } invalid)
+                string value;
+                if (body.NotApplicable)
+                {
+                    if (body.Value is not null)
+                        return ErrorResults.BadRequest("VALUE_INVALID", $"'{questionId}' either has a value or doesn't apply, not both.");
+                    if (string.IsNullOrWhiteSpace(body.Reason))
+                        return ErrorResults.BadRequest("REASON_REQUIRED", $"Recording that '{questionId}' doesn't apply needs a one-sentence reason.");
+                    value = Decision.NoValue;
+                }
+                else if (Ledger.ValidateValue(question, body.Value, out var canonical, existing is null ? null : JsonNode.Parse(existing.Value)) is { } invalid)
                     return ErrorResults.BadRequest("VALUE_INVALID", invalid);
+                // The agent writes no placeholder: a question with nothing to say is recorded as not applying, with why.
+                else if (caller.IsAgent && ScenarioChecks.PlaceholderIn(question, canonical) is { } placeholder)
+                    return ErrorResults.BadRequest("PLACEHOLDER", PutEndpoint.NoPlaceholder(questionId, placeholder));
+                else
+                    value = canonical!.ToJsonString(Ledger.Storage);
 
-                var value = canonical!.ToJsonString(Ledger.Storage);
                 var now = DateTime.UtcNow;
                 db.Edits.Add(new Edit
                 {

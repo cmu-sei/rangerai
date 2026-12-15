@@ -81,7 +81,8 @@ public static partial class ChronicleRecordBuilder
         foreach (var e in Items(sc["groundTruth"]).Concat(Items(doc["groundTruth"])))
             Add("world", "fact", $"gt-{WorldParser.SlugOf(e.Id ?? e.Text)}", "groundTruth", ("topic", "groundTruth"), ("text", e.Text), ("visibility", e.Visibility));
         Fact("groundTruth", Text(sc["adversary"]), "adversary", "excon");
-        foreach (var e in Items(sc["attackTechniques"]))
+        // An id that ATT&CK doesn't have, or has revoked, is never published as a fact: the scenario's findings say why.
+        foreach (var e in Items(sc["attackTechniques"]).Where(e => !ScenarioChecks.BadTechnique(e.Text)))
             Fact("attackTechnique", e.Text, "attackTechniques", e.Visibility);
         foreach (var e in Items(net["planted"]))
             Fact("planted", e.Text, "planted", e.Visibility);

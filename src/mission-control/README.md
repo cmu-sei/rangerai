@@ -19,9 +19,18 @@ author name in Chronicle keep that name. People only ever read "Mission Control"
   GraySpace deployment when the scenario type has a network, and a clock that Mission Control starts, pauses, resumes
   and ends, publishing each as a milestone. Its page shows the timeline as it happens, what has been reported, and an
   assistant that reads the execution and proposes events for a person to add.
+- **Checks:** code, with no model, reads the answers against each other and against MITRE ATT&CK every time the
+  ledger is read: technique ids against an index built from MITRE's data, events against the objectives, the time slot
+  and the parties the scenario names, hosts against the enclave, banned terms and ground truth against what
+  participants read, and placeholders ("None", "TBD") in any answer. Each finding names its answer and item and says
+  what to do; it shows under its answer, in the gate panel, in `get_progress` and in the pull document. A **stop**
+  keeps the scenario from being executed and a warning stops nothing; neither keeps a stage from closing. A question
+  that doesn't apply to a scenario is recorded so, with a reason, instead of a placeholder. A technique id ATT&CK
+  doesn't have, or has revoked, is never published to Chronicle as a fact.
 - **Pull:** other tools take the scenario JSON from `GET /api/scenarios/{id}` (schema `schema/exercise-document.v0.schema.json`).
 
 - Design: [docs/specs/2026-10-29-mission-control-design.md](docs/specs/2026-10-29-mission-control-design.md)
+- Scenario checks: [docs/specs/2026-12-10-scenario-checks-design.md](docs/specs/2026-12-10-scenario-checks-design.md)
 - Plan for this first piece: [docs/plans/2026-10-29-first-piece.md](docs/plans/2026-10-29-first-piece.md)
 - Building and executing scenarios: [../../plans/2026-12-07-running-scenarios-design.md](../../plans/2026-12-07-running-scenarios-design.md)
 
@@ -32,6 +41,7 @@ author name in Chronicle keep that name. People only ever read "Mission Control"
 | `ui/` | Angular 22 app: the home page, a scenario's pages, an execution's page, the assistant panels |
 | `scenario-types/` | Scenario type files that seed a fresh database; after that, scenario types are made and published in Admin › Scenario Types |
 | `schema/` | JSON Schema of what `GET /api/scenarios/{id}` returns |
+| `tools/` | `build-attack-index.mjs`, which rebuilds the ATT&CK index (`api/MissionControl.Api/Data/attack-index.json`) from MITRE's `attack-stix-data` |
 
 ### The API, for executions
 
@@ -51,6 +61,18 @@ author name in Chronicle keep that name. People only ever read "Mission Control"
 Making an execution answers 409 `CHECKS_STOPPED` (with the findings) while a check stops it, 409 `VERSION_CHANGED`
 when the scenario was edited after the `basedOn` sent, and `CHRONICLE_FAILED` when Chronicle didn't take the
 scenario's record. The rule for what stops is in one place, `Domain/ExecuteGate.cs`.
+
+### The API, for checks
+
+| Route | What |
+|---|---|
+| `GET /api/scenarios/{id}/progress` | The gate: `passes` says whether the open stage can close; `findings` holds what holds it (`QUESTION_OPEN`, `DRAFT_MISSING`) and what the checks found in every answer so far, each with its `questionId`, `item` and `hint` |
+| `GET /api/attack/techniques?q=` | ATT&CK techniques by id or name: the exact id first, then ids that start with the query, then names that contain it; revoked and deprecated ones come back flagged. The agent's `lookup_technique` calls it |
+| `PUT /api/scenarios/{id}/decisions/{questionId}` | With `{ "notApplicable": true, "reason": "…" }` and no value, records that the question doesn't apply. The agent is refused a placeholder (`PLACEHOLDER`) |
+
+A scenario type may change a check's severity, or turn it off, in an optional `checks` block of its file:
+`"checks": { "VOCAB_BANNED_TERM": "warning", "REF_UNKNOWN_PARTY": "off" }`. The codes and their defaults are in the
+[scenario checks design](docs/specs/2026-12-10-scenario-checks-design.md).
 
 The assistant may read executions and timelines but not change them: every route that changes one refuses a call with
 `X-Via: agent`. Its edits to a scenario reach Chronicle like anyone's.
@@ -190,7 +212,8 @@ node ui/e2e/smoke.mjs                                  # pages + panel in headle
 
 The question this first piece answers: can gemma-4-26b walk a designer through the stage 0–3
 questions as well as Sonnet 5.5? A scripted designer answers from `agent/evals/fixtures/harbor-blackout.json`
-(a fictional port outage, no adversary), and ten structural checks score each run.
+(a fictional port outage, no adversary), and twelve structural checks score each run. The last two are about the
+scenario checks: every technique id the agent wrote came from `lookup_technique`, and no check stop is open at the end.
 
 An API offers one model, so run one API per model (the second on another port and database) and name both:
 
@@ -198,5 +221,5 @@ An API offers one model, so run one API per model (the second on another port an
 cd agent && npm run eval -- --api http://localhost:5280,http://localhost:5281 --models gemma4:26b,us.anthropic.claude-sonnet-5-5 --repeat 3
 ```
 
-It writes `agent/evals/results/report.md`. **Pass:** gemma passes all ten checks in at least two
+It writes `agent/evals/results/report.md`. **Pass:** gemma passes all twelve checks in at least two
 of three runs, and no check passes on Sonnet while failing on gemma in all three.

@@ -1,6 +1,7 @@
 // One evaluation run: a fresh scenario, the agent driven from Node on the same core the browser
-// runs, and a scripted person answering from the fixture the way the UI would: a card answer is
-// recorded as the person and then told to the agent; "You decide" is only told.
+// runs, and a scripted person answering from the fixture the way the UI would: a card answer (or
+// that the question doesn't apply) is recorded as the person and then told to the agent; "You
+// decide" is only told.
 
 import type { StreamFn } from "@earendil-works/pi-agent-core";
 import { BuilderApi } from "../src/core/api.ts";
@@ -77,7 +78,10 @@ export async function runOnce(opts: RunOptions): Promise<Observed> {
         argsById.set(ev.toolCallId, ev.args);
         return;
       case "tool_execution_end":
-        calls.push({ name: ev.toolName, args: argsById.get(ev.toolCallId), isError: ev.isError, code: ev.result?.details?.code, prompt: current() });
+        calls.push({
+          name: ev.toolName, args: argsById.get(ev.toolCallId), isError: ev.isError, code: ev.result?.details?.code,
+          result: (ev.result?.content ?? []).map((c: any) => c?.text ?? "").join(""), prompt: current(),
+        });
         return;
     }
   });
@@ -107,6 +111,12 @@ export async function runOnce(opts: RunOptions): Promise<Observed> {
         stalls = 0;
         if (opts.fixture.delegate.includes(q)) {
           await send(`[delegated ${q}]`, () => session.delegated(q));
+          continue;
+        }
+        const reason = opts.fixture.notApplicable?.[q];
+        if (reason !== undefined) {
+          await person.putDecision(id, q, { notApplicable: true, reason });
+          await send(`[answered ${q}: doesn't apply. ${reason}]`, () => session.notApplicable(q, reason));
           continue;
         }
         const value = opts.fixture.answers[q];

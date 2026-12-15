@@ -39,7 +39,7 @@ public static class ScenarioTypeUpdate
             var label = from.Find(questionId)?.Question.Label ?? questionId;
             if (to.Find(questionId) is not { } now)
                 dropped.Add(new DroppedAnswer(questionId, label, $"Its question isn't in version {to.Version}."));
-            else if (Ledger.ValidateValue(now.Question, JsonNode.Parse(decision.Value), out _) is { } problem)
+            else if (!decision.NotApplicable && Ledger.ValidateValue(now.Question, JsonNode.Parse(decision.Value), out _) is { } problem)
                 dropped.Add(new DroppedAnswer(questionId, label, $"The question changed, and the answer doesn't fit it now: {problem}"));
             else
                 carried.Add(new CarriedAnswer(questionId, now.Question.Label ?? questionId, decision.Stage, now.Stage));

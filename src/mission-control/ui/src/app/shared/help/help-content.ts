@@ -160,7 +160,7 @@ export const PAGES: Record<PageId, PageHelp> = {
     ],
     done: 'To view the record, select Open in Chronicle.',
     notes: [
-      'You can export with open findings. Mission Control marks those files as drafts.',
+      'You can export with open findings. While a stop is open, Mission Control marks those files as drafts.',
       'Waiting for Chronicle means Chronicle has not taken the latest changes yet. Mission Control keeps trying. You can keep working.'
     ]
   },
@@ -288,18 +288,21 @@ export const CONCEPTS: Concept[] = [
     id: 'findings',
     title: 'Findings',
     body: [
-      'A finding identifies an issue such as an unanswered question or a missing draft.',
-      'You can export with open findings. Mission Control marks those documents as drafts.'
+      'A finding identifies an issue. An unanswered question or a missing draft keeps its stage from closing.',
+      'The checks read your answers against each other and against MITRE ATT&CK, at every stage. Each finding appears under its answer and above the stage’s questions, and says what to do.',
+      'A stop from a check, such as a technique ID that ATT&CK doesn’t have, keeps the scenario from being executed. It never keeps a stage from closing. A warning stops nothing.',
+      'If a question doesn’t apply to your scenario, select Doesn’t apply and give the reason. Don’t write “none” or “TBD”: the checks report a placeholder.',
+      'You can export with open findings. While a stop is open, Mission Control marks those documents as drafts.'
     ]
   },
   {
     id: 'validation',
     title: 'Why We Validate',
-    body: ['The validator checks the scenario before it runs.'],
+    body: ['The checks read the scenario before it is executed.'],
     points: [
-      { lead: 'Review agent decisions.', body: 'The validator checks names, times, triggers and IDs. A reviewer decides whether the scenario makes sense.' },
-      { lead: 'Catch errors during design.', body: 'A finding identifies where a trigger is broken or a host is missing.' },
-      { lead: 'Fix errors.', body: 'The agent can use a finding’s location and suggested fix to fix its draft.' },
+      { lead: 'Review agent decisions.', body: 'The checks read names, times, objectives and ATT&CK IDs. A reviewer decides whether the scenario makes sense.' },
+      { lead: 'Catch errors during design.', body: 'A finding identifies the answer and the item: an event after the exercise ends, an objective the scenario doesn’t have, or a host missing from the enclave.' },
+      { lead: 'Fix errors.', body: 'The agent can use a finding’s location and hint to fix an answer it proposed. For an answer you stated, it proposes the change.' },
       { lead: 'Check outside contributions.', body: 'The same rules apply to scenarios from designers, agents and other builders.' },
       { lead: 'Validate offline.', body: 'The checks run without an AI model, including on an air-gapped range.' }
     ]
@@ -343,10 +346,10 @@ export const GLOSSARY: Term[] = [
   { id: 'escalation-steps', term: 'Escalation Steps', definition: 'How the situation gets worse, step by step, up to the ceiling. One step is marked as the last the team can still recover from.', where: 'A question about events.', match: ['escalation steps'] },
   { id: 'executive-summary', term: 'Executive Summary', definition: 'A short account of the whole scenario for a sponsor or senior reader.', where: 'The Summary page.', match: ['executive summary'] },
   { id: 'excon', term: 'Exercise Control', definition: 'The people who run the exercise, introduce events and rule on participant actions. Also called ExCon or controllers.', where: 'Questions marked “(exercise control only)”.', match: ['exercise control', 'ExCon', 'controllers'] },
-  { id: 'finding', term: 'Finding', definition: 'An issue to review, such as an unanswered question. Exports with open findings are marked as drafts.', where: 'The line above a stage’s questions, and Finish.' },
+  { id: 'finding', term: 'Finding', definition: 'An issue to review: an unanswered question, a missing draft, or something a check found in your answers. A stop from a check keeps the scenario from being executed. A warning stops nothing.', where: 'Under each answer, above a stage’s questions, and Finish.' },
   { id: 'fog', term: 'Fog', definition: 'Information withheld from participants so they practice making decisions with incomplete information.', where: 'A question in the rules of play.', match: ['fog'] },
-  { id: 'gate', term: 'Gate', definition: 'The check for unanswered questions and missing drafts before a stage can close.', where: 'The line above a stage’s questions.' },
-  { id: 'ground-truth', term: 'Ground Truth', definition: 'The true situation in the scenario. Only exercise control knows it. Later checks find answers that contradict it.', where: 'A stage title and a question.', match: ['ground truth', 'ground-truth'] },
+  { id: 'gate', term: 'Gate', definition: 'The check for unanswered questions and missing drafts before a stage can close. What the other checks find is listed under it and never keeps a stage open.', where: 'The line above a stage’s questions.' },
+  { id: 'ground-truth', term: 'Ground Truth', definition: 'The true situation in the scenario. Only exercise control knows it. A check warns when something participants read gives it away word for word.', where: 'A stage title and a question.', match: ['ground truth', 'ground-truth'] },
   { id: 'handover', term: 'Handing Over', definition: 'To let the agent decide. Select You decide on a card for one question, or type “you decide” for all remaining questions.', where: 'The agent panel.' },
   { id: 'inject', term: 'Inject', definition: 'A message or event that exercise control introduces for participants to respond to.', where: 'Questions about key events, information and the network.', match: ['injects', 'inject'] },
   { id: 'objective', term: 'Objective', definition: 'What the exercise trains, starting with a verb: “Coordinate…”, “Decide…”. Each one needs a way to tell whether it was met.', where: 'Objectives questions.', match: ['objectives', 'objective'] },
@@ -379,7 +382,7 @@ export const TOUR: TourStop[] = [
   { target: 'pages', title: 'Scenario pages', body: 'Use these links to switch between your sources, questions, summary and exports.' },
   { target: 'rail', title: 'Stages', body: 'The bars show how many questions you answered in each stage.' },
   { target: 'ledger', title: 'Question status', body: 'Select Answer to enter a decision. A blue dot marks your answer or another designer’s. A violet dot marks an answer chosen by the agent. A ring marks an unanswered question.' },
-  { target: 'gate', title: 'Stage progress', body: 'Check here for unanswered questions and missing drafts. When the stage is complete, you can open the next one.' },
+  { target: 'gate', title: 'Stage progress', body: 'Check here for unanswered questions and missing drafts. When the stage is complete, you can open the next one. What the checks found in your answers is listed below it.' },
   { target: 'agent', title: 'The Agent', body: 'Ask for a recommendation or type “you decide” to delegate all remaining questions.' },
   { target: 'guide', title: 'Guide', body: 'Open this menu and select Guide, or press ?, for page instructions and the glossary.' }
 ];

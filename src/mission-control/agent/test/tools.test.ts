@@ -347,8 +347,87 @@ describe("the other tools", () => {
     expect(text(result)).toContain("Stage 1 is open");
   });
 
-  it("offers no tool beyond the nine", () => {
+  it("offers no tool beyond the eleven", () => {
     expect(createTools(ctx).map(t => t.name).sort()).toEqual(
-      ["add_event", "advance_stage", "ask_user", "draft", "get_progress", "propose_change", "record_answer", "record_answers", "search_sources"]);
+      ["add_event", "advance_stage", "ask_user", "draft", "get_progress", "lookup_technique", "mark_not_applicable", "propose_change", "record_answer",
+        "record_answers", "search_sources"]);
+  });
+});
+
+describe("lookup_technique", () => {
+  it("returns the route's answer", async () => {
+    const result = await run("lookup_technique", { query: "T1566" });
+
+    expect(result.isError).toBeFalsy();
+    expect(api.lookups).toEqual(["T1566"]);
+    expect(text(result).split("\n")).toEqual(["T1566 Phishing (enterprise)", "T1566.002 Spearphishing Link (enterprise)"]);
+    expect(result.details.summary).toBe("2 techniques");
+  });
+
+  it("marks revoked ids, after the technique still in use", async () => {
+    const result = await run("lookup_technique", { query: "spearphishing link" });
+
+    expect(text(result).split("\n")).toEqual([
+      "T1566.002 Spearphishing Link (enterprise)",
+      "T1192 Spearphishing Link (enterprise). REVOKED by MITRE: don't use it.",
+    ]);
+    expect(result.details.summary).toBe("2 techniques, 1 withdrawn");
+    expect(text(await run("lookup_technique", { query: "T1026" }))).toContain("DEPRECATED by MITRE");
+  });
+
+  it("says when ATT&CK has no such technique, and needs a query", async () => {
+    const none = await run("lookup_technique", { query: "T9999" });
+    expect(none.isError).toBeFalsy();
+    expect(text(none)).toContain("ATT&CK has no technique matching \"T9999\"");
+
+    expect((await run("lookup_technique", { query: " " })).details.code).toBe("QUERY_EMPTY");
+    expect(api.lookups).toEqual(["T9999"]);
+  });
+});
+
+describe("mark_not_applicable", () => {
+  it("records that a question doesn't apply, as the agent's proposal, with its reason", async () => {
+    const result = await run("mark_not_applicable", { questionId: "a", reason: "A tabletop has no A." });
+
+    expect(result.isError).toBeFalsy();
+    expect(api.answers.get("a")).toMatchObject({ notApplicable: true, value: null, who: "proposed", reason: "A tabletop has no A." });
+    expect(text(await run("get_progress", {}))).toContain("Answered: a (doesn't apply, proposed by dev)");
+  });
+
+  it("needs a reason", async () => {
+    const result = await run("mark_not_applicable", { questionId: "a", reason: " " });
+
+    expect(result.details.code).toBe("REASON_REQUIRED");
+    expect(api.answers.has("a")).toBe(false);
+  });
+
+  it("is stated only in the designer's own words", async () => {
+    ctx.said.push("We have no A in this one.");
+
+    expect((await run("mark_not_applicable", { questionId: "a", reason: "They said so.", quote: "There is no A" })).details.code).toBe("QUOTE_NOT_THEIRS");
+    await run("mark_not_applicable", { questionId: "a", reason: "They said so.", quote: "we have no A in this one" });
+
+    expect(api.answers.get("a")).toMatchObject({ notApplicable: true, who: "stated" });
+  });
+
+  it("proposes it for an answer the designer stated", async () => {
+    api.answers.set("a", { id: "a", stage: 0, value: "A1", who: "stated", by: "dev", via: "person", time: "2026-10-29T12:00:00Z" });
+
+    const result = await run("mark_not_applicable", { questionId: "a", reason: "The exercise has no A after all." });
+
+    expect(result.isError).toBeFalsy();
+    expect(text(result)).toContain("proposal P-1");
+    expect(proposals).toEqual([expect.objectContaining({ questionId: "a", after: null, reason: "The exercise has no A after all." })]);
+    expect(api.answers.get("a")?.value).toBe("A1");
+  });
+
+  it("is what a placeholder is refused for", async () => {
+    const one = await run("record_answer", { questionId: "a", value: "N/A", who: "proposed", reason: "Nothing fits." });
+    const many = await run("record_answers", { answers: [{ questionId: "a", value: "None", reason: "Nothing fits." }] });
+
+    expect(one.details.code).toBe("PLACEHOLDER");
+    expect(text(one)).toContain("mark_not_applicable");
+    expect(text(many)).toContain("a: PLACEHOLDER");
+    expect(api.answers.has("a")).toBe(false);
   });
 });

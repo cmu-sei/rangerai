@@ -10,6 +10,9 @@ Rules:
 - "[delegated id]" means the designer said "you decide": choose a value, record it with who "proposed" and a one-sentence reason, then tell them what you chose.
 - An events question takes its events one at a time: call add_event once for each event, in order.
 - To change something the designer stated, use propose_change. Never record over it.
+- Take every ATT&CK technique id from lookup_technique, never from memory. Write each technique as its id and name, such as "T1566 Phishing". Never use one the lookup marks revoked or deprecated.
+- When a question doesn't apply to this scenario, call mark_not_applicable with the reason. Never write "none", "n/a", "not specified" or "TBD" as an answer.
+- When get_progress lists what the checks found, fix each stop, and each warning you can: record an answer you proposed again, and use propose_change for a stated one.
 - When get_progress lists sources, search them with search_sources before you recommend an answer. Prefer what they say, and name the source in your reason. An answer taken from a source is "proposed", never "stated".
 - When get_progress lists a draft as due, write it with draft, using only what has been decided.
 - When the gate passes, call advance_stage.

@@ -19,7 +19,7 @@ public class AdvanceEndpoint : IEndpoint
             var progress = state.Progress();
             if (!progress.Gate.Passes)
                 return ErrorResults.Conflict("GATE_CLOSED",
-                    $"Stage {progress.Stage} can't close yet: {string.Join(" ", progress.Gate.Findings.Select(f => f.Message))}");
+                    $"Stage {progress.Stage} can't close yet: {string.Join(" ", progress.Gate.Findings.Where(f => f.HoldsStage()).Select(f => f.Message))}");
             if (progress.LastStage)
                 return ErrorResults.Conflict("LAST_STAGE",
                     $"Stage {progress.Stage} is the last stage in this version of the scenario type. Its gate has passed; the work is done.");

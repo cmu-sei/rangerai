@@ -1,7 +1,8 @@
 // What get_progress tells the model, in a fixed format: the fake model in evals/fake-model.ts
 // reads its `- id [` lines, `Drafts due:` and `Gate: passes. Call`.
 
-import type { Progress } from "./api.ts";
+import { holdsStage } from "./api.ts";
+import type { Finding, Progress } from "./api.ts";
 
 export function formatProgress(p: Progress): string {
   const lines = [`Stage ${p.stage}: ${p.stageTitle}`];
@@ -25,21 +26,41 @@ export function formatProgress(p: Progress): string {
     lines.push("Open questions: none");
   }
 
-  lines.push(p.answered.length ? `Answered: ${p.answered.map(a => `${a.id} (${a.who} by ${a.by})`).join(", ")}` : "Answered: none");
+  lines.push(p.answered.length ? `Answered: ${p.answered.map(a => `${a.id} (${a.notApplicable ? "doesn't apply, " : ""}${a.who} by ${a.by})`).join(", ")}` : "Answered: none");
 
   if (p.draftsDue.length) {
     lines.push(`Drafts due: ${p.draftsDue.join(", ")}`);
     // A draft may use only what was decided, so it gets the values; other turns stay short.
-    lines.push("Decided so far:", ...p.answered.map(a => `  ${a.id}: ${valueText(a.value)}`));
+    lines.push("Decided so far:", ...p.answered.map(a => `  ${a.id}: ${a.notApplicable ? `doesn't apply (${a.reason ?? "no reason given"})` : valueText(a.value)}`));
+  }
+
+  const found = p.gate.findings.filter(f => !holdsStage(f));
+  if (found.length) {
+    const who = new Map(p.answered.map(a => [a.id, a.who]));
+    lines.push("Checks found, in the answers so far. A stop keeps the scenario from being executed; fix it. For an answer you proposed, " +
+      "record it again; for a stated one, use propose_change:");
+    lines.push(...found.map(f => findingLine(f, f.questionId ? who.get(f.questionId) : undefined)));
   }
 
   lines.push(gateLine(p));
   return lines.join("\n");
 }
 
+/** "- stop ATTACK_UNKNOWN_TECHNIQUE in attackTechniques (proposed), item 2: T9999 isn't an ATT&CK technique. Take the id from…" */
+function findingLine(f: Finding, who?: string): string {
+  const where = f.questionId ? ` in ${f.questionId}${who ? ` (${who})` : ""}${f.item === undefined || f.item === null ? "" : `, item ${f.item + 1}`}` : "";
+  return `- ${f.severity} ${f.code}${where}: ${f.message}${f.hint ? ` ${f.hint}` : ""}`;
+}
+
 function gateLine(p: Progress): string {
-  if (p.gate.passes) return p.lastStage ? "Gate: passes. This is the last stage; the work is done." : "Gate: passes. Call advance_stage.";
-  return `Gate: closed. ${p.gate.findings.map(f => f.message).join(" ")}`;
+  const stops = p.gate.findings.filter(f => f.severity === "stop" && !holdsStage(f)).length;
+  if (p.gate.passes) {
+    if (!p.lastStage) return "Gate: passes. Call advance_stage.";
+    return stops
+      ? `Gate: passes. This is the last stage, but ${stops === 1 ? "a stop" : `${stops} stops`} from the checks ${stops === 1 ? "keeps" : "keep"} the scenario from being executed: fix ${stops === 1 ? "it" : "them"}.`
+      : "Gate: passes. This is the last stage; the work is done.";
+  }
+  return `Gate: closed. ${p.gate.findings.filter(holdsStage).map(f => f.message).join(" ")}`;
 }
 
 /** An answer as one line: a list joined, an event by its time and title. */

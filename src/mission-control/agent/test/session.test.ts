@@ -33,7 +33,7 @@ describe("BuilderSession", () => {
       streamFn: stream,
       readOnly: true,
     });
-    expect(s.agent.state.tools.map(t => t.name).sort()).toEqual(["get_progress", "search_sources"]);
+    expect(s.agent.state.tools.map(t => t.name).sort()).toEqual(["get_progress", "lookup_technique", "search_sources"]);
     expect(s.agent.state.systemPrompt).toContain(READ_ONLY_NOTE);
     expect(session().s.agent.state.tools.map(t => t.name)).toContain("record_answer");
   });

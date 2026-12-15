@@ -107,4 +107,24 @@ describe('QuestionCardComponent', () => {
 
     expect(answers).toEqual([['One', 'Two']]);
   });
+
+  it('asks why a question doesn’t apply, and sends the reason instead of an answer', async () => {
+    const { fixture, answers, delegated } = await render(textCard);
+    const reasons: string[] = [];
+    fixture.componentInstance.notApplicable.subscribe(r => reasons.push(r));
+
+    buttons(fixture).find(b => b.textContent?.includes('Doesn’t apply'))!.click();
+    await fixture.whenStable();
+    const save = buttons(fixture).find(b => b.textContent?.trim() === 'Save')!;
+    expect(save.disabled).toBe(true);
+    const area = (fixture.nativeElement as HTMLElement).querySelector('textarea')!;
+    area.value = 'Nobody takes part: it runs on machines.';
+    area.dispatchEvent(new Event('input'));
+    await fixture.whenStable();
+    save.click();
+
+    expect(reasons).toEqual(['Nobody takes part: it runs on machines.']);
+    expect(answers).toEqual([]);
+    expect(delegated()).toBe(0);
+  });
 });
