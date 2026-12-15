@@ -34,13 +34,7 @@ public class LogEndpoint : IEndpoint
                 .OrderBy(e => e.Time);
             // An entry carries the answer or draft whole, before and after: a Participant gets those participants read.
             var audience = Access.ReadsAs(http);
-            if (audience != Audience.Designers)
-            {
-                var read = state.ScenarioType.AllQuestions.Where(q => AudienceFilter.Sees(audience, q.Visibility)).Select(q => q.Id)
-                    .Concat(state.ScenarioType.Drafts.Where(d => AudienceFilter.Sees(audience, d.Visibility)).Select(d => d.Field)).ToHashSet();
-                return Results.Ok(entries.Where(e => e.Type is "delegation" or "update" || read.Contains(e.Target)));
-            }
-            return Results.Ok(entries);
+            return Results.Ok(entries.Where(e => AudienceFilter.SeesEntry(state.ScenarioType, audience, e.Target, e.Type == "proposal")));
         }).Requires(Need.ReadScenario).WithTags(tag);
 
     private static JsonNode? Parse(string? json) => json is null ? null : JsonNode.Parse(json);

@@ -17,7 +17,7 @@ public record DelegationView(bool Delegated);
 public class DelegationEndpoint : IEndpoint
 {
     /// <summary>The log target that records a handover.</summary>
-    public const string Target = "delegation";
+    public const string Target = "delegation";   // one of ScenarioType.LogNames
 
     public RouteHandlerBuilder Register(RouteGroupBuilder group, string tag) =>
         group.MapPut("/scenarios/{id:int}/delegation",

@@ -18,7 +18,7 @@ public record ApplyScenarioTypeUpdate(string? Version);
 public class ScenarioTypeUpdateApplyEndpoint : IEndpoint
 {
     /// <summary>The log target that records an update.</summary>
-    public const string Target = "scenario type version";
+    public const string Target = "scenario type version";   // one of ScenarioType.LogNames
 
     public RouteHandlerBuilder Register(RouteGroupBuilder group, string tag) =>
         group.MapPost("/scenarios/{id:int}/scenario-type-update",

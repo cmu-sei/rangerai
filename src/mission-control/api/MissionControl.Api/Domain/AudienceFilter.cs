@@ -18,6 +18,21 @@ public static class AudienceFilter
     public static bool Sees(Audience audience, string? visibility) => Rank(visibility) <= (int)audience;
 
     /// <summary>
+    /// Whether <paramref name="audience"/> may read a log entry about <paramref name="target"/>, which carries the answer
+    /// or draft whole. A proposal is about a question. An edit doesn't say whether it changed a question's answer or a
+    /// draft, so where one name is both it is read only when both may be; an entry about neither (a question the
+    /// scenario type no longer has) is not read, and the log's own entries (<see cref="ScenarioType.LogNames"/>) are.
+    /// </summary>
+    public static bool SeesEntry(ScenarioType scenarioType, Audience audience, string target, bool proposal = false)
+    {
+        if (audience == Audience.Designers)
+            return true;
+        var named = scenarioType.AllQuestions.Where(q => q.Id == target).Select(q => q.Visibility)
+            .Concat(proposal ? [] : scenarioType.Drafts.Where(d => d.Field == target).Select(d => d.Visibility)).ToList();
+        return named.Count == 0 ? !proposal && ScenarioType.LogNames.Contains(target) : named.All(v => Sees(audience, v));
+    }
+
+    /// <summary>
     /// The pull document as someone who reads as <paramref name="audience"/> is given it: filtered, and still a
     /// document, with its decisions and findings empty.
     /// </summary>

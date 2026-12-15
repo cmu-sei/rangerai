@@ -3,6 +3,7 @@
 using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json.Nodes;
+using MissionControl.Api.Domain;
 using static MissionControl.Api.Tests.TestApi;
 
 namespace MissionControl.Api.Tests;
@@ -196,5 +197,68 @@ public class ParticipantReadsTests
         Assert.Contains(Proposed, await client.GetStringAsync($"/api/scenarios/{id}/proposals"));
         Assert.Equal(3, (await client.GetFromJsonAsync<JsonArray>($"/api/scenarios/{id}/documents"))!.Count);
         Assert.Contains(Secret, await client.GetStringAsync($"/api/scenarios/{id}/documents/{Starter}/design-summary"));
+    }
+
+    // ---- A question and a draft of one name, and a stage with only a draft to show ----
+
+    private static ScenarioTypeQuestion Q(string id, string? visibility = null) => new(id, $"{id}?", "w", null, AnswerType.Text, null, $"/q/{id}", Visibility: visibility);
+
+    /// <summary>A question participants read and a draft for exercise control, both named brief; and a question named as the log names a delegation.</summary>
+    private static readonly Domain.ScenarioType Clashing = new("clashing", "1", "Clashing",
+        [new ScenarioTypeStage(0, "Only", [Q("brief"), Q("shown"), Q("hidden", "excon"), Q("delegation", "excon")])],
+        [new DraftedField("brief", 0, "/drafts/brief", "excon"), new DraftedField("shown", 0, "/drafts/shown"), new DraftedField("readIn", 0, "/drafts/readIn")]);
+
+    [Fact]
+    public void A_log_entry_whose_name_is_both_a_question_and_a_draft_is_read_only_when_both_are()
+    {
+        bool Edit(string target) => AudienceFilter.SeesEntry(Clashing, Audience.Participants, target);
+        bool Proposal(string target) => AudienceFilter.SeesEntry(Clashing, Audience.Participants, target, proposal: true);
+
+        // An edit doesn't say whether it changed the answer or the draft: the draft is exercise control's, so neither is given.
+        Assert.False(Edit("brief"));
+        Assert.True(Edit("shown"));    // both are participants'
+        Assert.True(Edit("readIn"));   // a draft alone
+        Assert.False(Edit("hidden"));
+        Assert.False(Edit("gone"));    // a question the scenario type no longer has
+        // A proposal is always about a question.
+        Assert.True(Proposal("brief"));
+        Assert.False(Proposal("hidden"));
+        // A question named as the log names a delegation is still a question.
+        Assert.False(Edit("delegation"));
+        Assert.True(AudienceFilter.SeesEntry(ScenarioTypeOf(TabletopType), Audience.Participants, "delegation"));
+        Assert.True(AudienceFilter.SeesEntry(ScenarioTypeOf(TabletopType), Audience.Participants, "scenario type version"));
+        Assert.True(AudienceFilter.SeesEntry(Clashing, Audience.Designers, "brief"));
+    }
+
+    [Fact]
+    public void A_scenario_type_may_not_name_a_draft_as_a_question_or_either_as_the_log_names_its_own_entries()
+    {
+        Assert.Equal([Endpoints.Scenarios.DelegationEndpoint.Target, Endpoints.Scenarios.ScenarioTypeUpdateApplyEndpoint.Target], Domain.ScenarioType.LogNames);
+        Assert.Contains("'brief'", ScenarioTypeCatalog.Problem(Clashing with { Stages = [new ScenarioTypeStage(0, "Only", [Q("brief")])] }));
+        var delegation = Clashing with { Drafts = [] };
+        Assert.Contains("'delegation'", ScenarioTypeCatalog.Problem(delegation));
+        var update = Clashing with { Stages = [new ScenarioTypeStage(0, "Only", [Q("shown")])], Drafts = [new DraftedField("scenario type version", 0, "/drafts/v")] };
+        Assert.Contains("'scenario type version'", ScenarioTypeCatalog.Problem(update));
+        Assert.Null(ScenarioTypeCatalog.Problem(update with { Drafts = [new DraftedField("readIn", 0, "/drafts/readIn")] }));
+    }
+
+    [Fact]
+    public void The_markdown_export_keeps_a_stage_whose_only_thing_to_show_is_a_draft()
+    {
+        var type = new Domain.ScenarioType("drafted", "1", "Drafted",
+            [new ScenarioTypeStage(0, "Open", [Q("shown")]), new ScenarioTypeStage(1, "Closed to players", [Q("hidden", "excon")])],
+            [new DraftedField("readIn", 1, "/drafts/readIn"), new DraftedField("notes", 1, "/drafts/notes", "excon")]);
+        var scenario = new Scenario { Name = "Harbor Blackout", Stage = 1, Drafts = """{"readIn":"Welcome to the harbor.","notes":"The master did it."}""" };
+        var decisions = new List<Decision>
+        {
+            new() { QuestionId = "hidden", Stage = 1, Value = "\"The secret\"", Who = Who.Stated, DecidedBy = "dev", Via = Via.Person }
+        };
+
+        var markdown = ScenarioMarkdown.Build(type, scenario, decisions, null, listFindings: false, Audience.Participants);
+
+        Assert.Contains("## Stage 1: Closed to players", markdown);
+        Assert.Contains("Welcome to the harbor.", markdown);
+        Assert.DoesNotContain("The secret", markdown);
+        Assert.DoesNotContain("The master did it.", markdown);
     }
 }

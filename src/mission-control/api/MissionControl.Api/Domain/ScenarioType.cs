@@ -49,6 +49,12 @@ public partial record ScenarioType(string Id, string Version, string Name, List<
     /// <summary>Who may see a piece of a scenario: everyone, exercise control and designers, or designers only.</summary>
     public static readonly string[] Visibilities = ["participant", "excon", "designer"];
 
+    /// <summary>
+    /// What the scenario's log names its own entries: a delegation, and an update to a new version of the scenario type.
+    /// No question or draft may have one of these names, nor a draft a question's: the log tells its entries apart by name.
+    /// </summary>
+    public static readonly string[] LogNames = ["delegation", "scenario type version"];
+
     /// <summary>The one default a question can have: a new scenario answers it with the scenario's own name.</summary>
     public const string ScenarioNameDefault = "scenarioName";
 
@@ -280,6 +286,8 @@ public sealed partial class ScenarioTypeCatalog
                     return $"question id '{q?.Id}' in stage {i} must be letters and digits, starting with a lower-case letter.";
                 if (!ids.Add(q.Id))
                     return $"question id '{q.Id}' is used twice.";
+                if (ScenarioType.LogNames.Contains(q.Id))
+                    return $"question id '{q.Id}' is what the log calls one of its own entries; give the question another id.";
                 if (string.IsNullOrWhiteSpace(q.Text))
                     return $"question '{q.Id}' has no text.";
                 if (q.Path is null || !q.Path.StartsWith('/'))
@@ -302,6 +310,10 @@ public sealed partial class ScenarioTypeCatalog
         {
             if (draft?.Field is null || draft.Path is null || !draft.Path.StartsWith('/'))
                 return $"draft '{draft?.Field}' needs a field and a path starting with '/'.";
+            if (ids.Contains(draft.Field))
+                return $"draft '{draft.Field}' has the name of a question; the log tells them apart by name, so give the draft another.";
+            if (ScenarioType.LogNames.Contains(draft.Field))
+                return $"draft '{draft.Field}' is what the log calls one of its own entries; give the draft another name.";
             if (draft.DueAfterStage < 0 || draft.DueAfterStage >= scenarioType.Stages.Count)
                 return $"draft '{draft.Field}' is due after stage {draft.DueAfterStage}, which doesn't exist.";
             if (draft.Visibility is not null && !ScenarioType.Visibilities.Contains(draft.Visibility))
