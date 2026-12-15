@@ -36,8 +36,9 @@ public record ExecutionPreviewView(string BasedOn, string Status, int Version, b
 
 /// <summary>
 /// GET /scenarios/{id}/executions/preview — what an execution made now would be made from. Nothing is asked of Chronicle
-/// or GraySpace. What the checks found (the stops and the warnings) is given to the scenario's designers and those who
-/// may execute it (<see cref="Access.SeesFindings"/>).
+/// or GraySpace. What the checks found (the stops and the warnings) and what changed (each answer as it was and as it
+/// is) are given to the scenario's designers and those who may execute it (<see cref="Access.SeesFindings"/>); for
+/// anyone else both are empty.
 /// </summary>
 public class PreviewEndpoint : IEndpoint
 {
@@ -53,8 +54,9 @@ public class PreviewEndpoint : IEndpoint
                 var basis = await ExecutionPreview.Basis(db, scenario, enclave, ct);
                 var findings = ExecuteGate.Findings(state.ScenarioType, scenario, state.Decisions, state.Enclave);
                 var stops = ExecuteGate.Stops(findings);
-                // What a check found quotes the answer it is about: for the designers and those who may execute, as in
-                // /progress. Anyone else is told whether it can be executed, and what it lacks, which quotes nothing.
+                // What a check found quotes the answer it is about, and what changed carries each answer whole: for the
+                // designers and those who may execute, as in /progress. Anyone else is told whether it can be executed,
+                // what it lacks and the version it would carry, which quote nothing.
                 var shown = Access.SeesFindings(http);
                 var lacks = Ledger.Lacks(state.ScenarioType, scenario, state.Decisions);
                 var previous = await db.Runs.AsNoTracking().Where(r => r.ScenarioId == id).OrderByDescending(r => r.Id).FirstOrDefaultAsync(ct);
@@ -70,7 +72,7 @@ public class PreviewEndpoint : IEndpoint
                         .Where(s => s.Questions + s.Drafts > 0).ToList(),
                     shown ? ExecuteGate.Warnings(findings) : [],
                     previous is null ? null : new PreviousExecution(previous.Id, previous.Name, previous.ScenarioVersion, previous.Started),
-                    changes, networkChanged, ChronicleStatus.Of(scenario, chronicle.Value)));
+                    shown ? changes : [], networkChanged, ChronicleStatus.Of(scenario, chronicle.Value)));
             })
             .Requires(Need.ReadScenario).ReadsExecution().WithTags(tag);
 }

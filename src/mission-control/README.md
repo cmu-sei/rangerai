@@ -63,7 +63,7 @@ author name in Chronicle keep that name. People only ever read "Mission Control"
 |---|---|
 | `GET /api/scenarios/{id}/timeline` | The scenario's events by phase, with who carries out each, from its record |
 | `GET /api/executions` | Every execution the caller can see, with progress for those that have started |
-| `GET /api/scenarios/{id}/executions/preview` | What an execution would be made from: `basedOn`, what stops it, what every stage still lacks (`lacks`, and `lacksByStage` with a count for each stage), and what changed since the last execution, or before the first, everything recorded since the scenario was made |
+| `GET /api/scenarios/{id}/executions/preview` | What an execution would be made from: `basedOn`, what stops it, what every stage still lacks (`lacks`, and `lacksByStage` with a count for each stage), and what changed since the last execution, or before the first, everything recorded since the scenario was made. What stops it and what changed quote the answers, so a Participant gets neither |
 | `GET`/`POST /api/scenarios/{id}/executions` | A scenario's executions; make one (202 while its network is built, 201 without one). `basedOn`, the preview's, is required |
 | `GET`/`DELETE /api/scenarios/{id}/executions/{executionId}` | One execution, with its network's job, log and hosts; tear its network down |
 | `POST …/executions/{executionId}/start`, `pause`, `resume`, `end`, `retry` | Move the clock, published as milestones; retry a halted network. Start takes `{ "anyway": "reason" }` to start while a readiness finding stops it |

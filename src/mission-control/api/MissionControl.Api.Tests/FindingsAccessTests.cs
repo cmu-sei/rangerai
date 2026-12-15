@@ -9,7 +9,8 @@ namespace MissionControl.Api.Tests;
 
 /// <summary>
 /// What the checks found quotes the answers, ground truth included: it is for the scenario's designers and those who
-/// may execute it. A Participant is told whether the gate passes, and none of the findings.
+/// may execute it. A Participant is told whether the gate passes, and none of the findings. The same goes for the
+/// preview's list of what changed, which carries each answer whole.
 /// </summary>
 public class FindingsAccessTests
 {
@@ -49,6 +50,11 @@ public class FindingsAccessTests
                 Assert.Empty(findings);
         }
         Assert.Equal(given, markdown.Contains("## Open Findings"));
+        // What changed since the last execution carries each answer whole, so it goes to the same people; the version doesn't.
+        Assert.Equal(given, preview["changes"]!.AsArray().Any(c => (string)c!["target"]! == "attackTechniques" && c["after"]!.ToJsonString().Contains("T9999")));
+        if (!given)
+            Assert.Empty(preview["changes"]!.AsArray());
+        Assert.Equal(1, (int)preview["version"]!);
         Assert.True(PullTests.Schema.Evaluate(System.Text.Json.JsonSerializer.SerializeToElement(pulled)).IsValid);
     }
 }
