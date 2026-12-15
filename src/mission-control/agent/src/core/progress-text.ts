@@ -28,6 +28,12 @@ export function formatProgress(p: Progress): string {
 
   lines.push(p.answered.length ? `Answered: ${p.answered.map(a => `${a.id} (${a.notApplicable ? "doesn't apply, " : ""}${a.who} by ${a.by})`).join(", ")}` : "Answered: none");
 
+  // A source may disagree with what the designer stated, and the model can only see that with the statement in front of it.
+  const stated = p.sources?.length ? p.answered.filter(a => a.who === "stated" && !a.notApplicable) : [];
+  if (stated.length && !p.draftsDue.length)
+    lines.push("Stated by the designer. If a source disagrees with one, ask with ask_user and the passage in cites; never record over it:",
+      ...stated.map(a => `  ${a.id}: ${short(valueText(a.value))}`));
+
   if (p.draftsDue.length) {
     lines.push(`Drafts due: ${p.draftsDue.join(", ")}`);
     // A draft may use only what was decided, so it gets the values; other turns stay short.
@@ -62,6 +68,9 @@ function gateLine(p: Progress): string {
   }
   return `Gate: closed. ${p.gate.findings.filter(holdsStage).map(f => f.message).join(" ")}`;
 }
+
+/** Enough of a long answer to compare a source with. */
+const short = (text: string) => (text.length > 200 ? `${text.slice(0, 197)}…` : text);
 
 /** An answer as one line: a list joined, an event by its time and title. */
 function valueText(value: unknown): string {

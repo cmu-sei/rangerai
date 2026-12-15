@@ -89,6 +89,21 @@ describe("formatProgress", () => {
     expect(formatProgress(base)).not.toContain("Sources:");
   });
 
+  it("shows what the designer stated when there are sources, so a source that disagrees can be seen", () => {
+    const answered = [
+      { id: "headcount", stage: 0, value: "20 people, four teams of five", who: "stated" as const, by: "dev", via: "person" as const, time: "t" },
+      { id: "intent", stage: 0, value: "Rehearse an outage", who: "proposed" as const, by: "dev", via: "agent" as const, time: "t" },
+      { id: "complements", stage: 0, value: null, notApplicable: true, reason: "It stands alone.", who: "stated" as const, by: "dev", via: "person" as const, time: "t" },
+    ];
+    const text = formatProgress({ ...base, answered, sources: [{ id: 3, name: "Planning email", kind: "text", characters: 300 }] });
+
+    expect(text).toContain("Stated by the designer. If a source disagrees with one, ask with ask_user and the passage in cites; never record over it:\n  headcount: 20 people, four teams of five\n");
+    expect(text).not.toContain("  intent:");
+    expect(text).not.toContain("  complements:");
+    // Without sources there is nothing to disagree, and the turn stays short.
+    expect(formatProgress({ ...base, answered })).not.toContain("Stated by the designer");
+  });
+
   it("lists what the checks found, where, and what to do, apart from what holds the gate", () => {
     const text = formatProgress({
       ...base,

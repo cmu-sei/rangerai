@@ -124,6 +124,9 @@ answer reworded from a source, with a reason that doesn't name it, passes both.
 
 ## 5. A source against the designer
 
+A model can only see a disagreement with the statement in front of it, so when a scenario has sources,
+`get_progress` lists what the designer stated, each answer on a line.
+
 `ask_user` refuses a question that is already answered. It takes one when the answer is stated and the call gives
 `cites`: the passages that disagree, which must be ones the model was shown. The card shows what the designer
 stated, first, to keep with one click, then what the source says and where. It offers no "You decide". The designer's
