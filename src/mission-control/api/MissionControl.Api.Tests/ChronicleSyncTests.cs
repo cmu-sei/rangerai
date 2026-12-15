@@ -106,6 +106,53 @@ public class ChronicleSyncTests
     }
 
     [Fact]
+    public async Task What_is_taken_out_of_the_scenario_is_taken_out_of_its_record_and_of_the_next_execution()
+    {
+        using var factory = new ApiFactory { ChronicleSync = true };
+        var chronicle = new FakeChronicle();
+        using var app = With(factory, chronicle);
+        var client = ApiFactory.SignedIn(app);
+        var id = await CreateScenario(client);
+        SetStage(factory, id, ScenarioTypeOf(TabletopType).LastStage);
+        (await Put(client, id, "attackTechniques", new { value = new[] { "T1566 Phishing" } })).EnsureSuccessStatusCode();
+        (await Put(client, id, "objectives", new { value = new[] { "Report phishing", "Escalate early" } })).EnsureSuccessStatusCode();
+        (await Put(client, id, "organizations", new { value = new[] { "Harbor Authority: friendly", "Daily Wave", "Port Police" } })).EnsureSuccessStatusCode();
+        await Flushed(app);
+        Assert.All(new[] { "attack-technique", "obj-o1", "obj-o2", "org-daily-wave", "org-port-police" }, item => Assert.True(chronicle.Has("harbor-blackout", item), item));
+        // Another app adds a person of its own to one of the organizations.
+        chronicle.Publish("harbor-blackout", "world",
+            new JsonObject { ["kind"] = "persona", ["id"] = "per-npc", ["name"] = "Sam Reyes", ["organizationId"] = "org-daily-wave", ["origin"] = "generated" }, "ghosts");
+
+        // The techniques don't apply after all, an objective is dropped, and so are two organizations.
+        (await Put(client, id, "attackTechniques", new { notApplicable = true, reason = "No adversary in this one." })).EnsureSuccessStatusCode();
+        (await Put(client, id, "objectives", new { value = new[] { "Report phishing" } })).EnsureSuccessStatusCode();
+        (await Put(client, id, "organizations", new { value = new[] { "Harbor Authority: friendly" } })).EnsureSuccessStatusCode();
+        await Flushed(app);
+
+        Assert.All(new[] { "attack-technique", "obj-o2", "org-port-police" }, item => Assert.False(chronicle.Has("harbor-blackout", item), item));
+        Assert.All(new[] { "obj-o1", "org-harbor-authority", "per-npc" }, item => Assert.True(chronicle.Has("harbor-blackout", item), item));
+        var retract = chronicle.Entries("harbor-blackout").Last(e => (string?)e["itemId"] == "attack-technique");
+        Assert.Equal(("retract", "world", "fact", "mission-control"), ((string)retract["op"]!, (string)retract["part"]!, (string)retract["kind"]!, (string)retract["author"]!["app"]!));
+        // What another app's item still names stays, so the record can seed an execution; it goes once nothing names it.
+        Assert.True(chronicle.Has("harbor-blackout", "org-daily-wave"));
+        Assert.Equal("synced", (string)(await ChronicleOf(client, id))["state"]!);
+        // By Chronicle's own rules the history holds, and so does an execution seeded from the record.
+        var record = global::Chronicle.ChronicleJson.Deserialize<global::Chronicle.ChronicleRecord>(chronicle.Records["harbor-blackout"].ToJsonString());
+        Assert.DoesNotContain(global::Chronicle.Validation.Check(record), f => f.Severity == global::Chronicle.Severity.Error);
+        Assert.DoesNotContain(global::Chronicle.Validation.Check(global::Chronicle.ChronicleRecord.StartExecution(record, "seeded", "Seeded", DateTimeOffset.UtcNow)),
+            f => f.Severity == global::Chronicle.Severity.Error);
+
+        (await PostExecution(client, id)).EnsureSuccessStatusCode();
+        Assert.All(new[] { "attack-technique", "obj-o2", "org-port-police" }, item => Assert.False(chronicle.Has("harbor-blackout-x1", item), item));
+        Assert.True(chronicle.Has("harbor-blackout-x1", "obj-o1"));
+
+        // Nothing more to take out: a write with no change publishes nothing.
+        var entries = chronicle.Entries("harbor-blackout").Count;
+        await Synced(app, id);
+        Assert.Equal(entries, chronicle.Entries("harbor-blackout").Count);
+    }
+
+    [Fact]
     public async Task With_Chronicle_down_creating_and_editing_still_work_and_the_record_catches_up_when_it_is_back()
     {
         using var factory = new ApiFactory { ChronicleSync = true };
