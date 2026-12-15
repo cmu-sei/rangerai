@@ -136,8 +136,12 @@ export class FakeApi implements ToolApi {
     };
   }
 
+  /** Each decision the tools put, as they sent it. */
+  readonly puts: { questionId: string; body: DecisionBody }[] = [];
+
   async putDecision(_scenarioId: number, questionId: string, body: DecisionBody): Promise<AnsweredView> {
     this.check();
+    this.puts.push({ questionId, body });
     if (this.answers.get(questionId)?.who === "stated")
       throw new ApiError(409, "STATED", `'${questionId}' was stated by dev. Use propose_change to suggest a different value.`);
     if (body.cites?.length && body.who === "stated")
@@ -160,9 +164,11 @@ export class FakeApi implements ToolApi {
       const source = this.sources.find(s => s.id === c.source);
       if (!source || c.passage !== 1)
         throw new ApiError(400, "CITATION_UNKNOWN", `There is no passage ${c.passage} of source ${c.source} on this scenario. Cite a passage search_sources returned, by its source id and passage number.`);
-      if (c.quote && !source.text.replace(/\s+/g, " ").includes(c.quote.replace(/\s+/g, " ")))
-        throw new ApiError(400, "CITATION_QUOTE_NOT_FOUND", `The quote “${c.quote}” isn't in passage 1 of ${source.name}. Copy the words exactly as the passage has them, or leave the quote out.`);
-      return { ...c, name: source.name, of: 1, offset: 0, ...(source.page ? { page: source.page } : {}) };
+      // As the API does: the quote is compared as the fence showed the passage, and kept as the passage has it.
+      const quote = c.quote ? kept(source.text, c.quote) : undefined;
+      if (c.quote && !quote)
+        throw new ApiError(400, "CITATION_QUOTE_NOT_FOUND", `The quote “${c.quote}” isn't in passage 1 of source ${source.id} (“${source.name}”). Copy the words exactly as the passage has them, or leave the quote out.`);
+      return { ...c, ...(quote ? { quote } : {}), name: source.name, of: 1, offset: 0, ...(source.page ? { page: source.page } : {}) };
     });
   }
 
@@ -216,4 +222,15 @@ export class FakeApi implements ToolApi {
     this.stage++;
     return { stage: this.stage };
   }
+}
+
+/** The words of <text> that <quote> names, read as the API reads a quote: escapes undone, invisible characters passed over, any whitespace one space. */
+function kept(text: string, quote: string): string | undefined {
+  const invisible = "[\\u200b-\\u200f\\u00ad\\u2060\\ufeff]*";
+  for (const candidate of [quote.replace(/&(amp|lt|gt|quot);/g, (_, e: string) => ({ amp: "&", lt: "<", gt: ">", quot: '"' })[e]!), quote]) {
+    const pattern = candidate.trim().split(/\s+/).map(w => [...w].map(c => c.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")).join(invisible)).join("\\s+");
+    const found = text.match(new RegExp(pattern));
+    if (found) return found[0].replace(/\s+/g, " ");
+  }
+  return undefined;
 }
