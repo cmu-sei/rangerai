@@ -296,7 +296,7 @@ public static partial class ScenarioChecks
             length = Duration(prose);
             if (length is null)
                 reading.Add(TimeNoDuration, slot, null, "The time slot gives no length that the check can read, so no event is checked against the end of the exercise.",
-                    "Say how long the exercise lasts, such as “4 hours”, “90 minutes” or “09:00 to 13:00”.");
+                    "Say how long the exercise lasts from start to end, plainly, such as “4 hours”, “90 minutes”, “09:00 to 13:00” or “Two days”. A length that is hedged (“about an hour”) or can be read more than one way holds no event to it.");
         }
         // Only an events answer has times; a list of titles has none to give.
         if (events is null || question.Answer != AnswerType.Events)
@@ -316,11 +316,16 @@ public static partial class ScenarioChecks
     private static string Clock(TimeSpan t) => t.Days > 0 ? $"{t.Days}d {t:hh\\:mm}" : t.ToString(@"hh\:mm", CultureInfo.InvariantCulture);
 
     /// <summary>
-    /// The length a time slot's prose gives, where it is plain: "Four hours", "4h", "90 minutes", "1h30m", "two days",
-    /// "09:00 to 13:00", "9 am to 1 pm". One span of the clock is the length, whatever else is said ("09:00 to 13:00,
-    /// one 15-minute break"). Lengths given one after another ("Four hours, then a one-hour review") are added, so an
-    /// event in the review is inside. Null when there is none, or more than one way to read it ("three two-hour
-    /// sessions", "2 hours on each of 3 days").
+    /// The length a time slot's prose gives, when it is plain; null when it isn't. An event after it is refused
+    /// Execute, so the length read is never shorter than the words allow, and anything in doubt gives none:
+    /// <list type="bullet">
+    /// <item>A day is 24 hours, and half a day 12: offsets count from the start of the execution, so "two days" ends 48 hours in.</item>
+    /// <item>Days beside hours of the clock ("Two days, 09:00 to 17:00", "Monday to Wednesday, 0900-1700", "Day 1: … Day 2: …") are whole days.</item>
+    /// <item>Hours of the clock run from the first start to the last end ("09:00 to 12:00 and 13:00 to 16:00" is seven hours).</item>
+    /// <item>Lengths said one after another add up ("Four hours, then a one-hour review"; "Morning: 4 hours. Afternoon: 4 hours").</item>
+    /// <item>Hedged words ("about an hour", "at least", "no hard limit"), repeats ("three two-hour sessions"), a span of dates,
+    /// several days of the week, or lengths with nothing to say how they join, give no length.</item>
+    /// </list>
     /// </summary>
     public static TimeSpan? Duration(string? prose)
     {
@@ -328,47 +333,127 @@ public static partial class ScenarioChecks
             return null;
         // "1h30m" as "1h 30m", so each part is read on its own.
         var text = Compound().Replace(prose.ToLowerInvariant(), "$1 $2");
-        var lengths = new List<(int Start, int End, TimeSpan Length)>();
+        if (Hedged().IsMatch(text) || Repeated().IsMatch(text) || SeveralDates(text))
+            return null;
+
+        // What the prose says of time, in the order it says it.
+        var parts = new List<Part>();
         foreach (Match m in ClockRange().Matches(text).Concat(MeridiemRange().Matches(text)))
         {
             if (Hour(m.Groups["h1"].Value, m.Groups["m1"].Value, m.Groups["p1"].Value) is not { } from
                 || Hour(m.Groups["h2"].Value, m.Groups["m2"].Value, m.Groups["p2"].Value) is not { } to)
                 return null;
-            lengths.Add((m.Index, m.Index + m.Length, to > from ? to - from : to - from + TimeSpan.FromDays(1)));
+            if (!parts.Any(p => Overlaps(p, m)))
+                parts.Add(new Part(m.Index, m.Index + m.Length, to > from ? to - from : to - from + TimeSpan.FromDays(1), Clock: (from, to)));
         }
-        // From one time to another is the whole slot, whatever it holds: "09:00 to 13:00, one 15-minute break".
-        if (lengths.Count == 1)
-            return Repeated().IsMatch(text) ? null : lengths[0].Length;
-        foreach (Match m in Length().Matches(text))
+        foreach (Match m in Half().Matches(text).Concat(Length().Matches(text)))
         {
-            if (lengths.Any(l => m.Index < l.End && m.Index + m.Length > l.Start))
-                continue;   // inside a clock range
-            var number = Number(m.Groups["n"].Value) + (m.Groups["half"].Success ? 0.5 : 0);
-            var length = m.Groups["u"].Value[0] switch
+            if (parts.Any(p => Overlaps(p, m)))
+                continue;   // inside a clock range, or the "a day" of "half a day"
+            var number = m.Groups["n"].Success
+                ? Number(m.Groups["n"].Value) + (m.Groups["half"].Success || m.Groups["after"].Success ? 0.5 : 0)
+                : 0.5;
+            var unit = m.Groups["u"].Value[0];
+            var length = unit switch
             {
+                'w' => TimeSpan.FromDays(7 * number),
                 'd' => TimeSpan.FromDays(number),
                 'h' => TimeSpan.FromHours(number),
                 _ => TimeSpan.FromMinutes(number)
             };
-            // "1h30m", "1 hour 30 minutes", "1 hour and 30 minutes": one length.
-            if (lengths.Count > 0 && lengths[^1].End <= m.Index && Joined().IsMatch(text[lengths[^1].End..m.Index]) && lengths[^1].Length > length
-                && Length().IsMatch(text[lengths[^1].Start..lengths[^1].End]))
-                lengths[^1] = (lengths[^1].Start, m.Index + m.Length, lengths[^1].Length + length);
-            else
-                lengths.Add((m.Index, m.Index + m.Length, length));
-        }
-        lengths.Sort((a, b) => a.Start.CompareTo(b.Start));
-        if (lengths.Count == 0 || lengths.Any(l => l.Length <= TimeSpan.Zero))
-            return null;
-        if (lengths.All(l => l.Length == lengths[0].Length))
-            return Repeated().IsMatch(text) ? null : lengths[0].Length;
-        if (Repeated().IsMatch(text))
-            return null;
-        // Different lengths: one after another, or there's no saying which is the exercise's.
-        for (var i = 1; i < lengths.Count; i++)
-            if (!Sequence().IsMatch(text[lengths[i - 1].End..lengths[i].Start]))
+            if (length <= TimeSpan.Zero)
                 return null;
-        return lengths.Aggregate(TimeSpan.Zero, (sum, l) => sum + l.Length);
+            parts.Add(new Part(m.Index, m.Index + m.Length, length, Days: unit is 'd' or 'w'));
+        }
+        parts.Sort((a, b) => a.Start.CompareTo(b.Start));
+        // "1h 30m", "1 hour 30 minutes", "1 hour and 30 minutes": one length.
+        for (var i = 1; i < parts.Count; i++)
+            if (parts[i - 1].Clock is null && parts[i].Clock is null && !parts[i - 1].Days && !parts[i].Days && parts[i - 1].Length > parts[i].Length
+                && Joined().IsMatch(text[parts[i - 1].End..parts[i].Start]))
+            {
+                parts[i - 1] = parts[i - 1] with { End = parts[i].End, Length = parts[i - 1].Length + parts[i].Length };
+                parts.RemoveAt(i--);
+            }
+
+        // Days of the week: a run of them ("Monday to Wednesday") is that many days; several apart can't be read.
+        var weekdays = Weekday().Matches(text);
+        double days = 0;
+        if (WeekdayRange().Match(text) is { Success: true } run)
+        {
+            if (weekdays.Count != 2)
+                return null;
+            days = (DayOfWeek(run.Groups["b"].Value) - DayOfWeek(run.Groups["a"].Value) + 7) % 7 + 1;
+        }
+        else if (weekdays.Select(m => DayOfWeek(m.Value)).Distinct().Count() > 1)
+            return null;
+        // "Day 1: … Day 2: …" is as many days as the last one named.
+        var labels = DayLabel().Matches(text).Select(m => Number(m.Groups["n"].Value)).ToList();
+        days = Math.Max(days, labels.Count == 0 ? 0 : labels.Max());
+
+        var ranges = parts.Where(p => p.Clock is not null).ToList();
+        var lengths = parts.Where(p => p.Clock is null).ToList();
+        if (parts.Count == 0)
+            return days > 0 ? TimeSpan.FromDays(days) : null;
+
+        // Whether the words before a part say it comes after what was said before it.
+        bool Follows(Part part) => parts.IndexOf(part) is > 0 and var i && Sequence().IsMatch(text[parts[i - 1].End..part.Start]);
+
+        // Days beside hours of the clock, or named one by one: each is a whole day, since the last event may be on the
+        // last of them. The hours said beside them are within those days; what is said to follow them is added.
+        if (days > 0 || (ranges.Count > 0 && lengths.Any(l => l.Days)))
+        {
+            var said = lengths.Where(l => l.Days).Aggregate(TimeSpan.Zero, (sum, l) => sum + l.Length);
+            var total = said > TimeSpan.FromDays(days) ? said : TimeSpan.FromDays(days);
+            foreach (var length in lengths.Where(l => !l.Days))
+            {
+                if (Follows(length))
+                    total += length.Length;
+                else if (length.Length > TimeSpan.FromDays(1))
+                    return null;
+            }
+            return total;
+        }
+
+        if (ranges.Count > 0)
+        {
+            // One day's hours, each after the one before: from the first start to the last end.
+            for (var i = 1; i < ranges.Count; i++)
+                if (ranges[i].Clock!.Value.From < ranges[i - 1].Clock!.Value.To || ranges[i - 1].Clock!.Value.To <= ranges[i - 1].Clock!.Value.From)
+                    return null;
+            var first = ranges[0].Clock!.Value.From;
+            var last = ranges[^1].Clock!.Value.To;
+            var span = ranges.Count == 1 ? ranges[0].Length : last - first;
+            if (span <= TimeSpan.Zero)
+                return null;
+            // The same length said in words ("4 hours (09:00 to 13:00)") is the one length.
+            if (lengths.Count > 0 && lengths.Aggregate(TimeSpan.Zero, (sum, l) => sum + l.Length) == span)
+                return span;
+            foreach (var length in lengths)
+            {
+                // A break is inside the hours of the clock, wherever it is said.
+                if (Break().IsMatch(text[length.End..]))
+                    continue;
+                if (!Follows(length))
+                    return null;   // inside the hours, or after them? Not said.
+                span += length.Length;
+            }
+            return span;
+        }
+
+        // Lengths only: one, or several that are said to follow each other.
+        var sum = lengths[0].Length;
+        for (var i = 1; i < lengths.Count; i++)
+        {
+            var between = text[lengths[i - 1].End..lengths[i].Start];
+            if (lengths[i].Length == sum && Restated().IsMatch(between))
+                continue;   // "Two days (48 hours)"
+            if (!Sequence().IsMatch(between) && !NextSentence().IsMatch(between))
+                return null;
+            sum += lengths[i].Length;
+        }
+        return sum;
+
+        static bool Overlaps(Part p, Match m) => m.Index < p.End && m.Index + m.Length > p.Start;
 
         static TimeSpan? Hour(string hours, string minutes, string half)
         {
@@ -383,6 +468,17 @@ public static partial class ScenarioChecks
             return h > 24 || m > 59 ? null : new TimeSpan(h, m, 0);
         }
     }
+
+    /// <summary>Something a time slot says of time: a length ("two days", "a half-day"), or hours of the clock ("09:00 to 13:00").</summary>
+    private sealed record Part(int Start, int End, TimeSpan Length, bool Days = false, (TimeSpan From, TimeSpan To)? Clock = null);
+
+    private static readonly string[] Weekdays = ["su", "mo", "tu", "we", "th", "fr", "sa"];
+
+    private static int DayOfWeek(string name) => Array.IndexOf(Weekdays, name[..2]);
+
+    /// <summary>Whether the prose names more than one date, or a span of them ("4-6 March"): how long that is isn't read.</summary>
+    private static bool SeveralDates(string text) =>
+        Month().Matches(text).Count > 1 || NumericDate().Matches(text).Count > 1 || (Month().IsMatch(text) && DayRange().IsMatch(text));
 
     private static readonly string[] NumberWords = ["zero", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten", "eleven", "twelve"];
 
@@ -595,8 +691,13 @@ public static partial class ScenarioChecks
     [GeneratedRegex(@"(\d\s*(?:hours?|hrs?|h))(\d)")]
     private static partial Regex Compound();
 
-    [GeneratedRegex(@"(?<![\w.:])(?<n>\d+(?:\.\d+)?|an?|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve)(?<half>\s+and\s+a\s+half)?[\s-]*(?<u>days?|hours?|hrs?|h|minutes?|mins?|m)(?![\w])")]
+    // "4 hours", "a four-hour", "one and a half hours", "a day and a half", "two weeks".
+    [GeneratedRegex(@"(?<![\w.:])(?<n>\d+(?:\.\d+)?|an?|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve)(?<half>\s+and\s+a\s+half)?[\s-]*(?<u>weeks?|wks?|days?|hours?|hrs?|h|minutes?|mins?|m)(?![\w])(?<after>\s+and\s+a\s+half\b)?")]
     private static partial Regex Length();
+
+    // "a half-day", "half a day", "half an hour", "a half hour"; not the half of "one and a half hours".
+    [GeneratedRegex(@"(?<![\w.:])(?<!\band\s+(?:an?\s+)?)(?:(?:an?|one)\s+)?half[\s-]*(?:(?:of\s+)?an?\s+)?(?<u>day|hour)(?![\w])")]
+    private static partial Regex Half();
 
     [GeneratedRegex(@"^\s*(?:and\s*|,\s*)?$")]
     private static partial Regex Joined();
@@ -604,6 +705,42 @@ public static partial class ScenarioChecks
     [GeneratedRegex(@"\b(?:then|followed\s+by|plus|after\s+that|before\s+an?|and\s+(?:then\s+)?an?|with\s+an?)\b|\+")]
     private static partial Regex Sequence();
 
-    [GeneratedRegex(@"\b(?:sessions?|blocks?|periods?|each|every|per|daily|weekly|times|twice)\b|×|\bx\s*\d|\d\s*x\b")]
+    // The end of a sentence or a line between two lengths: "Morning: 4 hours. Afternoon: 4 hours".
+    [GeneratedRegex(@"[.;\n]")]
+    private static partial Regex NextSentence();
+
+    // "Two days (48 hours)", "4 hours, or 240 minutes", "2 days = 48 hours".
+    [GeneratedRegex(@"^\s*(?:[(\[=]|,?\s*(?:or|i\.e\.,?|that\s+is,?)\s)\s*$")]
+    private static partial Regex Restated();
+
+    [GeneratedRegex(@"^[\s-]*(?:(?:coffee|lunch|comfort|meal|rest|tea)\s+)?(?:breaks?|lunch|pause|recess|intermission)\b")]
+    private static partial Regex Break();
+
+    // More than one of something, so the lengths said don't add up to the whole.
+    [GeneratedRegex(@"\b(?:sessions?|blocks?|periods?|rounds?|phases?|parts?|shifts?|iterations?|runs|waves?|rotations?|modules?|lessons?|classes|sittings?|meetings?|each|every|per|daily|nightly|weekly|times|twice|thrice|mornings|afternoons|evenings|nights|weekends?|overnight|fortnight\w*|months?|years?)\b|×|\bx\s*\d|\d\s*x\b")]
     private static partial Regex Repeated();
+
+    // Words that say the length isn't firm, so no event can be held to it.
+    [GeneratedRegex(@"\b(?:about|around|roughly|approx\w*|circa|some|nearly|almost|or\s+so|or\s+more|or\s+longer|or\s+less|or\s+thereabouts|give\s+or\s+take|more\s+or\s+less|plus\s+or\s+minus|at\s+least|at\s+minimum|minimum|more\s+than|over|upwards?\s+of|no\s+(?:hard\s+|fixed\s+|firm\s+|set\s+|time\s+|strict\s+)*(?:limit|deadline|end)|open[\s-]ended|unlimited|flexible|self[\s-]paced|as\s+(?:long\s+as|needed|required)|if\s+(?:needed|required|necessary)|typically|usually|normally|nominal\w*|estimated?|expected|probably|maybe|perhaps|likely|possibly|may|might|can|could|should|extend\w*|overrun\w*|unless|until\s+(?:done|finished|complete\w*)|depend\w*|varies|variable|tbd|tbc|to\s+be\s+(?:determined|decided|confirmed|defined))\b|\d\s*ish\b|[~≈±?]|\d\s*\+(?!\s*\d)")]
+    private static partial Regex Hedged();
+
+    [GeneratedRegex(@"\b(?:mon|tue|wed|thu|fri|sat|sun)(?:\.|s?day|nesday|rsday|urday|sday|s|rs|r)?\b")]
+    private static partial Regex Weekday();
+
+    [GeneratedRegex(@"\b(?<a>mon|tue|wed|thu|fri|sat|sun)[a-z]*\.?\s*(?:to|through|thru|until|till|-|–|—)\s*(?<b>mon|tue|wed|thu|fri|sat|sun)[a-z]*\b")]
+    private static partial Regex WeekdayRange();
+
+    [GeneratedRegex(@"\bday\s*#?(?<n>\d{1,2}|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve)\b(?!\s*(?:-|–|—|to)\s*\d)")]
+    private static partial Regex DayLabel();
+
+    [GeneratedRegex(@"\b(?:jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|june?|july?|aug(?:ust)?|sep(?:t(?:ember)?)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?)\b")]
+    private static partial Regex Month();
+
+    // "2027-03-04", "3/4", "04/03/2027".
+    [GeneratedRegex(@"(?<![\w/-])(?:\d{4}-\d{2}-\d{2}|\d{1,2}/\d{1,2}(?:/\d{2,4})?)(?![\w/])")]
+    private static partial Regex NumericDate();
+
+    // "4-6", "4th to 6th", "4 and 5": days of a month, when a month is named.
+    [GeneratedRegex(@"(?<![\w:.])\d{1,2}(?:st|nd|rd|th)?\s*(?:-|–|—|to|through|thru|until|and|&)\s*\d{1,2}(?:st|nd|rd|th)?(?![\w:])(?!\s*(?:[ap]\.?m|hours?|hrs?|minutes?|mins?|days?|weeks?))")]
+    private static partial Regex DayRange();
 }

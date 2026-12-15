@@ -227,7 +227,8 @@ public class ScenarioChecksTests
     [InlineData("9 am to 1:30 pm", 270)]
     [InlineData("22:00 to 02:00", 240)]
     [InlineData("Two days", 2880)]
-    [InlineData("FY 2026-2027, about 3 hours", 180)]
+    [InlineData("FY 2026-2027, 3 hours", 180)]
+    [InlineData("FY 2026-2027, about 3 hours", null)]   // hedged
     [InlineData("One afternoon in March", null)]
     [InlineData("Three two-hour sessions", null)]
     [InlineData("2 hours on each of 3 days", null)]
@@ -235,6 +236,109 @@ public class ScenarioChecksTests
     [InlineData("", null)]
     public void A_time_slots_length_is_read_where_it_is_plain(string prose, int? minutes) =>
         Assert.Equal(minutes, (int?)ScenarioChecks.Duration(prose)?.TotalMinutes);
+
+    // What the audit found read too short. A length is given only when it is plain, and is never shorter than the words allow.
+    [Theory]
+    [InlineData("Two days of play, then a half-day review", 60 * 60)]   // days are whole days: the review may be on the third
+    [InlineData("One day, then a half-day to write up", 36 * 60)]
+    [InlineData("Half a day", 12 * 60)]
+    [InlineData("A day and a half", 36 * 60)]
+    [InlineData("Half an hour", 30)]
+    [InlineData("A one and a half day exercise", 36 * 60)]
+    [InlineData("Half a day, then half a day", 24 * 60)]
+    [InlineData("About an hour, no hard limit", null)]
+    [InlineData("Roughly 4 hours", null)]
+    [InlineData("4 hours or so", null)]
+    [InlineData("At least 4 hours", null)]
+    [InlineData("Up to 4 hours or more", null)]
+    [InlineData("4 hours, may run over", null)]
+    [InlineData("~4 hours", null)]
+    [InlineData("Two days, 09:00 to 17:00", 48 * 60)]   // a day count beside a clock range: the days win
+    [InlineData("Three days, 0800-1600 local", 72 * 60)]
+    [InlineData("Monday to Wednesday, 09:00-17:00", 72 * 60)]
+    [InlineData("Mon-Fri 9 am to 5 pm", 120 * 60)]
+    [InlineData("Monday and Wednesday, 09:00-17:00", null)]   // which days, and how far apart: not read
+    [InlineData("4-6 March, 09:00 to 17:00", null)]
+    [InlineData("March 4 to March 6, 09:00 to 17:00", null)]
+    [InlineData("2027-03-04 to 2027-03-06, 09:00 to 17:00", null)]
+    [InlineData("09:00 to 12:00 and 13:00 to 16:00", 7 * 60)]   // from the first start to the last end
+    [InlineData("09:00 to 17:00, 09:00 to 13:00", null)]   // two days? not said
+    [InlineData("Day 1: 4 hours. Day 2: 4 hours", 48 * 60)]
+    [InlineData("Day 1: 09:00 to 13:00. Day 2: 09:00 to 13:00", 48 * 60)]
+    [InlineData("Morning: 4 hours. Afternoon: 4 hours", 8 * 60)]   // lengths said one after another add up
+    [InlineData("4 hours, then 4 hours", 8 * 60)]
+    [InlineData("Two days (48 hours)", 48 * 60)]   // the same length said twice is one length
+    [InlineData("09:00 to 13:00, then a one-hour review", 5 * 60)]
+    [InlineData("09:00 to 13:00, a one-hour review", null)]   // inside the four hours, or after them?
+    [InlineData("3 rounds of 2 hours", null)]
+    [InlineData("Two weeks", 14 * 24 * 60)]
+    [InlineData("A weekend", null)]
+    public void A_time_slots_length_is_never_shorter_than_the_words_allow(string prose, int? minutes) =>
+        Assert.Equal(minutes, (int?)ScenarioChecks.Duration(prose)?.TotalMinutes);
+
+    // An event at a time each slot plainly allows is never stopped.
+    [Theory]
+    [InlineData("Two days of play, then a half-day review", "2.03:00:00")]   // in the review, on the third morning
+    [InlineData("About an hour, no hard limit", "02:30")]
+    [InlineData("Two days, 09:00 to 17:00", "1.07:00:00")]   // 16:00 on the second day
+    [InlineData("Three days, 0800-1600 local", "2.07:30:00")]
+    [InlineData("Monday to Wednesday, 09:00-17:00", "2.06:00:00")]
+    [InlineData("09:00 to 12:00 and 13:00 to 16:00", "06:30")]   // 15:30
+    [InlineData("Day 1: 4 hours. Day 2: 4 hours", "1.03:00:00")]
+    public void An_event_inside_the_time_slot_is_not_stopped(string slot, string offset)
+    {
+        var answers = Sound();
+        answers["timeSlot"] = slot;
+        answers["keyEvents"] = new[] { Event("Lights out", "00:10", objectiveIds: ["O1"]), Event("Late, and inside", offset, objectiveIds: ["O2"]) };
+
+        Assert.DoesNotContain(Run(answers), f => f.Code == ScenarioChecks.TimeOutsideDuration);
+    }
+
+    /// <summary>
+    /// The latest time an event may plainly have under each time slot the shipped scenario types recommend. A scenario
+    /// type that recommends a new one adds it here.
+    /// </summary>
+    private static readonly Dictionary<string, string> RecommendedTimeSlots = new()
+    {
+        ["48 hours, online"] = "1.23:59:00",
+        ["About an hour, no hard limit"] = "03:00",   // no hard limit
+        ["Two days of play, then a half-day review"] = "2.12:00:00",   // the review, to noon on the third day
+        ["One day, then a half-day to write up"] = "1.12:00:00",
+        ["Four hours, then a one-hour review"] = "05:00"
+    };
+
+    [Fact]
+    public void No_shipped_scenario_types_recommended_time_slot_stops_an_event_it_allows()
+    {
+        var seen = 0;
+        foreach (var type in ShippedTypes())
+        foreach (var slot in type.AllQuestions.Where(q => q.Path == "/engagement/timeSlot" && q.Recommended is not null))
+        {
+            seen++;
+            Assert.True(RecommendedTimeSlots.TryGetValue(slot.Recommended!, out var latest), $"{type.Id} recommends the time slot “{slot.Recommended}”: add the latest time it allows to RecommendedTimeSlots.");
+            var events = type.AllQuestions.FirstOrDefault(q => q.Path == "/scenario/keyEvents");
+            var end = TimeSpan.ParseExact(latest!, "c", System.Globalization.CultureInfo.InvariantCulture);
+            // What the check reads is no shorter than the words…
+            Assert.True(ScenarioChecks.Duration(slot.Recommended) is not { } read || read >= end, $"{type.Id}: “{slot.Recommended}” is read as {ScenarioChecks.Duration(slot.Recommended)}.");
+            if (events is not { Answer: AnswerType.Events })
+                continue;
+            // …and an event anywhere in it is not stopped.
+            foreach (var offset in new[] { TimeSpan.Zero, end / 2, end })
+            {
+                var answers = new Dictionary<string, object> { [slot.Id] = slot.Recommended!, [events.Id] = new[] { Event("Somewhere inside", offset.ToString("c")) } };
+                Assert.DoesNotContain(Run(answers, type), f => f.Code == ScenarioChecks.TimeOutsideDuration);
+            }
+        }
+        Assert.True(seen >= 5, "The shipped scenario types recommend time slots; none was read.");
+    }
+
+    /// <summary>Every scenario type the product ships with (scenario-types/).</summary>
+    private static List<Domain.ScenarioType> ShippedTypes()
+    {
+        var types = ScenarioTypeCatalog.ReadDirectory(ApiFactory.ScenarioTypesDirectory);
+        Assert.True(types.Count >= 7);
+        return types;
+    }
 
     [Fact]
     public void EVENT_NO_TIME()
