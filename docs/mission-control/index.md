@@ -48,7 +48,7 @@ Each scenario has these pages:
 - **Questions**: every question by stage, with the assistant alongside.
 - **Timeline**: the events, grouped by phase. Each has a time from the start, how it arrives, from whom, to whom, what happens, what people should do, and the objectives it serves. The table shows who carries out each event; choose one to see it in a drawer, give it to exercise control, or confirm an app's proposed way of doing it. Events keep their ids when they are reordered.
 - **Summary**: the scenario as it stands.
-- **Decision Log**: every answer and edit, with who made it and why.
+- **Decision Log**: every answer and edit, with who made it and why. Under it, **Model Use**: how many model calls the scenario took, the tokens each model's provider counted, and how the calls ended.
 - **Topology** (for scenario types with a network): the network and hosts, and where to deploy them.
 - **Finish**: the scenario JSON, documents rendered from templates, and "send to" buttons.
 - **Members**: who may change, deploy or read the scenario.
@@ -102,6 +102,22 @@ The API is the only path to the model, so keys stay on the server. Mission Contr
 - **`local`**: a model on an Ollama server you run. gemma4:26b is the target local model. Give it at least a 32k context, or it silently drops the start of the conversation.
 
 A rule-driven stand-in, `fake`, takes the local model's place for plumbing checks.
+
+Settings under `Model`:
+
+| Setting | Default | What |
+|---|---|---|
+| `TimeoutMinutes` | 30 | How long the model may take to begin its answer. |
+| `IdleSeconds` | 120 | How long an answer under way may send nothing before it is ended, with an error the assistant shows. `Local:IdleSeconds` and `Bedrock:IdleSeconds` set a model's own. |
+| `Retries` | 2 | How many more times a call is made when the model is busy or unreachable, before any of its answer has been shown. |
+| `RetryDelayMilliseconds` | 1000 | The wait before the first retry; each later one waits twice as long. |
+| `Bedrock:MaxTokens` | 16000 | Bedrock's output limit. Too low, and a long draft stops early; the assistant then says the reply reached its output limit. |
+| `Bedrock:PromptCaching` | true | Caches the system prompt and the tools, so every turn after the first costs less. A model without prompt caching is called without it. |
+| `Bedrock:ServiceUrl` | none | An endpoint other than the region's own, such as a VPC endpoint. |
+
+For a local model, the output limit, prompt caching and the effort level are set in the model server's own configuration (Ollama or LiteLLM), not in Mission Control.
+
+Every model call is recorded: the scenario, the model, the input, output and cache tokens as the provider counted them, and how the call ended. Nothing of what was said is kept. A scenario's **Log** page shows its model use to anyone who can read the scenario, and **Admin › Model Use** shows the totals across scenarios to Administrators.
 
 Whether gemma-4-26b can guide a designer as well as a frontier model is measured, not assumed: an evaluation runs a scripted designer against both models and scores each run on structural checks.
 

@@ -23,7 +23,7 @@ author name in Chronicle keep that name. People only ever read "Mission Control"
 
 | Folder | What |
 |---|---|
-| `api/` | .NET 10 minimal API: scenario types, ledger, gates, proposals, log, timeline, release, executions and their clocks, pull API, model pass-through |
+| `api/` | .NET 10 minimal API: scenario types, ledger, gates, proposals, log, timeline, release, executions and their clocks, pull API, model pass-through and its record of each call |
 | `agent/` | TypeScript agent (Pi SDK 1.4): core, browser bundle, evaluation. It builds scenarios, and during an execution reads its timeline and proposes events |
 | `ui/` | Angular 22 app: the home page, a scenario's pages, an execution's page, the assistant panels |
 | `scenario-types/` | Scenario type files that seed a fresh database; after that, scenario types are made and published in Admin › Scenario Types |
@@ -111,6 +111,51 @@ server.
 
 - **fake**, for plumbing checks: `node agent/evals/fake-model.ts` on :5299 is a rule-driven stand-in. Run the API
   with `Model__Method=local Model__Local__Url=http://localhost:5299 Model__Local__Model=fake`.
+
+### Settings
+
+Under `Model`, for either method:
+
+| Setting | Default | What |
+|---|---|---|
+| `TimeoutMinutes` | 30 | How long the model may take to begin its answer. It doesn't limit an answer already under way: `IdleSeconds` does. |
+| `IdleSeconds` | 120 | How long an answer under way may send nothing before the API ends it. The reply ends with an error the agent panel shows, and the call is recorded as `timeout`. |
+| `Local:IdleSeconds`, `Bedrock:IdleSeconds` | none | That model's own idle time, over `IdleSeconds`. A large local model may think for minutes between tokens. |
+| `Retries` | 2 | How many more times a call is made when the model is busy or unreachable. Only before any of the answer has reached the caller, so nothing is said twice. 0 turns it off. |
+| `RetryDelayMilliseconds` | 1000 | The wait before the first retry. Each later one waits twice as long. |
+
+For Bedrock, `IdleSeconds` also covers the wait for the stream's first event. A call is made again when Bedrock
+throttles it, has no capacity (503) or says the model isn't ready, on top of the AWS client's own retries, which
+stop once a stream has opened. For a local model, it is made again on a 502, 503 or 504, or when the server can't
+be reached.
+
+Under `Model:Bedrock`, which are Mission Control's own to set:
+
+| Setting | Default | What |
+|---|---|---|
+| `MaxTokens` | 16000 | The output limit: the least a reply may run to. A caller that asks for more gets more. Too low, and a long draft stops early; the agent panel then says the reply reached its output limit. |
+| `PromptCaching` | true | Marks the system prompt and the tools of each request as a prefix to cache (a Converse cache point after each), so every turn after the first reads them at the cached price. A model that refuses cache points is called again without them, and without them from then on until the API restarts; set it to false to skip that first refusal. |
+| `ServiceUrl` | none | An endpoint other than the region's own, such as a VPC endpoint. |
+
+For a local model, the output limit, prompt caching and the effort level belong in the model server's own
+configuration (Ollama's model file, or LiteLLM's `config.yaml`), not here: Mission Control passes the request on as
+it is. LiteLLM can also retry and fall back to another model itself.
+
+### What each call cost
+
+Every call to the model is recorded in the `model_calls` table: the scenario (the agent names it in an `X-Scenario`
+header; none for a scenario type's draft), who called and whether through the agent, the configured model and the
+id the provider says it used, the input, output, cache-read and cache-write tokens, how it ended, how many times it
+was made (1, and one more for each retry), when, and how long it took. The counts are the provider's own: a local
+model server is always asked for usage in its stream, and Bedrock's come from the Converse metadata. A call the
+provider sent no counts for has none, and is never counted as zero. Input tokens are all of the input; the two cache
+counts are parts of it. How a call ended is the model's `finish_reason`, or `error`, `timeout` (it sent nothing
+for the idle time), `cancelled` (the caller left) or `none`. Nothing of the prompt or the reply is kept.
+
+| Route | What | Who |
+|---|---|---|
+| `GET /api/scenarios/{id}/model-use` | The scenario's calls, tokens by model and how calls ended, shown on its Log page | Anyone who can read the scenario; anyone else gets its 404 |
+| `GET /api/admin/model-use` | The same across all scenarios, and calls made for none, shown in Admin › Model Use | Administrators |
 
 ## Tests
 
