@@ -9,6 +9,7 @@ namespace MissionControl.Api.Endpoints.Outputs;
 /// <summary>
 /// GET /scenarios/{id}/documents/{library}/{template} — the document, rendered now from the scenario as its
 /// audience may see it. Read as HTML (Markdown rendered); with <c>?download=true</c>, a <c>.html</c> or raw <c>.md</c> file.
+/// A Participant opens the documents written for participants; any other is 403 NOT_FOR_PARTICIPANTS.
 /// </summary>
 public class DocumentEndpoint : IEndpoint
 {
@@ -22,6 +23,9 @@ public class DocumentEndpoint : IEndpoint
                     if (file?.Templates.FirstOrDefault(t => t.Id == template) is not { } spec)
                         return ErrorResults.NotFound("DOCUMENT_UNKNOWN", $"No published library for this scenario's type has a document {library}/{template}.");
 
+                    // A document is filtered for the audience it is written for, not for who opens it.
+                    if (spec.Audience > Access.ReadsAs(http))
+                        return Access.NotForParticipants(spec.Name);
                     var input = Rendering.Input(state, spec.Audience, file.Name, file.Version);
                     // A designers' document lists what the checks found; a Participant who opens one is given none.
                     if (!Access.SeesFindings(http))

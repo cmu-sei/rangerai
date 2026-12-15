@@ -1,5 +1,6 @@
 // Copyright 2017 Carnegie Mellon University. All Rights Reserved. See LICENSE.md file for terms.
 
+using MissionControl.Api.Domain;
 using MissionControl.Api.Infrastructure;
 
 namespace MissionControl.Api.Endpoints;
@@ -84,6 +85,17 @@ public static class Access
     /// execute it. A finding quotes the answer it is about, ground truth included, so a Participant gets none.
     /// </summary>
     public static bool SeesFindings(HttpContext http) => Sources.CitationRules.MaySee(http) || Deploys(http);
+
+    /// <summary>
+    /// Whose answers the caller is given, wherever the scenario's answers are read: all of them for those who are given
+    /// the findings (<see cref="SeesFindings"/>), which quote them; for anyone else, a Participant, only what
+    /// participants may read (<see cref="AudienceFilter"/>).
+    /// </summary>
+    public static Audience ReadsAs(HttpContext http) => SeesFindings(http) ? Audience.Designers : Audience.Participants;
+
+    /// <summary>What a Participant is told on a route that has nothing a participant may read.</summary>
+    public static IResult NotForParticipants(string what) =>
+        ErrorResults.Forbidden("NOT_FOR_PARTICIPANTS", $"{what} is for the scenario's designers and those who execute it: it holds what participants don't read.");
 
     private sealed class NeedFilter(Need need) : IEndpointFilter
     {
