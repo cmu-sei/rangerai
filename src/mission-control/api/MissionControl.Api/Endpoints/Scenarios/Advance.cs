@@ -28,5 +28,5 @@ public class AdvanceEndpoint : IEndpoint
             state.Scenario.Updated = DateTime.UtcNow;
             await db.SaveChangesAsync(ct);
             return Results.Ok(new AdvanceView(state.Scenario.Stage));
-        }).Requires(Need.EditScenario).WithTags(tag);
+        }).Requires(Need.EditScenario).SyncsChronicle().WithTags(tag);
 }

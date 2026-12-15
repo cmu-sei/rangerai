@@ -66,5 +66,5 @@ public class PutEndpoint : IEndpoint
                 state.Scenario.Updated = now;
                 await db.SaveChangesAsync(ct);
                 return Results.Ok(AnsweredView.From(decision));
-            }).Requires(Need.EditScenario).WithTags(tag);
+            }).Requires(Need.EditScenario).SyncsChronicle().WithTags(tag);
 }

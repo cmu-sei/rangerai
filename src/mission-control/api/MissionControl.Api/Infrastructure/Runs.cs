@@ -56,6 +56,7 @@ public static class RunTable
     [
         ("chronicle_id", "TEXT NULL"),
         ("scenario_version", "INTEGER NULL"),
+        ("scenario_edit", "INTEGER NULL"),
         ("network", "INTEGER NOT NULL DEFAULT 1"),
         ("clock", "TEXT NOT NULL DEFAULT 'NotStarted'"),
         ("clock_started", "TEXT NULL"),
@@ -93,6 +94,7 @@ public static class RunTable
         r.Property(x => x.Ended).HasColumnName("ended");
         r.Property(x => x.ChronicleId).HasColumnName("chronicle_id");
         r.Property(x => x.ScenarioVersion).HasColumnName("scenario_version");
+        r.Property(x => x.ScenarioEdit).HasColumnName("scenario_edit");
         r.Property(x => x.Network).HasColumnName("network");
         r.Property(x => x.Clock).HasColumnName("clock").HasConversion<string>();
         r.Property(x => x.ClockStarted).HasColumnName("clock_started");

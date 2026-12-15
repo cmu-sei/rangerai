@@ -37,7 +37,7 @@ public static class ExecutionEvents
 
 /// <summary>
 /// POST /scenarios/{id}/executions/{executionId}/events — adds an event to the execution, in its record's Intent only
-/// (the scenario stays as released). The body is one event as the timeline answer takes it: a title, and any of phase,
+/// (the scenario stays as it is). The body is one event as the timeline answer takes it: a title, and any of phase,
 /// offset, channel, from, to, content, expectedResponse and objectiveIds (the scenario's O1 or the record's obj-o1), plus
 /// an optional visibility (excon when left out; never above what the caller sees). Until the execution ends. 201, with
 /// the event as the timeline shows it.

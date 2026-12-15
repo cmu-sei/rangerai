@@ -74,6 +74,21 @@ public static class TestApi
     public static async Task<string[]> FindingCodes(HttpClient client, int scenarioId) =>
         (await Progress(client, scenarioId))["gate"]!["findings"]!.AsArray().Select(f => (string)f!["code"]!).ToArray();
 
+    /// <summary>Every scenario queued for Chronicle has been tried once: nothing is on its way.</summary>
+    public static Task Flushed(Microsoft.AspNetCore.Mvc.Testing.WebApplicationFactory<Program> app) => app.Services.GetRequiredService<ChronicleSync>().Flush();
+
+    /// <summary>
+    /// The scenario's record holds it as it stands: the queue flushed, then written here in its turn, which is what the
+    /// background sync does (and all there is with sync off). Returns what the write did.
+    /// </summary>
+    public static async Task<PublishResult> Synced(Microsoft.AspNetCore.Mvc.Testing.WebApplicationFactory<Program> app, int scenarioId)
+    {
+        await Flushed(app);
+        using var turn = await app.Services.GetRequiredService<KeyedLocks>().Hold(KeyedLocks.Scenario(scenarioId), CancellationToken.None);
+        using var scope = app.Services.CreateScope();
+        return (await scope.ServiceProvider.GetRequiredService<ScenarioRecord>().Write(scenarioId, CancellationToken.None))!;
+    }
+
     /// <summary>Setup shortcut: open a later stage without answering the earlier ones.</summary>
     public static void SetStage(ApiFactory factory, int scenarioId, int stage)
     {

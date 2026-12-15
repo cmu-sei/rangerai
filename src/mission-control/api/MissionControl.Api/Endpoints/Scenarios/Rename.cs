@@ -1,6 +1,7 @@
 // Copyright 2017 Carnegie Mellon University. All Rights Reserved. See LICENSE.md file for terms.
 
 using Microsoft.EntityFrameworkCore;
+using MissionControl.Api.Domain;
 using MissionControl.Api.Infrastructure;
 
 namespace MissionControl.Api.Endpoints.Scenarios;
@@ -11,7 +12,8 @@ public record PutName(string? Name);
 public class RenameEndpoint : IEndpoint
 {
     public RouteHandlerBuilder Register(RouteGroupBuilder group, string tag) =>
-        group.MapPut("/scenarios/{id:int}/name", async (int id, PutName body, HttpContext http, BuilderDb db, CancellationToken ct) =>
+        group.MapPut("/scenarios/{id:int}/name", async (int id, PutName body, HttpContext http, BuilderDb db, ScenarioTypeCatalog scenarioTypes,
+                Microsoft.Extensions.Options.IOptions<ChronicleOptions> chronicle, CancellationToken ct) =>
             {
                 if (await db.Scenarios.FindAsync([id], ct) is not { } scenario)
                     return ScenarioState.Missing(id);
@@ -24,7 +26,7 @@ public class RenameEndpoint : IEndpoint
                 scenario.Name = name;
                 scenario.Updated = DateTime.UtcNow;
                 await db.SaveChangesAsync(ct);
-                return Results.Ok(ScenarioSummary.From(scenario, null, await db.Runs.CountAsync(r => r.ScenarioId == scenario.Id, ct)));
+                return Results.Ok(await ScenarioSummary.Of(db, scenarioTypes, chronicle.Value, scenario, ct));
             })
-            .Requires(Need.OwnScenario).WithTags(tag);
+            .Requires(Need.OwnScenario).SyncsChronicle().WithTags(tag);
 }

@@ -11,8 +11,21 @@ public sealed class ChronicleOptions
     public const string Section = "Chronicle";
     public string Url { get; set; } = "http://localhost:5285";
     public string UiUrl { get; set; } = "http://localhost:4320";
-    /// <summary>Whether a new scenario gets its Chronicle when it's created, so the Chronicle lists it from the start.</summary>
-    public bool PublishOnCreate { get; set; } = true;
+    /// <summary>
+    /// Whether Mission Control keeps each scenario's Chronicle record up to date by itself, from the moment the scenario
+    /// is made. Off, the record is written only when an execution is made.
+    /// </summary>
+    public bool Sync { get; set; } = true;
+
+    /// <summary>How long after a change the record is written, so a burst of edits is one write.</summary>
+    public int SyncDebounceMilliseconds { get; set; } = 1500;
+
+    /// <summary>The wait before the first retry of a write Chronicle didn't take; it doubles each time, up to <see cref="SyncRetryMaxSeconds"/>.</summary>
+    public double SyncRetrySeconds { get; set; } = 5;
+
+    public double SyncRetryMaxSeconds { get; set; } = 300;
+
+    public string UiLink(string chronicleId) => $"{UiUrl.TrimEnd('/')}/events/{Uri.EscapeDataString(chronicleId)}";
 }
 
 /// <summary>A Chronicle call that didn't succeed: its status, and the API's own answer.</summary>
@@ -34,7 +47,7 @@ public sealed class ChronicleClient(global::Chronicle.Client.ChronicleClient api
     /// <summary>The app Mission Control publishes as, by default.</summary>
     public const string App = "mission-control";
 
-    public string UiLink(string chronicleId) => $"{options.Value.UiUrl.TrimEnd('/')}/events/{Uri.EscapeDataString(chronicleId)}";
+    public string UiLink(string chronicleId) => options.Value.UiLink(chronicleId);
 
     /// <summary>The whole record as the designer sees it, history included; null when there's no such Chronicle.</summary>
     public Task<JsonObject?> Get(string chronicleId, CancellationToken ct) =>
@@ -85,8 +98,6 @@ public sealed class ChronicleClient(global::Chronicle.Client.ChronicleClient api
             await api.SetMembersAsync(chronicleId, members, ct);
             return true;
         });
-
-    public bool PublishOnCreate => options.Value.PublishOnCreate;
 
     /// <summary>Makes the call, turning the library's errors into Mission Control's: 502 when the Chronicle API is down or failed.</summary>
     private async Task<T> Call<T>(Func<Task<T>> call)

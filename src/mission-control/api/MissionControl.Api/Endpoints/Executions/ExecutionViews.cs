@@ -32,7 +32,7 @@ public record ExecutionProgress(int Events, int Happened, ExecutionNext? Next, I
 public record ExecutionNext(string PlannedEventId, string Title, string? Offset, DateTime? DueAt);
 
 /// <summary>
-/// One execution of a scenario: its own Chronicle record (<see cref="ChronicleId"/>), the released version it was made
+/// One execution of a scenario: its own Chronicle record (<see cref="ChronicleId"/>), the scenario's version it was made
 /// from, its clock, and its network (none for a scenario type without one). <see cref="Status"/> sums it up: deploying,
 /// failed (the network halted before it was live), ready (to start), running, paused, ended, or removed (torn down
 /// before it ended).
