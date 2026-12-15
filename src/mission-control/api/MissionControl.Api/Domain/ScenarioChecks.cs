@@ -586,7 +586,7 @@ public static partial class ScenarioChecks
         foreach (var answer in reading.All().Where(a => !a.Question.Path.StartsWith(Vocabulary, StringComparison.Ordinal)))
         {
             var visible = answer.Question.Visibility is null or "participant";
-            var label = $"'{answer.Question.Id}'";
+            var label = $"“{answer.Question.Label}”";
             if (answer.Question.Answer == AnswerType.Events)
             {
                 var events = answer.Events;
@@ -622,7 +622,7 @@ public static partial class ScenarioChecks
         foreach (var term in banned.Texts.Select(t => t.Trim()).Where(t => t.Length > 0 && !EnclaveDrafter.SaysNone(t)).Distinct(StringComparer.OrdinalIgnoreCase))
         foreach (var passage in passages.Where(p => Words(p.Text, term)))
             reading.Add(VocabBannedTerm, passage, $"The banned term “{Short(term)}” is in {passage.Where}, which participants read.",
-                $"{(passage.Choice ? "Choose another option" : $"Reword it without “{Short(term)}”")}, or take the term off the banned list ('{banned.Question.Id}').");
+                $"{(passage.Choice ? "Choose another option" : $"Reword it without “{Short(term)}”")}, or take the term off the banned list (“{banned.Question.Label}”).");
     }
 
     private static void GroundTruthLeaks(Reading reading, List<Passage> passages)
