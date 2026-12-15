@@ -63,7 +63,7 @@ author name in Chronicle keep that name. People only ever read "Mission Control"
 |---|---|
 | `GET /api/scenarios/{id}/timeline` | The scenario's events by phase, with who carries out each, from its record |
 | `GET /api/executions` | Every execution the caller can see, with progress for those that have started |
-| `GET /api/scenarios/{id}/executions/preview` | What an execution would be made from: `basedOn`, what stops it, what every stage still lacks (`lacks`, and `lacksByStage` with a count for each stage), and what changed since the last execution, or before the first, everything recorded since the scenario was made. What stops it and what changed quote the answers, so a Participant gets neither |
+| `GET /api/scenarios/{id}/executions/preview` | What an execution would be made from: `basedOn`, what stops it, what every stage still lacks (`lacks`, and `lacksByStage` with a count for each stage), and what changed since the last execution, or before the first, everything recorded since the scenario was made. It asks nothing of GraySpace, and of Chronicle only while the record is what stops it. What stops it and what changed quote the answers, so a Participant gets neither |
 | `GET`/`POST /api/scenarios/{id}/executions` | A scenario's executions; make one (202 while its network is built, 201 without one). `basedOn`, the preview's, is required |
 | `GET`/`DELETE /api/scenarios/{id}/executions/{executionId}` | One execution, with its network's job, log and hosts; tear its network down |
 | `POST …/executions/{executionId}/start`, `pause`, `resume`, `end`, `retry` | Move the clock, published as milestones; retry a halted network. Start takes `{ "anyway": "reason" }` to start while a readiness finding stops it |
@@ -74,7 +74,8 @@ author name in Chronicle keep that name. People only ever read "Mission Control"
 
 Making an execution answers 409 `CHECKS_STOPPED` (with the findings) while a check stops it, 400 `BASED_ON_REQUIRED`
 without a `basedOn` (read the preview first), 409 `VERSION_CHANGED` when anything an execution is made from changed
-after the `basedOn` sent, `CHRONICLE_FAILED` when Chronicle didn't take the scenario's record, and 409
+after the `basedOn` sent, 409 `RECORD_CHANGED` when nobody changed the scenario but its Chronicle record has something
+to show that the preview didn't (read the preview again), `CHRONICLE_FAILED` when Chronicle didn't take the scenario's record, and 409
 `SCENARIO_RECORD_REFUSED`, with Chronicle's findings, when it won't seed an execution from the record because another
 app's item names something that is no longer there. The rule for what
 stops is in one place, `Domain/ExecuteGate.cs`.
@@ -83,10 +84,12 @@ stops is in one place, `Domain/ExecuteGate.cs`.
 changes with every answer and draft (the latest edit), with the name and the enclave (as they were read), with what
 the record was last found to keep that the scenario no longer has (the preview's `RECORD_` warnings), and with
 anything else a route that writes to the scenario's record changes (the scenario's revision, which the same filter
-that queues the Chronicle sync moves on). It is checked when the request's turn comes, again against the very
-reading the scenario's record was written from, and once more when Chronicle has taken that write, just before the
-execution's own record is made: with a network, GraySpace is asked in between, and an answer recorded in those
-seconds, or while Chronicle is written to, refuses the execution instead of going into it unseen. The version goes up exactly when the preview has a change to list or the stored enclave is another than the
+that queues the Chronicle sync moves on). It is checked when the request's turn comes, then against the very
+reading the scenario's record was written from and once more when Chronicle has taken that write, all before
+GraySpace is asked for anything: whatever the record refuses is refused with nothing saved there. With a network,
+GraySpace is asked next, and the revision is checked a last time after it, just before the execution's own record is
+made, so an answer recorded in those seconds, or while Chronicle is written to, refuses the execution instead of
+going into it unseen. The version goes up exactly when the preview has a change to list or the stored enclave is another than the
 previous execution's (the preview and the execution ask the same place, with the same enclave; what making the
 execution repairs in it, such as a name GraySpace takes, is not counted); an answer changed and changed back is neither. After an execution made before its
 edit was recorded, what changed up to it can't be told, so the next one takes the next version, once.
@@ -147,16 +150,19 @@ scenario type and description when one changed (a rename, a newer scenario type 
 changed, and retracts each World or Intent item Mission Control wrote that the scenario no longer has (an answer
 removed or recorded as not applying). An event taken off the timeline always goes, with its assignments, so nothing
 carries out what the designer removed. Any other item stays while another app's item still names it (a record that
-names what isn't there can't seed an execution), and the Execute preview says so in a warning (`RECORD_KEEPS_REMOVED`);
-it also warns when another app's item still names a removed event (`RECORD_NAMES_REMOVED`). Making an execution then
-reads the record again and answers `CHECKS_STOPPED` with that finding, before GraySpace is asked, until the other app
-lets go of the event or it is put back on the timeline. The scenario stays marked as behind until the
+names what isn't there can't seed an execution), and the Execute preview says so in a warning (`RECORD_KEEPS_REMOVED`).
+Another app's item that still names a removed event stops the execution (`RECORD_NAMES_REMOVED`, among the preview's
+`stops`, and `CHECKS_STOPPED` from making one) until that app lets go of the event or it is put back on the timeline;
+while the preview has that stop it reads the record again each time, so the stop goes when its cause does. Making an
+execution writes and reads the record first, before GraySpace is asked: if what it keeps isn't what the preview showed
+(another app started or stopped naming something since the last write), it answers `RECORD_CHANGED` and the next
+preview shows it. The scenario stays marked as behind until the
 write has succeeded, and is cleared only if its revision is still the one read before it: a change that lands while
 Chronicle is written to, a write that is cancelled, or a process that is killed leaves it marked, and it is written
 again. A write Chronicle can't be reached for is tried again after `Chronicle:SyncRetrySeconds` (5), doubling up to
 `Chronicle:SyncRetryMaxSeconds` (300). One Chronicle answers and refuses (a 4xx) would be refused again, so it is
 tried again after `Chronicle:SyncRefusedRetrySeconds` (300), or at once when the scenario changes, and logged as a
-warning; a scenario whose scenario type isn't published on this server is treated the same, with that as the reason. Every scenario whose record is behind is queued at startup. `GET /api/scenarios` and `GET /api/scenarios/{id}`
+warning; a scenario whose scenario type isn't published on this server is treated the same, with that as the reason. Every scenario whose record is behind is queued at startup, and so is one written before these notes were kept. `GET /api/scenarios` and `GET /api/scenarios/{id}`
 say where each record stands (`chronicle.state`: `synced`, `waiting`, `refused` or `off`, with Chronicle's reason in
 `error`); the head and the Finish page say a refusal plainly, with the reason. `Chronicle:Sync=false` turns the background off;
 the record is then written when an execution is made.

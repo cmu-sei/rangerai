@@ -179,17 +179,21 @@ public class ChronicleSyncTests
         Assert.All(new[] { "pe-e2", "as-ghosts-pe-e2" }, item => Assert.False(chronicle.Has(record, item), item));
         // What isn't an event stays while another app's item names it, and the person executing is told of both.
         Assert.True(chronicle.Has(record, "org-daily-wave"));
-        async Task<List<(string Code, string Message)>> Notes() =>
-            (await client.GetFromJsonAsync<JsonObject>($"/api/scenarios/{id}/executions/preview"))!["warnings"]!.AsArray()
-                .Select(w => ((string)w!["code"]!, (string)w["message"]!)).Where(w => w.Item1.StartsWith("RECORD_", StringComparison.Ordinal)).ToList();
-        var notes = await Notes();
-        var kept = Assert.Single(notes, n => n.Code == "RECORD_KEEPS_REMOVED").Message;
+        async Task<List<(string Code, string Message)>> Notes(string among)
+        {
+            var preview = (await client.GetFromJsonAsync<JsonObject>($"/api/scenarios/{id}/executions/preview"))!;
+            // Whatever stops it, the preview doesn't offer the execution.
+            Assert.Equal(preview["stops"]!.AsArray().Count == 0, (bool)preview["canExecute"]!);
+            return preview[among]!.AsArray().Select(w => ((string)w!["code"]!, (string)w["message"]!)).Where(w => w.Item1.StartsWith("RECORD_", StringComparison.Ordinal)).ToList();
+        }
+        var kept = Assert.Single(await Notes("warnings")).Message;
         Assert.All(new[] { "Daily Wave", "ghosts", "per-npc" }, word => Assert.Contains(word, kept));
-        var names = Assert.Single(notes, n => n.Code == "RECORD_NAMES_REMOVED").Message;
-        Assert.All(new[] { "Ransom note", "ghosts", "pe-follow-up" }, word => Assert.Contains(word, names));
+        // Chronicle wouldn't seed an execution from a record that names what isn't there: it stops the execution.
+        var names = Assert.Single(await Notes("stops"));
+        Assert.Equal("RECORD_NAMES_REMOVED", names.Code);
+        Assert.All(new[] { "Ransom note", "ghosts", "pe-follow-up" }, word => Assert.Contains(word, names.Message));
 
-        // Chronicle wouldn't seed an execution from a record that names what isn't there: Execute reads the record
-        // again and refuses first, with the finding, before anything else is asked for.
+        // Execute reads the record again and refuses first, with the finding, before anything else is asked for.
         chronicle.Calls.Clear();
         var stopped = await PostExecution(client, id);
         var why = await Body(stopped);
@@ -198,12 +202,13 @@ public class ChronicleSyncTests
         Assert.Contains("putting the event back on the timeline", (string)why["message"]!);
         Assert.DoesNotContain(chronicle.Calls, c => c.EndsWith("/executions", StringComparison.Ordinal));
 
-        // The other app lets go of both. The next write takes Daily Wave out, which the dialog hadn't shown: read again.
+        // The other app lets go of both, and tells nobody. The preview reads the record again while it has a stop from
+        // it, so the stop doesn't outlive its cause: Daily Wave goes too, and nothing of the record is left to show.
         var latest = chronicle.Entries(record).ToLookup(e => (string)e["itemId"]!, e => (string)e["id"]!);
         chronicle.Publish(record, "intent", new JsonObject { ["kind"] = "plannedEvent", ["id"] = "pe-follow-up", ["title"] = "Follow-up call" }, "ghosts", latest["pe-follow-up"].Last());
         chronicle.Publish(record, "world", new JsonObject { ["kind"] = "persona", ["id"] = "per-npc", ["name"] = "Sam Reyes", ["origin"] = "generated" }, "ghosts", latest["per-npc"].Last());
-        Assert.Equal("VERSION_CHANGED", await Code(await PostExecution(client, id)));
-        Assert.Empty(await Notes());
+        Assert.Empty(await Notes("stops"));
+        Assert.Empty(await Notes("warnings"));
         Assert.False(chronicle.Has(record, "org-daily-wave"));
         // A reference Mission Control doesn't know of is Chronicle's to find: Execute passes its findings on, in words.
         chronicle.Before = r => r.Method == HttpMethod.Post && r.RequestUri!.AbsolutePath.EndsWith("/executions", StringComparison.Ordinal)
@@ -491,6 +496,39 @@ public class ChronicleSyncTests
     }
 
     /// <summary>Fails the first commit after it is armed, once the commit has happened: the process stopping right after a save.</summary>
+    [Fact]
+    public async Task At_startup_a_scenario_whose_records_notes_were_never_worked_out_is_written_again()
+    {
+        var database = Path.Combine(Path.GetTempPath(), $"sb-sync-{Guid.NewGuid():N}.db");
+        void On(IWebHostBuilder b) => b.UseSetting("ConnectionStrings:Builder", $"Data Source={database};Pooling=false");
+        var chronicle = new FakeChronicle();
+        using (var factory = new ApiFactory { ChronicleSync = true })
+        using (var before = With(factory, chronicle).WithWebHostBuilder(On))
+        {
+            await CreateScenario(ApiFactory.SignedIn(before));
+            await Flushed(before);
+            // As a scenario synced before notes were kept: written, not behind, and no note of what its record shows.
+            using var scope = before.Services.CreateScope();
+            var db = scope.ServiceProvider.GetRequiredService<MissionControl.Api.Infrastructure.BuilderDb>();
+            var scenario = db.Scenarios.Single();
+            Assert.False(scenario.ChroniclePending);
+            scenario.ChronicleNotes = null;
+            db.SaveChanges();
+        }
+        chronicle.Calls.Clear();
+
+        using (var factory = new ApiFactory { ChronicleSync = true })
+        using (var app = With(factory, chronicle).WithWebHostBuilder(On))
+        {
+            await Flushed(app);
+
+            Assert.NotEmpty(chronicle.Calls);
+            using var scope = app.Services.CreateScope();
+            Assert.NotNull(scope.ServiceProvider.GetRequiredService<MissionControl.Api.Infrastructure.BuilderDb>().Scenarios.Single().ChronicleNotes);
+        }
+        File.Delete(database);
+    }
+
     private sealed class StopsAfterCommit : Microsoft.EntityFrameworkCore.Diagnostics.DbTransactionInterceptor
     {
         public bool Armed { get; set; }

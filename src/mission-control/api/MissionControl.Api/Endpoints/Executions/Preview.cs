@@ -35,8 +35,8 @@ public record ExecutionPreviewView(string BasedOn, string Status, int Version, b
     bool NetworkChanged, ChronicleStatus Chronicle);
 
 /// <summary>
-/// GET /scenarios/{id}/executions/preview — what an execution made now would be made from. Nothing is asked of Chronicle
-/// or GraySpace. What the checks found (the stops and the warnings) and what changed (each answer as it was and as it
+/// GET /scenarios/{id}/executions/preview — what an execution made now would be made from. Nothing is asked of
+/// GraySpace, and of Chronicle only while the scenario's record is what stops the execution, to see whether it still does. What the checks found (the stops and the warnings) and what changed (each answer as it was and as it
 /// is) are given to the scenario's designers and those who may execute it (<see cref="Access.SeesFindings"/>); for
 /// anyone else both are empty.
 /// </summary>
@@ -44,8 +44,24 @@ public class PreviewEndpoint : IEndpoint
 {
     public RouteHandlerBuilder Register(RouteGroupBuilder group, string tag) =>
         group.MapGet("/scenarios/{id:int}/executions/preview", async (int id, HttpContext http, ScenarioTypeCatalog scenarioTypes, BuilderDb db,
-                IOptions<ChronicleOptions> chronicle, CancellationToken ct) =>
+                IOptions<ChronicleOptions> chronicle, KeyedLocks locks, ScenarioRecord record, CancellationToken ct) =>
             {
+                var shown = Access.SeesFindings(http);
+                // A stop that comes from the record lasts until the record is read again, and the app that caused it
+                // tells nobody when it lets go: so while there is one, the record is read again here, in the scenario's
+                // turn as every write of it is. If Chronicle can't be asked, the stop stands as it was last found.
+                if (shown && RecordNote.Read(await db.Scenarios.AsNoTracking().Where(s => s.Id == id).Select(s => s.ChronicleNotes).FirstOrDefaultAsync(ct))
+                        .Any(n => n.Code == RecordNote.NamesRemoved))
+                {
+                    using var turn = await locks.Hold(KeyedLocks.Scenario(id), ct);
+                    try
+                    {
+                        await record.WriteRead(id, ct);
+                    }
+                    catch (Exception e) when (e is ChronicleException or ScenarioTypeUnpublishedException)
+                    {
+                    }
+                }
                 if (await ScenarioState.Load(db, scenarioTypes, id, ct) is not { } state)
                     return ScenarioState.Missing(id);
                 var scenario = state.Scenario;
@@ -53,11 +69,13 @@ public class PreviewEndpoint : IEndpoint
                 // After the scenario was read, so what is shown is never newer than what basedOn names.
                 var basis = await ExecutionPreview.Basis(db, scenario, enclave, ct);
                 var findings = ExecuteGate.Findings(state.ScenarioType, scenario, state.Decisions, state.Enclave);
-                var stops = ExecuteGate.Stops(findings);
+                var notes = RecordNote.Read(scenario.ChronicleNotes).ToLookup(n => n.Code == RecordNote.NamesRemoved,
+                    n => new Finding(n.Code == RecordNote.NamesRemoved ? Finding.Stop : Finding.Warning, n.Code, n.Message, scenario.Stage));
+                // With what the record was last found to hold that Chronicle won't seed an execution from.
+                List<Finding> stops = [.. ExecuteGate.Stops(findings), .. notes[true]];
                 // What a check found quotes the answer it is about, and what changed carries each answer whole: for the
                 // designers and those who may execute, as in /progress. Anyone else is told whether it can be executed,
                 // what it lacks and the version it would carry, which quote nothing.
-                var shown = Access.SeesFindings(http);
                 var lacks = Ledger.Lacks(state.ScenarioType, scenario, state.Decisions);
                 var previous = await db.Runs.AsNoTracking().Where(r => r.ScenarioId == id).OrderByDescending(r => r.Id).FirstOrDefaultAsync(ct);
                 var changes = ExecutionPreview.Changes(state.ScenarioType, await ExecutionPreview.EditsSince(db, id, previous, basis.Edit, ct));
@@ -71,7 +89,7 @@ public class PreviewEndpoint : IEndpoint
                             lacks.Count(f => f.Stage == s.Number && f.Code == Finding.QuestionOpen), lacks.Count(f => f.Stage == s.Number && f.Code == Finding.DraftMissing)))
                         .Where(s => s.Questions + s.Drafts > 0).ToList(),
                     // With what the record was last found to keep that the scenario no longer has: only the record shows it.
-                    shown ? [.. ExecuteGate.Warnings(findings), .. RecordNote.Read(scenario.ChronicleNotes).Select(n => new Finding(Finding.Warning, n.Code, n.Message, scenario.Stage))] : [],
+                    shown ? [.. ExecuteGate.Warnings(findings), .. notes[false]] : [],
                     previous is null ? null : new PreviousExecution(previous.Id, previous.Name, previous.ScenarioVersion, previous.Started),
                     shown ? changes : [], networkChanged, ChronicleStatus.Of(scenario, chronicle.Value)));
             })
@@ -111,7 +129,7 @@ public static class ExecutionPreview
     /// says nothing changed between the two, and what was read before this is what the earlier one named.
     /// </summary>
     public static async Task<ExecutionBasis> Basis(BuilderDb db, Scenario scenario, Enclave? enclave, CancellationToken ct) =>
-        new(await ScenarioRecord.Revision(db, scenario.Id, ct) ?? 0, await LatestEdit(db, scenario.Id, ct), scenario.Name, enclave?.Spec, scenario.ChronicleNotes);
+        new(await ScenarioRecord.Revision(db, scenario.Id, ct) ?? 0, await LatestEdit(db, scenario.Id, ct), scenario.Name, enclave?.Spec, RecordNote.Shown(scenario.ChronicleNotes));
 
     /// <summary>
     /// The edits to answers and drafts after <paramref name="execution"/> was made, oldest first: those after the edit it

@@ -25,7 +25,7 @@ public record ChronicleStatus(string State, string ChronicleId, string Url, Date
         s.Slug, options.UiLink(s.Slug), s.ChronicleSynced, s.ChroniclePending ? s.ChronicleError : null);
 }
 
-/// <summary>What a write to a scenario's record did, the reading of the scenario it was written from, and the record's notes after it, as the scenario keeps them.</summary>
+/// <summary>What a write to a scenario's record did, the reading of the scenario it was written from, and the record's notes after it, as a reading names them (<see cref="RecordNote.Shown"/>).</summary>
 public sealed record ScenarioWritten(PublishResult Result, Endpoints.Executions.ExecutionBasis Basis, string? Notes);
 
 /// <summary>
@@ -74,7 +74,7 @@ public sealed class ScenarioRecord(BuilderDb db, ScenarioTypeCatalog scenarioTyp
                 await db.Scenarios.Where(s => s.Id == scenarioId).ExecuteUpdateAsync(s => s
                     .SetProperty(x => x.ChronicleSynced, now).SetProperty(x => x.ChronicleNotes, notes).SetProperty(x => x.ChronicleError, (string?)null)
                     .SetProperty(x => x.ChronicleRefused, false), CancellationToken.None);
-            return new ScenarioWritten(result, basis, notes);
+            return new ScenarioWritten(result, basis, RecordNote.Shown(notes));
         }
         catch (Exception e) when (e is not OperationCanceledException || !ct.IsCancellationRequested)
         {
@@ -202,12 +202,15 @@ public sealed class ChronicleSync(IServiceScopeFactory scopes, KeyedLocks locks,
         }
     }
 
-    /// <summary>Queues each scenario whose record is behind: changed and not written, or never written.</summary>
+    /// <summary>
+    /// Queues each scenario whose record is behind: changed and not written, or never written, or written before what
+    /// the record keeps was noted (<see cref="Scenario.ChronicleNotes"/>), so the preview has it before anyone executes.
+    /// </summary>
     private async Task CatchUp(CancellationToken ct)
     {
         using var scope = scopes.CreateScope();
         var db = scope.ServiceProvider.GetRequiredService<BuilderDb>();
-        var behind = await db.Scenarios.AsNoTracking().Where(s => s.ChroniclePending || s.ChronicleSynced == null).Select(s => s.Id).ToListAsync(ct);
+        var behind = await db.Scenarios.AsNoTracking().Where(s => s.ChroniclePending || s.ChronicleSynced == null || s.ChronicleNotes == null).Select(s => s.Id).ToListAsync(ct);
         lock (queue)
             foreach (var id in behind)
                 queue.TryAdd(id, (DateTime.UtcNow, 0, ++asks));

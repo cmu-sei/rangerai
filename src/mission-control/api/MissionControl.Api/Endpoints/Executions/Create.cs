@@ -68,20 +68,27 @@ public class CreateEndpoint : IEndpoint
                 var basis = await ExecutionPreview.Basis(db, scenario, await db.Enclaves.AsNoTracking().FirstOrDefaultAsync(e => e.ScenarioId == id, ct), ct);
                 if (body.BasedOn != basis.Token)
                     return Changed(scenario);
-                // The record was last found to hold another app's item that names an event taken off the timeline, and
-                // Chronicle would refuse to seed from it. It is read again, since that app may have let go meanwhile,
-                // and refused here if not: before GraySpace is asked for anything.
-                if (RecordNote.Read(scenario.ChronicleNotes).Any(n => n.Code == RecordNote.NamesRemoved))
-                {
-                    if (await record.WriteRead(id, ct) is not { } fresh)
-                        return ScenarioState.Missing(id);
-                    if (fresh.Notes != basis.Notes)
-                        return Changed(scenario);
-                    var named = RecordNote.Read(fresh.Notes).Where(n => n.Code == RecordNote.NamesRemoved)
-                        .Select(n => new Finding(Finding.Stop, n.Code, n.Message, scenario.Stage)).ToList();
+                // The scenario's record first, so the execution's copies the scenario as it stands now; and before
+                // GraySpace is asked for anything, so whatever the record refuses is refused with nothing saved there.
+                if (await record.WriteRead(id, ct) is not { } written)
+                    return ScenarioState.Missing(id);
+                // What was written is what was shown, and nothing changed while Chronicle was written to: the record
+                // wouldn't hold it, so the execution wouldn't either, and it would be made of a scenario that is no
+                // longer the one shown.
+                if (written.Basis != basis || await ScenarioRecord.Revision(db, id, ct) != written.Basis.Revision)
+                    return Changed(scenario);
+                // Another app's item in the record names an event taken off the timeline: Chronicle would refuse to
+                // seed an execution from it.
+                if (RecordNote.Read(written.Notes).Where(n => n.Code == RecordNote.NamesRemoved)
+                        .Select(n => new Finding(Finding.Stop, n.Code, n.Message, scenario.Stage)).ToList() is { Count: > 0 } named)
                     return Results.Json(new ChecksStopped("CHECKS_STOPPED",
                         $"{scenario.Name} can't be executed yet: {string.Join(" ", named.Select(f => f.Message))}", named), statusCode: StatusCodes.Status409Conflict);
-                }
+                // What the record keeps that the scenario no longer has isn't what the preview showed: another app
+                // started or stopped naming it since the record was last written, or it was never looked at for this.
+                // Nobody changed the scenario, and the scenario now has the note for the next preview to show.
+                if (written.Notes != basis.Notes)
+                    return ErrorResults.Conflict("RECORD_CHANGED",
+                        $"{scenario.Name} is as you saw it, but its Chronicle record has something to show that it didn't when you looked: something the scenario no longer has is kept there, or no longer is, because of what another app wrote. Review what an execution would be made from again.");
                 var network = state.ScenarioType.Topology;
                 var scope = body?.CoreScope?.Trim() is { Length: > 0 } s ? s : null;
                 if (scope is not (null or "full" or "tier1"))
@@ -152,21 +159,9 @@ public class CreateEndpoint : IEndpoint
                     run.CoreScope = scope ?? deployedScope ?? GraySpaceClient.DefaultScope;
                 }
 
-                // The scenario's record first, so the execution's copies the scenario as it stands now.
-                if (await record.WriteRead(id, ct) is not { } written)
-                    return ScenarioState.Missing(id);
-                // What was written is what was shown, but for the enclave as this request itself just saved it. Anything
-                // else changed while GraySpace was asked: the scenario's record holds it, as it would anyway, and no
-                // execution is made of it.
-                if (written.Basis != (network ? basis with { EnclaveSpec = run.Spec } : basis))
-                    return Changed(scenario);
-                // And nothing changed while Chronicle was written to: the record doesn't hold it, so the execution
-                // wouldn't either, but it would be made of a scenario that is no longer the one shown.
-                if (await ScenarioRecord.Revision(db, id, ct) != written.Basis.Revision)
-                    return Changed(scenario);
-                // Nor what the record keeps that the scenario no longer has: the write found it otherwise than the
-                // preview showed, so what an execution would copy isn't what the person read.
-                if (written.Notes != basis.Notes)
+                // And nothing changed while GraySpace was asked, which takes seconds: the record holds it, or will, and
+                // no execution is made of it.
+                if (network && await ScenarioRecord.Revision(db, id, ct) != written.Basis.Revision)
                     return Changed(scenario);
                 var previous = await db.Runs.AsNoTracking().Where(r => r.ScenarioId == id).OrderByDescending(r => r.Id).FirstOrDefaultAsync(ct);
                 var changes = ExecutionPreview.Changes(state.ScenarioType, await ExecutionPreview.EditsSince(db, id, previous, basis.Edit, ct));

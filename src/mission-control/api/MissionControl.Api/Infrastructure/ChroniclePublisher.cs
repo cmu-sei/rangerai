@@ -15,10 +15,16 @@ public sealed record RecordNote(string Code, string Message)
     public const string KeepsRemoved = "RECORD_KEEPS_REMOVED";
     public const string NamesRemoved = "RECORD_NAMES_REMOVED";
 
-    /// <summary>The notes as the scenario keeps them (<see cref="Scenario.ChronicleNotes"/>); null for none.</summary>
-    public static string? Write(IReadOnlyList<RecordNote> notes) => notes.Count == 0 ? null : System.Text.Json.JsonSerializer.Serialize(notes);
+    /// <summary>
+    /// The notes as the scenario keeps them (<see cref="Scenario.ChronicleNotes"/>). A record with nothing to note is
+    /// kept as an empty list, so a scenario with null there is one whose record was never looked at for them.
+    /// </summary>
+    public static string Write(IReadOnlyList<RecordNote> notes) => System.Text.Json.JsonSerializer.Serialize(notes);
 
     public static List<RecordNote> Read(string? notes) => notes is null ? [] : System.Text.Json.JsonSerializer.Deserialize<List<RecordNote>>(notes) ?? [];
+
+    /// <summary>The kept notes as one string to compare, null when there are none: never looked for, and looked for and not found, show a person the same.</summary>
+    public static string? Shown(string? notes) => Read(notes) is { Count: > 0 } any ? Write(any) : null;
 }
 
 /// <summary>
