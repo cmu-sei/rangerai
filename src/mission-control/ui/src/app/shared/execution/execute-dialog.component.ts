@@ -6,7 +6,8 @@ import { GraySpaceStatus } from '../../core/models/grayspace.model';
 import { ExecutionChange, ExecutionPreview, ExecutionView, ScenarioTimeline } from '../../core/models/execution.model';
 import { BuilderApiService, errorCode, errorMessage } from '../../core/services/builder-api.service';
 import { DialogComponent } from '../components/dialog/dialog.component';
-import { carrierName, carriers, wontCarryOut } from './execution-labels';
+import { AnswerValue, TimelineEvent } from '../../core/models/builder.model';
+import { carrierName, carriers, eventsOf, offsetSeconds, offsetText, wontCarryOut } from './execution-labels';
 
 /** The scenario to execute, as the home page's list and the scenario's head both know it. */
 export interface ExecuteTarget {
@@ -31,7 +32,8 @@ const FOLD_AT = 5;
  * Execute: names the execution and shows, before it exists, what it would be made from: what a check stops, what each
  * stage of the scenario still lacks (the ones not open yet too), its network, who carries out the events, and what
  * changed since the last execution, or, before the first, everything recorded since the scenario was created. What
- * was recorded through the assistant is marked, and a long list folds. Creating it sends back the preview's basedOn,
+ * was recorded through the assistant is marked, and a long list folds. A change to the timeline says, event by event,
+ * which fields changed and from what to what, since an event's title alone often stays the same. Creating it sends back the preview's basedOn,
  * which says which scenario the person was shown, so one made after anything changed again is refused and this is
  * read again; without a preview there is nothing to send, and nothing is created. It makes the execution's own record and, with a network, starts building that network; its clock starts on
  * the execution's page.
@@ -103,6 +105,13 @@ const FOLD_AT = 5;
               {{ change.label }} @if (change.via === 'agent') { <span class="sb-tag agent">Through the assistant</span> }
               @if (change.before !== null) { <small>Was: {{ change.before }}</small> }
               <small>{{ change.before === null ? 'Answer' : 'Now' }}: {{ change.after }}</small>
+              @for (line of change.events.slice(0, foldAt); track $index) { <small data-testid="execute-event-change">{{ line }}</small> }
+              @if (change.events.length > foldAt) {
+                <details>
+                  <summary>{{ change.events.length - foldAt }} more event{{ change.events.length - foldAt === 1 ? '' : 's' }}</summary>
+                  @for (line of change.events.slice(foldAt); track $index) { <small data-testid="execute-event-change">{{ line }}</small> }
+                </details>
+              }
               <small>{{ change.by }}, {{ change.time | date: 'MMM d, HH:mm' }}</small>
             </div>
           </li>
@@ -126,6 +135,7 @@ export class ExecuteDialogComponent implements OnInit {
   readonly closed = output<void>();
   readonly created = output<ExecutionView>();
 
+  protected readonly foldAt = FOLD_AT;
   protected readonly name = signal('');
   protected readonly busy = signal(false);
   protected readonly error = signal<string | null>(null);
@@ -150,7 +160,7 @@ export class ExecuteDialogComponent implements OnInit {
     }
     const list = preview.changes.map(c => ({
       target: c.target, label: changeLabel(c), via: c.via, before: c.before === null || c.before === undefined ? null : shortValue(c.before),
-      after: shortValue(c.after), by: c.via === 'agent' ? `The assistant, for ${c.by}` : c.by, time: c.time
+      after: shortValue(c.after), events: eventChanges(c.before, c.after), by: c.via === 'agent' ? `The assistant, for ${c.by}` : c.by, time: c.time
     }));
     return {
       heading: preview.previous ? `Changed since ${preview.previous.name}` : 'Recorded since the scenario was created',
@@ -338,4 +348,60 @@ function shortValue(value: unknown): string {
     ? value.map(item => typeof item === 'object' && item !== null ? String((item as { title?: unknown }).title ?? '') : String(item)).filter(Boolean).join('; ')
     : String(value);
   return text.length > 160 ? `${text.slice(0, 157)}…` : text;
+}
+
+/** The fields of an event the dialog compares, as the event's editor names them. */
+const EVENT_FIELDS: { key: keyof TimelineEvent; label: string }[] = [
+  { key: 'title', label: 'Title' }, { key: 'phase', label: 'Phase' }, { key: 'offset', label: 'When' },
+  { key: 'channel', label: 'How it arrives' }, { key: 'from', label: 'From' }, { key: 'to', label: 'To' },
+  { key: 'content', label: 'What happens' }, { key: 'expectedResponse', label: 'What we expect people to do' },
+  { key: 'objectiveIds', label: 'Objectives' }
+];
+
+/**
+ * What changed in a timeline, a line an event: "Help desk calls. When: 00:10 → 02:00. What happens: … → …", or that
+ * it was added or removed. An event is the same one by its id, or by its title where it has none. Empty when the
+ * answer isn't events, or had no value before.
+ */
+function eventChanges(before: unknown, after: unknown): string[] {
+  const isEvents = (v: unknown) => Array.isArray(v) && v.some(item => typeof item === 'object' && item !== null);
+  if (!Array.isArray(before) || !Array.isArray(after) || !(isEvents(before) || isEvents(after))) {
+    return [];
+  }
+  const was = eventsOf(before as AnswerValue);
+  const now = eventsOf(after as AnswerValue);
+  const same = (a: TimelineEvent, b: TimelineEvent) => a.id || b.id ? a.id === b.id : a.title === b.title;
+  const lines: string[] = [];
+  for (const old of was) {
+    const event = now.find(e => same(old, e));
+    if (!event) {
+      lines.push(`${old.title}. Removed.`);
+      continue;
+    }
+    const fields = EVENT_FIELDS
+      .map(f => ({ label: f.label, old: fieldText(old, f.key), now: fieldText(event, f.key) }))
+      .filter(f => f.old !== f.now)
+      .map(f => `${f.label}: ${f.old} → ${f.now}.`);
+    if (fields.length) {
+      lines.push(`${old.title}. ${fields.join(' ')}`);
+    }
+  }
+  for (const event of now.filter(e => !was.some(old => same(old, e)))) {
+    lines.push(`${event.title}. Added${event.offset ? `, at ${fieldText(event, 'offset')}` : ''}.`);
+  }
+  return lines;
+}
+
+/**
+ * One field of an event in a few words: a list joined, long text cut short, "none" when empty. A time is shown as the
+ * timeline shows it, with its fraction of a second when it has one, so two times that differ never read the same.
+ */
+function fieldText(event: TimelineEvent, key: keyof TimelineEvent): string {
+  const value = event[key];
+  if (key === 'offset' && typeof value === 'string' && value) {
+    const seconds = offsetSeconds(value);
+    return seconds !== null && !Number.isInteger(seconds) ? value : offsetText(value);
+  }
+  const text = (Array.isArray(value) ? value.join(', ') : value ?? '').trim();
+  return !text ? 'none' : text.length > 80 ? `${text.slice(0, 77)}…` : text;
 }

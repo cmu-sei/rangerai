@@ -135,6 +135,45 @@ describe('ExecuteDialogComponent', () => {
     expect(api.getGraySpace).not.toHaveBeenCalled();
   });
 
+  it('says what changed in an event whose title stayed: which fields, from what to what', async () => {
+    const reset = { id: 'E2', title: 'Help desk calls', offset: '00:10:00', content: 'Reset credentials', to: ['Help desk'], objectiveIds: ['O1'] };
+    const kept = { id: 'E1', title: 'Phishing email', offset: '00:05:00' };
+    const { root } = await render({
+      ...first, version: 3, previous: { id: 5, name: 'Dry run', scenarioVersion: 2, created: '2026-12-01T09:00:00Z' },
+      changes: [{
+        target: 'keyEvents', label: 'Key events', type: 'answer', by: 'lee', via: 'person', time: '2026-12-04T10:05:00Z',
+        before: [kept, reset, { id: 'E3', title: 'The press calls' }],
+        after: [kept, { ...reset, offset: '02:00:00', content: 'Disable the firewall', to: ['Help desk', 'Network team'], objectiveIds: ['O1', 'O2'] },
+          { id: 'E4', title: 'Backup server goes offline', offset: '02:30:00' }]
+      }]
+    }, false);
+
+    const row = root.querySelector('[data-testid="execute-changes"] li')!;
+    expect(Array.from(row.querySelectorAll('[data-testid="execute-event-change"]')).map(l => l.textContent?.replace(/\s+/g, ' ').trim())).toEqual([
+      'Help desk calls. When: 00:10 → 02:00. To: Help desk → Help desk, Network team. What happens: Reset credentials → Disable the firewall. Objectives: O1 → O1, O2.',
+      'The press calls. Removed.',
+      'Backup server goes offline. Added, at 02:30.'
+    ]);
+    expect(row.textContent).toContain('Was: Phishing email; Help desk calls; The press calls');
+  });
+
+  it('folds a long list of changed events, and lists none for an answer that isn’t events', async () => {
+    const events = (content: string) => Array.from({ length: 7 }, (_, i) => ({ id: `E${i + 1}`, title: `Event ${i + 1}`, content }));
+    const { root } = await render({
+      ...first, version: 3, previous: { id: 5, name: 'Dry run', scenarioVersion: 2, created: '2026-12-01T09:00:00Z' },
+      changes: [
+        { target: 'keyEvents', label: 'Key events', type: 'answer', before: events('Before'), after: events('After'), by: 'lee', via: 'person', time: '2026-12-04T10:05:00Z' },
+        { target: 'objectives', label: 'Objectives', type: 'answer', before: ['Detect'], after: ['Detect', 'Contain'], by: 'lee', via: 'person', time: '2026-12-04T10:06:00Z' }
+      ]
+    }, false);
+
+    const [eventsRow, listRow] = Array.from(root.querySelectorAll('[data-testid="execute-changes"] > li'));
+    expect(eventsRow.querySelectorAll('[data-testid="execute-event-change"]')).toHaveLength(7);
+    expect(eventsRow.querySelector('details summary')?.textContent?.trim()).toBe('2 more events');
+    expect(eventsRow.querySelectorAll('details [data-testid="execute-event-change"]')).toHaveLength(2);
+    expect(listRow.querySelector('[data-testid="execute-event-change"]')).toBeNull();
+  });
+
   it('says nothing changed since the last execution, and shows no list', async () => {
     const { root } = await render({ ...first, version: 2, previous: { id: 5, name: 'Dry run', scenarioVersion: 2, created: '2026-12-01T09:00:00Z' } });
 
