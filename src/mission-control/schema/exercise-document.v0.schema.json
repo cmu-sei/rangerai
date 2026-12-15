@@ -103,6 +103,10 @@
         "error": {
           "type": "string",
           "description": "Why the last write failed, while one is waiting."
+        },
+        "note": {
+          "type": "string",
+          "description": "What the last write, though it succeeded, could not do: the record's name, kind, scenario type and description stay as they were on a Chronicle too old to change them."
         }
       }
     },

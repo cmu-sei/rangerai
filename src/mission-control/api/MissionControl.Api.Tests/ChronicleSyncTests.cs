@@ -296,6 +296,62 @@ public class ChronicleSyncTests
         Assert.DoesNotContain(chronicle.Calls, c => c.EndsWith("/header", StringComparison.Ordinal));
     }
 
+    /// <summary>Keeps what was logged as a warning.</summary>
+    private sealed class Warnings : Microsoft.Extensions.Logging.ILoggerProvider, Microsoft.Extensions.Logging.ILogger
+    {
+        public System.Collections.Concurrent.ConcurrentQueue<string> Said { get; } = [];
+        public Microsoft.Extensions.Logging.ILogger CreateLogger(string categoryName) => this;
+        public IDisposable? BeginScope<TState>(TState state) where TState : notnull => null;
+        public bool IsEnabled(Microsoft.Extensions.Logging.LogLevel logLevel) => logLevel == Microsoft.Extensions.Logging.LogLevel.Warning;
+        public void Log<TState>(Microsoft.Extensions.Logging.LogLevel logLevel, Microsoft.Extensions.Logging.EventId eventId, TState state, Exception? exception,
+            Func<TState, Exception?, string> formatter)
+        {
+            if (logLevel == Microsoft.Extensions.Logging.LogLevel.Warning)
+                Said.Enqueue(formatter(state, exception));
+        }
+        public void Dispose() { }
+    }
+
+    [Fact]
+    public async Task A_rename_an_older_Chronicle_cant_take_is_still_synced_and_says_so_in_the_status_and_once_in_the_log()
+    {
+        using var factory = new ApiFactory { ChronicleSync = true };
+        // A Chronicle from before a record's name could be set: it answers 404 on that route.
+        var chronicle = new FakeChronicle { HasHeaderRoute = false };
+        var warnings = new Warnings();
+        using var app = With(factory, chronicle).WithWebHostBuilder(b => b.ConfigureTestServices(s => s.AddSingleton<Microsoft.Extensions.Logging.ILoggerProvider>(warnings)));
+        var client = ApiFactory.SignedIn(app);
+        var id = await CreateScenario(client);
+        await Flushed(app);
+        Assert.Null((await ChronicleOf(client, id))["note"]);
+
+        (await client.PutAsJsonAsync($"/api/scenarios/{id}/name", new { name = "Harbor Blackout II" })).EnsureSuccessStatusCode();
+        await Flushed(app);
+        SetStage(app, id, ScenarioTypeOf(TabletopType).Find("keyEvents")!.Value.Stage);
+        (await Put(client, id, "keyEvents", new { value = new[] { "Phishing email" } })).EnsureSuccessStatusCode();
+        await Flushed(app);
+
+        // The items are written and the sync isn't failed, but the record's name is the old one, and that is said.
+        Assert.True(chronicle.Has("harbor-blackout", "pe-e1"));
+        Assert.Equal("Harbor Blackout", (string)chronicle.Records["harbor-blackout"]["name"]!);
+        var status = await ChronicleOf(client, id);
+        Assert.Equal("synced", (string)status["state"]!);
+        Assert.Null(status["error"]);
+        Assert.All(new[] { "name", "scenario type", "older" }, word => Assert.Contains(word, (string)status["note"]!));
+        Assert.Contains((await client.GetFromJsonAsync<JsonArray>("/api/scenarios"))!, s => (string?)s!["chronicle"]?["note"] is not null);
+        // Once for the scenario, however many writes found it so.
+        Assert.Single(warnings.Said, w => w.Contains("older", StringComparison.Ordinal) && w.Contains("harbor-blackout", StringComparison.Ordinal));
+        // The person executing is told too, and isn't stopped.
+        var preview = (await client.GetFromJsonAsync<JsonObject>($"/api/scenarios/{id}/executions/preview"))!;
+        Assert.Contains(preview["warnings"]!.AsArray(), w => (string)w!["code"]! == "RECORD_HEADER_NOT_UPDATED");
+
+        // A Chronicle that takes it: the name is set and the note goes.
+        chronicle.HasHeaderRoute = true;
+        await Synced(app, id);
+        Assert.Equal("Harbor Blackout II", (string)chronicle.Records["harbor-blackout"]["name"]!);
+        Assert.Null((await ChronicleOf(client, id))["note"]);
+    }
+
     [Fact]
     public async Task With_Chronicle_down_creating_and_editing_still_work_and_the_record_catches_up_when_it_is_back()
     {
