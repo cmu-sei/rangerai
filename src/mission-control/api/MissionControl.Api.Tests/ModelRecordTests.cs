@@ -296,6 +296,87 @@ public class ModelRecordTests
         Assert.Equal("stop", TheCall(factory).StopReason);
     }
 
+    private static readonly string RoleChunk = new JsonObject
+    {
+        ["id"] = "c", ["object"] = "chat.completion.chunk", ["model"] = "fake-q4",
+        ["choices"] = new JsonArray(new JsonObject { ["index"] = 0, ["delta"] = new JsonObject { ["role"] = "assistant", ["content"] = "" }, ["finish_reason"] = null })
+    }.ToJsonString();
+
+    [Fact]
+    public async Task A_reply_slow_to_begin_is_waited_for_longer_than_the_idle_time()
+    {
+        using var factory = new ApiFactory();
+        // Headers, then a model that reads its prompt for longer than it may later go quiet.
+        var events = Sse(Chunk("Hello"), Chunk(finish: "stop"), "[DONE]");
+        using var app = Local(factory, new Upstream(_ => Streaming(TimeSpan.FromSeconds(1.6), events)), ("Model:IdleSeconds", "1"));
+
+        var sse = await (await Chat(ApiFactory.SignedIn(app))).Content.ReadAsStringAsync();
+
+        Assert.Equal(events, sse);
+        Assert.Equal("stop", TheCall(factory).StopReason);
+    }
+
+    [Fact]
+    public async Task A_reply_that_never_begins_ends_with_timeout_after_the_first_chunk_time()
+    {
+        using var factory = new ApiFactory();
+        using var app = Local(factory, new Upstream(_ => Streaming(Stall)), ("Model:FirstChunkSeconds", "600"), ("Model:Local:FirstChunkSeconds", "1"), ("Model:IdleSeconds", "600"));
+        var watch = Stopwatch.StartNew();
+
+        var sse = await (await Chat(ApiFactory.SignedIn(app))).Content.ReadAsStringAsync();
+
+        Assert.InRange(watch.Elapsed, TimeSpan.FromSeconds(0.9), TimeSpan.FromSeconds(20));
+        var events = sse.Split("\n\n", StringSplitOptions.RemoveEmptyEntries);
+        Assert.Equal(2, events.Length);
+        var message = (string)JsonNode.Parse(events[0]["data: ".Length..])!["error"]!["message"]!;
+        Assert.Equal("The model server at http://localhost:5299 didn't begin its reply within 1 seconds, so the reply was ended.", message);
+        Assert.Equal("data: [DONE]", events[1]);
+        Assert.Equal("timeout", TheCall(factory).StopReason);
+    }
+
+    [Fact]
+    public async Task Keepalives_and_a_chunk_with_only_the_role_do_not_begin_a_reply()
+    {
+        using var factory = new ApiFactory();
+        var quiet = TimeSpan.FromMilliseconds(400);
+        // Something arrives every 400 ms, but none of it is the reply.
+        using var app = Local(factory, new Upstream(_ => Streaming(": keepalive\n\n", quiet, Sse(RoleChunk), quiet, ": keepalive\n\n", quiet, ": keepalive\n\n", quiet, ": keepalive\n\n", quiet, Stall)),
+            ("Model:FirstChunkSeconds", "1"), ("Model:IdleSeconds", "600"));
+        var watch = Stopwatch.StartNew();
+
+        var sse = await (await Chat(ApiFactory.SignedIn(app))).Content.ReadAsStringAsync();
+
+        Assert.InRange(watch.Elapsed, TimeSpan.FromSeconds(0.9), TimeSpan.FromSeconds(20));
+        // What came is passed on, then the error.
+        var events = sse.Split("\n\n", StringSplitOptions.RemoveEmptyEntries);
+        Assert.Equal($"data: {RoleChunk}", events[1]);
+        Assert.Contains("didn't begin its reply within 1 seconds", (string)JsonNode.Parse(events[^2]["data: ".Length..])!["error"]!["message"]!);
+        Assert.Equal("data: [DONE]", events[^1]);
+        Assert.Equal("timeout", TheCall(factory).StopReason);
+    }
+
+    [Fact]
+    public async Task Once_a_reply_has_begun_the_idle_time_applies_whatever_the_first_chunk_time()
+    {
+        using var factory = new ApiFactory();
+        using var app = Local(factory, new Upstream(_ => Streaming(Sse(RoleChunk), Sse(Chunk("Hel")), Stall)), ("Model:FirstChunkSeconds", "600"), ("Model:IdleSeconds", "1"));
+
+        var sse = await (await Chat(ApiFactory.SignedIn(app))).Content.ReadAsStringAsync();
+
+        Assert.Contains("sent nothing for 1 seconds", sse);
+        Assert.Equal("timeout", TheCall(factory).StopReason);
+    }
+
+    [Fact]
+    public void The_first_chunk_time_is_ten_minutes_a_models_own_wins_and_it_is_never_longer_than_the_timeout()
+    {
+        Assert.Equal(TimeSpan.FromSeconds(600), new ModelOptions().FirstChunk);
+        Assert.Equal(TimeSpan.FromSeconds(900), new ModelOptions { Local = { FirstChunkSeconds = 900 }, Bedrock = { FirstChunkSeconds = 5 } }.FirstChunk);
+        Assert.Equal(TimeSpan.FromSeconds(5), new ModelOptions { Method = "bedrock", Local = { FirstChunkSeconds = 900 }, Bedrock = { FirstChunkSeconds = 5 } }.FirstChunk);
+        Assert.Equal(TimeSpan.FromMinutes(30), new ModelOptions { FirstChunkSeconds = 7200 }.FirstChunk);
+        Assert.Equal(TimeSpan.FromMinutes(2), new ModelOptions { TimeoutMinutes = 2 }.FirstChunk);
+    }
+
     [Fact]
     public async Task Records_hold_no_text()
     {
@@ -394,7 +475,6 @@ public class ModelRecordTests
     [Theory]
     [InlineData(HttpStatusCode.BadGateway)]
     [InlineData(HttpStatusCode.ServiceUnavailable)]
-    [InlineData(HttpStatusCode.GatewayTimeout)]
     public async Task A_server_that_stays_busy_is_asked_three_times_then_its_answer_passes_through(HttpStatusCode status)
     {
         using var factory = new ApiFactory();
@@ -407,6 +487,36 @@ public class ModelRecordTests
         Assert.Contains("no capacity", await response.Content.ReadAsStringAsync());
         Assert.Equal(3, upstream.Sent.Count);
         Assert.Equal((3, "error"), (TheCall(factory).Attempts, TheCall(factory).StopReason));
+    }
+
+    [Fact]
+    public async Task A_gateway_timeout_is_not_asked_again()
+    {
+        using var factory = new ApiFactory();
+        // The proxy in front of the model has already waited its whole timeout: asking again would wait it twice more.
+        var upstream = new Upstream(_ => Json("""{"error":{"message":"upstream timed out"}}""", HttpStatusCode.GatewayTimeout));
+        using var app = Local(factory, upstream);
+
+        var response = await Chat(ApiFactory.SignedIn(app));
+
+        Assert.Equal(HttpStatusCode.GatewayTimeout, response.StatusCode);
+        Assert.Contains("upstream timed out", await response.Content.ReadAsStringAsync());
+        Assert.Single(upstream.Sent);
+        Assert.Equal((1, "error"), (TheCall(factory).Attempts, TheCall(factory).StopReason));
+    }
+
+    [Fact]
+    public async Task A_server_that_times_out_is_not_asked_again()
+    {
+        using var factory = new ApiFactory();
+        var upstream = new Upstream(_ => throw new TaskCanceledException("The request was canceled due to the configured HttpClient.Timeout.", new TimeoutException()));
+        using var app = Local(factory, upstream);
+
+        var response = await Chat(ApiFactory.SignedIn(app));
+
+        Assert.Equal(HttpStatusCode.GatewayTimeout, response.StatusCode);
+        Assert.Single(upstream.Sent);
+        Assert.Equal((1, "timeout"), (TheCall(factory).Attempts, TheCall(factory).StopReason));
     }
 
     [Fact]
@@ -515,15 +625,30 @@ public class ModelRecordTests
         }
     }
 
-    private static HttpClient On(ApiFactory factory, Bedrock bedrock, params (string Key, string Value)[] settings) =>
+    private static HttpClient On(ApiFactory factory, Bedrock bedrock, params (string Key, string Value)[] settings) => On(factory, bedrock, null, settings);
+
+    private static HttpClient On(ApiFactory factory, Bedrock bedrock, TimeProvider? clock, params (string Key, string Value)[] settings) =>
         ApiFactory.SignedIn(factory.WithWebHostBuilder(b =>
         {
             b.UseSetting("Model:Method", "bedrock");
             b.UseSetting("Model:Bedrock:Model", ModelId);
             foreach (var (key, value) in settings)
                 b.UseSetting(key, value);
-            b.ConfigureTestServices(s => s.Replace(ServiceDescriptor.Singleton<IBedrockModel>(bedrock)));
+            b.ConfigureTestServices(s =>
+            {
+                s.Replace(ServiceDescriptor.Singleton<IBedrockModel>(bedrock));
+                if (clock is not null)
+                    s.Replace(ServiceDescriptor.Singleton(sp => new BedrockCaching(sp.GetRequiredService<IOptions<ModelOptions>>(), clock)));
+            });
         }));
+
+    /// <summary>A clock the test moves.</summary>
+    private sealed class Clock : TimeProvider
+    {
+        private DateTimeOffset _now = DateTimeOffset.UtcNow;
+        public override DateTimeOffset GetUtcNow() => _now;
+        public void Pass(TimeSpan time) => _now += time;
+    }
 
     private static readonly object Text = new ContentBlockDeltaEvent { ContentBlockIndex = 0, Delta = new ContentBlockDelta { Text = "Hello" } };
     private static readonly object Stop = new MessageStopEvent { StopReason = StopReason.End_turn };
@@ -636,12 +761,39 @@ public class ModelRecordTests
         using var factory = new ApiFactory();
         var bedrock = new Bedrock(_ => [Stall]);
 
-        // Its own setting this time, over the global one.
-        var response = await Post(On(factory, bedrock, ("Model:IdleSeconds", "600"), ("Model:Bedrock:IdleSeconds", "1")), Ask());
+        // The wait for a reply to begin has its own limit, and the model its own setting for it, over the global one.
+        var response = await Post(On(factory, bedrock, ("Model:IdleSeconds", "600"), ("Model:FirstChunkSeconds", "600"), ("Model:Bedrock:FirstChunkSeconds", "1")), Ask());
 
         Assert.Equal(HttpStatusCode.GatewayTimeout, response.StatusCode);
-        Assert.Contains("sent nothing for 1 seconds", (string)(await Body(response))["error"]!["message"]!);
+        Assert.Equal("AWS Bedrock (us-east-1) didn't begin its reply within 1 seconds, so the call was ended.", (string)(await Body(response))["error"]!["message"]!);
         Assert.Single(bedrock.Streamed);   // quiet isn't busy: it is not asked again
+        Assert.Equal("timeout", TheCall(factory).StopReason);
+    }
+
+    [Fact]
+    public async Task Bedrock_slow_to_begin_is_waited_for_longer_than_the_idle_time()
+    {
+        using var factory = new ApiFactory();
+        var bedrock = new Bedrock(_ => [TimeSpan.FromSeconds(1.6), new MessageStartEvent { Role = ConversationRole.Assistant }, TimeSpan.FromSeconds(1.6), Text, Stop, Metadata()]);
+
+        var response = await Post(On(factory, bedrock, ("Model:IdleSeconds", "1")), Ask());
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        Assert.All(Chunks(await response.Content.ReadAsStringAsync()), c => Assert.Null(c["error"]));
+        Assert.Equal(("stop", 30), (TheCall(factory).StopReason, TheCall(factory).InputTokens));
+    }
+
+    [Fact]
+    public async Task Bedrock_message_start_does_not_begin_a_reply()
+    {
+        using var factory = new ApiFactory();
+        var bedrock = new Bedrock(_ => [new MessageStartEvent { Role = ConversationRole.Assistant }, Stall]);
+
+        var sse = await (await Post(On(factory, bedrock, ("Model:IdleSeconds", "600"), ("Model:FirstChunkSeconds", "1")), Ask())).Content.ReadAsStringAsync();
+
+        // The stream had opened, so the error is an event in it.
+        Assert.Equal("AWS Bedrock (us-east-1) didn't begin its reply within 1 seconds, so the reply was ended.", (string)Chunks(sse)[^1]["error"]!["message"]!);
+        Assert.EndsWith("data: [DONE]\n\n", sse);
         Assert.Equal("timeout", TheCall(factory).StopReason);
     }
 
@@ -815,7 +967,7 @@ public class ModelRecordTests
         (request.System ?? []).Any(s => s.CachePoint is not null) || (request.ToolConfig?.Tools ?? []).Any(t => t.CachePoint is not null);
 
     [Fact]
-    public async Task A_model_that_refuses_cache_points_is_called_without_them()
+    public async Task A_model_that_refuses_cache_points_is_called_without_them_and_asked_again_ever_less_often()
     {
         using var factory = new ApiFactory();
         Bedrock? bedrock = null;
@@ -823,7 +975,8 @@ public class ModelRecordTests
         bedrock = new Bedrock(n => HasCachePoint(bedrock!.Streamed[n - 1])
             ? [new ValidationException("This model doesn't support the cachePoint field.") { StatusCode = HttpStatusCode.BadRequest }]
             : [Text, Stop, Metadata()]);
-        var client = On(factory, bedrock);
+        var clock = new Clock();
+        var client = On(factory, bedrock, clock);
 
         var first = await Post(client, Ask());
         var second = await Post(client, Ask());
@@ -834,6 +987,52 @@ public class ModelRecordTests
         Assert.Equal([true, false, false], bedrock.Streamed.Select(HasCachePoint));
         Assert.Equal([2, 1], Calls(factory).Select(c => c.Attempts));
         Assert.All(Calls(factory), c => Assert.Equal("stop", c.StopReason));
+
+        // A minute on they are tried again, and refused again: this time they are left out for two minutes.
+        clock.Pass(BedrockCaching.FirstPause + TimeSpan.FromSeconds(1));
+        await Post(client, Ask());
+        clock.Pass(BedrockCaching.FirstPause + TimeSpan.FromSeconds(1));
+        await Post(client, Ask());
+        clock.Pass(BedrockCaching.FirstPause);
+        await Post(client, Ask());
+
+        Assert.Equal([true, false, false, true, false, false, true, false], bedrock.Streamed.Select(HasCachePoint));
+
+        // However often it refuses, it is asked again within the hour.
+        for (var n = 0; n < 12; n++)
+        {
+            clock.Pass(BedrockCaching.MostPause + TimeSpan.FromSeconds(1));
+            await Post(client, Ask());
+        }
+        Assert.Equal(12, bedrock.Streamed.Skip(8).Count(HasCachePoint));
+    }
+
+    [Fact]
+    public async Task One_request_refused_for_another_reason_that_then_works_does_not_turn_caching_off_for_good()
+    {
+        using var factory = new ApiFactory();
+        // A validation error that had nothing to do with cache points, and was gone when the call was made again.
+        var bedrock = new Bedrock(n => n == 1 ? [new ValidationException("The input is too long.") { StatusCode = HttpStatusCode.BadRequest }] : [Text, Stop, Metadata()]);
+        var clock = new Clock();
+        var client = On(factory, bedrock, clock);
+
+        await Post(client, Ask());
+        await Post(client, Ask());
+        clock.Pass(BedrockCaching.FirstPause + TimeSpan.FromSeconds(1));
+        await Post(client, Ask());
+        await Post(client, Ask());
+
+        // Refused, made again without; left out for a minute; then back, and taken, for good.
+        Assert.Equal([true, false, false, true, true], bedrock.Streamed.Select(HasCachePoint));
+
+        // Taken once, the count of refusals starts over: the next one costs a minute again, not two.
+        var caching = new BedrockCaching(Options.Create(new ModelOptions { Method = "bedrock" }), clock);
+        caching.Refused();
+        caching.Refused();
+        caching.Taken();
+        caching.Refused();
+        clock.Pass(BedrockCaching.FirstPause + TimeSpan.FromSeconds(1));
+        Assert.True(caching.Use);
     }
 
     [Fact]
@@ -850,6 +1049,19 @@ public class ModelRecordTests
         Assert.Contains("The input is too long.", (string)(await Body(refused))["error"]!["message"]!);
         Assert.Equal(HttpStatusCode.OK, next.StatusCode);
         Assert.Equal([true, false, true], bedrock.Streamed.Select(HasCachePoint));
+    }
+
+    [Fact]
+    public async Task A_bad_request_that_is_not_a_validation_error_is_not_asked_again_without_cache_points()
+    {
+        using var factory = new ApiFactory();
+        var bedrock = new Bedrock(_ => [Failure("The request couldn't be read.", HttpStatusCode.BadRequest)]);
+
+        var response = await Post(On(factory, bedrock), Ask());
+
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+        Assert.Single(bedrock.Streamed);
+        Assert.Equal((1, "error"), (TheCall(factory).Attempts, TheCall(factory).StopReason));
     }
 
     [Fact]
@@ -926,6 +1138,79 @@ public class ModelRecordTests
         Assert.Equal("error", TheCall(factory).StopReason);
     }
 
+    private const string DraftedStages = """{ "stages": [ { "title": "Target", "purpose": "What the team attacks." } ], "summaryAfterStage": 0 }""";
+
+    private static async Task<string> NewScenarioType(HttpClient admin)
+    {
+        var created = await admin.PostAsJsonAsync("/api/admin/scenario-types", new { name = "Red Team Exercise", description = "A small team attacks a mock enterprise.", topology = true });
+        return (string)(await Body(created))["id"]!;
+    }
+
+    [Fact]
+    public async Task A_draft_asks_a_busy_model_server_again()
+    {
+        using var factory = new ApiFactory();
+        var reply = new JsonObject
+        {
+            ["model"] = "fake-q4", ["usage"] = new JsonObject { ["prompt_tokens"] = 300, ["completion_tokens"] = 40 },
+            ["choices"] = new JsonArray(new JsonObject { ["message"] = new JsonObject { ["role"] = "assistant", ["content"] = DraftedStages }, ["finish_reason"] = "stop" })
+        }.ToJsonString();
+        var upstream = new Upstream(n => n switch
+        {
+            1 => Json("""{"error":"loading"}""", HttpStatusCode.ServiceUnavailable),
+            2 => throw new HttpRequestException("Connection refused"),
+            _ => Json(reply)
+        });
+        using var app = Local(factory, upstream);
+        var admin = ApiFactory.SignedIn(app);
+        var id = await NewScenarioType(admin);
+
+        (await admin.PostAsJsonAsync($"/api/admin/scenario-types/{id}/draft/stages", new { model = "fake" })).EnsureSuccessStatusCode();
+
+        Assert.Equal(3, upstream.Sent.Count);
+        var call = TheCall(factory);
+        Assert.Equal((3, "stop", 300), (call.Attempts, call.StopReason, call.InputTokens));
+    }
+
+    [Fact]
+    public async Task A_draft_does_not_ask_again_after_a_gateway_timeout_or_a_refusal()
+    {
+        using var factory = new ApiFactory();
+        var upstream = new Upstream(n => Json("""{"error":"no"}""", n == 1 ? HttpStatusCode.GatewayTimeout : HttpStatusCode.BadRequest));
+        using var app = Local(factory, upstream);
+        var admin = ApiFactory.SignedIn(app);
+        var id = await NewScenarioType(admin);
+
+        await admin.PostAsJsonAsync($"/api/admin/scenario-types/{id}/draft/stages", new { model = "fake" });
+        await admin.PostAsJsonAsync($"/api/admin/scenario-types/{id}/draft/stages", new { model = "fake" });
+
+        Assert.Equal(2, upstream.Sent.Count);
+        Assert.All(Calls(factory), c => Assert.Equal((1, "error"), (c.Attempts, c.StopReason)));
+    }
+
+    [Fact]
+    public async Task A_draft_asks_a_busy_Bedrock_again()
+    {
+        using var factory = new ApiFactory();
+        var bedrock = new Bedrock(_ => [])
+        {
+            Reply = n => n == 1 ? throw new ThrottlingException("Too many requests.") { StatusCode = HttpStatusCode.TooManyRequests }
+                : new ConverseResponse
+                {
+                    StopReason = StopReason.End_turn,
+                    Output = new ConverseOutput { Message = new Message { Role = ConversationRole.Assistant, Content = [new ContentBlock { Text = DraftedStages }] } },
+                    Usage = new TokenUsage { InputTokens = 5, OutputTokens = 3 }
+                }
+        };
+        var admin = On(factory, bedrock);
+        var id = await NewScenarioType(admin);
+
+        (await admin.PostAsJsonAsync($"/api/admin/scenario-types/{id}/draft/stages", new { model = ModelId })).EnsureSuccessStatusCode();
+
+        Assert.Equal(2, bedrock.Asked.Count);
+        Assert.Equal((2, "stop", 5), (TheCall(factory).Attempts, TheCall(factory).StopReason, TheCall(factory).InputTokens));
+    }
+
     // ---- Where the records show ----
 
     private static async Task<int> ScenarioWithCalls(ApiFactory factory, WebApplicationFactory<Program> app, string user = "dev")
@@ -967,6 +1252,29 @@ public class ModelRecordTests
         var model = Assert.Single(use["byModel"]!.AsArray())!;
         Assert.Equal("""{"model":"fake-q4","calls":3,"input":110,"output":55,"cacheRead":80,"cacheWrite":0,"missing":1}""", model.ToJsonString());
         Assert.Equal("""[{"reason":"stop","calls":2},{"reason":"length","calls":1}]""", use["stopReasons"]!.ToJsonString());
+    }
+
+    [Fact]
+    public async Task Model_use_is_added_up_by_the_database_not_from_every_row()
+    {
+        using var factory = new ApiFactory();
+        using var app = Local(factory, Three());
+        var id = await ScenarioWithCalls(factory, app);
+        var sql = new List<string>();
+        var options = new DbContextOptionsBuilder<BuilderDb>().UseSqlite($"Data Source={factory.Database}")
+            .LogTo(sql.Add, [Microsoft.EntityFrameworkCore.Diagnostics.RelationalEventId.CommandExecuted]).Options;
+        await using var db = new BuilderDb(options);
+
+        var use = await Endpoints.Scenarios.ModelUseView.Of(db.ModelCalls.AsNoTracking().Where(c => c.ScenarioId == id), CancellationToken.None);
+
+        // Two queries, each grouped: one row a model and one a stop reason, however many calls there are.
+        Assert.Equal(2, sql.Count);
+        Assert.All(sql, q => Assert.Contains("GROUP BY", q));
+        Assert.Contains("\"model\"", sql[0]);
+        Assert.Contains("\"stop_reason\"", sql[1]);
+        Assert.Equal((3, 1), (use.Calls, use.Retries));
+        Assert.Equal(new Endpoints.Scenarios.ModelUseByModel("fake-q4", 3, 110, 55, 80, 0, 1), Assert.Single(use.ByModel));
+        Assert.Equal([new("stop", 2), new Endpoints.Scenarios.StopReasonCount("length", 1)], use.StopReasons);
     }
 
     [Fact]

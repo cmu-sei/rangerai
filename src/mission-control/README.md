@@ -191,23 +191,37 @@ Under `Model`, for either method:
 
 | Setting | Default | What |
 |---|---|---|
-| `TimeoutMinutes` | 30 | How long the model may take to begin its answer. It doesn't limit an answer already under way: `IdleSeconds` does. |
-| `IdleSeconds` | 120 | How long an answer under way may send nothing before the API ends it. The reply ends with an error the agent panel shows, and the call is recorded as `timeout`. |
+| `TimeoutMinutes` | 30 | How long the model may take to answer the call at all: for a local model, to send its response's headers; for Bedrock, to answer a call that isn't streamed. It doesn't limit a streamed answer after that: `FirstChunkSeconds` and `IdleSeconds` do. |
+| `FirstChunkSeconds` | 600 | How long a streamed answer may take to begin: the wait for the first of its content, while the model reads the prompt and thinks. Never longer than `TimeoutMinutes`. An answer that hasn't begun by then ends with an error the agent panel shows, and the call is recorded as `timeout`. |
+| `IdleSeconds` | 120 | How long an answer that has begun may send nothing before the API ends it, the same way. |
+| `Local:FirstChunkSeconds`, `Bedrock:FirstChunkSeconds` | none | That model's own wait for an answer to begin, over `FirstChunkSeconds`. |
 | `Local:IdleSeconds`, `Bedrock:IdleSeconds` | none | That model's own idle time, over `IdleSeconds`. A large local model may think for minutes between tokens. |
-| `Retries` | 2 | How many more times a call is made when the model is busy or unreachable. Only before any of the answer has reached the caller, so nothing is said twice. 0 turns it off. |
+| `Retries` | 2 | How many more times a call is made when the model is busy or unreachable, the agent's calls and a scenario type's draft alike. Only before any of the answer has reached the caller, so nothing is said twice. 0 turns it off. |
 | `RetryDelayMilliseconds` | 1000 | The wait before the first retry. Each later one waits twice as long. |
 
-For Bedrock, `IdleSeconds` also covers the wait for the stream's first event. A call is made again when Bedrock
-throttles it, has no capacity (503) or says the model isn't ready, on top of the AWS client's own retries, which
-stop once a stream has opened. For a local model, it is made again on a 502, 503 or 504, or when the server can't
-be reached.
+The two waits are separate because a model is quiet for longest before it says anything. For a local model,
+`FirstChunkSeconds` counts from the response's headers to the first event with something of the answer in it:
+content, reasoning, a tool call or a finish reason. Keepalive and comment lines, and a chunk with only the role or
+nothing in it, don't begin the answer, and don't put the limit off. For Bedrock it counts from the call itself to
+the first event after the message start, so it also covers the wait for the stream to open. From then on, anything
+the model sends starts the idle time over.
+
+A large local model that reads a long prompt for more than ten minutes, or thinks that long before its first token,
+needs a higher `Local:FirstChunkSeconds` (and a `TimeoutMinutes` at least as long, since that caps it). One that
+pauses for more than two minutes between tokens needs a higher `Local:IdleSeconds`. A model server that sends its
+headers only when the first token is ready is waiting under `TimeoutMinutes` until then.
+
+A call is made again when Bedrock throttles it, has no capacity (503) or says the model isn't ready, on top of the
+AWS client's own retries, which stop once a stream has opened. For a local model, it is made again on a 502 or 503,
+or when the server can't be reached. It is not made again on a 504 or when it times out: the wait has already been
+had once.
 
 Under `Model:Bedrock`, which are Mission Control's own to set:
 
 | Setting | Default | What |
 |---|---|---|
 | `MaxTokens` | 16000 | The output limit: the least a reply may run to. A caller that asks for more gets more. Too low, and a long draft stops early; the agent panel then says the reply reached its output limit. |
-| `PromptCaching` | true | Marks the system prompt and the tools of each request as a prefix to cache (a Converse cache point after each), so every turn after the first reads them at the cached price. A model that refuses cache points is called again without them, and without them from then on until the API restarts; set it to false to skip that first refusal. |
+| `PromptCaching` | true | Marks the system prompt and the tools of each request as a prefix to cache (a Converse cache point after each), so every turn after the first reads them at the cached price. Bedrock refuses a cache point a model can't take with a validation error, which doesn't say what was invalid, so any request with cache points refused that way is made once more without them. When that works, cache points are left out for a minute and then tried again; each refusal in a row doubles the wait, up to an hour, and a request taken with them ends it. For a model without prompt caching, set it to false to skip those refusals. |
 | `ServiceUrl` | none | An endpoint other than the region's own, such as a VPC endpoint. |
 
 For a local model, the output limit, prompt caching and the effort level belong in the model server's own
@@ -222,8 +236,8 @@ id the provider says it used, the input, output, cache-read and cache-write toke
 was made (1, and one more for each retry), when, and how long it took. The counts are the provider's own: a local
 model server is always asked for usage in its stream, and Bedrock's come from the Converse metadata. A call the
 provider sent no counts for has none, and is never counted as zero. Input tokens are all of the input; the two cache
-counts are parts of it. How a call ended is the model's `finish_reason`, or `error`, `timeout` (it sent nothing
-for the idle time), `cancelled` (the caller left) or `none`. Nothing of the prompt or the reply is kept.
+counts are parts of it. How a call ended is the model's `finish_reason`, or `error`, `timeout` (it didn't begin
+in the first-chunk time, or sent nothing for the idle time), `cancelled` (the caller left) or `none`. Nothing of the prompt or the reply is kept.
 
 | Route | What | Who |
 |---|---|---|

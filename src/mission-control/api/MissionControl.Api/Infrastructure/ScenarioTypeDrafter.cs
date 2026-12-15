@@ -188,14 +188,15 @@ public sealed class ScenarioTypeDrafter(IHttpClientFactory clients, IOptions<Mod
 
     /// <summary>
     /// The reply's text, and why the model stopped it ("stop", or "length" when it hit its limit). These calls don't go
-    /// through the pass-through, so each is recorded here, for no scenario.
+    /// through the pass-through, so each is recorded here, for no scenario, and a model that is busy or unreachable is
+    /// asked again as the pass-through asks it (<see cref="ModelRetry"/>).
     /// </summary>
     private async Task<(string Content, string? Finish)> Complete(JsonArray messages, CancellationToken ct)
     {
         var call = await calls.Begin(ct);
         try
         {
-            var (content, finish, usage, model) = await (options.Value.IsBedrock ? CompleteOnBedrock(messages, ct) : CompleteOnLocal(messages, ct));
+            var (content, finish, usage, model) = await (options.Value.IsBedrock ? CompleteOnBedrock(messages, call, ct) : CompleteOnLocal(messages, call, ct));
             await call.End(finish, usage, model);
             return (content, finish);
         }
@@ -211,13 +212,13 @@ public sealed class ScenarioTypeDrafter(IHttpClientFactory clients, IOptions<Mod
         }
     }
 
-    private async Task<(string Content, string? Finish, ModelUsage? Usage, string? Model)> CompleteOnBedrock(JsonArray messages, CancellationToken ct)
+    private async Task<(string Content, string? Finish, ModelUsage? Usage, string? Model)> CompleteOnBedrock(JsonArray messages, ModelCallLog.Pending call, CancellationToken ct)
     {
         var o = options.Value;
         try
         {
             var request = BedrockChat.ToConverse(new JsonObject { ["messages"] = messages.DeepClone() }, o.Bedrock.Model, o.Bedrock.MaxTokens);
-            var reply = await bedrock.Converse(request, ct);
+            var reply = await ModelRetry.Call(() => bedrock.Converse(request, ct), o, call, ct);
             var choice = BedrockChat.Completion(reply, "draft", o.Name)["choices"]![0]!;
             return ((string?)choice["message"]?["content"] ?? "", (string?)choice["finish_reason"], BedrockChat.UsageOf(reply.Usage), null);
         }
@@ -233,20 +234,24 @@ public sealed class ScenarioTypeDrafter(IHttpClientFactory clients, IOptions<Mod
 
     private static string Capital(string words) => char.ToUpperInvariant(words[0]) + words[1..];
 
-    private async Task<(string Content, string? Finish, ModelUsage? Usage, string? Model)> CompleteOnLocal(JsonArray messages, CancellationToken ct)
+    private async Task<(string Content, string? Finish, ModelUsage? Usage, string? Model)> CompleteOnLocal(JsonArray messages, ModelCallLog.Pending call, CancellationToken ct)
     {
         var local = options.Value.Local;
         var body = new JsonObject { ["model"] = local.Model, ["messages"] = messages.DeepClone(), ["stream"] = false };
-        using var request = new HttpRequestMessage(HttpMethod.Post, local.ChatCompletionsUrl)
-        {
-            Content = new StringContent(body.ToJsonString(), Encoding.UTF8, "application/json")
-        };
-        if (!string.IsNullOrEmpty(local.ApiKey))
-            request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", local.ApiKey);
+        var json = body.ToJsonString();
         HttpResponseMessage response;
         try
         {
-            response = await clients.CreateClient(ChatCompletionsEndpoint.Client).SendAsync(request, ct);
+            response = await ModelRetry.Send(clients.CreateClient(ChatCompletionsEndpoint.Client), () =>
+            {
+                var request = new HttpRequestMessage(HttpMethod.Post, local.ChatCompletionsUrl)
+                {
+                    Content = new StringContent(json, Encoding.UTF8, "application/json")
+                };
+                if (!string.IsNullOrEmpty(local.ApiKey))
+                    request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", local.ApiKey);
+                return request;
+            }, HttpCompletionOption.ResponseContentRead, options.Value, call, ct);
         }
         catch (HttpRequestException e)
         {

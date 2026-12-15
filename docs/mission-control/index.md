@@ -114,13 +114,16 @@ Settings under `Model`:
 
 | Setting | Default | What |
 |---|---|---|
-| `TimeoutMinutes` | 30 | How long the model may take to begin its answer. |
-| `IdleSeconds` | 120 | How long an answer under way may send nothing before it is ended, with an error the assistant shows. `Local:IdleSeconds` and `Bedrock:IdleSeconds` set a model's own. |
-| `Retries` | 2 | How many more times a call is made when the model is busy or unreachable, before any of its answer has been shown. |
+| `TimeoutMinutes` | 30 | How long the model may take to answer a call at all. |
+| `FirstChunkSeconds` | 600 | How long an answer may take to begin, while the model reads the prompt and thinks, before it is ended with an error the assistant shows. Never longer than `TimeoutMinutes`. `Local:FirstChunkSeconds` and `Bedrock:FirstChunkSeconds` set a model's own. |
+| `IdleSeconds` | 120 | How long an answer that has begun may send nothing before it is ended the same way. `Local:IdleSeconds` and `Bedrock:IdleSeconds` set a model's own. |
+| `Retries` | 2 | How many more times a call is made when the model is busy or unreachable, before any of its answer has been shown. A call that timed out is not made again. |
 | `RetryDelayMilliseconds` | 1000 | The wait before the first retry; each later one waits twice as long. |
 | `Bedrock:MaxTokens` | 16000 | Bedrock's output limit. Too low, and a long draft stops early; the assistant then says the reply reached its output limit. |
-| `Bedrock:PromptCaching` | true | Caches the system prompt and the tools, so every turn after the first costs less. A model without prompt caching is called without it. |
+| `Bedrock:PromptCaching` | true | Caches the system prompt and the tools, so every turn after the first costs less. A model that refuses it is called without it, and asked again later. |
 | `Bedrock:ServiceUrl` | none | An endpoint other than the region's own, such as a VPC endpoint. |
+
+A large local model that takes more than ten minutes to begin an answer needs a higher `Local:FirstChunkSeconds`; one that pauses for more than two minutes mid-answer needs a higher `Local:IdleSeconds`.
 
 For a local model, the output limit, prompt caching and the effort level are set in the model server's own configuration (Ollama or LiteLLM), not in Mission Control.
 

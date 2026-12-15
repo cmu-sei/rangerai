@@ -19,7 +19,8 @@ namespace MissionControl.Api.Endpoints.Model;
 /// <para>
 /// Every call is recorded (<see cref="ModelCall"/>): its tokens as the provider counted them, and how it ended. A
 /// provider that is busy or unreachable is called again, up to <c>Model:Retries</c> times, but only before anything
-/// has reached the caller. A reply under way that sends nothing for the idle time is ended with an error.
+/// has reached the caller. A reply that doesn't begin within the first-chunk time is ended with an error, and so is
+/// one under way that sends nothing for the idle time.
 /// </para>
 /// </summary>
 public class ChatCompletionsEndpoint : IEndpoint
@@ -60,7 +61,8 @@ public class ChatCompletionsEndpoint : IEndpoint
 
         try
         {
-            for (var retry = 0; ; retry++)
+            // A server that is down or starting is asked again; nothing of its answer has been passed on yet.
+            var upstream = await ModelRetry.Send(clients.CreateClient(Client), () =>
             {
                 var request = new HttpRequestMessage(HttpMethod.Post, local.ChatCompletionsUrl)
                 {
@@ -68,27 +70,9 @@ public class ChatCompletionsEndpoint : IEndpoint
                 };
                 if (!string.IsNullOrEmpty(local.ApiKey))
                     request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", local.ApiKey);
-                HttpResponseMessage upstream;
-                try
-                {
-                    upstream = await clients.CreateClient(Client).SendAsync(request, HttpCompletionOption.ResponseHeadersRead, ct);
-                }
-                catch (HttpRequestException) when (retry < model.Retries)
-                {
-                    call.Retried();
-                    await Task.Delay(model.RetryDelay(retry), ct);
-                    continue;
-                }
-                // A server that is down or starting is asked again; nothing of its answer has been passed on yet.
-                if (ModelRetry.Worth(upstream.StatusCode) && retry < model.Retries)
-                {
-                    upstream.Dispose();
-                    call.Retried();
-                    await Task.Delay(model.RetryDelay(retry), ct);
-                    continue;
-                }
-                return new Relay(upstream, model, call, hideUsage);
-            }
+                return request;
+            }, HttpCompletionOption.ResponseHeadersRead, model, call, ct);
+            return new Relay(upstream, model, call, hideUsage);
         }
         catch (HttpRequestException e)
         {
@@ -126,8 +110,7 @@ public class ChatCompletionsEndpoint : IEndpoint
                     if (!streamed)
                     {
                         var whole = await bedrock.Converse(BedrockChat.ToConverse(body, modelId, maxTokens, cache), ct);
-                        if (uncached)
-                            caching.Refused();
+                        Cached(caching, cache, uncached);
                         await call.End(BedrockChat.Finish(whole.StopReason), BedrockChat.UsageOf(whole.Usage));
                         return Results.Json(BedrockChat.Completion(whole, id, model.Name));
                     }
@@ -135,15 +118,14 @@ public class ChatCompletionsEndpoint : IEndpoint
                     // The first event is read before anything is sent, so a refused call is still an error with a status,
                     // and a busy Bedrock can be asked again.
                     var request = BedrockChat.ToConverseStream(body, modelId, maxTokens, cache);
-                    events = new Events(stop => bedrock.ConverseStream(request, stop), model.Idle, ct);
+                    events = new Events(stop => bedrock.ConverseStream(request, stop), model.FirstChunk, model.Idle, ct);
                     var any = await events.Next();
-                    if (uncached)
-                        caching.Refused();
+                    Cached(caching, cache, uncached);
                     return new Stream(events, any, new BedrockChat.Chunks(id, model.Name, withUsage), model, call);
                 }
                 catch (Exception e) when (cache && BedrockCaching.MayBeRefusal(e))
                 {
-                    // Perhaps this model takes no cache points: ask once more without them.
+                    // Perhaps this model takes no cache points: ask once more without them. The error doesn't say.
                     if (events is not null) await events.DisposeAsync();
                     (cache, uncached) = (false, true);
                     call.Retried();
@@ -156,11 +138,11 @@ public class ChatCompletionsEndpoint : IEndpoint
                 }
             }
         }
-        catch (Idle)
+        catch (Idle quiet)
         {
             if (events is not null) await events.DisposeAsync();
             await call.End(ModelCall.Timeout);
-            return Error(StatusCodes.Status504GatewayTimeout, $"AWS Bedrock ({model.Bedrock.Region}) sent nothing for {model.Idle.TotalSeconds:0} seconds, so the call was ended.");
+            return Error(StatusCodes.Status504GatewayTimeout, $"AWS Bedrock ({model.Bedrock.Region}) {quiet.Said}, so the call was ended.");
         }
         catch (OperationCanceledException) when (!ct.IsCancellationRequested)
         {
@@ -184,19 +166,39 @@ public class ChatCompletionsEndpoint : IEndpoint
         }
     }
 
+    /// <summary>What a call that worked says about cache points: taken, or refused and the call made without them.</summary>
+    private static void Cached(BedrockCaching caching, bool cache, bool uncached)
+    {
+        if (uncached)
+            caching.Refused();
+        else if (cache)
+            caching.Taken();
+    }
+
     private static IResult Error(int status, string message) => Results.Json(new { error = new { message } }, statusCode: status);
 
     private static string ErrorEvent(string message) => new JsonObject { ["error"] = new JsonObject { ["message"] = message } }.ToJsonString();
 
-    /// <summary>Nothing came for the idle time.</summary>
-    private sealed class Idle : Exception;
+    /// <summary>What a reply that was ended for its silence did: it never began, or it began and then sent nothing.</summary>
+    private static string Quiet(bool begun, TimeSpan limit) =>
+        begun ? $"sent nothing for {limit.TotalSeconds:0} seconds" : $"didn't begin its reply within {limit.TotalSeconds:0} seconds";
+
+    /// <summary>The reply didn't begin within the first-chunk time, or, once begun, nothing came for the idle time.</summary>
+    private sealed class Idle(bool begun, TimeSpan limit) : Exception
+    {
+        public string Said => Quiet(begun, limit);
+    }
 
     /// <summary>
-    /// A Converse stream's events, each waited for no longer than the idle time. The client's own timeout covers only
-    /// the wait for the response to begin, so without this a stream that stops sending would hold the call for good.
+    /// A Converse stream's events. Until the reply has <see cref="Begun"/>, the events are waited for no longer than
+    /// the first-chunk time in all, counted from the call; after that, each no longer than the idle time. The client's
+    /// own timeout covers only the wait for the response's headers, so without this a stream that stops sending would
+    /// hold the call for good.
     /// </summary>
-    private sealed class Events(Func<CancellationToken, IAsyncEnumerable<object>> open, TimeSpan idle, CancellationToken ct) : IAsyncDisposable
+    private sealed class Events(Func<CancellationToken, IAsyncEnumerable<object>> open, TimeSpan first, TimeSpan idle, CancellationToken ct) : IAsyncDisposable
     {
+        private readonly System.Diagnostics.Stopwatch _waited = System.Diagnostics.Stopwatch.StartNew();
+        private bool _begun;
         private readonly CancellationTokenSource _stop = CancellationTokenSource.CreateLinkedTokenSource(ct);
         private IAsyncEnumerator<object>? _events;
         private Task<bool>? _reading;
@@ -204,19 +206,23 @@ public class ChatCompletionsEndpoint : IEndpoint
 
         public object Current => _events!.Current;
 
+        /// <summary>The reply has begun: an event with something of it has come, so from here the idle time applies.</summary>
+        public void Begun() => _begun = true;
+
         /// <summary>Whether there is another event. Throws <see cref="Idle"/> when none came in time, whatever the stream is doing.</summary>
         public async Task<bool> Next()
         {
             _events ??= open(_stop.Token).GetAsyncEnumerator(_stop.Token);
             _reading = _events.MoveNextAsync().AsTask();
+            var left = _begun ? idle : first - _waited.Elapsed;
             bool more;
             try
             {
-                more = await _reading.WaitAsync(idle, ct);
+                more = await _reading.WaitAsync(left > TimeSpan.Zero ? left : TimeSpan.Zero, ct);
             }
             catch (TimeoutException)
             {
-                throw new Idle();
+                throw new Idle(_begun, _begun ? idle : first);
             }
             _reading = null;
             return more;
@@ -266,10 +272,14 @@ public class ChatCompletionsEndpoint : IEndpoint
         private ModelUsage? _usage;
         private bool _failed;
 
+        /// <summary>Whether any of the reply has come: until it has, the wait is the first-chunk time, not the idle time.</summary>
+        private bool _begun;
+
         public async Task ExecuteAsync(HttpContext http)
         {
             var ct = http.RequestAborted;
             string? ended = null;
+            var waited = System.Diagnostics.Stopwatch.StartNew();
             using (upstream)
             {
                 try
@@ -285,9 +295,17 @@ public class ChatCompletionsEndpoint : IEndpoint
                     while (true)
                     {
                         int read;
+                        // The wait for the reply to begin is one limit, from the response's headers, however many
+                        // keepalives come meanwhile; once it has begun, each wait for more of it is the idle time.
+                        var left = _begun ? model.Idle : model.FirstChunk - waited.Elapsed;
+                        if (left <= TimeSpan.Zero)
+                        {
+                            ended = ModelCall.Timeout;
+                            break;
+                        }
                         using (var idle = CancellationTokenSource.CreateLinkedTokenSource(ct))
                         {
-                            idle.CancelAfter(model.Idle);
+                            idle.CancelAfter(left);
                             try
                             {
                                 read = await stream.ReadAsync(buffer, idle.Token);
@@ -303,6 +321,7 @@ public class ChatCompletionsEndpoint : IEndpoint
 
                         if (!events)
                         {
+                            _begun = true;
                             if (pending.Length + read <= MostKept)
                                 pending.Write(buffer, 0, read);
                             await http.Response.Body.WriteAsync(buffer.AsMemory(0, read), ct);
@@ -332,7 +351,7 @@ public class ChatCompletionsEndpoint : IEndpoint
                     {
                         if (events)
                         {
-                            var message = $"The model server at {model.Local.Url} sent nothing for {model.Idle.TotalSeconds:0} seconds, so the reply was ended.";
+                            var message = $"The model server at {model.Local.Url} {Quiet(_begun, _begun ? model.Idle : model.FirstChunk)}, so the reply was ended.";
                             await http.Response.WriteAsync($"data: {ErrorEvent(message)}\n\ndata: [DONE]\n\n", ct);
                         }
                         else
@@ -364,7 +383,8 @@ public class ChatCompletionsEndpoint : IEndpoint
 
         /// <summary>
         /// Reads one line of an event stream, or a <paramref name="whole"/> reply, for the record. False for an event
-        /// to leave out: the usage chunk the caller didn't ask for.
+        /// to leave out: the usage chunk the caller didn't ask for. A line with something of the reply in it begins
+        /// the reply; a comment or keepalive line doesn't, nor a chunk with only the role or nothing in it.
         /// </summary>
         private bool Read(ReadOnlySpan<byte> line, bool whole = false)
         {
@@ -381,10 +401,18 @@ public class ChatCompletionsEndpoint : IEndpoint
             }
             catch (JsonException)
             {
-                return true;   // [DONE], or nothing this can read
+                // [DONE], or nothing this can read; what it can't read may well be the reply.
+                if (!whole && line.Trim(" \r\n"u8) is { IsEmpty: false } unread && !unread.SequenceEqual("[DONE]"u8))
+                    _begun = true;
+                return true;
             }
             if (data is null)
+            {
+                _begun = true;
                 return true;
+            }
+            if (!whole && Begins(data))
+                _begun = true;
             if (data["error"] is not null)
                 _failed = true;
             if (Text(data["model"]) is { Length: > 0 } id)
@@ -401,6 +429,34 @@ public class ChatCompletionsEndpoint : IEndpoint
             return !(hideUsage && choices is null or { Count: 0 });
         }
 
+        /// <summary>
+        /// Whether a stream's event has something of the reply: an error, a finish reason, or a delta with anything
+        /// but the role in it (content, reasoning, a tool call). An event in a shape this doesn't know counts, so a
+        /// server that speaks another dialect is not cut off. The usage chunk, with no choices, doesn't.
+        /// </summary>
+        private static bool Begins(JsonObject data)
+        {
+            if (data["error"] is not null || data["choices"] is not JsonArray choices)
+                return true;
+            foreach (var choice in choices)
+            {
+                if (choice is not JsonObject one || one["delta"] is not JsonObject delta)
+                    return true;
+                if (Said(one["finish_reason"]) || delta.Any(part => part.Key != "role" && Said(part.Value)))
+                    return true;
+            }
+            return false;
+        }
+
+        private static bool Said(JsonNode? node) => node switch
+        {
+            null => false,
+            JsonArray list => list.Count > 0,
+            JsonObject parts => parts.Count > 0,
+            JsonValue value when value.TryGetValue<string>(out var text) => text.Length > 0,
+            _ => true
+        };
+
         private static string? Text(JsonNode? node) => node is JsonValue v && v.TryGetValue<string>(out var s) ? s : null;
 
         private static int? Number(JsonNode? node) => node is JsonValue v && v.TryGetValue<int>(out var n) ? n : null;
@@ -408,7 +464,8 @@ public class ChatCompletionsEndpoint : IEndpoint
 
     /// <summary>
     /// Sends a Converse stream as OpenAI server-sent events, each as it arrives. A failure midway is sent as an error
-    /// event, and so is a stream that goes quiet for the idle time.
+    /// event, and so is a stream that goes quiet for the idle time, or whose reply doesn't begin in the first-chunk
+    /// time: the message-start event, which only names the role, is not the reply beginning.
     /// </summary>
     private sealed class Stream(Events events, bool any, BedrockChat.Chunks chunks, ModelOptions model, ModelCallLog.Pending call) : IResult
     {
@@ -435,13 +492,15 @@ public class ChatCompletionsEndpoint : IEndpoint
                         {
                             if (chunks.For(events.Current) is { } chunk)
                                 await Send(chunk.ToJsonString());
+                            if (events.Current is not Amazon.BedrockRuntime.Model.MessageStartEvent)
+                                events.Begun();
                             any = await events.Next();
                         }
                     }
-                    catch (Idle)
+                    catch (Idle quiet)
                     {
                         ended = ModelCall.Timeout;
-                        await Send(ErrorEvent($"AWS Bedrock ({model.Bedrock.Region}) sent nothing for {model.Idle.TotalSeconds:0} seconds, so the reply was ended."));
+                        await Send(ErrorEvent($"AWS Bedrock ({model.Bedrock.Region}) {quiet.Said}, so the reply was ended."));
                     }
                     catch (Exception e) when (e is AmazonServiceException or AmazonClientException or HttpRequestException or IOException
                         || (e is OperationCanceledException && !ct.IsCancellationRequested))

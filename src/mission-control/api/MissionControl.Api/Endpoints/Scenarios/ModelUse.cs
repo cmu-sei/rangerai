@@ -19,15 +19,31 @@ public record StopReasonCount(string Reason, int Calls);
 /// <summary>What the model was used for: calls, how many were made again after a busy provider, tokens by model, and how calls ended.</summary>
 public record ModelUseView(int Calls, int Retries, IReadOnlyList<ModelUseByModel> ByModel, IReadOnlyList<StopReasonCount> StopReasons)
 {
-    public static ModelUseView Of(IReadOnlyCollection<ModelCall> calls) => new(
-        calls.Count,
-        calls.Sum(c => Math.Max(0, c.Attempts - 1)),
-        [.. calls.GroupBy(c => c.Model).OrderByDescending(g => g.Count()).ThenBy(g => g.Key).Select(g => new ModelUseByModel(
-            g.Key, g.Count(),
-            g.Sum(c => (long)(c.InputTokens ?? 0)), g.Sum(c => (long)(c.OutputTokens ?? 0)),
-            g.Sum(c => (long)(c.CacheReadTokens ?? 0)), g.Sum(c => (long)(c.CacheWriteTokens ?? 0)),
-            g.Count(c => c.InputTokens is null && c.OutputTokens is null)))],
-        [.. calls.GroupBy(c => c.StopReason).OrderByDescending(g => g.Count()).ThenBy(g => g.Key).Select(g => new StopReasonCount(g.Key, g.Count()))]);
+    /// <summary>
+    /// Adds <paramref name="calls"/> up in the database, a row for each model and for each way of ending, so the
+    /// calls themselves are never read: there can be very many.
+    /// </summary>
+    public static async Task<ModelUseView> Of(IQueryable<ModelCall> calls, CancellationToken ct)
+    {
+        var models = await calls.GroupBy(c => c.Model).Select(g => new
+        {
+            Model = g.Key,
+            Calls = g.Count(),
+            Retries = g.Sum(c => c.Attempts > 1 ? c.Attempts - 1 : 0),
+            Input = g.Sum(c => (long)(c.InputTokens ?? 0)),
+            Output = g.Sum(c => (long)(c.OutputTokens ?? 0)),
+            CacheRead = g.Sum(c => (long)(c.CacheReadTokens ?? 0)),
+            CacheWrite = g.Sum(c => (long)(c.CacheWriteTokens ?? 0)),
+            Missing = g.Count(c => c.InputTokens == null && c.OutputTokens == null)
+        }).ToListAsync(ct);
+        var reasons = await calls.GroupBy(c => c.StopReason).Select(g => new { Reason = g.Key, Calls = g.Count() }).ToListAsync(ct);
+        return new(
+            models.Sum(m => m.Calls),
+            models.Sum(m => m.Retries),
+            [.. models.OrderByDescending(m => m.Calls).ThenBy(m => m.Model)
+                .Select(m => new ModelUseByModel(m.Model, m.Calls, m.Input, m.Output, m.CacheRead, m.CacheWrite, m.Missing))],
+            [.. reasons.OrderByDescending(r => r.Calls).ThenBy(r => r.Reason).Select(r => new StopReasonCount(r.Reason, r.Calls))]);
+    }
 }
 
 /// <summary>GET /scenarios/{id}/model-use — the scenario's model calls, added up, for anyone who can read the scenario.</summary>
@@ -38,7 +54,7 @@ public class ModelUseEndpoint : IEndpoint
         {
             if (!await db.Scenarios.AnyAsync(s => s.Id == id, ct))
                 return ScenarioState.Missing(id);
-            return Results.Ok(ModelUseView.Of(await db.ModelCalls.AsNoTracking().Where(c => c.ScenarioId == id).ToListAsync(ct)));
+            return Results.Ok(await ModelUseView.Of(db.ModelCalls.AsNoTracking().Where(c => c.ScenarioId == id), ct));
         }).Requires(Need.ReadScenario).WithTags(tag);
 }
 
@@ -47,6 +63,6 @@ public class AllModelUseEndpoint : IEndpoint
 {
     public RouteHandlerBuilder Register(RouteGroupBuilder group, string tag) =>
         group.MapGet("/admin/model-use", async (BuilderDb db, CancellationToken ct) =>
-            Results.Ok(ModelUseView.Of(await db.ModelCalls.AsNoTracking().ToListAsync(ct))))
+            Results.Ok(await ModelUseView.Of(db.ModelCalls.AsNoTracking(), ct)))
             .Requires(Need.Administrator).WithTags(tag);
 }
