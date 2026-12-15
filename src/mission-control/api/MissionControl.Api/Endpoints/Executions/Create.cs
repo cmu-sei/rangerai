@@ -23,10 +23,11 @@ public record ChecksStopped(string Code, string Message, IReadOnlyList<Finding> 
 /// CHECKS_STOPPED, with the findings, while a check stops it (<see cref="ExecuteGate"/>; open questions and missing drafts
 /// don't). Nobody executes a scenario they weren't shown: 400 BASED_ON_REQUIRED without the preview's <c>basedOn</c>, and
 /// 409 VERSION_CHANGED when anything an execution is made from (an answer, a draft, the enclave, the name) changed after
-/// it. That is checked twice: when the request's turn comes, and again against the very reading the scenario's record
-/// was written from, which is the last thing before the execution's own record is made. A network takes GraySpace
-/// seconds to check and save, and an answer recorded in those seconds would otherwise go into the execution unseen; a
-/// second check, rather than one reading held throughout, because the record has to be written from the scenario as it
+/// it. That is checked when the request's turn comes, again against the very reading the scenario's record was written
+/// from, and once more when Chronicle has taken it (the scenario's revision, which moves on with every such change),
+/// which is the last thing before the execution's own record is made. A network takes GraySpace
+/// seconds to check and save, and an answer recorded in those seconds would otherwise go into the execution unseen;
+/// checks, rather than one reading held throughout, because the record has to be written from the scenario as it
 /// is then, and nothing before it can't be undone or done again. With a
 /// network (a scenario type with a topology), the enclave as it stands is saved to the connected deployment (so GraySpace
 /// checks it, and the execution has a version). The scenario's Chronicle record is then brought up to date, here, in the
@@ -144,9 +145,13 @@ public class CreateEndpoint : IEndpoint
                 // execution is made of it.
                 if (written.Basis != (network ? basis with { EnclaveSpec = run.Spec } : basis))
                     return Changed(scenario);
+                // And nothing changed while Chronicle was written to: the record doesn't hold it, so the execution
+                // wouldn't either, but it would be made of a scenario that is no longer the one shown.
+                if (await ScenarioRecord.Revision(db, id, ct) != written.Basis.Revision)
+                    return Changed(scenario);
                 var previous = await db.Runs.AsNoTracking().Where(r => r.ScenarioId == id).OrderByDescending(r => r.Id).FirstOrDefaultAsync(ct);
                 var changes = ExecutionPreview.Changes(state.ScenarioType, await ExecutionPreview.EditsSince(db, id, previous, basis.Edit, ct));
-                run.ScenarioVersion = ExecutionPreview.Version(scenario, previous, changes.Count > 0 || (previous is not null && run.Network && run.Spec != previous.Spec));
+                run.ScenarioVersion = ExecutionPreview.Version(scenario, previous, changes.Count > 0 || ExecutionPreview.NetworkChanged(previous, network, run.Spec));
 
                 // The execution's own record, seeded from the scenario's.
                 for (var attempt = 0; run.ChronicleId is null; attempt++)

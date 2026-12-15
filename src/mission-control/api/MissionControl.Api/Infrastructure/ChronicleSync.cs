@@ -10,8 +10,9 @@ namespace MissionControl.Api.Infrastructure;
 /// <summary>
 /// Where a scenario's Chronicle record stands, for a page to say: <c>synced</c> (it holds the scenario as it is),
 /// <c>waiting</c> (a change is on its way, or Chronicle couldn't be reached: <see cref="Error"/> says why),
-/// <c>refused</c> (Chronicle answered and would not take the record: <see cref="Error"/> is its reason, and waiting
-/// won't mend it), or <c>off</c> when Mission Control isn't set to keep records up to date by itself.
+/// <c>refused</c> (Chronicle answered and would not take the record, or the scenario's type isn't published here so
+/// there is none to offer: <see cref="Error"/> is the reason, and waiting won't mend it), or <c>off</c> when Mission
+/// Control isn't set to keep records up to date by itself.
 /// </summary>
 public record ChronicleStatus(string State, string ChronicleId, string Url, DateTime? Synced, string? Error)
 {
@@ -46,13 +47,17 @@ public sealed class ScenarioRecord(BuilderDb db, ScenarioTypeCatalog scenarioTyp
     {
         // Before the scenario is read: a change after this either is in what is written or moves the revision on.
         var before = await Revision(scenarioId, ct);
-        if (before is null || await ScenarioState.Load(db, scenarioTypes, scenarioId, ct) is not { } state)
+        if (before is null)
             return null;
-        var scenario = state.Scenario;
-        // The scope may have read it before its turn came.
-        await db.Entry(scenario).ReloadAsync(ct);
+        Scenario? scenario = null;
         try
         {
+            // In here, so a scenario that can't be read (its scenario type isn't published here) says so, as a failed write does.
+            if (await ScenarioState.Load(db, scenarioTypes, scenarioId, ct) is not { } state)
+                return null;
+            scenario = state.Scenario;
+            // The scope may have read it before its turn came.
+            await db.Entry(scenario).ReloadAsync(ct);
             var enclave = await db.Enclaves.AsNoTracking().FirstOrDefaultAsync(e => e.ScenarioId == scenarioId, ct);
             // After everything was read: if this is still what a person was shown, so is what was read before it.
             var basis = await Endpoints.Executions.ExecutionPreview.Basis(db, scenario, enclave, ct);
@@ -79,16 +84,18 @@ public sealed class ScenarioRecord(BuilderDb db, ScenarioTypeCatalog scenarioTyp
         }
         finally
         {
-            await db.Entry(scenario).ReloadAsync(CancellationToken.None);
+            if (scenario is not null)
+                await db.Entry(scenario).ReloadAsync(CancellationToken.None);
         }
     }
 
     /// <summary>
     /// Whether Chronicle answered and refused the record, rather than not answering: a 4xx that isn't a timeout or "too
-    /// many requests". The same record will be refused again until the scenario, or Chronicle, changes.
+    /// many requests". The same record will be refused again until the scenario, or Chronicle, changes. A scenario whose
+    /// scenario type isn't published here counts too: there is no record to offer until it is.
     /// </summary>
     public static bool Refused(Exception e) =>
-        e is ChronicleException { Status: >= 400 and < 500 and not StatusCodes.Status408RequestTimeout and not StatusCodes.Status429TooManyRequests };
+        e is ScenarioTypeUnpublishedException or ChronicleException { Status: >= 400 and < 500 and not StatusCodes.Status408RequestTimeout and not StatusCodes.Status429TooManyRequests };
 
     public static Task<int?> Revision(BuilderDb db, int scenarioId, CancellationToken ct) =>
         db.Scenarios.AsNoTracking().Where(s => s.Id == scenarioId).Select(s => (int?)s.Revision).FirstOrDefaultAsync(ct);
@@ -255,18 +262,33 @@ public sealed class ChronicleSync(IServiceScopeFactory scopes, KeyedLocks locks,
 
 /// <summary>
 /// On a route that changes what a scenario's Chronicle record holds, which is also everything an execution is made
-/// from: once it succeeds, the scenario's revision moves on, and it is marked and queued for <see cref="ChronicleSync"/>.
-/// Whoever made the change, a person or the assistant.
+/// from: the scenario's revision moves on and it is marked with each thing the route saves, in the same transaction
+/// (<see cref="BuilderDb.Changing"/>), and it is queued for <see cref="ChronicleSync"/>. Whoever made the change, a
+/// person or the assistant; and whether or not the route then succeeds, since what it saved is saved.
 /// </summary>
 public sealed class ChronicleSyncFilter : IEndpointFilter
 {
     public async ValueTask<object?> InvokeAsync(EndpointFilterInvocationContext context, EndpointFilterDelegate next)
     {
-        var result = await next(context);
         var http = context.HttpContext;
-        if (result is IStatusCodeHttpResult { StatusCode: >= 400 } || !int.TryParse(http.Request.RouteValues["id"]?.ToString(), out var id))
-            return result;
-        await ChronicleSyncFilters.Changed(http, id);
+        if (!int.TryParse(http.Request.RouteValues["id"]?.ToString(), out var id))
+            return await next(context);
+        var db = http.RequestServices.GetRequiredService<BuilderDb>();
+        db.Changing = id;
+        object? result;
+        try
+        {
+            result = await next(context);
+        }
+        finally
+        {
+            db.Changing = null;
+            if (db.Marked)
+                http.RequestServices.GetRequiredService<ChronicleSync>().Request(id);
+        }
+        // A route that succeeded and saved nothing through the request's own database still counts as a change.
+        if (result is not IStatusCodeHttpResult { StatusCode: >= 400 } && !db.Marked)
+            await ChronicleSyncFilters.Changed(http, id);
         return result;
     }
 }

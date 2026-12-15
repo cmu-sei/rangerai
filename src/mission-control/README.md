@@ -63,7 +63,7 @@ author name in Chronicle keep that name. People only ever read "Mission Control"
 |---|---|
 | `GET /api/scenarios/{id}/timeline` | The scenario's events by phase, with who carries out each, from its record |
 | `GET /api/executions` | Every execution the caller can see, with progress for those that have started |
-| `GET /api/scenarios/{id}/executions/preview` | What an execution would be made from: `basedOn`, what stops it, what every stage still lacks (`lacks`, and `lacksByStage` with a count for each stage), and what changed since the last execution, or before the first, everything recorded since the scenario was made |
+| `GET /api/scenarios/{id}/executions/preview` | What an execution would be made from: `basedOn`, what stops it, what every stage still lacks (`lacks`, and `lacksByStage` with a count for each stage), and what changed since the last execution, or before the first, everything recorded since the scenario was made. What stops it and what changed quote the answers, so a Participant gets neither |
 | `GET`/`POST /api/scenarios/{id}/executions` | A scenario's executions; make one (202 while its network is built, 201 without one). `basedOn`, the preview's, is required |
 | `GET`/`DELETE /api/scenarios/{id}/executions/{executionId}` | One execution, with its network's job, log and hosts; tear its network down |
 | `POST …/executions/{executionId}/start`, `pause`, `resume`, `end`, `retry` | Move the clock, published as milestones; retry a halted network. Start takes `{ "anyway": "reason" }` to start while a readiness finding stops it |
@@ -80,11 +80,12 @@ stops is in one place, `Domain/ExecuteGate.cs`.
 `basedOn` is the preview's, sent back as it came. It names one reading of the scenario and is only ever compared: it
 changes with every answer and draft (the latest edit), with the name and the enclave (as they were read), and with
 anything else a route that writes to the scenario's record changes (the scenario's revision, which the same filter
-that queues the Chronicle sync moves on). It is checked when the request's turn comes, and again against the very
-reading the scenario's record was written from, just before the execution's own record is made: with a network,
-GraySpace is asked in between, and an answer recorded in those seconds refuses the execution instead of going into it
-unseen. The version goes up exactly when the preview has a change to list or the network is another; an answer changed
-and changed back is neither.
+that queues the Chronicle sync moves on). It is checked when the request's turn comes, again against the very
+reading the scenario's record was written from, and once more when Chronicle has taken that write, just before the
+execution's own record is made: with a network, GraySpace is asked in between, and an answer recorded in those
+seconds, or while Chronicle is written to, refuses the execution instead of going into it unseen. The version goes up exactly when the preview has a change to list or the network is another (the preview and
+the execution ask the same place); an answer changed and changed back is neither. After an execution made before its
+edit was recorded, what changed up to it can't be told, so the next one takes the next version, once.
 
 Before the clock starts, the timeline's `readiness` lists each event that won't happen as the timeline says, read
 only from what apps and people published in the execution's record (`Domain/ExecutionReadiness.cs`). A stop
@@ -135,14 +136,18 @@ The assistant may read executions and timelines but not change them: every route
 
 `Infrastructure/ChronicleSync.cs` is a background service with a queue of scenarios. Creating a scenario, and every
 route that changes what its record holds (answers, applied proposals, drafts, the enclave, the name, members, the open
-stage, a scenario type update), marks the scenario and queues it; the record is written a moment later
-(`Chronicle:SyncDebounceMilliseconds`, 1500), in the scenario's turn. The scenario stays marked as behind until the
+stage, a scenario type update), marks the scenario and queues it; the mark is saved in the same transaction as the
+change, so a process that stops right after a save still finds the scenario at startup. The record is written a moment
+later (`Chronicle:SyncDebounceMilliseconds`, 1500), in the scenario's turn. A write adds what is new, revises what
+changed, and retracts each World or Intent item Mission Control wrote that the scenario no longer has (an answer
+removed or recorded as not applying), unless another app's item still names it; a planned event goes with its
+assignments. The scenario stays marked as behind until the
 write has succeeded, and is cleared only if its revision is still the one read before it: a change that lands while
 Chronicle is written to, a write that is cancelled, or a process that is killed leaves it marked, and it is written
 again. A write Chronicle can't be reached for is tried again after `Chronicle:SyncRetrySeconds` (5), doubling up to
 `Chronicle:SyncRetryMaxSeconds` (300). One Chronicle answers and refuses (a 4xx) would be refused again, so it is
 tried again after `Chronicle:SyncRefusedRetrySeconds` (300), or at once when the scenario changes, and logged as a
-warning. Every scenario whose record is behind is queued at startup. `GET /api/scenarios` and `GET /api/scenarios/{id}`
+warning; a scenario whose scenario type isn't published on this server is treated the same, with that as the reason. Every scenario whose record is behind is queued at startup. `GET /api/scenarios` and `GET /api/scenarios/{id}`
 say where each record stands (`chronicle.state`: `synced`, `waiting`, `refused` or `off`, with Chronicle's reason in
 `error`); the head and the Finish page say a refusal plainly, with the reason. `Chronicle:Sync=false` turns the background off;
 the record is then written when an execution is made.

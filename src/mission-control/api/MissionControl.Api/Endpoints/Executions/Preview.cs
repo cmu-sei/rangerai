@@ -27,8 +27,8 @@ public record StageLacks(int Stage, string Title, int Questions, int Drafts);
 /// open questions and missing drafts of every stage, the ones not open yet too, counted by stage in
 /// <see cref="LacksByStage"/>) and <see cref="Warnings"/> don't. <see cref="Changes"/> is what changed since
 /// <see cref="Previous"/>, answer by answer, or with no execution yet everything recorded since the scenario was made;
-/// <see cref="Version"/> is the version the execution would carry, which goes up exactly when there is a change to list
-/// or another network.
+/// <see cref="Version"/> is the version the execution would carry, which goes up when there is a change to list or
+/// another network (and once after an execution made before its edit was kept).
 /// </summary>
 public record ExecutionPreviewView(string BasedOn, string Status, int Version, bool CanExecute, IReadOnlyList<Finding> Stops, IReadOnlyList<Finding> Lacks,
     IReadOnlyList<StageLacks> LacksByStage, IReadOnlyList<Finding> Warnings, PreviousExecution? Previous, IReadOnlyList<ExecutionChange> Changes,
@@ -36,8 +36,9 @@ public record ExecutionPreviewView(string BasedOn, string Status, int Version, b
 
 /// <summary>
 /// GET /scenarios/{id}/executions/preview — what an execution made now would be made from. Nothing is asked of Chronicle
-/// or GraySpace. What the checks found (the stops and the warnings) is given to the scenario's designers and those who
-/// may execute it (<see cref="Access.SeesFindings"/>).
+/// or GraySpace. What the checks found (the stops and the warnings) and what changed (each answer as it was and as it
+/// is) are given to the scenario's designers and those who may execute it (<see cref="Access.SeesFindings"/>); for
+/// anyone else both are empty.
 /// </summary>
 public class PreviewEndpoint : IEndpoint
 {
@@ -53,13 +54,14 @@ public class PreviewEndpoint : IEndpoint
                 var basis = await ExecutionPreview.Basis(db, scenario, enclave, ct);
                 var findings = ExecuteGate.Findings(state.ScenarioType, scenario, state.Decisions, state.Enclave);
                 var stops = ExecuteGate.Stops(findings);
-                // What a check found quotes the answer it is about: for the designers and those who may execute, as in
-                // /progress. Anyone else is told whether it can be executed, and what it lacks, which quotes nothing.
+                // What a check found quotes the answer it is about, and what changed carries each answer whole: for the
+                // designers and those who may execute, as in /progress. Anyone else is told whether it can be executed,
+                // what it lacks and the version it would carry, which quote nothing.
                 var shown = Access.SeesFindings(http);
                 var lacks = Ledger.Lacks(state.ScenarioType, scenario, state.Decisions);
                 var previous = await db.Runs.AsNoTracking().Where(r => r.ScenarioId == id).OrderByDescending(r => r.Id).FirstOrDefaultAsync(ct);
                 var changes = ExecutionPreview.Changes(state.ScenarioType, await ExecutionPreview.EditsSince(db, id, previous, basis.Edit, ct));
-                var networkChanged = previous is { Network: true } && state.ScenarioType.Topology && enclave?.Spec is { } spec && spec != previous.Spec;
+                var networkChanged = ExecutionPreview.NetworkChanged(previous, state.ScenarioType.Topology, enclave?.Spec);
                 return Results.Ok(new ExecutionPreviewView(
                     basis.Token,
                     ScenarioDocument.Status(state.ScenarioType, scenario, state.Decisions, state.Enclave),
@@ -70,7 +72,7 @@ public class PreviewEndpoint : IEndpoint
                         .Where(s => s.Questions + s.Drafts > 0).ToList(),
                     shown ? ExecuteGate.Warnings(findings) : [],
                     previous is null ? null : new PreviousExecution(previous.Id, previous.Name, previous.ScenarioVersion, previous.Started),
-                    changes, networkChanged, ChronicleStatus.Of(scenario, chronicle.Value)));
+                    shown ? changes : [], networkChanged, ChronicleStatus.Of(scenario, chronicle.Value)));
             })
             .Requires(Need.ReadScenario).ReadsExecution().WithTags(tag);
 }
@@ -124,12 +126,21 @@ public static class ExecutionPreview
     }
 
     /// <summary>
+    /// Whether an execution with the enclave <paramref name="spec"/> has another network than <paramref name="previous"/>,
+    /// the one before it: another enclave, or a network where that one had none. The preview and the execution both ask
+    /// here, so the version one promises is the version the other records.
+    /// </summary>
+    public static bool NetworkChanged(Run? previous, bool network, string? spec) =>
+        previous is not null && network && spec is not null && (!previous.Network || spec != previous.Spec);
+
+    /// <summary>
     /// The version an execution carries: the last one's, or the next when it is the first or is made from something else
     /// (<paramref name="changed"/>: a change the preview lists, or another network). An answer changed and changed back
-    /// is no change, here as in the list.
+    /// is no change, here as in the list. After an execution from before the edit it was made on was kept
+    /// (<see cref="Run.ScenarioEdit"/>), what changed up to it can't be told, so the version moves on, once.
     /// </summary>
     public static int Version(Scenario scenario, Run? previous, bool changed) =>
-        previous is not null && scenario.Version is { } last && !changed ? last : (scenario.Version ?? 0) + 1;
+        previous is { ScenarioEdit: not null } && scenario.Version is { } last && !changed ? last : (scenario.Version ?? 0) + 1;
 
     /// <summary>One change for each answer or draft: from what it was before the first edit to what the last left, leaving out any that ended as it began.</summary>
     public static List<ExecutionChange> Changes(ScenarioType scenarioType, IReadOnlyList<Edit> edits)

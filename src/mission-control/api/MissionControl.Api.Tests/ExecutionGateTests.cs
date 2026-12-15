@@ -278,6 +278,88 @@ public partial class ExecutionTests
     }
 
     [Fact]
+    public async Task An_answer_recorded_while_the_scenarios_record_is_written_refuses_the_execution()
+    {
+        using var factory = new ApiFactory();
+        var chronicle = new FakeChronicle();
+        using var app = With(factory, new FakeServer(), chronicle: chronicle);
+        var (client, id) = await WithEvents(factory, app);
+        var shown = await BasedOn(client, id);
+
+        // The assistant records an answer after the scenario was read for its record, while Chronicle is written to.
+        var agent = ApiFactory.SignedIn(app, agent: true);
+        var recorded = false;
+        chronicle.Before = _ =>
+        {
+            if (!recorded)
+            {
+                recorded = true;
+                Task.Run(() => Put(agent, id, "objectives", new { value = new[] { "Report phishing" }, reason = "It is what the event trains." })).GetAwaiter().GetResult().EnsureSuccessStatusCode();
+            }
+            return null;
+        };
+        var refused = await PostExecution(client, id, new { basedOn = shown });
+        chronicle.Before = null;
+
+        Assert.True(recorded);
+        Assert.Equal((HttpStatusCode.Conflict, "VERSION_CHANGED"), (refused.StatusCode, await Code(refused)));
+        Assert.DoesNotContain(chronicle.Records.Keys, k => k.Contains("-x"));
+        Assert.Empty((await client.GetFromJsonAsync<JsonArray>($"/api/scenarios/{id}/executions"))!);
+
+        // Shown the answer, the person executes it.
+        var preview = await Preview(client, id);
+        Assert.Contains(preview["changes"]!.AsArray(), c => (string)c!["target"]! == "objectives");
+        await Execute(client, id, HttpStatusCode.Created, new { basedOn = (string)preview["basedOn"]! });
+        Assert.True(chronicle.Has("harbor-blackout-x1", "obj-o1"));
+    }
+
+    [Fact]
+    public async Task The_preview_and_the_execution_agree_on_the_version_when_the_previous_execution_had_no_network()
+    {
+        using var factory = new ApiFactory();
+        using var app = With(factory, new FakeServer());
+        var (client, id) = await Ready(app);
+        var first = await Start(client, id);
+        // The previous execution was made when the scenario type had no topology.
+        using (var scope = app.Services.CreateScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<MissionControl.Api.Infrastructure.BuilderDb>();
+            var run = db.Runs.Single(r => r.Id == (int)first["id"]!);
+            (run.Network, run.Spec) = (false, "{}");
+            db.SaveChanges();
+        }
+
+        var preview = await Preview(client, id);
+        var second = await Start(client, id, new { basedOn = (string)preview["basedOn"]! });
+
+        Assert.Equal((2, true), ((int)preview["version"]!, (bool)preview["networkChanged"]!));
+        Assert.Equal(2, (int)second["scenarioVersion"]!);
+    }
+
+    [Fact]
+    public async Task After_an_execution_from_before_its_edit_was_kept_the_version_moves_on_once()
+    {
+        using var factory = new ApiFactory();
+        using var app = With(factory, new FakeServer());
+        var (client, id) = await WithEvents(factory, app);
+        var old = await Execute(client, id, HttpStatusCode.Created);
+        // As an execution made before this was kept: which edits it had can't be told.
+        using (var scope = app.Services.CreateScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<MissionControl.Api.Infrastructure.BuilderDb>();
+            db.Runs.Single(r => r.Id == (int)old["id"]!).ScenarioEdit = null;
+            db.SaveChanges();
+        }
+
+        var preview = await Preview(client, id);
+        var next = await Execute(client, id, HttpStatusCode.Created, new { basedOn = (string)preview["basedOn"]! });
+        var after = await Execute(client, id, HttpStatusCode.Created);
+
+        Assert.Equal((2, 0), ((int)preview["version"]!, preview["changes"]!.AsArray().Count));
+        Assert.Equal((1, 2, 2), ((int)old["scenarioVersion"]!, (int)next["scenarioVersion"]!, (int)after["scenarioVersion"]!));
+    }
+
+    [Fact]
     public async Task Before_the_first_execution_the_preview_lists_everything_recorded_since_the_scenario_was_made()
     {
         using var factory = new ApiFactory();

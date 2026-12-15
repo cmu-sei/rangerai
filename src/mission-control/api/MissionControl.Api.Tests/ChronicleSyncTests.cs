@@ -106,6 +106,53 @@ public class ChronicleSyncTests
     }
 
     [Fact]
+    public async Task What_is_taken_out_of_the_scenario_is_taken_out_of_its_record_and_of_the_next_execution()
+    {
+        using var factory = new ApiFactory { ChronicleSync = true };
+        var chronicle = new FakeChronicle();
+        using var app = With(factory, chronicle);
+        var client = ApiFactory.SignedIn(app);
+        var id = await CreateScenario(client);
+        SetStage(factory, id, ScenarioTypeOf(TabletopType).LastStage);
+        (await Put(client, id, "attackTechniques", new { value = new[] { "T1566 Phishing" } })).EnsureSuccessStatusCode();
+        (await Put(client, id, "objectives", new { value = new[] { "Report phishing", "Escalate early" } })).EnsureSuccessStatusCode();
+        (await Put(client, id, "organizations", new { value = new[] { "Harbor Authority: friendly", "Daily Wave", "Port Police" } })).EnsureSuccessStatusCode();
+        await Flushed(app);
+        Assert.All(new[] { "attack-technique", "obj-o1", "obj-o2", "org-daily-wave", "org-port-police" }, item => Assert.True(chronicle.Has("harbor-blackout", item), item));
+        // Another app adds a person of its own to one of the organizations.
+        chronicle.Publish("harbor-blackout", "world",
+            new JsonObject { ["kind"] = "persona", ["id"] = "per-npc", ["name"] = "Sam Reyes", ["organizationId"] = "org-daily-wave", ["origin"] = "generated" }, "ghosts");
+
+        // The techniques don't apply after all, an objective is dropped, and so are two organizations.
+        (await Put(client, id, "attackTechniques", new { notApplicable = true, reason = "No adversary in this one." })).EnsureSuccessStatusCode();
+        (await Put(client, id, "objectives", new { value = new[] { "Report phishing" } })).EnsureSuccessStatusCode();
+        (await Put(client, id, "organizations", new { value = new[] { "Harbor Authority: friendly" } })).EnsureSuccessStatusCode();
+        await Flushed(app);
+
+        Assert.All(new[] { "attack-technique", "obj-o2", "org-port-police" }, item => Assert.False(chronicle.Has("harbor-blackout", item), item));
+        Assert.All(new[] { "obj-o1", "org-harbor-authority", "per-npc" }, item => Assert.True(chronicle.Has("harbor-blackout", item), item));
+        var retract = chronicle.Entries("harbor-blackout").Last(e => (string?)e["itemId"] == "attack-technique");
+        Assert.Equal(("retract", "world", "fact", "mission-control"), ((string)retract["op"]!, (string)retract["part"]!, (string)retract["kind"]!, (string)retract["author"]!["app"]!));
+        // What another app's item still names stays, so the record can seed an execution; it goes once nothing names it.
+        Assert.True(chronicle.Has("harbor-blackout", "org-daily-wave"));
+        Assert.Equal("synced", (string)(await ChronicleOf(client, id))["state"]!);
+        // By Chronicle's own rules the history holds, and so does an execution seeded from the record.
+        var record = global::Chronicle.ChronicleJson.Deserialize<global::Chronicle.ChronicleRecord>(chronicle.Records["harbor-blackout"].ToJsonString());
+        Assert.DoesNotContain(global::Chronicle.Validation.Check(record), f => f.Severity == global::Chronicle.Severity.Error);
+        Assert.DoesNotContain(global::Chronicle.Validation.Check(global::Chronicle.ChronicleRecord.StartExecution(record, "seeded", "Seeded", DateTimeOffset.UtcNow)),
+            f => f.Severity == global::Chronicle.Severity.Error);
+
+        (await PostExecution(client, id)).EnsureSuccessStatusCode();
+        Assert.All(new[] { "attack-technique", "obj-o2", "org-port-police" }, item => Assert.False(chronicle.Has("harbor-blackout-x1", item), item));
+        Assert.True(chronicle.Has("harbor-blackout-x1", "obj-o1"));
+
+        // Nothing more to take out: a write with no change publishes nothing.
+        var entries = chronicle.Entries("harbor-blackout").Count;
+        await Synced(app, id);
+        Assert.Equal(entries, chronicle.Entries("harbor-blackout").Count);
+    }
+
+    [Fact]
     public async Task With_Chronicle_down_creating_and_editing_still_work_and_the_record_catches_up_when_it_is_back()
     {
         using var factory = new ApiFactory { ChronicleSync = true };
@@ -241,6 +288,35 @@ public class ChronicleSyncTests
         Assert.Null((await ChronicleOf(client, id))["error"]);
     }
 
+    [Fact]
+    public async Task A_scenario_whose_scenario_type_isnt_published_here_says_why_its_record_isnt_written()
+    {
+        using var factory = new ApiFactory { ChronicleSync = true };
+        var chronicle = new FakeChronicle();
+        using var app = With(factory, chronicle);
+        var client = ApiFactory.SignedIn(app);
+        var id = await CreateScenario(client);
+        await Flushed(app);
+        // Its scenario type's version is no longer published here, and its record is behind.
+        using (var scope = app.Services.CreateScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<MissionControl.Api.Infrastructure.BuilderDb>();
+            var scenario = db.Scenarios.Single(s => s.Id == id);
+            (scenario.ScenarioTypeVersion, scenario.ChroniclePending) = ("0.0.1-gone", true);
+            db.SaveChanges();
+        }
+        app.Services.GetRequiredService<MissionControl.Api.Infrastructure.ChronicleSync>().Request(id);
+        chronicle.Calls.Clear();
+
+        await Flushed(app);
+
+        // Not "waiting" with no reason: waiting won't mend it, and the status says what is wrong.
+        var status = (await client.GetFromJsonAsync<JsonArray>("/api/scenarios"))![0]!["chronicle"]!;
+        Assert.Equal("refused", (string)status["state"]!);
+        Assert.Contains("isn't published here", (string)status["error"]!);
+        Assert.Empty(chronicle.Calls);
+    }
+
     [Theory]
     [InlineData(400, true)]
     [InlineData(403, true)]
@@ -271,6 +347,64 @@ public class ChronicleSyncTests
 
             Assert.True(chronicle.Records.ContainsKey("harbor-blackout"));
             Assert.Equal("synced", (string)(await ChronicleOf(client, 1))["state"]!);
+        }
+        File.Delete(database);
+    }
+
+    /// <summary>Fails the first commit after it is armed, once the commit has happened: the process stopping right after a save.</summary>
+    private sealed class StopsAfterCommit : Microsoft.EntityFrameworkCore.Diagnostics.DbTransactionInterceptor
+    {
+        public bool Armed { get; set; }
+
+        public override Task TransactionCommittedAsync(System.Data.Common.DbTransaction transaction, Microsoft.EntityFrameworkCore.Diagnostics.TransactionEndEventData eventData, CancellationToken cancellationToken = default)
+        {
+            if (!Armed)
+                return Task.CompletedTask;
+            Armed = false;
+            throw new InvalidOperationException("The process stopped here.");
+        }
+    }
+
+    [Fact]
+    public async Task An_answer_saved_just_before_the_process_stops_is_written_at_the_next_startup()
+    {
+        var database = Path.Combine(Path.GetTempPath(), $"sb-sync-{Guid.NewGuid():N}.db");
+        void On(IWebHostBuilder b) => b.UseSetting("ConnectionStrings:Builder", $"Data Source={database};Pooling=false");
+        var chronicle = new FakeChronicle();
+        var stops = new StopsAfterCommit();
+        using (var factory = new ApiFactory { ChronicleSync = true })
+        using (var app = With(factory, chronicle).WithWebHostBuilder(b =>
+        {
+            On(b);
+            b.ConfigureTestServices(s => Microsoft.Extensions.DependencyInjection.EntityFrameworkServiceCollectionExtensions.ConfigureDbContext<MissionControl.Api.Infrastructure.BuilderDb>(s, o => o.AddInterceptors(stops)));
+        }))
+        {
+            var client = ApiFactory.SignedIn(app);
+            var id = await CreateScenario(client);
+            using (var scope = app.Services.CreateScope())
+            {
+                var db = scope.ServiceProvider.GetRequiredService<MissionControl.Api.Infrastructure.BuilderDb>();
+                db.Scenarios.Single(s => s.Id == id).Stage = ScenarioTypeOf(TabletopType).Find("keyEvents")!.Value.Stage;
+                db.SaveChanges();
+            }
+            await Flushed(app);
+            Assert.Equal("synced", (string)(await ChronicleOf(client, id))["state"]!);
+
+            // The answer is committed, and nothing after the commit happens: no reply, and nothing queued in memory.
+            stops.Armed = true;
+            Assert.Equal(HttpStatusCode.InternalServerError, (await Put(client, id, "keyEvents", new { value = new[] { "Phishing email" } })).StatusCode);
+            Assert.False(stops.Armed);
+            Assert.Contains((await Progress(client, id))["answered"]!.AsArray(), a => (string)a!["id"]! == "keyEvents");
+            Assert.False(chronicle.Has("harbor-blackout", "pe-e1"));
+        }
+
+        using (var factory = new ApiFactory { ChronicleSync = true })
+        using (var app = With(factory, chronicle).WithWebHostBuilder(On))
+        {
+            await Flushed(app);
+
+            Assert.True(chronicle.Has("harbor-blackout", "pe-e1"));
+            Assert.Equal("synced", (string)(await ChronicleOf(ApiFactory.SignedIn(app), 1))["state"]!);
         }
         File.Delete(database);
     }
