@@ -275,6 +275,64 @@ public class ChronicleSyncTests
         File.Delete(database);
     }
 
+    /// <summary>Fails the first commit after it is armed, once the commit has happened: the process stopping right after a save.</summary>
+    private sealed class StopsAfterCommit : Microsoft.EntityFrameworkCore.Diagnostics.DbTransactionInterceptor
+    {
+        public bool Armed { get; set; }
+
+        public override Task TransactionCommittedAsync(System.Data.Common.DbTransaction transaction, Microsoft.EntityFrameworkCore.Diagnostics.TransactionEndEventData eventData, CancellationToken cancellationToken = default)
+        {
+            if (!Armed)
+                return Task.CompletedTask;
+            Armed = false;
+            throw new InvalidOperationException("The process stopped here.");
+        }
+    }
+
+    [Fact]
+    public async Task An_answer_saved_just_before_the_process_stops_is_written_at_the_next_startup()
+    {
+        var database = Path.Combine(Path.GetTempPath(), $"sb-sync-{Guid.NewGuid():N}.db");
+        void On(IWebHostBuilder b) => b.UseSetting("ConnectionStrings:Builder", $"Data Source={database};Pooling=false");
+        var chronicle = new FakeChronicle();
+        var stops = new StopsAfterCommit();
+        using (var factory = new ApiFactory { ChronicleSync = true })
+        using (var app = With(factory, chronicle).WithWebHostBuilder(b =>
+        {
+            On(b);
+            b.ConfigureTestServices(s => Microsoft.Extensions.DependencyInjection.EntityFrameworkServiceCollectionExtensions.ConfigureDbContext<MissionControl.Api.Infrastructure.BuilderDb>(s, o => o.AddInterceptors(stops)));
+        }))
+        {
+            var client = ApiFactory.SignedIn(app);
+            var id = await CreateScenario(client);
+            using (var scope = app.Services.CreateScope())
+            {
+                var db = scope.ServiceProvider.GetRequiredService<MissionControl.Api.Infrastructure.BuilderDb>();
+                db.Scenarios.Single(s => s.Id == id).Stage = ScenarioTypeOf(TabletopType).Find("keyEvents")!.Value.Stage;
+                db.SaveChanges();
+            }
+            await Flushed(app);
+            Assert.Equal("synced", (string)(await ChronicleOf(client, id))["state"]!);
+
+            // The answer is committed, and nothing after the commit happens: no reply, and nothing queued in memory.
+            stops.Armed = true;
+            Assert.Equal(HttpStatusCode.InternalServerError, (await Put(client, id, "keyEvents", new { value = new[] { "Phishing email" } })).StatusCode);
+            Assert.False(stops.Armed);
+            Assert.Contains((await Progress(client, id))["answered"]!.AsArray(), a => (string)a!["id"]! == "keyEvents");
+            Assert.False(chronicle.Has("harbor-blackout", "pe-e1"));
+        }
+
+        using (var factory = new ApiFactory { ChronicleSync = true })
+        using (var app = With(factory, chronicle).WithWebHostBuilder(On))
+        {
+            await Flushed(app);
+
+            Assert.True(chronicle.Has("harbor-blackout", "pe-e1"));
+            Assert.Equal("synced", (string)(await ChronicleOf(ApiFactory.SignedIn(app), 1))["state"]!);
+        }
+        File.Delete(database);
+    }
+
     [Fact]
     public async Task Nobody_releases_or_publishes_a_scenario_any_more()
     {

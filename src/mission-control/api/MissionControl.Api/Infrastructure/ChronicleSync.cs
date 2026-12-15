@@ -255,18 +255,33 @@ public sealed class ChronicleSync(IServiceScopeFactory scopes, KeyedLocks locks,
 
 /// <summary>
 /// On a route that changes what a scenario's Chronicle record holds, which is also everything an execution is made
-/// from: once it succeeds, the scenario's revision moves on, and it is marked and queued for <see cref="ChronicleSync"/>.
-/// Whoever made the change, a person or the assistant.
+/// from: the scenario's revision moves on and it is marked with each thing the route saves, in the same transaction
+/// (<see cref="BuilderDb.Changing"/>), and it is queued for <see cref="ChronicleSync"/>. Whoever made the change, a
+/// person or the assistant; and whether or not the route then succeeds, since what it saved is saved.
 /// </summary>
 public sealed class ChronicleSyncFilter : IEndpointFilter
 {
     public async ValueTask<object?> InvokeAsync(EndpointFilterInvocationContext context, EndpointFilterDelegate next)
     {
-        var result = await next(context);
         var http = context.HttpContext;
-        if (result is IStatusCodeHttpResult { StatusCode: >= 400 } || !int.TryParse(http.Request.RouteValues["id"]?.ToString(), out var id))
-            return result;
-        await ChronicleSyncFilters.Changed(http, id);
+        if (!int.TryParse(http.Request.RouteValues["id"]?.ToString(), out var id))
+            return await next(context);
+        var db = http.RequestServices.GetRequiredService<BuilderDb>();
+        db.Changing = id;
+        object? result;
+        try
+        {
+            result = await next(context);
+        }
+        finally
+        {
+            db.Changing = null;
+            if (db.Marked)
+                http.RequestServices.GetRequiredService<ChronicleSync>().Request(id);
+        }
+        // A route that succeeded and saved nothing through the request's own database still counts as a change.
+        if (result is not IStatusCodeHttpResult { StatusCode: >= 400 } && !db.Marked)
+            await ChronicleSyncFilters.Changed(http, id);
         return result;
     }
 }
