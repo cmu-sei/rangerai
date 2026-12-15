@@ -148,6 +148,7 @@ describe("timeline text", () => {
     expect(offsetSeconds("90m")).toBe(5400);
     expect(offsetSeconds("1h30m")).toBe(5400);
     expect(offsetSeconds("1.02:00:00")).toBe(93600);
+    expect(offsetSeconds("00:05:30.5000000")).toBe(330);   // another app's fraction of a second
     expect(offsetSeconds("00:75")).toBeNull();
     expect(offsetSeconds("soon")).toBeNull();
     expect(clockText(4360)).toBe("01:12:40");

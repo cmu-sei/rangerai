@@ -17,11 +17,11 @@ public class OffsetTests
     private static readonly JsonNode Conformance = JsonNode.Parse(File.ReadAllText(Files.OffsetsConformance))!;
     private static readonly JsonSchema EntrySchema = JsonSchema.FromText(ChronicleSchema.Entry().ToJsonString().Replace("urn:ranger:chronicle:entry", "urn:test:offsets:entry"));
 
-    public static TheoryData<string, long> Accepted()
+    public static TheoryData<string, double> Accepted()
     {
-        var cases = new TheoryData<string, long>();
+        var cases = new TheoryData<string, double>();
         foreach (var c in Conformance["accepted"]!.AsArray())
-            cases.Add((string)c!["offset"]!, (long)c["seconds"]!);
+            cases.Add((string)c!["offset"]!, (double)c["seconds"]!);
         return cases;
     }
 
@@ -43,7 +43,7 @@ public class OffsetTests
 
     [Theory]
     [MemberData(nameof(Accepted))]
-    public void An_accepted_offset_reads_as_its_seconds_is_stored_and_round_trips(string offset, long seconds)
+    public void An_accepted_offset_reads_as_its_seconds_is_stored_and_round_trips(string offset, double seconds)
     {
         var json = EntryJson(offset);
         Assert.True(PassesSchema(json));

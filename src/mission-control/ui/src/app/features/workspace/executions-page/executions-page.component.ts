@@ -25,7 +25,7 @@ interface Row {
   template: `
     <section class="sheet">
       <h1>Executions</h1>
-      <p class="sub">Each execution is one run of this scenario, with its own record and, when the scenario has a network, its own network. Execute it from the scenario’s head once it is ready.</p>
+      <p class="sub">Each execution is this scenario carried out once, with its own record and, when the scenario has a network, its own network. Execute it from the scenario’s head.</p>
       @if (error(); as e) { <p class="error" role="alert">{{ e }}</p> }
       <div class="grid">
         <table aria-label="Executions">

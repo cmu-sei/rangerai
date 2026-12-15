@@ -144,11 +144,12 @@ export type ScenarioStatus = 'building' | 'ready';
 
 /**
  * Where a scenario's Chronicle record stands. Mission Control writes the record by itself: synced when it holds the
- * scenario as it is, waiting while a change is on its way or Chronicle hasn't taken it (error says why), off when this
+ * scenario as it is, waiting while a change is on its way or Chronicle couldn't be reached (error says why), refused
+ * when Chronicle answered and would not take the record (error is its reason; waiting won't mend it), off when this
  * Mission Control only writes it as an execution is made.
  */
 export interface ChronicleStatus {
-  state: 'synced' | 'waiting' | 'off';
+  state: 'synced' | 'waiting' | 'refused' | 'off';
   chronicleId: string;
   url: string;
   synced?: string;

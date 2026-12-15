@@ -21,7 +21,7 @@ const timeline: ScenarioTimeline = {
 const target: ExecuteTarget = { id: 1, name: 'Cyber Antigen', scenarioTypeId: 'live', scenarioTypeVersion: '1' };
 const chronicle = { state: 'synced' as const, chronicleId: 'cyber-antigen', url: 'http://chronicle/events/cyber-antigen' };
 const first: ExecutionPreview = {
-  basedOn: 41, status: 'ready', version: 1, canExecute: true, stops: [], lacks: [], warnings: [], previous: null, changes: [], networkChanged: false, chronicle
+  basedOn: 'r41', status: 'ready', version: 1, canExecute: true, stops: [], lacks: [], warnings: [], previous: null, changes: [], networkChanged: false, chronicle
 };
 const stop = { severity: 'stop', code: 'ATTACK_ID_UNKNOWN', message: 'T9999 isn’t an ATT&CK technique.', stage: 2 };
 const open = (id: string) => ({ severity: 'stop', code: 'QUESTION_OPEN', message: `'${id}' is not answered.`, stage: 1 });
@@ -86,7 +86,7 @@ describe('ExecuteDialogComponent', () => {
     create(root).click();
     await fixture.whenStable();
 
-    expect(api.createExecution).toHaveBeenCalledWith(1, 'December cohort', 41);   // the edit the person was shown
+    expect(api.createExecution).toHaveBeenCalledWith(1, 'December cohort', 'r41');   // the scenario the person was shown
     expect(created).toHaveBeenCalled();
     expect(navigate).toHaveBeenCalledWith(['/scenarios', 1, 'executions', 8]);
   });
@@ -130,7 +130,7 @@ describe('ExecuteDialogComponent', () => {
     const changes = Array.from(root.querySelectorAll('[data-testid="execute-changes"] li')).map(li => li.textContent?.replace(/\s+/g, ' ').trim());
     expect(changes).toEqual([
       expect.stringMatching(/^Participants Was: Harbor operators ?Now: Harbor operators and the port authority ?lee, Dec 4, \d\d:\d\d$/),
-      expect.stringMatching(/^Key events Was: Not answered ?Now: Phishing email; The press calls ?The assistant, for lee, Dec 4, \d\d:\d\d$/)
+      expect.stringMatching(/^Key events Through the assistant ?Answer: Phishing email; The press calls ?The assistant, for lee, Dec 4, \d\d:\d\d$/)
     ]);
     expect(api.getGraySpace).not.toHaveBeenCalled();
   });
@@ -142,11 +142,55 @@ describe('ExecuteDialogComponent', () => {
     expect(root.querySelector('[data-testid="execute-changes"]')).toBeNull();
   });
 
-  it('reports what the scenario still lacks without stopping the execution', async () => {
-    const { root } = await render({ ...first, status: 'building', lacks: [open('participants'), open('objectives'), { ...open('x'), code: 'DRAFT_MISSING' }] });
+  it('reports what every stage still lacks, a line a stage, without stopping the execution', async () => {
+    const { root } = await render({
+      ...first, status: 'building',
+      lacks: [open('participants'), open('objectives'), { ...open('x'), code: 'DRAFT_MISSING' }, { ...open('rulesOfEngagement'), stage: 3 }],
+      lacksByStage: [{ stage: 1, title: 'Audience', questions: 2, drafts: 1 }, { stage: 3, title: 'Rules', questions: 1, drafts: 0 }]
+    });
 
-    expect(checks(root)[0]).toEqual({ tone: 'warn', text: 'The scenario is still being built 2 questions are still open, and 1 draft isn’t written. It can be executed as it is. Open the questions' });
+    // Stage 3 isn't open yet, and is said all the same.
+    expect(checks(root)[0]).toEqual({ tone: 'warn',
+      text: 'The scenario is still being built Audience: 2 questions open, 1 draft not written. Rules: 1 question open. It can be executed as it is. Open the questions' });
     expect(create(root).disabled).toBe(false);
+  });
+
+  it('before the first execution lists everything recorded, marks what came through the assistant, and folds a long list', async () => {
+    const changes = Array.from({ length: 8 }, (_, i) => ({
+      target: `q${i}`, label: `Question ${i}`, type: 'answer' as const, before: null, after: `Answer ${i}`, by: 'lee', via: (i % 3 === 0 ? 'agent' : 'person') as 'agent' | 'person',
+      time: '2026-12-04T10:00:00Z'
+    }));
+    const { root } = await render({ ...first, changes }, false);
+
+    expect(checks(root)[0]).toEqual({ tone: 'ok', text: 'It will be version 1 The scenario’s first execution. What was recorded so far is listed below.' });
+    expect(root.querySelector('.field-label + [data-testid="execute-agent-count"]')?.previousElementSibling?.textContent).toBe('Recorded since the scenario was created');
+    expect(root.querySelector('[data-testid="execute-agent-count"]')?.textContent?.trim()).toBe('3 of 8 were recorded through the assistant, and are marked.');
+    // Five are shown; the other three are one click away.
+    expect(root.querySelectorAll('[data-testid="execute-changes"] li').length).toBe(5);
+    const more = root.querySelector<HTMLDetailsElement>('[data-testid="execute-more-changes"]')!;
+    expect(more.open).toBe(false);
+    expect(more.querySelector('summary')?.textContent?.trim()).toBe('3 more');
+    expect(more.querySelectorAll('li').length).toBe(3);
+    // Each one the assistant recorded says so, beside its name; a first answer has nothing it was before.
+    const rows = Array.from(root.querySelectorAll('li[data-via]'));
+    expect(rows.filter(li => li.querySelector('.sb-tag.agent')).map(li => li.getAttribute('data-via'))).toEqual(['agent', 'agent', 'agent']);
+    expect(rows[0].textContent?.replace(/\s+/g, ' ').trim()).toMatch(/^Question 0 Through the assistant ?Answer: Answer 0 ?The assistant, for lee, Dec 4, \d\d:\d\d$/);
+    expect(rows[1].querySelector('.sb-tag')).toBeNull();
+  });
+
+  it("creates nothing when what it would be made from couldn't be read", async () => {
+    const { fixture, api, root } = await render();
+    api.getExecutionPreview.mockReturnValue(throwError(() => new HttpErrorResponse({ status: 502, error: { code: 'X', message: 'The API is restarting.' } })) as never);
+    const again = TestBed.createComponent(ExecuteDialogComponent);
+    again.componentRef.setInput('scenario', target);
+    await again.whenStable();
+    const dialog = again.nativeElement as HTMLElement;
+
+    expect(checks(dialog)[0]).toEqual({ tone: 'bad', text: 'What it would be made from couldn’t be read The API is restarting. Close this and try again.' });
+    expect(create(dialog).disabled).toBe(true);
+    expect(api.createExecution).not.toHaveBeenCalled();
+    fixture.destroy();
+    void root;
   });
 
   it("won't create an execution while a check stops it, or a network without GraySpace", async () => {
@@ -164,7 +208,7 @@ describe('ExecuteDialogComponent', () => {
     api.createExecution.mockReturnValueOnce(throwError(() => new HttpErrorResponse({
       status: 409, error: { code: 'VERSION_CHANGED', message: 'Cyber Antigen changed since you looked.' }
     })) as never);
-    api.getExecutionPreview.mockReturnValue(of({ ...first, basedOn: 42, lacks: [open('participants')] }));
+    api.getExecutionPreview.mockReturnValue(of({ ...first, basedOn: 'r42', lacks: [open('participants')] }));
     vi.spyOn(TestBed.inject(Router), 'navigate').mockResolvedValue(true);
 
     create(root).click();
@@ -172,11 +216,11 @@ describe('ExecuteDialogComponent', () => {
 
     expect(api.getExecutionPreview).toHaveBeenCalledTimes(2);
     expect(root.querySelector('[role="alert"]')?.textContent).toContain('The scenario changed while this was open');
-    expect(checks(root)[0].text).toContain('1 question is still open');
+    expect(checks(root)[0].text).toContain('1 question open');
 
     create(root).click();
     await fixture.whenStable();
-    expect(api.createExecution).toHaveBeenLastCalledWith(1, '', 42);
+    expect(api.createExecution).toHaveBeenLastCalledWith(1, '', 'r42');
   });
 
   it('shows the stop when a check refuses the execution after all', async () => {

@@ -110,7 +110,8 @@ export class WorkspaceStore implements OnDestroy {
     });
     // Mission Control writes the record a moment after a change: look again until it says so, less often while Chronicle is down.
     this.stopCatchUp();
-    if (chronicle?.state === 'waiting') {
+    // A record Chronicle refused is looked at again too, as seldom as one it couldn't reach: it may be put right there.
+    if (chronicle?.state === 'waiting' || chronicle?.state === 'refused') {
       this.catchUp = setTimeout(() => {
         this.reloadDocument();
         this.loadTimeline();

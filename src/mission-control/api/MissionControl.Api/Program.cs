@@ -78,6 +78,7 @@ builder.Services.AddScoped<ScenarioRecord>();
 builder.Services.AddSingleton<ChronicleSync>();
 builder.Services.AddHostedService(sp => sp.GetRequiredService<ChronicleSync>());
 builder.Services.AddSingleton<ExecuteChecks>();
+builder.Services.AddSingleton<AppNames>();
 builder.Services.AddScoped<AsBuiltRelay>();
 builder.Services.AddScoped<TimelineActions>();
 builder.Services.Configure<EnclaveDraftOptions>(builder.Configuration.GetSection(EnclaveDraftOptions.Section));

@@ -19,11 +19,11 @@ public class OffsetTests(ApiFactory factory) : IClassFixture<ApiFactory>
     private static string Root([System.Runtime.CompilerServices.CallerFilePath] string here = "") =>
         Path.GetFullPath(Path.Combine(Path.GetDirectoryName(here)!, ".."));
 
-    public static TheoryData<string, long> Accepted()
+    public static TheoryData<string, double> Accepted()
     {
-        var cases = new TheoryData<string, long>();
+        var cases = new TheoryData<string, double>();
         foreach (var c in Conformance["accepted"]!.AsArray())
-            cases.Add((string)c!["offset"]!, (long)c["seconds"]!);
+            cases.Add((string)c!["offset"]!, (double)c["seconds"]!);
         return cases;
     }
 
@@ -55,7 +55,7 @@ public class OffsetTests(ApiFactory factory) : IClassFixture<ApiFactory>
 
     [Theory]
     [MemberData(nameof(Accepted))]
-    public async Task An_accepted_offset_is_stored_and_read_back_as_sent(string offset, long seconds)
+    public async Task An_accepted_offset_is_stored_and_read_back_as_sent(string offset, double seconds)
     {
         var id = await NewChronicle();
         var response = await http.PostAsync($"/api/chronicles/{id}/entries", Json(EntryJson(id, offset).Json));

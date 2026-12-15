@@ -53,7 +53,7 @@ export const PAGES: Record<PageId, PageHelp> = {
     ],
     done: 'New scenarios open on the Context page. Existing scenarios open on Questions.',
     notes: [
-      'A scenario is the plan. An execution is one run of it. You can execute a scenario many times.',
+      'A scenario is the plan. An execution is the scenario carried out once. You can execute a scenario many times.',
       'You can update a scenario to a newer version of its type. You cannot change it to a different type.'
     ]
   },
@@ -68,6 +68,7 @@ export const PAGES: Record<PageId, PageHelp> = {
     done: 'You can start the questions with or without sources.',
     notes: [
       'Mission Control keeps the text of each source. An answer that the agent takes from a source cites the passage. Select the citation under the answer to read it.',
+      'Sources are the designers’ working material. Only the scenario’s owners and editors, and administrators, list them, search them and read them.',
       'The agent reads a source as information. It does not follow instructions that a source contains.'
     ],
     next: 'questions'
@@ -164,14 +165,15 @@ export const PAGES: Record<PageId, PageHelp> = {
     done: 'To view the record, select Open in Chronicle.',
     notes: [
       'You can export with open findings. While a stop is open, Mission Control marks those files as drafts.',
-      'Waiting for Chronicle means Chronicle has not taken the latest changes yet. Mission Control keeps trying. You can keep working.'
+      'Waiting for Chronicle means Chronicle has not taken the latest changes yet. Mission Control keeps trying. You can keep working.',
+      'Refused by Chronicle means Chronicle answered and would not take the record. The page shows Chronicle’s reason. Mission Control tries again every few minutes, and at once when you change the scenario. You can keep working.'
     ]
   },
   executions: {
     name: 'Executions',
     lead: 'This page lists the executions of this scenario. The newest is first.',
     steps: [
-      'To create an execution, select Execute in the scenario’s header. The scenario must be Ready to execute.',
+      'To create an execution, select Execute in the scenario’s header. You can execute a scenario that is still Building.',
       'Open an execution to watch its clock and its events. You can also review an execution that ended.'
     ]
   },
@@ -180,7 +182,7 @@ export const PAGES: Record<PageId, PageHelp> = {
     lead: 'This page shows one execution of the scenario while it runs.',
     steps: [
       'Before you start, read the list above Start. It shows each event that will not happen as the timeline says. Select one to open its event. There you can confirm what an app proposed or give the event to exercise control.',
-      'When the network is live, or the execution needs no network, select Start. The clock runs. The apps carry out their events by the clock. While the list has something that stops the start, the button reads Start anyway and asks for your reason. Mission Control keeps the reason in the execution’s record.',
+      'When the network is live, or the execution needs no network, select Start. The clock runs. The apps carry out their events by the clock. While the list has something that stops the start, the button reads Start anyway and asks for your reason. Mission Control keeps the reason in the execution’s record, where only exercise control reads it. Participants see only that the execution started.',
       'The timeline shows the result of each event. The red line marks the current time. Events above the line are due. Events below the line come later.',
       'Select an event to see what happened. When a person carries out an event by hand, select Do it now to record it.',
       'To add an event to this execution only, select Add event. The scenario does not change.',
@@ -190,7 +192,8 @@ export const PAGES: Record<PageId, PageHelp> = {
     done: 'The execution ended. Its Chronicle record keeps what happened for the review.',
     notes: [
       'Three things stop the start: an app proposed how to carry out an event and nobody confirmed it, an app drafted something that a person must approve in that app, or an app says it will not carry out the event as things stand. In the last case, the list shows the app’s own reason.',
-      'An event that nobody carries out does not stop the start. A person does it by hand during the execution.'
+      'An event that nobody carries out does not stop the start. A person does it by hand during the execution.',
+      'The list above Start is shown to the people who can start the execution: the scenario’s owners and deployers, range operators and administrators.'
     ]
   },
   admin: {
@@ -227,10 +230,11 @@ export const CONCEPTS: Concept[] = [
     id: 'executions',
     title: 'Scenarios and Executions',
     body: [
-      'A scenario is the plan for a training, an exercise or an experiment. An execution is one run of it.',
+      'A scenario is the plan for a training, an exercise or an experiment. An execution is the scenario carried out once.',
       'A scenario is Building while it has open questions, drafts to write or a check that stops it. After its last stage passes, it is Ready to execute.',
-      'You can execute a scenario that is still Building. The Execute dialog shows what the scenario still lacks. Only a check that stops, such as an event after the exercise ends, prevents an execution.',
-      'An execution is made from the scenario as it is at that moment. The Execute dialog lists what changed since the last execution. Later edits do not change an execution that exists.',
+      'You can execute a scenario that is still Building. The Execute dialog shows what each stage still lacks, including the stages that are not open yet. Only a check that stops, such as an event after the exercise ends, prevents an execution.',
+      'An execution is made from the scenario as it is at that moment. The Execute dialog lists what changed since the last execution. Before the first execution, it lists everything recorded since the scenario was created. Answers recorded through the assistant are marked. Later edits do not change an execution that exists.',
+      'If the scenario changes while the Execute dialog is open, Mission Control does not create the execution. The dialog shows the scenario again so that you can decide again.',
       'Mission Control numbers the versions. The number goes up when you execute a scenario that changed since its last execution.',
       'Two executions of one scenario share only that scenario.'
     ]
@@ -284,6 +288,7 @@ export const CONCEPTS: Concept[] = [
     title: 'Sources',
     body: [
       'On the Context page, add notes, links or documents. Mission Control stores their text.',
+      'Only the scenario’s owners and editors, and administrators, read the sources. A deployer or a participant does not, and neither does the assistant that works for them.',
       'An answer that the agent takes from a source cites the passage. The citation names the source and, for a PDF, the page.',
       'Select a citation under an answer, or on a proposal, to read the passage. The quoted words are highlighted.',
       'If a source disagrees with an answer you stated, the agent asks you. It does not change your answer.',
@@ -342,7 +347,7 @@ export const CONCEPTS: Concept[] = [
 ];
 
 export const GLOSSARY: Term[] = [
-  { id: 'execution', term: 'Execution', definition: 'One run of a scenario, with its own clock and its own record in Chronicle.', where: 'The home page and a scenario’s Executions page.' },
+  { id: 'execution', term: 'Execution', definition: 'A scenario carried out once, with its own clock and its own record in Chronicle.', where: 'The home page and a scenario’s Executions page.' },
   { id: 'timeline-term', term: 'Timeline', definition: 'The scenario’s ordered events, also called the master scenario events list (MSEL).', where: 'The Timeline page.', match: ['MSEL'] },
   { id: 'phase', term: 'Phase', definition: 'A named group of consecutive events on the timeline.', where: 'The Timeline page.' },
   { id: 'ready', term: 'Ready to execute', definition: 'A scenario whose last stage passes, with no open questions, no drafts to write and no check that stops it.', where: 'The home page and the scenario’s header.' },

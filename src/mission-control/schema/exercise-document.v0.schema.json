@@ -83,9 +83,10 @@
           "enum": [
             "synced",
             "waiting",
+            "refused",
             "off"
           ],
-          "description": "synced: the record holds the scenario as it stands. waiting: a change is on its way, or Chronicle hasn't taken it yet. off: this Mission Control writes the record only when an execution is made."
+          "description": "synced: the record holds the scenario as it stands. waiting: a change is on its way, or Chronicle couldn't be reached. refused: Chronicle answered and would not take the record; error is its reason. off: this Mission Control writes the record only when an execution is made."
         },
         "chronicleId": {
           "type": "string"

@@ -57,6 +57,7 @@ export const createWebAgent: CreateWebAgent = async (options: WebAgentOptions & 
     executionId: options.executionId,
     streamFn: options.streamFn,
     readOnly: options.readOnly,
+    sources: options.sources,
   });
 
   const listeners = new Set<(event: WebAgentEvent) => void>();

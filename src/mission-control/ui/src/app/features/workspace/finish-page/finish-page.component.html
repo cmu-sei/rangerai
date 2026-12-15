@@ -83,6 +83,9 @@
           <p class="chronicle-result" data-testid="chronicle-status">
             @if (c.state === 'synced') {
               <span class="ok">In Chronicle, up to date</span>
+            } @else if (c.state === 'refused') {
+              <span class="sb-pill warn">Refused by Chronicle</span>
+              <span data-testid="chronicle-error">Chronicle would not take the record, so what it holds is out of date. It said: {{ c.error }} Mission Control tries again every few minutes, and at once when the scenario changes.</span>
             } @else if (c.state === 'waiting') {
               <span class="waiting">Waiting for Chronicle</span>
               @if (c.error) { <span data-testid="chronicle-error">{{ c.error }} Mission Control keeps trying.</span> }

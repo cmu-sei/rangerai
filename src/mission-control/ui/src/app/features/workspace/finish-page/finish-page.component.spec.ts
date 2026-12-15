@@ -158,6 +158,15 @@ describe('FinishPageComponent', () => {
     expect(root.querySelector('.block[aria-labelledby="finish-chronicle"]')?.textContent).not.toMatch(/publish|release/i);
   });
 
+  it('says when Chronicle refused the record, and its reason', async () => {
+    const { root } = await render([readIn], undefined, 'Owner', { state: 'refused', chronicleId: 'harbor-blackout', url: 'http://chronicle/events/harbor-blackout', error: 'The record names a side it doesn’t have.' });
+    const status = root.querySelector('[data-testid="chronicle-status"]')!;
+
+    expect(status.querySelector('.sb-pill.warn')?.textContent?.trim()).toBe('Refused by Chronicle');
+    expect(status.querySelector('.waiting')).toBeNull();
+    expect(status.querySelector('[data-testid="chronicle-error"]')?.textContent).toContain('It said: The record names a side it doesn’t have.');
+  });
+
   it('says when it is waiting for Chronicle, and why', async () => {
     const { root } = await render([readIn], undefined, 'Owner', { state: 'waiting', chronicleId: 'harbor-blackout', url: 'http://chronicle/events/harbor-blackout', error: 'Chronicle is not reachable.' });
     const status = root.querySelector('[data-testid="chronicle-status"]')!;

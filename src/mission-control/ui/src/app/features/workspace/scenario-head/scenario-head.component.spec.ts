@@ -9,7 +9,7 @@ import { ScenarioHeadComponent } from './scenario-head.component';
 const synced = { state: 'synced' as const, chronicleId: 'harbor', url: 'http://chronicle/events/harbor', synced: '2026-12-04T12:00:00Z' };
 const building: ScenarioFacts = { slug: 'harbor', status: 'building', version: null, chronicle: { ...synced, state: 'waiting', synced: undefined }, executions: 0, objectives: [] };
 const ready: ScenarioFacts = { slug: 'harbor', status: 'ready', version: 2, chronicle: synced, executions: 2, objectives: [] };
-const preview = { basedOn: 4, status: 'ready', version: 2, canExecute: true, stops: [], lacks: [], warnings: [], previous: null, changes: [], networkChanged: false, chronicle: synced };
+const preview = { basedOn: 'r4', status: 'ready', version: 2, canExecute: true, stops: [], lacks: [], warnings: [], previous: null, changes: [], networkChanged: false, chronicle: synced };
 
 async function render(facts: ScenarioFacts, options: { own?: boolean; deploy?: boolean } = {}) {
   const api = {
@@ -69,6 +69,17 @@ describe('ScenarioHeadComponent', () => {
     expect(root.querySelector('[data-testid="execute"]')).not.toBeNull();
     expect(root.querySelector('[data-testid="release"]')).toBeNull();
     expect(root.textContent).not.toMatch(/releas|publish/i);
+  });
+
+  it('says plainly, with the reason, when Chronicle refused the record', async () => {
+    const { root } = await render({ ...building, chronicle: { ...building.chronicle!, state: 'refused', error: 'The record names a side it doesn’t have.' } });
+
+    expect(root.querySelector('[data-testid="chronicle-status"] .sb-pill.warn')?.textContent?.trim()).toBe('Refused by Chronicle');
+    expect(root.querySelector('[data-testid="chronicle-status"] .waiting')).toBeNull();
+    const why = root.querySelector('[data-testid="chronicle-refused"]')!;
+    expect(why.getAttribute('role')).toBe('status');
+    expect(why.textContent).toContain('It said: The record names a side it doesn’t have.');
+    expect(why.textContent).toContain('tries again every few minutes');
   });
 
   it('says quietly when Chronicle hasn\'t taken the scenario yet, with why on hover, and nothing when it isn\'t kept there', async () => {

@@ -12,7 +12,8 @@ namespace MissionControl.Api.Domain;
 /// </summary>
 public static partial class ScenarioMarkdown
 {
-    public static string Build(ScenarioType scenarioType, Scenario scenario, IReadOnlyList<Decision> decisions)
+    /// <param name="listFindings">Whether the reader is given the findings one by one; without it, only how many stops are open.</param>
+    public static string Build(ScenarioType scenarioType, Scenario scenario, IReadOnlyList<Decision> decisions, bool listFindings = true)
     {
         var findings = Ledger.Progress(scenarioType, scenario, decisions).Gate.Findings;
         // A warning stops nothing, so it doesn't make the scenario a draft; it is still listed.
@@ -60,7 +61,7 @@ public static partial class ScenarioMarkdown
                     md.Append($"\n### {Spaced(draft.Field)}\n\n{text.GetValue<string>().Trim()}\n");
         }
 
-        if (findings.Count > 0)
+        if (listFindings && findings.Count > 0)
         {
             md.Append("\n## Open Findings\n\n");
             foreach (var f in findings)

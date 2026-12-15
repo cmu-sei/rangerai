@@ -73,6 +73,25 @@ public static class TestApi
         }
     }
 
+    /// <summary>What the preview says an execution would be made from, as a caller sends it back.</summary>
+    public static async Task<string> BasedOn(HttpClient client, int scenarioId) =>
+        (string)(await client.GetFromJsonAsync<JsonObject>($"/api/scenarios/{scenarioId}/executions/preview"))!["basedOn"]!;
+
+    /// <summary>
+    /// Makes an execution as the dialog does: with the preview's basedOn, read just before, unless <paramref name="body"/>
+    /// carries one of its own. A caller who can't read the preview sends one that names nothing.
+    /// </summary>
+    public static async Task<HttpResponseMessage> PostExecution(HttpClient client, int scenarioId, object? body = null)
+    {
+        var sent = System.Text.Json.JsonSerializer.SerializeToNode(body ?? new { }) as JsonObject ?? [];
+        if (!sent.ContainsKey("basedOn"))
+        {
+            var preview = await client.GetAsync($"/api/scenarios/{scenarioId}/executions/preview");
+            sent["basedOn"] = preview.IsSuccessStatusCode ? (string)(await Body(preview))["basedOn"]! : "unread";
+        }
+        return await client.PostAsJsonAsync($"/api/scenarios/{scenarioId}/executions", sent);
+    }
+
     public static async Task<string[]> FindingCodes(HttpClient client, int scenarioId) =>
         (await Progress(client, scenarioId))["gate"]!["findings"]!.AsArray().Select(f => (string)f!["code"]!).ToArray();
 

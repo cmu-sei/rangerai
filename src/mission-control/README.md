@@ -13,23 +13,27 @@ author name in Chronicle keep that name. People only ever read "Mission Control"
   stops building: the record catches up when it is back. The apps that carry out events (GHOSTS for NPC activity)
   read the record and publish which events they will take; a person can give the rest to exercise control.
 - **Execute:** the one gate. The scenario's record is brought up to date first, and an execution is refused only
-  while a check stops it; open questions and missing drafts are reported, not refused. Each execution carries the
-  scenario's version, which moves on by itself when the scenario changed since the last execution. Each execution
+  while a check stops it; open questions and missing drafts are reported for every stage, not refused. Nobody executes
+  a scenario they weren't shown: an execution names the preview it was made from, and is refused when anything it is
+  made from changed since. Each execution carries the scenario's version, which moves on by itself when the scenario
+  changed since the last execution. Each execution
   gets its own Chronicle record (`{slug}-x{n}`, copied from the scenario's), its own
   GraySpace deployment when the scenario type has a network, and a clock that Mission Control starts, pauses, resumes
   and ends, publishing each as a milestone. Before the start, its page lists the events that aren't ready, and Start
-  asks for a reason while one of them stops it. Its page shows the timeline as it happens, what has been reported, and an
+  asks for a reason while one of them stops it; the reason is kept where only exercise control reads it. Its page shows the timeline as it happens, what has been reported, and an
   assistant that reads the execution and proposes events for a person to add.
 - **Checks:** code, with no model, reads the answers against each other and against MITRE ATT&CK every time the
   ledger is read: technique ids against an index built from MITRE's data, events against the objectives, the time slot
   (only when its length is plain) and the parties the scenario names, hosts against the enclave, banned terms and ground truth against what
   participants read, and placeholders ("None", "TBD") in any answer. Each finding names its answer and item and says
-  what to do; it shows under its answer, in the gate panel, in `get_progress` and in the pull document. A **stop**
+  what to do; it shows under its answer, in the gate panel, in `get_progress` and in the pull document, for the
+  scenario's designers and those who may execute it (a Participant is given none: a finding quotes its answer). A **stop**
   keeps the scenario from being executed and a warning stops nothing; neither keeps a stage from closing. A question
   that doesn't apply to a scenario is recorded so, with a reason, instead of a placeholder. A technique id ATT&CK
   doesn't have, or has revoked, is never published to Chronicle as a fact.
 - **Sources and citations:** the designer adds context on the Context page (pasted text, fetched pages, uploaded
-  files); the agent searches it. An answer the agent takes from a source cites the passage: the source, the passage,
+  files); the agent searches it. Sources are the designers' working material: only the scenario's owners and editors,
+  and Administrators, list, search or read them, and the assistant of anyone else has no `search_sources`. An answer the agent takes from a source cites the passage: the source, the passage,
   the PDF page or DOCX heading, and the words quoted. The API refuses a passage that isn't there and a quote that isn't
   in it. The scenario's owners and editors see a chip under the answer, and on a proposal, that opens the passage with
   the quote highlighted. A passage reaches the model fenced as quoted text (`<source id name passage of page>`) with
@@ -59,24 +63,38 @@ author name in Chronicle keep that name. People only ever read "Mission Control"
 |---|---|
 | `GET /api/scenarios/{id}/timeline` | The scenario's events by phase, with who carries out each, from its record |
 | `GET /api/executions` | Every execution the caller can see, with progress for those that have started |
-| `GET /api/scenarios/{id}/executions/preview` | What an execution would be made from: `basedOn`, what stops it, what the scenario still lacks, and what changed since the last execution |
-| `GET`/`POST /api/scenarios/{id}/executions` | A scenario's executions; make one (202 while its network is built, 201 without one). `basedOn` is the preview's |
+| `GET /api/scenarios/{id}/executions/preview` | What an execution would be made from: `basedOn`, what stops it, what every stage still lacks (`lacks`, and `lacksByStage` with a count for each stage), and what changed since the last execution, or before the first, everything recorded since the scenario was made |
+| `GET`/`POST /api/scenarios/{id}/executions` | A scenario's executions; make one (202 while its network is built, 201 without one). `basedOn`, the preview's, is required |
 | `GET`/`DELETE /api/scenarios/{id}/executions/{executionId}` | One execution, with its network's job, log and hosts; tear its network down |
 | `POST …/executions/{executionId}/start`, `pause`, `resume`, `end`, `retry` | Move the clock, published as milestones; retry a halted network. Start takes `{ "anyway": "reason" }` to start while a readiness finding stops it |
-| `GET …/executions/{executionId}/timeline` | The execution's events with their results, the next event, counts and the feed; until the clock starts, `readiness`: what won't happen as the timeline says |
+| `GET …/executions/{executionId}/timeline` | The execution's events with their results, the next event, counts and the feed; until the clock starts, and for those who may start it, `readiness`: what won't happen as the timeline says |
 | `POST …/executions/{executionId}/events` | Add an event to this execution only |
 | `POST …/executions/{executionId}/events/{plannedEventId}/carried-out` | A person carried the event out by hand |
 | `POST …/events/{plannedEventId}/excon`, `POST …/assignments/{assignmentId}/confirm` | Give an event to exercise control, or confirm an app's assignment (on the scenario's routes too) |
 
-Making an execution answers 409 `CHECKS_STOPPED` (with the findings) while a check stops it, 409 `VERSION_CHANGED`
-when the scenario was edited after the `basedOn` sent, and `CHRONICLE_FAILED` when Chronicle didn't take the
-scenario's record. The rule for what stops is in one place, `Domain/ExecuteGate.cs`.
+Making an execution answers 409 `CHECKS_STOPPED` (with the findings) while a check stops it, 400 `BASED_ON_REQUIRED`
+without a `basedOn` (read the preview first), 409 `VERSION_CHANGED` when anything an execution is made from changed
+after the `basedOn` sent, and `CHRONICLE_FAILED` when Chronicle didn't take the scenario's record. The rule for what
+stops is in one place, `Domain/ExecuteGate.cs`.
+
+`basedOn` is the preview's, sent back as it came. It names one reading of the scenario and is only ever compared: it
+changes with every answer and draft (the latest edit), with the name and the enclave (as they were read), and with
+anything else a route that writes to the scenario's record changes (the scenario's revision, which the same filter
+that queues the Chronicle sync moves on). It is checked when the request's turn comes, and again against the very
+reading the scenario's record was written from, just before the execution's own record is made: with a network,
+GraySpace is asked in between, and an answer recorded in those seconds refuses the execution instead of going into it
+unseen. The version goes up exactly when the preview has a change to list or the network is another; an answer changed
+and changed back is neither.
 
 Before the clock starts, the timeline's `readiness` lists each event that won't happen as the timeline says, read
 only from what apps and people published in the execution's record (`Domain/ExecutionReadiness.cs`). A stop
 (`ASSIGNMENT_PROPOSED`, `ASSIGNMENT_NEEDS_APPROVAL`, `ASSIGNMENT_NOT_SCHEDULED`) refuses Start with 409 `NOT_READY`
-and the findings, unless the person gives a reason to start anyway, which the start milestone's note keeps; a blank
-reason is 400 `REASON_REQUIRED`. A warning (`EVENT_UNCARRIED`, `EVENT_NO_TIME`, `DECISIONS_PENDING`) refuses nothing.
+and the findings, unless the person gives a reason to start anyway; a blank reason is 400 `REASON_REQUIRED`. The
+start milestone, which participants read, says only that the execution started; the reason and how many events
+weren't ready are an observation (`ob-start-anyway`) only exercise control reads. A warning (`EVENT_UNCARRIED`,
+`EVENT_NO_TIME`) refuses nothing. `readiness` is given to those who may start the clock and is empty for anyone else.
+A message calls an app by its name in `Apps` in the settings (`ghosts` is GHOSTS), or as it published when it isn't
+listed.
 An assignment that needs approval with no `reference` is the app saying it will not carry the event out as things
 stand; Mission Control shows the app's own `how`. Design:
 [docs/specs/2026-12-10-execution-readiness-design.md](docs/specs/2026-12-10-execution-readiness-design.md).
@@ -85,7 +103,7 @@ stand; Mission Control shows the app's own `how`. Design:
 
 | Route | What |
 |---|---|
-| `GET /api/scenarios/{id}/progress` | The gate: `passes` says whether the open stage can close; `findings` holds what holds it (`QUESTION_OPEN`, `DRAFT_MISSING`) and what the checks found in every answer so far, each with its `questionId`, `item` and `hint` |
+| `GET /api/scenarios/{id}/progress` | The gate: `passes` says whether the open stage can close; `findings` holds what holds it (`QUESTION_OPEN`, `DRAFT_MISSING`) and what the checks found in every answer so far, each with its `questionId`, `item` and `hint`. The findings, here and in the pull document, the exports and the Execute preview, are for the scenario's designers and those who may execute it; a Participant's are empty |
 | `GET /api/attack/techniques?q=` | ATT&CK techniques by id or name: the exact id first, then ids that start with the query, then names that contain it; revoked and deprecated ones come back flagged. The agent's `lookup_technique` calls it |
 | `PUT /api/scenarios/{id}/decisions/{questionId}` | With `{ "notApplicable": true, "reason": "…" }` and no value, records that the question doesn't apply. The agent is refused a placeholder (`PLACEHOLDER`), unless it is the answer the question recommends. `cites` that name no source or passage are refused (`CITATION_INVALID`) |
 
@@ -97,13 +115,16 @@ A scenario type may change a check's severity, or turn it off, in an optional `c
 
 | Route | What |
 |---|---|
-| `GET /api/scenarios/{id}/sources/search?q=` | The passages that share the most words with `q`, each with its source's id and name, its number, its `offset` in the source's text, and its `page` (a PDF) or `heading` (a DOCX) |
+| `GET /api/scenarios/{id}/sources` | The scenario's sources, without their text. Owners, editors and Administrators, as every route that reads a source; 403 `NOT_A_DESIGNER` for anyone else who sees the scenario |
+| `GET /api/scenarios/{id}/sources/search?q=` | The passages that share the most words with `q`, each with its source's id and name, its number, its `offset` in the source's text, and its `page` (a PDF) or `heading` (a DOCX). Owners, editors and Administrators |
 | `GET /api/scenarios/{id}/sources/{sourceId}/passages/{passage}` | One passage, which is what opening a citation shows. Owners, editors and Administrators; `CITATION_UNKNOWN` once the source is gone |
 | `PUT /api/scenarios/{id}/decisions/{questionId}`, `POST /api/scenarios/{id}/proposals` | Take `"cites": [{ "source": 12, "passage": 3, "quote": "…" }]`, the quote optional. `CITATION_UNKNOWN` for a passage that isn't in the scenario's sources, `CITATION_QUOTE_NOT_FOUND` for a quote that isn't in its passage, `CITATION_ON_STATED` for a stated answer that cites |
 | `DELETE /api/scenarios/{id}/sources/{sourceId}` | Answers and proposals that cited the source keep the citation, marked `removed`; the `CITATION_SOURCE_REMOVED` check names the answers |
 
 Citations come back on each answer of `GET …/progress`, on each proposal, and on each decision of the pull
-document, for the scenario's owners and editors and for Administrators only. They are in no rendered document and
+document, for the scenario's owners and editors and for Administrators only; so do the sources `GET …/progress` lists.
+It is one rule (`CitationRules.MaySee`) for the list, the search, a passage and the citations. A Range Operator runs
+executions and has no part in writing a scenario, so gets none of them, like a Deployer. They are in no rendered document and
 not in the Chronicle record.
 
 The assistant may read executions and timelines but not change them: every route that changes one refuses a call with
@@ -114,10 +135,15 @@ The assistant may read executions and timelines but not change them: every route
 `Infrastructure/ChronicleSync.cs` is a background service with a queue of scenarios. Creating a scenario, and every
 route that changes what its record holds (answers, applied proposals, drafts, the enclave, the name, members, the open
 stage, a scenario type update), marks the scenario and queues it; the record is written a moment later
-(`Chronicle:SyncDebounceMilliseconds`, 1500), in the scenario's turn. A write Chronicle doesn't take is tried again
-after `Chronicle:SyncRetrySeconds` (5), doubling up to `Chronicle:SyncRetryMaxSeconds` (300), and every scenario
-whose record is behind is queued at startup. `GET /api/scenarios` and `GET /api/scenarios/{id}` say where each
-record stands (`chronicle.state`: `synced`, `waiting` or `off`). `Chronicle:Sync=false` turns the background off;
+(`Chronicle:SyncDebounceMilliseconds`, 1500), in the scenario's turn. The scenario stays marked as behind until the
+write has succeeded, and is cleared only if its revision is still the one read before it: a change that lands while
+Chronicle is written to, a write that is cancelled, or a process that is killed leaves it marked, and it is written
+again. A write Chronicle can't be reached for is tried again after `Chronicle:SyncRetrySeconds` (5), doubling up to
+`Chronicle:SyncRetryMaxSeconds` (300). One Chronicle answers and refuses (a 4xx) would be refused again, so it is
+tried again after `Chronicle:SyncRefusedRetrySeconds` (300), or at once when the scenario changes, and logged as a
+warning. Every scenario whose record is behind is queued at startup. `GET /api/scenarios` and `GET /api/scenarios/{id}`
+say where each record stands (`chronicle.state`: `synced`, `waiting`, `refused` or `off`, with Chronicle's reason in
+`error`); the head and the Finish page say a refusal plainly, with the reason. `Chronicle:Sync=false` turns the background off;
 the record is then written when an execution is made.
 
 ## Run it

@@ -27,7 +27,7 @@ public partial class ExecutionTests
         var appended = 0;
         chronicle.Before = r => r.Method == HttpMethod.Post && r.RequestUri!.AbsolutePath.EndsWith("/entries", StringComparison.Ordinal) && ++appended > 1
             ? FakeChronicle.Json("""{"title":"no","code":"REFUSED"}""", HttpStatusCode.BadRequest) : null;
-        var refused = await client.PostAsJsonAsync($"/api/scenarios/{id}/executions", new { });
+        var refused = await PostExecution(client, id, new { });
         Assert.Equal("CHRONICLE_FAILED", await Code(refused));
         chronicle.Before = null;
         Assert.True(chronicle.Has("harbor-blackout", "pe-e4"));
@@ -36,7 +36,7 @@ public partial class ExecutionTests
         // The scenario says its record is behind, and why.
         var pulled = (await client.GetFromJsonAsync<JsonObject>($"/api/scenarios/{id}"))!;
         Assert.NotNull(pulled["chronicle"]!["error"]);
-        Assert.NotEqual("synced", (string)pulled["chronicle"]!["state"]!);
+        Assert.Equal("refused", (string)pulled["chronicle"]!["state"]!);   // Chronicle answered, and said no
         Assert.True(PullTests.Schema.Evaluate(System.Text.Json.JsonSerializer.SerializeToElement(pulled)).IsValid);
 
         var execution = await Execute(client, id, HttpStatusCode.Created);
@@ -105,7 +105,7 @@ public partial class ExecutionTests
         var entries = chronicle.Entries("harbor-blackout-x1").Count;
 
         var other = await CreateScenario(client, "Harbor Blackout x1", TabletopType);
-        var refused = await client.PostAsJsonAsync($"/api/scenarios/{other}/executions", new { });
+        var refused = await PostExecution(client, other, new { });
 
         Assert.Equal((HttpStatusCode.Conflict, "CHRONICLE_FAILED"), (refused.StatusCode, await Code(refused)));
         Assert.Equal(entries, chronicle.Entries("harbor-blackout-x1").Count);
@@ -186,7 +186,7 @@ public partial class ExecutionTests
         };
         var write = Task.Run(() => Flushed(app));
         Assert.True(reached.Wait(TimeSpan.FromSeconds(30)));
-        var execute = Task.Run(() => client.PostAsJsonAsync($"/api/scenarios/{id}/executions", new { }));
+        var execute = Task.Run(() => PostExecution(client, id, new { }));
         await Task.Delay(300);
         Assert.False(execute.IsCompleted);
         Assert.False(chronicle.Records.ContainsKey("harbor-blackout-x1"));

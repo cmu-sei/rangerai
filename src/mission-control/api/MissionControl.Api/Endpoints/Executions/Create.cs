@@ -10,9 +10,10 @@ namespace MissionControl.Api.Endpoints.Executions;
 
 /// <summary>
 /// A name for the execution, and the core its network deploys; each left out is the scenario's next execution number, and
-/// the connected deployment's core. <see cref="BasedOn"/> is the preview's: the latest edit the person was shown.
+/// the connected deployment's core. <see cref="BasedOn"/> is the preview's, sent back as it came: which scenario the
+/// person was shown. It is required.
 /// </summary>
-public record CreateExecution(string? Name, string? CoreVersion, string? CoreScope, int? BasedOn = null);
+public record CreateExecution(string? Name, string? CoreVersion, string? CoreScope, string? BasedOn = null);
 
 /// <summary>Why an execution was refused, with the findings that stop it.</summary>
 public record ChecksStopped(string Code, string Message, IReadOnlyList<Finding> Findings);
@@ -20,7 +21,13 @@ public record ChecksStopped(string Code, string Message, IReadOnlyList<Finding> 
 /// <summary>
 /// POST /scenarios/{id}/executions — makes an execution of the scenario as it stands. It is the one gate: 409
 /// CHECKS_STOPPED, with the findings, while a check stops it (<see cref="ExecuteGate"/>; open questions and missing drafts
-/// don't), and 409 VERSION_CHANGED when the scenario was edited after the <c>basedOn</c> the caller was shown. With a
+/// don't). Nobody executes a scenario they weren't shown: 400 BASED_ON_REQUIRED without the preview's <c>basedOn</c>, and
+/// 409 VERSION_CHANGED when anything an execution is made from (an answer, a draft, the enclave, the name) changed after
+/// it. That is checked twice: when the request's turn comes, and again against the very reading the scenario's record
+/// was written from, which is the last thing before the execution's own record is made. A network takes GraySpace
+/// seconds to check and save, and an answer recorded in those seconds would otherwise go into the execution unseen; a
+/// second check, rather than one reading held throughout, because the record has to be written from the scenario as it
+/// is then, and nothing before it can't be undone or done again. With a
 /// network (a scenario type with a topology), the enclave as it stands is saved to the connected deployment (so GraySpace
 /// checks it, and the execution has a version). The scenario's Chronicle record is then brought up to date, here, in the
 /// scenario's turn, and Chronicle starts the execution's own record, <c>{slug}-x{n}</c>, seeded from it; a Chronicle that
@@ -52,9 +59,13 @@ public class CreateEndpoint : IEndpoint
                 if (ExecuteGate.Stops(findings) is { Count: > 0 } stops)
                     return Results.Json(new ChecksStopped("CHECKS_STOPPED",
                         $"{scenario.Name} can't be executed yet: {string.Join(" ", stops.Select(f => f.Message))}", stops), statusCode: StatusCodes.Status409Conflict);
-                var edit = await ExecutionPreview.LatestEdit(db, id, ct);
-                if (body?.BasedOn is { } shown && shown != edit)
-                    return ErrorResults.Conflict("VERSION_CHANGED", $"{scenario.Name} changed since you looked. Review what an execution would be made from again.");
+                if (string.IsNullOrWhiteSpace(body?.BasedOn))
+                    return ErrorResults.BadRequest("BASED_ON_REQUIRED",
+                        $"Read what an execution of {scenario.Name} would be made from first (GET /api/scenarios/{id}/executions/preview), and send its basedOn back with this.");
+                // After the scenario and its answers were read, so they are never newer than what this names.
+                var basis = await ExecutionPreview.Basis(db, scenario, await db.Enclaves.AsNoTracking().FirstOrDefaultAsync(e => e.ScenarioId == id, ct), ct);
+                if (body.BasedOn != basis.Token)
+                    return Changed(scenario);
                 var network = state.ScenarioType.Topology;
                 var scope = body?.CoreScope?.Trim() is { Length: > 0 } s ? s : null;
                 if (scope is not (null or "full" or "tier1"))
@@ -67,7 +78,7 @@ public class CreateEndpoint : IEndpoint
                 {
                     ScenarioId = id,
                     Name = given is null ? Numbered(scenario.Name, number) : Named(given),
-                    ScenarioEdit = edit,
+                    ScenarioEdit = basis.Edit,
                     Network = network,
                     State = network ? RunState.Creating : RunState.Removed,
                     StartedBy = Caller.From(http).User,
@@ -126,11 +137,16 @@ public class CreateEndpoint : IEndpoint
                 }
 
                 // The scenario's record first, so the execution's copies the scenario as it stands now.
-                await record.Write(id, ct);
+                if (await record.WriteRead(id, ct) is not { } written)
+                    return ScenarioState.Missing(id);
+                // What was written is what was shown, but for the enclave as this request itself just saved it. Anything
+                // else changed while GraySpace was asked: the scenario's record holds it, as it would anyway, and no
+                // execution is made of it.
+                if (written.Basis != (network ? basis with { EnclaveSpec = run.Spec } : basis))
+                    return Changed(scenario);
                 var previous = await db.Runs.AsNoTracking().Where(r => r.ScenarioId == id).OrderByDescending(r => r.Id).FirstOrDefaultAsync(ct);
-                run.ScenarioVersion = previous is not null && scenario.Version is { } last && !await ExecutionPreview.Changed(db, previous, run, ct)
-                    ? last
-                    : (scenario.Version ?? 0) + 1;
+                var changes = ExecutionPreview.Changes(state.ScenarioType, await ExecutionPreview.EditsSince(db, id, previous, basis.Edit, ct));
+                run.ScenarioVersion = ExecutionPreview.Version(scenario, previous, changes.Count > 0 || (previous is not null && run.Network && run.Spec != previous.Spec));
 
                 // The execution's own record, seeded from the scenario's.
                 for (var attempt = 0; run.ChronicleId is null; attempt++)
@@ -168,6 +184,9 @@ public class CreateEndpoint : IEndpoint
                     statusCode: network ? StatusCodes.Status202Accepted : StatusCodes.Status201Created);
             })
             .Requires(Need.DeployScenario).ChangesExecution().WithTags(tag);
+
+    private static IResult Changed(Scenario scenario) =>
+        ErrorResults.Conflict("VERSION_CHANGED", $"{scenario.Name} changed since you looked. Review what an execution would be made from again.");
 
     private static string Named(string name) => name.Length > NameLength ? name[..NameLength] : name;
 

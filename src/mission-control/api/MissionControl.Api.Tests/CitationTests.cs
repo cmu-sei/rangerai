@@ -249,6 +249,43 @@ public class CitationTests
         }
     }
 
+    [Theory]
+    [InlineData("dev", null, 200)]            // an Administrator
+    [InlineData("lee", "Owner", 200)]
+    [InlineData("ed", "Editor", 200)]
+    [InlineData("dee", "Deployer", 403)]
+    [InlineData("pat", "Participant", 403)]
+    [InlineData("ro", null, 403)]             // a Range Operator: runs executions, and has no part in writing the scenario
+    [InlineData("eve", null, 404)]            // not a member: the scenario isn't there for them
+    public async Task Sources_are_listed_searched_and_read_by_the_scenarios_designers_only(string user, string? role, int status)
+    {
+        using var factory = new ApiFactory { Local = true, Roles = new() { ["ro"] = [AppRoles.RangeOperator], ["pat"] = [], ["dee"] = [], ["ed"] = [], ["eve"] = [] } };
+        var admin = factory.Client();
+        var id = await CreateScenario(admin);
+        if (role is not null)
+            (await admin.PutAsJsonAsync($"/api/scenarios/{id}/members/{user}", new { role })).EnsureSuccessStatusCode();
+        var source = await AddText(admin, id, "Incident report", Report);
+        var client = factory.Client(user);
+
+        foreach (var route in new[] { "sources", "sources/search?q=generator+manual", $"sources/{source}/passages/1" })
+        {
+            var answer = await client.GetAsync($"/api/scenarios/{id}/{route}");
+            var body = await answer.Content.ReadAsStringAsync();
+            Assert.True((int)answer.StatusCode == status, $"{route}: {(int)answer.StatusCode} {body}");
+            if (status == 200)
+                Assert.Contains("Incident report", body);
+            else
+            {
+                Assert.DoesNotContain("Incident report", body);
+                Assert.DoesNotContain("left in manual", body);
+                Assert.Equal(status == 403 ? "NOT_A_DESIGNER" : "SCENARIO_UNKNOWN", (string)JsonNode.Parse(body)!["code"]!);
+            }
+        }
+        // The sources' names, which get_progress tells the agent, go the same way.
+        if (status != 404)
+            Assert.Equal(status == 200 ? 1 : 0, (await Progress(client, id))["sources"]!.AsArray().Count);
+    }
+
     [Fact]
     public async Task Citations_go_to_no_rendered_document_and_not_to_Chronicle()
     {

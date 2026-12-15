@@ -74,7 +74,7 @@ public partial class ExecutionTests
         var client = ApiFactory.SignedIn(app);
         var id = await CreateScenario(client);
 
-        var refused = await client.PostAsJsonAsync($"/api/scenarios/{id}/executions", new { });
+        var refused = await PostExecution(client, id, new { });
 
         Assert.Equal("CHRONICLE_FAILED", await Code(refused));
         Assert.Empty((await client.GetFromJsonAsync<JsonArray>($"/api/scenarios/{id}/executions"))!);
@@ -93,7 +93,7 @@ public partial class ExecutionTests
         Assert.False((bool)preview["canExecute"]!);
         Assert.Equal(["ATTACK_ID_UNKNOWN"], preview["stops"]!.AsArray().Select(f => (string)f!["code"]!));
 
-        var refused = await client.PostAsJsonAsync($"/api/scenarios/{id}/executions", new { });
+        var refused = await PostExecution(client, id, new { });
         var body = await Body(refused);
         Assert.Equal((HttpStatusCode.Conflict, "CHECKS_STOPPED"), (refused.StatusCode, (string)body["code"]!));
         Assert.Equal("T9999 isn't an ATT&CK technique.", (string)Assert.Single(body["findings"]!.AsArray())!["message"]!);
@@ -119,7 +119,7 @@ public partial class ExecutionTests
         var preview = await Preview(client, id);
         Assert.False((bool)preview["canExecute"]!);
         Assert.Contains("ATTACK_UNKNOWN_TECHNIQUE", preview["stops"]!.AsArray().Select(f => (string)f!["code"]!));
-        var refused = await client.PostAsJsonAsync($"/api/scenarios/{id}/executions", new { });
+        var refused = await PostExecution(client, id, new { });
         Assert.Equal((HttpStatusCode.Conflict, "CHECKS_STOPPED"), (refused.StatusCode, await Code(refused)));
         Assert.Equal("building", (string)(await client.GetFromJsonAsync<JsonObject>($"/api/scenarios/{id}"))!["status"]!);
         // The made-up id never reaches Chronicle as a fact; the real one does.
@@ -140,18 +140,18 @@ public partial class ExecutionTests
         var chronicle = new FakeChronicle();
         using var app = With(factory, new FakeServer(), chronicle: chronicle);
         var (client, id) = await WithEvents(factory, app);
-        var shown = (int)(await Preview(client, id))["basedOn"]!;
+        var shown = (string)(await Preview(client, id))["basedOn"]!;
 
         // The assistant records an answer while the dialog is open.
         var agent = ApiFactory.SignedIn(app, agent: true);
         (await Put(agent, id, "objectives", new { value = new[] { "Report phishing" }, reason = "It is what the event trains." })).EnsureSuccessStatusCode();
 
-        var refused = await client.PostAsJsonAsync($"/api/scenarios/{id}/executions", new { basedOn = shown });
+        var refused = await PostExecution(client, id, new { basedOn = shown });
         Assert.Equal((HttpStatusCode.Conflict, "VERSION_CHANGED"), (refused.StatusCode, await Code(refused)));
         Assert.False(chronicle.Records.ContainsKey("harbor-blackout-x1"));
 
-        var now = (int)(await Preview(client, id))["basedOn"]!;
-        Assert.True(now > shown);
+        var now = (string)(await Preview(client, id))["basedOn"]!;
+        Assert.NotEqual(shown, now);
         var execution = await Execute(client, id, HttpStatusCode.Created, new { basedOn = now });
         Assert.True(chronicle.Has("harbor-blackout-x1", "obj-o1"));
         Assert.Equal(1, (int)execution["scenarioVersion"]!);
@@ -185,12 +185,203 @@ public partial class ExecutionTests
         Assert.Equal((3, 4), (change["before"]!.AsArray().Count, change["after"]!.AsArray().Count));
         Assert.NotNull(change["time"]);
 
-        var third = await Execute(client, id, HttpStatusCode.Created, new { basedOn = (int)preview["basedOn"]! });
+        var third = await Execute(client, id, HttpStatusCode.Created, new { basedOn = (string)preview["basedOn"]! });
         Assert.Equal(2, (int)third["scenarioVersion"]!);
         Assert.True(chronicle.Has("harbor-blackout-x3", "pe-e4"));
         Assert.Equal(2, (int)(await client.GetFromJsonAsync<JsonArray>("/api/scenarios"))![0]!["version"]!);
         Assert.Equal(2, (int)(await client.GetFromJsonAsync<JsonObject>($"/api/scenarios/{id}"))!["version"]!);
         Assert.Empty((await Preview(client, id))["changes"]!.AsArray());
+    }
+
+    [Fact]
+    public async Task An_execution_is_refused_without_the_previews_basedOn()
+    {
+        using var factory = new ApiFactory();
+        var chronicle = new FakeChronicle();
+        using var app = With(factory, new FakeServer(), chronicle: chronicle);
+        var (client, id) = await WithEvents(factory, app);
+
+        foreach (var body in new object[] { new { }, new { name = "Night shift" }, new { basedOn = " " } })
+        {
+            var refused = await client.PostAsJsonAsync($"/api/scenarios/{id}/executions", body);
+            var answer = await Body(refused);
+            Assert.Equal((HttpStatusCode.BadRequest, "BASED_ON_REQUIRED"), (refused.StatusCode, (string)answer["code"]!));
+            Assert.Contains($"/api/scenarios/{id}/executions/preview", (string)answer["message"]!);
+        }
+        Assert.False(chronicle.Records.ContainsKey("harbor-blackout-x1"));
+        // One that names nothing is a scenario nobody was shown.
+        Assert.Equal("VERSION_CHANGED", await Code(await client.PostAsJsonAsync($"/api/scenarios/{id}/executions", new { basedOn = "made-up" })));
+    }
+
+    [Fact]
+    public async Task A_name_or_the_members_changed_while_the_dialog_is_open_refuses_the_execution()
+    {
+        using var factory = new ApiFactory();
+        var chronicle = new FakeChronicle();
+        using var app = With(factory, new FakeServer(), chronicle: chronicle);
+        var (client, id) = await WithEvents(factory, app);
+
+        // Each of these writes no answer, and each is something the execution's record is made from.
+        Func<Task<HttpResponseMessage>>[] changes =
+        [
+            () => client.PutAsJsonAsync($"/api/scenarios/{id}/name", new { name = "Harbor Blackout II" }),
+            () => client.PutAsJsonAsync($"/api/scenarios/{id}/members/ro", new { role = "Deployer" })
+        ];
+        foreach (var change in changes)
+        {
+            var shown = await BasedOn(client, id);
+            (await change()).EnsureSuccessStatusCode();
+            var refused = await PostExecution(client, id, new { basedOn = shown });
+            Assert.Equal((HttpStatusCode.Conflict, "VERSION_CHANGED"), (refused.StatusCode, await Code(refused)));
+            Assert.NotEqual(shown, await BasedOn(client, id));
+        }
+        Assert.Empty((await client.GetFromJsonAsync<JsonArray>($"/api/scenarios/{id}/executions"))!);
+
+        // Reading changes nothing, and neither does handing the decisions over.
+        var before = await BasedOn(client, id);
+        await Preview(client, id);
+        (await client.PutAsJsonAsync($"/api/scenarios/{id}/delegation", new { delegated = true })).EnsureSuccessStatusCode();
+        Assert.Equal(before, await BasedOn(client, id));
+        await Execute(client, id, HttpStatusCode.Created, new { basedOn = before });
+    }
+
+    [Fact]
+    public async Task A_network_changed_while_the_dialog_is_open_refuses_the_execution()
+    {
+        using var factory = new ApiFactory();
+        var grayspace = new FakeServer();
+        using var app = With(factory, grayspace);
+        var (client, id) = await Ready(app);
+        var shown = await BasedOn(client, id);
+
+        var spec = (await client.GetFromJsonAsync<JsonObject>($"/api/scenarios/{id}/enclave"))!["spec"]!.AsObject();
+        spec["hosts"] = new JsonArray(new JsonObject { ["name"] = "web", ["image"] = "ubuntu-24.04-vm" });
+        (await client.PutAsJsonAsync($"/api/scenarios/{id}/enclave", new { spec })).EnsureSuccessStatusCode();
+
+        var refused = await PostExecution(client, id, new { basedOn = shown });
+        Assert.Equal((HttpStatusCode.Conflict, "VERSION_CHANGED"), (refused.StatusCode, await Code(refused)));
+        Assert.DoesNotContain(grayspace.Calls, c => c.Route == "POST /api/v1/deployments");
+        Assert.Empty((await client.GetFromJsonAsync<JsonArray>($"/api/scenarios/{id}/executions"))!);
+
+        // Shown the network as it is, it executes; and the token it was shown still stands after its own save of the enclave.
+        var made = await Start(client, id);
+        Assert.Contains("\"web\"", SpecOf(app, (int)made["id"]!));
+    }
+
+    [Fact]
+    public async Task An_answer_recorded_while_GraySpace_checks_the_network_is_not_executed_unseen()
+    {
+        using var factory = new ApiFactory();
+        var grayspace = new FakeServer();
+        var chronicle = new FakeChronicle();
+        using var app = With(factory, grayspace, chronicle: chronicle);
+        var (client, id) = await Ready(app);
+        var question = ScenarioTypeOf(SmallUnitType).Stages[0].Questions[0];
+        var shown = await BasedOn(client, id);
+
+        // The assistant records an answer after the request's turn came and its gate and basedOn were checked: while
+        // GraySpace is asked about the enclave, which takes seconds on a real one.
+        var agent = ApiFactory.SignedIn(app, agent: true);
+        var recorded = false;
+        grayspace.OnCall = _ =>
+        {
+            if (recorded)
+                return;
+            recorded = true;
+            Task.Run(() => Put(agent, id, question.Id, new { value = ValidValue(question), reason = "It fits." })).GetAwaiter().GetResult().EnsureSuccessStatusCode();
+        };
+        var refused = await PostExecution(client, id, new { basedOn = shown });
+        grayspace.OnCall = null;
+
+        Assert.True(recorded);
+        Assert.Equal((HttpStatusCode.Conflict, "VERSION_CHANGED"), (refused.StatusCode, await Code(refused)));
+        // Nothing that can't be undone was done: no record for an execution, no deployment, no execution.
+        Assert.DoesNotContain(chronicle.Records.Keys, k => k.Contains("-x"));
+        Assert.DoesNotContain(grayspace.Calls, c => c.Route == "POST /api/v1/deployments");
+        Assert.Empty((await client.GetFromJsonAsync<JsonArray>($"/api/scenarios/{id}/executions"))!);
+
+        // Shown the answer, the person executes it, and the execution is made on that reading.
+        var preview = await Preview(client, id);
+        Assert.Contains(preview["changes"]!.AsArray(), c => (string)c!["target"]! == question.Id && (string)c["via"]! == "agent");
+        await Start(client, id, new { basedOn = (string)preview["basedOn"]! });
+    }
+
+    [Fact]
+    public async Task Before_the_first_execution_the_preview_lists_everything_recorded_since_the_scenario_was_made()
+    {
+        using var factory = new ApiFactory();
+        using var app = With(factory, new FakeServer());
+        var (client, id) = await WithEvents(factory, app);
+        var agent = ApiFactory.SignedIn(app, agent: true);
+        (await Put(agent, id, "objectives", new { value = new[] { "Report phishing" }, reason = "It is what the event trains." })).EnsureSuccessStatusCode();
+
+        var preview = await Preview(client, id);
+
+        Assert.Null(preview["previous"]);
+        var changes = preview["changes"]!.AsArray().Select(c => ((string)c!["target"]!, (string)c["via"]!, c["before"] is null)).ToList();
+        // The name the scenario was made with is its first answer.
+        Assert.Equal([("exerciseName", "person", true), ("keyEvents", "person", true), ("objectives", "agent", true)], changes);
+        Assert.Equal(1, (int)preview["version"]!);
+
+        // Once executed, the next preview starts from that execution.
+        await Execute(client, id, HttpStatusCode.Created);
+        Assert.Empty((await Preview(client, id))["changes"]!.AsArray());
+    }
+
+    [Fact]
+    public async Task An_answer_changed_and_changed_back_is_no_change_and_no_new_version()
+    {
+        using var factory = new ApiFactory();
+        using var app = With(factory, new FakeServer());
+        var (client, id) = await WithEvents(factory, app);
+        var first = await Execute(client, id, HttpStatusCode.Created);
+
+        (await Put(client, id, "keyEvents", new { value = Events.Take(2).ToArray() })).EnsureSuccessStatusCode();
+        (await Put(client, id, "keyEvents", new { value = Events })).EnsureSuccessStatusCode();
+
+        // The list and the version agree: nothing to list, so the version stays.
+        var preview = await Preview(client, id);
+        Assert.Equal((0, 1), (preview["changes"]!.AsArray().Count, (int)preview["version"]!));
+        var second = await Execute(client, id, HttpStatusCode.Created);
+        Assert.Equal((1, 1), ((int)first["scenarioVersion"]!, (int)second["scenarioVersion"]!));
+    }
+
+    [Fact]
+    public async Task The_preview_says_what_every_stage_still_lacks_and_the_open_stages_gate_is_as_it_was()
+    {
+        using var factory = new ApiFactory();
+        using var app = With(factory, new FakeServer());
+        var client = ApiFactory.SignedIn(app);
+        var id = await CreateScenario(client);
+        var tabletop = ScenarioTypeOf(TabletopType);
+        var later = tabletop.Stages.Skip(1).SelectMany(s => s.Questions).Select(q => q.Id).ToList();
+        Assert.NotEmpty(later);
+        // Making the scenario answered its name; everything else is open.
+        var answered = (await Progress(client, id))["answered"]!.AsArray().Select(a => (string)a!["id"]!).ToHashSet();
+        bool Open(ScenarioTypeQuestion q) => !answered.Contains(q.Id);
+
+        var preview = await Preview(client, id);
+
+        // Every unanswered question of every stage, and every draft nobody wrote, though only stage 0 is open.
+        var lacks = preview["lacks"]!.AsArray();
+        Assert.Equal(tabletop.AllQuestions.Where(Open).Select(q => q.Id).Order(), lacks.Where(f => (string)f!["code"]! == "QUESTION_OPEN").Select(f => (string)f!["questionId"]!).Order());
+        Assert.Equal(tabletop.Drafts.Count, lacks.Count(f => (string)f!["code"]! == "DRAFT_MISSING"));
+        // Counted by stage, with each stage's title, so a dialog can say it in a line a stage.
+        var byStage = preview["lacksByStage"]!.AsArray();
+        Assert.Equal(tabletop.Stages.Select(s => (s.Number, s.Title, s.Questions.Count(Open), tabletop.Drafts.Count(d => d.DueAfterStage == s.Number))),
+            byStage.Select(s => ((int)s!["stage"]!, (string)s["title"]!, (int)s["questions"]!, (int)s["drafts"]!)));
+        Assert.True((bool)preview["canExecute"]!);   // reported, and no bar
+
+        // What holds the open stage closed hasn't changed: its own questions, and nothing of a later stage.
+        var held = (await Progress(client, id))["gate"]!["findings"]!.AsArray().Where(f => (string)f!["code"]! is "QUESTION_OPEN" or "DRAFT_MISSING").ToList();
+        Assert.Equal(tabletop.Stages[0].Questions.Where(Open).Select(q => q.Id), held.Select(f => (string)f!["questionId"]!));
+        Assert.DoesNotContain(held, f => later.Contains((string)f!["questionId"]!));
+
+        // A stage with nothing left isn't listed.
+        await AnswerStage(client, id, 0);
+        foreach (var draft in tabletop.Drafts.Where(d => d.DueAfterStage == 0))
+            (await Draft(client, id, "Written.", draft.Field)).EnsureSuccessStatusCode();
+        Assert.DoesNotContain((await Preview(client, id))["lacksByStage"]!.AsArray(), s => (int)s!["stage"]! == 0);
     }
 
     [Fact]
@@ -202,7 +393,7 @@ public partial class ExecutionTests
         var agent = ApiFactory.SignedIn(app, agent: true);
 
         Assert.True((bool)(await Preview(agent, id))["canExecute"]!);
-        var refused = await agent.PostAsJsonAsync($"/api/scenarios/{id}/executions", new { });
+        var refused = await PostExecution(agent, id, new { });
         Assert.Equal((HttpStatusCode.Forbidden, "AGENT_CANNOT_EXECUTE"), (refused.StatusCode, await Code(refused)));
     }
 }

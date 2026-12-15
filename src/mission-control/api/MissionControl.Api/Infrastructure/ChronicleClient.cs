@@ -25,6 +25,9 @@ public sealed class ChronicleOptions
 
     public double SyncRetryMaxSeconds { get; set; } = 300;
 
+    /// <summary>The wait before a write Chronicle refused (a 4xx) is tried again: long, since the same record is refused again.</summary>
+    public double SyncRefusedRetrySeconds { get; set; } = 300;
+
     public string UiLink(string chronicleId) => $"{UiUrl.TrimEnd('/')}/events/{Uri.EscapeDataString(chronicleId)}";
 }
 
