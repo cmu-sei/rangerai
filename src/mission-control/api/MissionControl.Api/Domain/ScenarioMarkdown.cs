@@ -12,10 +12,11 @@ namespace MissionControl.Api.Domain;
 /// </summary>
 public static partial class ScenarioMarkdown
 {
+    /// <param name="enclave">The scenario's enclave, so the findings are the ones Execute reads.</param>
     /// <param name="listFindings">Whether the reader is given the findings one by one; without it, only how many stops are open.</param>
-    public static string Build(ScenarioType scenarioType, Scenario scenario, IReadOnlyList<Decision> decisions, bool listFindings = true)
+    public static string Build(ScenarioType scenarioType, Scenario scenario, IReadOnlyList<Decision> decisions, Enclave? enclave, bool listFindings = true)
     {
-        var findings = Ledger.Progress(scenarioType, scenario, decisions).Gate.Findings;
+        var findings = Ledger.Progress(scenarioType, scenario, decisions, enclave).Gate.Findings;
         // A warning stops nothing, so it doesn't make the scenario a draft; it is still listed.
         var stops = findings.Count(f => f.Severity == Finding.Stop);
         var byQuestion = decisions.ToDictionary(d => d.QuestionId);

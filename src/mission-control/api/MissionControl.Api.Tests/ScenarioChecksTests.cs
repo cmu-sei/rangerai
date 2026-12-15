@@ -833,6 +833,28 @@ public class ScenarioChecksTests
     }
 
     [Fact]
+    public void Status_and_the_stops_counted_are_what_Execute_reads_the_enclave_too()
+    {
+        // The scenario type makes a host missing from the Hosts answer a stop; every question is answered.
+        var strict = Type with { Checks = new() { [ScenarioChecks.HostNotInEnclave] = "stop" } };
+        var answers = Sound();
+        answers["hosts"] = new[] { "corp-lan: dc01, domain controller, Ubuntu, 1" };
+        var scenario = new Scenario { Stage = strict.LastStage, Name = "Harbor Blackout", Slug = "harbor-blackout" };
+        var decisions = Decisions(answers);
+        Assert.Equal([ScenarioChecks.HostNotInEnclave], ExecuteGate.Stops(ExecuteGate.Findings(strict, scenario, decisions, Built)).Select(f => f.Code));
+
+        var document = ScenarioDocument.Build(strict, scenario, decisions, Built);
+
+        Assert.Equal("building", (string)document["status"]!);
+        Assert.Equal("building", ScenarioDocument.Status(strict, scenario, decisions, Built));
+        Assert.StartsWith("> Draft: 1 finding open.", ScenarioMarkdown.Build(strict, scenario, decisions, Built));
+        Assert.Equal(1, Endpoints.Rendering.Input(new Endpoints.ScenarioState(scenario, strict, decisions) { Enclave = Built }, Audience.Participants, "Starter", 1).OpenFindings);
+        // Without the stop, or with no enclave to compare, it is ready.
+        Assert.Equal("ready", ScenarioDocument.Status(Type, scenario, decisions, Built));
+        Assert.Equal("ready", ScenarioDocument.Status(strict, scenario, decisions, null));
+    }
+
+    [Fact]
     public void Checks_read_every_answer_so_far_not_only_the_open_stage()
     {
         var answers = Sound().Where(a => Type.Find(a.Key)!.Value.Stage <= 2).ToDictionary(a => a.Key, a => a.Value);

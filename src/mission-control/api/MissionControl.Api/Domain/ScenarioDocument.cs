@@ -17,9 +17,12 @@ public static class ScenarioDocument
     /// "building" while the scenario has open questions, drafts to write or anything else stopping its gate; "ready" (to
     /// execute) once its last stage's gate passes and no check stops it. It is a label: an execution can be made of a scenario still building.
     /// </summary>
-    public static string Status(ScenarioType scenarioType, Scenario scenario, IReadOnlyList<Decision> decisions) =>
-        Ledger.Progress(scenarioType, scenario, decisions) is { LastStage: true, Gate: { Passes: true } gate } && !gate.Findings.Any(f => f.StopsExecute())
-            ? "ready" : "building";
+    /// <param name="enclave">The scenario's enclave, as Execute reads it (<see cref="ExecuteGate.Findings"/>): a check that stops Execute keeps the scenario building.</param>
+    public static string Status(ScenarioType scenarioType, Scenario scenario, IReadOnlyList<Decision> decisions, Enclave? enclave) =>
+        Status(Ledger.Progress(scenarioType, scenario, decisions, enclave));
+
+    private static string Status(ProgressView progress) =>
+        progress is { LastStage: true, Gate: { Passes: true } gate } && !gate.Findings.Any(f => f.StopsExecute()) ? "ready" : "building";
 
     /// <param name="executions">How many executions the scenario has had, for the document's count.</param>
     /// <param name="citations">
@@ -29,13 +32,15 @@ public static class ScenarioDocument
     public static JsonObject Build(ScenarioType scenarioType, Scenario scenario, IReadOnlyList<Decision> decisions, Enclave? enclave = null, int executions = 0,
         bool citations = false)
     {
+        // One reading, with the enclave, for the status and the findings: the status never says ready beside a stop.
+        var progress = Ledger.Progress(scenarioType, scenario, decisions, enclave);
         var doc = new JsonObject
         {
             ["schemaVersion"] = SchemaVersion,
             ["scenarioType"] = new JsonObject { ["id"] = scenarioType.Id, ["version"] = scenario.ScenarioTypeVersion, ["kind"] = scenarioType.Kind ?? ScenarioType.DefaultKind },
             ["slug"] = scenario.Slug,
             ["name"] = scenario.Name,
-            ["status"] = Status(scenarioType, scenario, decisions),
+            ["status"] = Status(progress),
             ["stage"] = scenario.Stage
         };
         if (scenario.Version is { } version)
@@ -74,7 +79,7 @@ public static class ScenarioDocument
                 Place(doc, draft.Path, text.DeepClone());
 
         doc["decisions"] = record;
-        doc["findings"] = new JsonArray(Ledger.Progress(scenarioType, scenario, decisions, enclave).Gate.Findings.Select(f => (JsonNode?)Finding(f)).ToArray());
+        doc["findings"] = new JsonArray(progress.Gate.Findings.Select(f => (JsonNode?)Finding(f)).ToArray());
         if (enclave is not null)
             doc["deployments"] = new JsonArray(Deployment(enclave));
         return doc;

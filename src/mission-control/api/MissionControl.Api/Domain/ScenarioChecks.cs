@@ -152,7 +152,7 @@ public static partial class ScenarioChecks
     /// <summary>
     /// What the checks find in every answer given so far, in any stage, each with the severity the scenario type gives
     /// its check. <paramref name="enclave"/> is the scenario's enclave, for the check that compares the Hosts answer
-    /// with it; without one that check is skipped.
+    /// with it; without one, or for a scenario type with no network, that check is skipped.
     /// </summary>
     public static List<Finding> Run(ScenarioType scenarioType, Scenario scenario, IReadOnlyList<Decision> decisions, Enclave? enclave = null)
     {
@@ -161,7 +161,7 @@ public static partial class ScenarioChecks
         ObjectivesAndEvents(reading);
         Timing(reading);
         Parties(reading);
-        HostsAndEnclave(reading, enclave);
+        HostsAndEnclave(reading, scenarioType.Topology ? enclave : null);
         var passages = ParticipantText(reading, scenario);
         BannedTerms(reading, passages);
         GroundTruthLeaks(reading, passages);

@@ -25,7 +25,7 @@ public class ExportEndpoint : IEndpoint
                     if (await ScenarioState.Load(db, scenarioTypes, id, ct) is not { } s)
                         return ScenarioState.Missing(id);
                     if (format == "markdown")
-                        return Results.File(Encoding.UTF8.GetBytes(ScenarioMarkdown.Build(s.ScenarioType, s.Scenario, s.Decisions, Access.SeesFindings(http))),
+                        return Results.File(Encoding.UTF8.GetBytes(ScenarioMarkdown.Build(s.ScenarioType, s.Scenario, s.Decisions, s.Enclave, Access.SeesFindings(http))),
                             "text/markdown; charset=utf-8", $"{s.Scenario.Slug}.scenario.md");
                     var document = ScenarioDocument.Build(s.ScenarioType, s.Scenario, s.Decisions, await db.Enclaves.FirstOrDefaultAsync(e => e.ScenarioId == id, ct));
                     // As the pull document: what the checks found is for the designers and those who may execute.
