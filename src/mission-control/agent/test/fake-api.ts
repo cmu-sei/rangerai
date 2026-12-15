@@ -3,7 +3,7 @@
 // one authority rule the tools depend on: the agent can't overwrite a stated answer.
 
 import { ApiError } from "../src/core/api.ts";
-import type { AnsweredView, AttackTechnique, DecisionBody, ExecutionTimeline, Finding, PassageView, Progress, ProposalBody, ProposalView, QuestionView, TimelineEventView } from "../src/core/api.ts";
+import type { AnsweredView, AttackTechnique, Citation, Cite, DecisionBody, ExecutionTimeline, Finding, PassageView, Progress, ProposalBody, ProposalView, QuestionView, TimelineEventView } from "../src/core/api.ts";
 import type { ToolApi } from "../src/core/tools.ts";
 
 const QUESTIONS: QuestionView[] = [
@@ -77,7 +77,7 @@ export class FakeApi implements ToolApi {
   readonly proposals: ProposalView[] = [];
   readonly drafts = new Map<string, string>();
   /** The context sources; a search returns the sources that contain any of the query's longer words. */
-  readonly sources: { id: number; name: string; text: string }[] = [];
+  readonly sources: { id: number; name: string; text: string; page?: number }[] = [];
   /** The next call throws this, once. */
   fail?: ApiError;
   /** The execution's timeline, as GET .../executions/{executionId}/timeline answers. */
@@ -140,22 +140,38 @@ export class FakeApi implements ToolApi {
     this.check();
     if (this.answers.get(questionId)?.who === "stated")
       throw new ApiError(409, "STATED", `'${questionId}' was stated by dev. Use propose_change to suggest a different value.`);
+    if (body.cites?.length && body.who === "stated")
+      throw new ApiError(400, "CITATION_ON_STATED", `'${questionId}' can't be recorded as stated with cites: a stated answer is the designer's own words. An answer taken from a source is proposed.`);
     // As the API does for the agent: a placeholder is no answer.
     if (!body.notApplicable && [body.value].flat().some(v => typeof v === "string" && /^(none|n\/a|tbd|not specified)$/i.test(v.trim())))
       throw new ApiError(400, "PLACEHOLDER", `That is a placeholder, not an answer to '${questionId}'. If the question doesn't apply to this scenario, call mark_not_applicable with the reason. Otherwise give the real answer.`);
+    const citations = this.cited(body.cites);
     const answer: AnsweredView = {
       id: questionId, stage: 0, value: body.notApplicable ? null : body.value, who: body.who ?? "proposed", by: "dev", via: "agent", reason: body.reason,
-      time: "2026-10-29T12:00:00Z", ...(body.notApplicable ? { notApplicable: true } : {}),
+      time: "2026-10-29T12:00:00Z", ...(body.notApplicable ? { notApplicable: true } : {}), ...(citations.length ? { citations } : {}),
     };
     this.answers.set(questionId, answer);
     return answer;
   }
 
+  /** As the API does: a citation names a passage that is there, and a quote that is in it. Each source here is one passage. */
+  private cited(cites: Cite[] = []): Citation[] {
+    return cites.map(c => {
+      const source = this.sources.find(s => s.id === c.source);
+      if (!source || c.passage !== 1)
+        throw new ApiError(400, "CITATION_UNKNOWN", `There is no passage ${c.passage} of source ${c.source} on this scenario. Cite a passage search_sources returned, by its source id and passage number.`);
+      if (c.quote && !source.text.replace(/\s+/g, " ").includes(c.quote.replace(/\s+/g, " ")))
+        throw new ApiError(400, "CITATION_QUOTE_NOT_FOUND", `The quote “${c.quote}” isn't in passage 1 of ${source.name}. Copy the words exactly as the passage has them, or leave the quote out.`);
+      return { ...c, name: source.name, of: 1, offset: 0, ...(source.page ? { page: source.page } : {}) };
+    });
+  }
+
   async propose(_scenarioId: number, body: ProposalBody): Promise<ProposalView> {
     this.check();
+    const citations = this.cited(body.cites);
     const proposal: ProposalView = {
       id: this.proposals.length + 1, questionId: body.questionId, before: this.answers.get(body.questionId)?.value ?? null,
-      after: body.notApplicable ? null : body.value, reason: body.reason, proposedBy: "dev", status: "pending",
+      after: body.notApplicable ? null : body.value, reason: body.reason, proposedBy: "dev", status: "pending", ...(citations.length ? { citations } : {}),
     };
     this.proposals.push(proposal);
     return proposal;
@@ -166,7 +182,7 @@ export class FakeApi implements ToolApi {
     const words = query.toLowerCase().split(/[^a-z0-9]+/).filter(w => w.length >= 4);
     return this.sources
       .filter(s => words.some(w => s.text.toLowerCase().includes(w)))
-      .map(s => ({ source: { id: s.id, name: s.name }, passage: 1, of: 1, text: s.text }));
+      .map(s => ({ source: { id: s.id, name: s.name }, passage: 1, of: 1, text: s.text, offset: 0, ...(s.page ? { page: s.page } : {}) }));
   }
 
   /** As the API ranks them: the id itself, ids that start with the query, then names that contain it; those still in use first. */

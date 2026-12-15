@@ -85,7 +85,7 @@ describe("formatProgress", () => {
   it("lists the sources and says to search them before recommending", () => {
     const text = formatProgress({ ...base, sources: [{ id: 3, name: "Port notice", kind: "url", characters: 12400 }, { id: 4, name: "Log", kind: "file", characters: 800 }] });
 
-    expect(text).toContain("Sources: Port notice (12,400 characters), Log (800 characters). Search them with search_sources before you recommend an answer, and name the source in your reason.");
+    expect(text).toContain("Sources: Port notice (12,400 characters), Log (800 characters). Search them with search_sources before you recommend an answer, and cite the passage an answer comes from.");
     expect(formatProgress(base)).not.toContain("Sources:");
   });
 

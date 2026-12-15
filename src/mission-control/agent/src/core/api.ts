@@ -26,6 +26,31 @@ export interface AnsweredView {
   time: string;
   /** The question was recorded as not applying to this scenario: there is no value, and the reason says why. */
   notApplicable?: boolean;
+  /** The passages of the scenario's sources the answer came from. Given to the scenario's designers only. */
+  citations?: Citation[];
+}
+
+/** What cites a passage: the source's id and the passage's number in it, as search_sources shows them, and optionally the words quoted. */
+export interface Cite {
+  source: number;
+  passage: number;
+  quote?: string;
+}
+
+/** A citation as the API keeps it on an answer or a proposal. */
+export interface Citation extends Cite {
+  /** The source's name. */
+  name: string;
+  /** How many passages the source has. */
+  of: number;
+  /** Where the passage starts in the source's text. */
+  offset?: number;
+  /** The PDF page the quoted words (or the passage) are on. */
+  page?: number;
+  /** The DOCX heading they are under. */
+  heading?: string;
+  /** The source has been removed since: the passage can't be opened. */
+  removed?: boolean;
 }
 
 export interface Finding {
@@ -89,6 +114,12 @@ export interface PassageView {
   passage: number;
   of: number;
   text: string;
+  /** Where the passage starts in the source's text. */
+  offset?: number;
+  /** The PDF page it starts on. */
+  page?: number;
+  /** The DOCX heading it is under. */
+  heading?: string;
 }
 
 export interface ProposalView {
@@ -99,6 +130,8 @@ export interface ProposalView {
   reason: string;
   proposedBy: string;
   status: "pending" | "applied" | "discarded";
+  /** The passages the proposed value came from. */
+  citations?: Citation[];
 }
 
 export interface DecisionBody {
@@ -108,6 +141,8 @@ export interface DecisionBody {
   quote?: string;
   /** The question doesn't apply to this scenario: no value, and a reason. */
   notApplicable?: boolean;
+  /** The passages a proposed answer came from. The API refuses one that isn't there, and a stated answer that cites. */
+  cites?: Cite[];
 }
 
 export interface ProposalBody {
@@ -116,6 +151,8 @@ export interface ProposalBody {
   reason: string;
   /** The proposal is that the question doesn't apply. */
   notApplicable?: boolean;
+  /** The passages the proposed value came from. */
+  cites?: Cite[];
 }
 
 /** Where an execution's clock is. Paused time doesn't count. */
@@ -284,6 +321,16 @@ export class BuilderApi {
 
   createScenario(name: string, scenarioTypeId: string): Promise<{ id: number }> {
     return this.call("POST", "/scenarios", { name, scenarioTypeId });
+  }
+
+  /** Adds pasted text to the scenario's sources. A person's call: the API refuses the agent. */
+  addTextSource(scenarioId: number, name: string, text: string): Promise<{ id: number; name: string }> {
+    return this.call("POST", `/scenarios/${scenarioId}/sources/text`, { name, text });
+  }
+
+  /** Hands every remaining decision to the agent, or takes them back. The owner's call, as a person. */
+  setDelegation(scenarioId: number, on: boolean): Promise<{ delegated: boolean }> {
+    return this.call("PUT", `/scenarios/${scenarioId}/delegation`, { on });
   }
 
   pull(scenarioId: number): Promise<Record<string, any>> {

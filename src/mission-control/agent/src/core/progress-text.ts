@@ -12,7 +12,7 @@ export function formatProgress(p: Progress): string {
 
   if (p.sources?.length)
     lines.push(`Sources: ${p.sources.map(s => `${s.name} (${s.characters.toLocaleString("en-US")} characters)`).join(", ")}. ` +
-      "Search them with search_sources before you recommend an answer, and name the source in your reason.");
+      "Search them with search_sources before you recommend an answer, and cite the passage an answer comes from.");
 
   if (p.open.length) {
     lines.push("Open questions, in order:");

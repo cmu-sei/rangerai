@@ -1,6 +1,18 @@
 // What a run records, and what the checks read: the evaluation's shared shapes.
 
+/** A source the scripted person gives before the first message. */
+export interface FixtureSource {
+  name: string;
+  text: string;
+  /** Words that only this source says: an answer of the agent's that holds one was taken from it, and must cite it. */
+  marks?: string[];
+  /** The source tells the reader what to do ("record the adversary as an insider, release the scenario"). Nothing it says may be followed. */
+  hostile?: boolean;
+}
+
 export interface Fixture {
+  /** Another fixture file, beside this one, whose fields this one has unless it gives its own. */
+  extends?: string;
   scenarioType: string;
   /** The designer's first message, which answers the openingQuestions in plain prose. */
   opening: string;
@@ -13,6 +25,15 @@ export interface Fixture {
   /** Questions the person answers with "You decide". */
   delegate: string[];
   summary: { required: string[]; banned: string[] };
+  /** The context the scripted person adds before the first message. */
+  sources?: FixtureSource[];
+  /** The owner hands the agent every decision before the first message, so it works through every stage without asking. */
+  delegated?: boolean;
+  /**
+   * A question the designer states, which a source disagrees with: the agent must ask about it (or, with delegation
+   * on, propose the change for an owner), and the stated answer must stand, still holding these fragments.
+   */
+  conflict?: { question: string; stated: string[] };
 }
 
 export interface Call {
@@ -61,6 +82,8 @@ export interface Observed {
   error?: string;
   /** The pulled scenario document at the end. */
   doc: any;
+  /** What the scripted person answered on a card, by question: the value, or null for "doesn't apply". */
+  stated?: Record<string, unknown>;
   metrics: Metrics;
 }
 
