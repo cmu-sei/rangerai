@@ -92,6 +92,11 @@ public sealed class ChronicleClient(global::Chronicle.Client.ChronicleClient api
             var seed = global::Chronicle.ChronicleRecord.StartExecution(scenario, $"{scenarioId}-x", scenario.Name, DateTimeOffset.UtcNow);
             return [.. global::Chronicle.Validation.Check(seed).Where(f => f.Severity == global::Chronicle.Severity.Error).Select(f => f.Message)];
         }
+        catch (global::Chronicle.ChronicleException e)
+        {
+            // The copy can't even be made: an entry in the record breaks a rule. That is what Chronicle would say too.
+            return [$"{e.Code}: {e.Message}"];
+        }
         catch (System.Text.Json.JsonException)
         {
             return [];

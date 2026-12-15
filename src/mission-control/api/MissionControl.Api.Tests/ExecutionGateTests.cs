@@ -371,6 +371,29 @@ public partial class ExecutionTests
     }
 
     [Fact]
+    public async Task A_record_no_copy_can_be_made_of_refuses_the_execution_before_GraySpace_is_asked_with_the_rule_it_breaks()
+    {
+        using var factory = new ApiFactory();
+        var grayspace = new FakeServer();
+        var chronicle = new FakeChronicle();
+        using var app = With(factory, grayspace, chronicle: chronicle);
+        var (client, id) = await Ready(app);
+        await Start(client, id);
+        // Another app's planned event is before the start: Chronicle can't even make the copy an execution starts from.
+        chronicle.Publish("harbor-blackout", "intent", new JsonObject { ["kind"] = "plannedEvent", ["id"] = "pe-early", ["title"] = "Early call", ["offset"] = "-00:05:00" }, "ghosts");
+        grayspace.Calls.Clear();
+        chronicle.Calls.Clear();
+
+        var refused = await PostExecution(client, id);
+
+        var why = await Body(refused);
+        Assert.Equal((HttpStatusCode.Conflict, "SCENARIO_RECORD_REFUSED"), (refused.StatusCode, (string)why["code"]!));
+        Assert.Contains("PLANNED_EVENT_OFFSET_NEGATIVE", (string)why["message"]!);
+        Assert.Empty(grayspace.Calls);
+        Assert.DoesNotContain(chronicle.Calls, c => c.EndsWith("/executions", StringComparison.Ordinal));
+    }
+
+    [Fact]
     public async Task The_preview_and_the_execution_agree_on_the_version_when_the_previous_execution_had_no_network()
     {
         using var factory = new ApiFactory();
