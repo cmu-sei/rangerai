@@ -66,6 +66,7 @@
         <app-proposal-card
           [proposal]="item.proposal"
           [isOwner]="store.canEdit()"
+          [scenarioId]="store.scenarioId()"
           (apply)="agent.decide(item.proposal, 'apply')"
           (discard)="agent.decide(item.proposal, 'discard')" />
       }

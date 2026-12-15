@@ -127,4 +127,21 @@ describe('QuestionCardComponent', () => {
     expect(answers).toEqual([]);
     expect(delegated()).toBe(0);
   });
+
+  it('a source against what the designer stated: their answer is first, the passage is named, and it is theirs to settle', async () => {
+    const { fixture, answers } = await render({
+      questionId: 'headcount', question: 'You said 20 people; the planning email says 32. Which is it?', alternatives: ['32 people, eight teams of four'], answer: 'text',
+      conflict: { stated: '20 people, four teams of five', passages: [{ source: 12, name: 'Planning email', passage: 1, page: 3, quote: '32 attendees' }] }
+    });
+    const root = fixture.nativeElement as HTMLElement;
+
+    expect(root.querySelector('.conflict .stated')?.textContent).toContain('You stated: 20 people, four teams of five');
+    expect(root.querySelector('.conflict .says')?.textContent?.replace(/\s+/g, ' ').trim()).toBe('Planning email, page 3: “32 attendees”');
+    expect(buttons(fixture).map(b => b.textContent?.trim())).toEqual(['20 people, four teams of five', '32 people, eight teams of four', 'Use mine']);
+    expect(root.textContent).toContain('Keep what you stated.');
+
+    buttons(fixture)[0].click();
+
+    expect(answers).toEqual(['20 people, four teams of five']);
+  });
 });

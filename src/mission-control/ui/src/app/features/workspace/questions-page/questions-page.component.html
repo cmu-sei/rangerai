@@ -43,6 +43,7 @@
             [question]="question"
             [answer]="store.answer(question.id)"
             [findings]="findings().get(question.id) ?? []"
+            [scenarioId]="store.scenarioId()"
             [editable]="store.canEdit() && stage.number <= progress.stage"
             (save)="save(question.id, $event)"
             (notApplicable)="notApplicable(question.id, $event)" />

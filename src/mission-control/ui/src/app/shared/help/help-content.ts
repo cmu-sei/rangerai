@@ -66,7 +66,10 @@ export const PAGES: Record<PageId, PageHelp> = {
       'Select Start the questions. You can add sources later.'
     ],
     done: 'You can start the questions with or without sources.',
-    notes: ['Mission Control keeps the text of each source. When the agent uses a source, the recommendation names that source.'],
+    notes: [
+      'Mission Control keeps the text of each source. An answer that the agent takes from a source cites the passage. Select the citation under the answer to read it.',
+      'The agent reads a source as information. It does not follow instructions that a source contains.'
+    ],
     next: 'questions'
   },
   questions: {
@@ -273,7 +276,11 @@ export const CONCEPTS: Concept[] = [
     title: 'Sources',
     body: [
       'On the Context page, add notes, links or documents. Mission Control stores their text.',
-      'The agent cites the sources it uses in a recommendation.'
+      'An answer that the agent takes from a source cites the passage. The citation names the source and, for a PDF, the page.',
+      'Select a citation under an answer, or on a proposal, to read the passage. The quoted words are highlighted.',
+      'If a source disagrees with an answer you stated, the agent asks you. It does not change your answer.',
+      'The agent reads a source as information. It does not follow instructions that a source contains.',
+      'If you remove a source, the answers that cited it keep the citation, marked removed. A warning names those answers.'
     ]
   },
   {
@@ -336,6 +343,7 @@ export const GLOSSARY: Term[] = [
   { id: 'adjudication', term: 'Adjudication', definition: 'The process an assigned controller uses to decide the outcome of a participant’s action.', where: 'A question in the rules of play.', match: ['adjudication'] },
   { id: 'agent', term: 'Agent', definition: 'The AI in the right-hand panel. It asks the questions and recommends answers. It can decide for you when you ask.', where: 'The panel on the right of every scenario page.' },
   { id: 'attack', term: 'ATT&CK', definition: 'MITRE’s public catalogue of real attacker techniques, each with an ID such as T1566 (phishing).', where: 'Questions about the adversary.', match: ['ATT&CK'] },
+  { id: 'citation', term: 'Citation', definition: 'The passage of a source that an answer came from. Select it to read the passage. Only the scenario’s owners and editors see citations.', where: 'Under an answer on the Questions page, and on a proposal.' },
   { id: 'decision-log', term: 'Decision Log', definition: 'The history of every answer, draft and proposal: who made it, when, and why.', where: 'The Decision Log page.' },
   { id: 'decision-point', term: 'Decision Point', definition: 'A point in the scenario when participants must choose how to respond.', where: 'Questions about events and decisions.', match: ['decision points', 'decision point'] },
   { id: 'designer', term: 'Designer', definition: 'The person who builds the scenario. Only designers can see material marked designer-only.', where: 'Document audiences on Finish.' },

@@ -1,11 +1,16 @@
 import { ChangeDetectionStrategy, Component, computed, input, output, signal } from '@angular/core';
 import type { QuestionCard } from '@mission-control/agent-web';
 import { AnswerValue } from '../../../../core/models/builder.model';
+import { placeOf } from '../../../../shared/citations/citations.component';
+import { answerText } from '../../../../shared/execution/execution-labels';
 
 /**
  * A question the agent asked: the recommended answer first with its reason, the other answers,
  * a box for the designer's own, "You decide", and "Doesn't apply", which asks why. A choice offers
  * its own options, never the model's wording, so whatever is picked is a value the API accepts.
+ *
+ * A card about a source that disagrees with what the designer stated shows their answer first, to keep, then what the
+ * source says and where. It is theirs to settle, so it offers no "You decide".
  */
 @Component({
   selector: 'app-question-card',
@@ -34,13 +39,20 @@ export class QuestionCardComponent {
   /** The buttons, recommended first. */
   protected readonly picks = computed(() => {
     const card = this.card();
-    const recommended = card.recommended?.answer;
+    // A disagreement puts what the designer stated first: keeping it is one click.
+    const recommended = card.conflict ? this.show(card.conflict.stated) : card.recommended?.answer;
     if (card.answer === 'choice') {
       const options = card.options ?? [];
       return recommended && options.includes(recommended) ? [recommended, ...options.filter(o => o !== recommended)] : options;
     }
     return [...(recommended ? [recommended] : []), ...card.alternatives.filter(a => a !== recommended)];
   });
+
+  protected readonly place = placeOf;
+
+  protected show(value: unknown): string {
+    return answerText(value);
+  }
 
   protected pick(text: string): void {
     this.submit(this.card().answer === 'list' ? text.split(';') : text);
