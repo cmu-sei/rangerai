@@ -8,48 +8,73 @@ using MissionControl.Api.Endpoints;
 namespace MissionControl.Api.Infrastructure;
 
 /// <summary>
-/// Where a scenario's Chronicle record stands, for a page to say quietly: <c>synced</c> (it holds the scenario as it
-/// is), <c>waiting</c> (a change is on its way, or Chronicle hasn't taken it yet: <see cref="Error"/> says why), or
-/// <c>off</c> when Mission Control isn't set to keep records up to date by itself.
+/// Where a scenario's Chronicle record stands, for a page to say: <c>synced</c> (it holds the scenario as it is),
+/// <c>waiting</c> (a change is on its way, or Chronicle couldn't be reached: <see cref="Error"/> says why),
+/// <c>refused</c> (Chronicle answered and would not take the record: <see cref="Error"/> is its reason, and waiting
+/// won't mend it), or <c>off</c> when Mission Control isn't set to keep records up to date by itself.
 /// </summary>
 public record ChronicleStatus(string State, string ChronicleId, string Url, DateTime? Synced, string? Error)
 {
+    public const string Refused = "refused";
+
     public static ChronicleStatus Of(Scenario s, ChronicleOptions options) => new(
-        !s.ChroniclePending && s.ChronicleSynced is not null ? "synced" : options.Sync ? "waiting" : "off",
+        !s.ChroniclePending && s.ChronicleSynced is not null ? "synced"
+            : s.ChroniclePending && s.ChronicleRefused && s.ChronicleError is not null ? Refused
+            : options.Sync ? "waiting" : "off",
         s.Slug, options.UiLink(s.Slug), s.ChronicleSynced, s.ChroniclePending ? s.ChronicleError : null);
 }
 
+/// <summary>What a write to a scenario's record did, and the reading of the scenario it was written from.</summary>
+public sealed record ScenarioWritten(PublishResult Result, Endpoints.Executions.ExecutionBasis Basis);
+
 /// <summary>
-/// Writes one scenario's World and Intent to its Chronicle record, as it stands, and keeps the scenario's note of it:
-/// pending is cleared before the scenario is read, so a change made while Chronicle is written to marks it again; a
-/// write Chronicle refuses leaves it pending with the reason. The caller holds the scenario's turn
-/// (<see cref="KeyedLocks.Scenario"/>), as the background sync and making an execution both do.
+/// Writes one scenario's World and Intent to its Chronicle record, as it stands, and keeps the scenario's note of it.
+/// The scenario stays marked as behind until the write has succeeded: only then is the mark cleared, and only if the
+/// scenario's <see cref="Scenario.Revision"/> is still the one read before the scenario was, so a change that lands
+/// while Chronicle is written to isn't lost, and neither is a write that was cancelled or whose process was killed. A
+/// write that fails leaves it marked, with the reason, and whether Chronicle refused it (a 4xx) or couldn't be reached.
+/// The caller holds the scenario's turn (<see cref="KeyedLocks.Scenario"/>), as the background sync and making an
+/// execution both do.
 /// </summary>
 public sealed class ScenarioRecord(BuilderDb db, ScenarioTypeCatalog scenarioTypes, ChroniclePublisher publisher)
 {
     /// <summary>Null when there is no such scenario. Throws the <see cref="ChronicleException"/> of a write that failed.</summary>
-    public async Task<PublishResult?> Write(int scenarioId, CancellationToken ct)
+    public async Task<PublishResult?> Write(int scenarioId, CancellationToken ct) => (await WriteRead(scenarioId, ct))?.Result;
+
+    /// <summary>As <see cref="Write"/>, and says which reading of the scenario the record was written from.</summary>
+    public async Task<ScenarioWritten?> WriteRead(int scenarioId, CancellationToken ct)
     {
-        await db.Scenarios.Where(s => s.Id == scenarioId).ExecuteUpdateAsync(s => s.SetProperty(x => x.ChroniclePending, false), ct);
-        if (await ScenarioState.Load(db, scenarioTypes, scenarioId, ct) is not { } state)
+        // Before the scenario is read: a change after this either is in what is written or moves the revision on.
+        var before = await Revision(scenarioId, ct);
+        if (before is null || await ScenarioState.Load(db, scenarioTypes, scenarioId, ct) is not { } state)
             return null;
         var scenario = state.Scenario;
-        // The scope may have read it before its turn came, and before the mark was cleared.
+        // The scope may have read it before its turn came.
         await db.Entry(scenario).ReloadAsync(ct);
         try
         {
             var enclave = await db.Enclaves.AsNoTracking().FirstOrDefaultAsync(e => e.ScenarioId == scenarioId, ct);
+            // After everything was read: if this is still what a person was shown, so is what was read before it.
+            var basis = await Endpoints.Executions.ExecutionPreview.Basis(db, scenario, enclave, ct);
             var doc = ScenarioDocument.Build(state.ScenarioType, scenario, state.Decisions, enclave);
             var result = await publisher.Publish(doc, scenario.Slug, scenario.Owner, scenario.Created, scenario.Updated,
                 await Memberships.Of(db, scenarioId, ct), ct);
-            await db.Scenarios.Where(s => s.Id == scenarioId).ExecuteUpdateAsync(s => s
-                .SetProperty(x => x.ChronicleSynced, DateTime.UtcNow).SetProperty(x => x.ChronicleError, (string?)null), CancellationToken.None);
-            return result;
+            var now = DateTime.UtcNow;
+            var cleared = await db.Scenarios.Where(s => s.Id == scenarioId && s.Revision == before).ExecuteUpdateAsync(s => s
+                .SetProperty(x => x.ChroniclePending, false).SetProperty(x => x.ChronicleSynced, now)
+                .SetProperty(x => x.ChronicleError, (string?)null).SetProperty(x => x.ChronicleRefused, false), CancellationToken.None);
+            if (cleared == 0)
+                // It changed while Chronicle was written to: written, and still behind.
+                await db.Scenarios.Where(s => s.Id == scenarioId).ExecuteUpdateAsync(s => s
+                    .SetProperty(x => x.ChronicleSynced, now).SetProperty(x => x.ChronicleError, (string?)null)
+                    .SetProperty(x => x.ChronicleRefused, false), CancellationToken.None);
+            return new ScenarioWritten(result, basis);
         }
         catch (Exception e) when (e is not OperationCanceledException || !ct.IsCancellationRequested)
         {
             await db.Scenarios.Where(s => s.Id == scenarioId).ExecuteUpdateAsync(s => s
-                .SetProperty(x => x.ChroniclePending, true).SetProperty(x => x.ChronicleError, e.Message), CancellationToken.None);
+                .SetProperty(x => x.ChroniclePending, true).SetProperty(x => x.ChronicleError, e.Message)
+                .SetProperty(x => x.ChronicleRefused, Refused(e)), CancellationToken.None);
             throw;
         }
         finally
@@ -58,7 +83,27 @@ public sealed class ScenarioRecord(BuilderDb db, ScenarioTypeCatalog scenarioTyp
         }
     }
 
-    /// <summary>Marks the scenario as changed since its record was written. It is one small write, and never Chronicle.</summary>
+    /// <summary>
+    /// Whether Chronicle answered and refused the record, rather than not answering: a 4xx that isn't a timeout or "too
+    /// many requests". The same record will be refused again until the scenario, or Chronicle, changes.
+    /// </summary>
+    public static bool Refused(Exception e) =>
+        e is ChronicleException { Status: >= 400 and < 500 and not StatusCodes.Status408RequestTimeout and not StatusCodes.Status429TooManyRequests };
+
+    public static Task<int?> Revision(BuilderDb db, int scenarioId, CancellationToken ct) =>
+        db.Scenarios.AsNoTracking().Where(s => s.Id == scenarioId).Select(s => (int?)s.Revision).FirstOrDefaultAsync(ct);
+
+    private Task<int?> Revision(int scenarioId, CancellationToken ct) => Revision(db, scenarioId, ct);
+
+    /// <summary>
+    /// The scenario changed: its revision moves on, and it is marked as changed since its record was written. It is one
+    /// small write, and never Chronicle.
+    /// </summary>
+    public static Task Changed(BuilderDb db, int scenarioId, CancellationToken ct) =>
+        db.Scenarios.Where(s => s.Id == scenarioId).ExecuteUpdateAsync(s => s
+            .SetProperty(x => x.ChroniclePending, true).SetProperty(x => x.Revision, x => x.Revision + 1), ct);
+
+    /// <summary>Marks the record as behind without the scenario having changed: Chronicle lost it.</summary>
     public static Task Mark(BuilderDb db, int scenarioId, CancellationToken ct) =>
         db.Scenarios.Where(s => s.Id == scenarioId && !s.ChroniclePending).ExecuteUpdateAsync(s => s.SetProperty(x => x.ChroniclePending, true), ct);
 }
@@ -178,8 +223,16 @@ public sealed class ChronicleSync(IServiceScopeFactory scopes, KeyedLocks locks,
         }
         catch (Exception e) when (e is not OperationCanceledException || !ct.IsCancellationRequested)
         {
-            var retry = TimeSpan.FromSeconds(Math.Min(options.Value.SyncRetrySeconds * Math.Pow(2, entry.Failed), options.Value.SyncRetryMaxSeconds));
-            log.LogWarning("Scenario {Scenario} isn't in Chronicle as it stands; trying again in {Retry}: {Reason}", scenarioId, retry, e.Message);
+            // Chronicle refusing the record isn't Chronicle being down: the same record is refused again, so it waits the
+            // longest wait at once, and the log says which it was.
+            var refused = ScenarioRecord.Refused(e);
+            var retry = TimeSpan.FromSeconds(refused
+                ? options.Value.SyncRefusedRetrySeconds
+                : Math.Min(options.Value.SyncRetrySeconds * Math.Pow(2, entry.Failed), options.Value.SyncRetryMaxSeconds));
+            if (refused)
+                log.LogWarning("Chronicle refused scenario {Scenario}'s record; it stays as it was there. Trying again in {Retry}: {Reason}", scenarioId, retry, e.Message);
+            else
+                log.LogWarning("Scenario {Scenario} isn't in Chronicle as it stands; trying again in {Retry}: {Reason}", scenarioId, retry, e.Message);
             lock (queue)
                 if (queue.TryGetValue(scenarioId, out var now) && now.Ask == entry.Ask)
                     queue[scenarioId] = (DateTime.UtcNow + retry, entry.Failed + 1, entry.Ask);
@@ -201,8 +254,9 @@ public sealed class ChronicleSync(IServiceScopeFactory scopes, KeyedLocks locks,
 }
 
 /// <summary>
-/// On a route that changes what a scenario's Chronicle record holds: once it succeeds, the scenario is marked and
-/// queued for <see cref="ChronicleSync"/>. Whoever made the change, a person or the assistant.
+/// On a route that changes what a scenario's Chronicle record holds, which is also everything an execution is made
+/// from: once it succeeds, the scenario's revision moves on, and it is marked and queued for <see cref="ChronicleSync"/>.
+/// Whoever made the change, a person or the assistant.
 /// </summary>
 public sealed class ChronicleSyncFilter : IEndpointFilter
 {
@@ -221,10 +275,10 @@ public static class ChronicleSyncFilters
 {
     public static RouteHandlerBuilder SyncsChronicle(this RouteHandlerBuilder builder) => builder.AddEndpointFilter(new ChronicleSyncFilter());
 
-    /// <summary>The scenario changed: mark it, and queue its record to be written.</summary>
+    /// <summary>The scenario changed: its revision moves on, it is marked, and its record is queued to be written.</summary>
     public static async Task Changed(HttpContext http, int scenarioId)
     {
-        await ScenarioRecord.Mark(http.RequestServices.GetRequiredService<BuilderDb>(), scenarioId, CancellationToken.None);
+        await ScenarioRecord.Changed(http.RequestServices.GetRequiredService<BuilderDb>(), scenarioId, CancellationToken.None);
         http.RequestServices.GetRequiredService<ChronicleSync>().Request(scenarioId);
     }
 }

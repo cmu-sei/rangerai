@@ -94,6 +94,13 @@
   }
 }
 
+// Why Chronicle refused the record: said in full under the facts, not left to a tooltip.
+.refused-why {
+  margin: 8px 0 0;
+  font-size: var(--sb-small);
+  color: var(--sb-attention);
+}
+
 @media (max-width: 1000px) {
   .page-head {
     flex-direction: column;

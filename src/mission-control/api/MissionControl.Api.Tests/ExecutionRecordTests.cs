@@ -42,7 +42,7 @@ public partial class ExecutionTests
 
     private static async Task<JsonObject> Execute(HttpClient client, int scenario, HttpStatusCode expected, object? body = null)
     {
-        var response = await client.PostAsJsonAsync($"/api/scenarios/{scenario}/executions", body ?? new { });
+        var response = await PostExecution(client, scenario, body ?? new { });
         Assert.Equal(expected, response.StatusCode);
         return await Body(response);
     }
@@ -325,7 +325,7 @@ public partial class ExecutionTests
         Assert.Equal(HttpStatusCode.OK, (await sam.GetAsync(at)).StatusCode);
         Assert.Equal("NOT_A_DEPLOYER", await Code(await sam.PostAsJsonAsync($"{at}/start", new { })));
         Assert.Equal("NOT_A_DEPLOYER", await Code(await sam.PostAsJsonAsync($"{at}/events", new { title = "Mine" })));
-        Assert.Equal("NOT_A_DEPLOYER", await Code(await sam.PostAsJsonAsync($"/api/scenarios/{id}/executions", new { })));
+        Assert.Equal("NOT_A_DEPLOYER", await Code(await PostExecution(sam, id, new { })));
         Assert.Equal("NOT_AN_EDITOR", await Code(await ro.PostAsJsonAsync($"/api/scenarios/{id}/timeline/pe-e1/excon", new { })));
         Assert.Equal("SCENARIO_UNKNOWN", await Code(await stranger.GetAsync($"{at}/timeline")));
         Assert.Equal("AGENT_CANNOT_EXECUTE", await Code(await agent.PostAsJsonAsync($"{at}/start", new { })));

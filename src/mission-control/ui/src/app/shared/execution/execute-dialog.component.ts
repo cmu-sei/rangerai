@@ -1,5 +1,5 @@
 import { ChangeDetectionStrategy, Component, OnInit, computed, inject, input, output, signal } from '@angular/core';
-import { DatePipe } from '@angular/common';
+import { DatePipe, NgTemplateOutlet } from '@angular/common';
 import { Router, RouterLink } from '@angular/router';
 import { forkJoin, of, catchError } from 'rxjs';
 import { GraySpaceStatus } from '../../core/models/grayspace.model';
@@ -24,17 +24,22 @@ interface Check {
   fix?: { label: string; page: string };
 }
 
+/** How many changes are listed before the rest fold away. */
+const FOLD_AT = 5;
+
 /**
- * Execute: names the execution and shows, before it exists, what it would be made from: what a check stops, what the
- * scenario still lacks, its network, who carries out the events, and what changed since the last execution. Creating
- * it says which edit the person was shown, so one made after the scenario changed again is refused and this is read
- * again. It makes the execution's own record and, with a network, starts building that network; its clock starts on
+ * Execute: names the execution and shows, before it exists, what it would be made from: what a check stops, what each
+ * stage of the scenario still lacks (the ones not open yet too), its network, who carries out the events, and what
+ * changed since the last execution, or, before the first, everything recorded since the scenario was created. What
+ * was recorded through the assistant is marked, and a long list folds. Creating it sends back the preview's basedOn,
+ * which says which scenario the person was shown, so one made after anything changed again is refused and this is
+ * read again; without a preview there is nothing to send, and nothing is created. It makes the execution's own record and, with a network, starts building that network; its clock starts on
  * the execution's page.
  */
 @Component({
   selector: 'app-execute-dialog',
   standalone: true,
-  imports: [DatePipe, RouterLink, DialogComponent],
+  imports: [DatePipe, NgTemplateOutlet, RouterLink, DialogComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <app-dialog labelledBy="execute-title" (closed)="dismiss()">
@@ -69,23 +74,39 @@ interface Check {
         }
 
         @if (changes(); as changed) {
-          <span class="field-label">Changed since {{ changed.since }}</span>
-          <ul class="sb-checks" data-testid="execute-changes" [attr.aria-label]="'Changed since ' + changed.since">
-            @for (change of changed.list; track change.target) {
-              <li>
-                <div>
-                  {{ change.label }}
-                  <small>Was: {{ change.before }}</small>
-                  <small>Now: {{ change.after }}</small>
-                  <small>{{ change.by }}, {{ change.time | date: 'MMM d, HH:mm' }}</small>
-                </div>
-              </li>
+          <span class="field-label">{{ changed.heading }}</span>
+          @if (changed.agent) {
+            <p class="lede" data-testid="execute-agent-count">{{ changed.agent }} of {{ changed.list.length }} {{ changed.agent === 1 ? 'was' : 'were' }} recorded through the assistant, and {{ changed.agent === 1 ? 'is' : 'are' }} marked.</p>
+          }
+          <ul class="sb-checks" data-testid="execute-changes" [attr.aria-label]="changed.heading">
+            @for (change of changed.first; track change.target) {
+              <ng-container [ngTemplateOutlet]="row" [ngTemplateOutletContext]="{ $implicit: change }" />
             }
             @if (changed.network) {
               <li><div>The network<small>Its enclave was edited.</small></div></li>
             }
           </ul>
+          @if (changed.rest.length) {
+            <details data-testid="execute-more-changes">
+              <summary>{{ changed.rest.length }} more</summary>
+              <ul class="sb-checks" [attr.aria-label]="'More: ' + changed.heading">
+                @for (change of changed.rest; track change.target) {
+                  <ng-container [ngTemplateOutlet]="row" [ngTemplateOutletContext]="{ $implicit: change }" />
+                }
+              </ul>
+            </details>
+          }
         }
+        <ng-template #row let-change>
+          <li [attr.data-via]="change.via">
+            <div>
+              {{ change.label }} @if (change.via === 'agent') { <span class="sb-tag agent">Through the assistant</span> }
+              @if (change.before !== null) { <small>Was: {{ change.before }}</small> }
+              <small>{{ change.before === null ? 'Answer' : 'Now' }}: {{ change.after }}</small>
+              <small>{{ change.by }}, {{ change.time | date: 'MMM d, HH:mm' }}</small>
+            </div>
+          </li>
+        </ng-template>
 
         @if (error(); as e) {
           <p class="error" role="alert">{{ e }}</p>
@@ -117,16 +138,27 @@ export class ExecuteDialogComponent implements OnInit {
   private readonly previewProblem = signal<string | null>(null);
   private readonly loaded = signal(false);
 
-  /** What changed since the last execution, answer by answer; null when this is the first or nothing changed. */
+  /**
+   * What changed since the last execution, answer by answer, or, before the first, everything recorded since the
+   * scenario was created; null when there is nothing to list. The first few are shown and the rest fold away; how many
+   * were recorded through the assistant is counted, and each of those is marked.
+   */
   protected readonly changes = computed(() => {
     const preview = this.preview();
-    if (!this.loaded() || !preview?.previous || (!preview.changes.length && !preview.networkChanged)) {
+    if (!this.loaded() || !preview || (!preview.changes.length && !preview.networkChanged)) {
       return null;
     }
+    const list = preview.changes.map(c => ({
+      target: c.target, label: changeLabel(c), via: c.via, before: c.before === null || c.before === undefined ? null : shortValue(c.before),
+      after: shortValue(c.after), by: c.via === 'agent' ? `The assistant, for ${c.by}` : c.by, time: c.time
+    }));
     return {
-      since: preview.previous.name,
+      heading: preview.previous ? `Changed since ${preview.previous.name}` : 'Recorded since the scenario was created',
       network: preview.networkChanged,
-      list: preview.changes.map(c => ({ target: c.target, label: changeLabel(c), before: shortValue(c.before), after: shortValue(c.after), by: c.via === 'agent' ? `The assistant, for ${c.by}` : c.by, time: c.time }))
+      agent: list.filter(c => c.via === 'agent').length,
+      list,
+      first: list.slice(0, FOLD_AT),
+      rest: list.slice(FOLD_AT)
     };
   });
 
@@ -140,14 +172,12 @@ export class ExecuteDialogComponent implements OnInit {
       for (const stop of preview.stops) {
         list.push({ tone: 'bad', title: stop.message, detail: 'A check stops the execution until this is put right.' });
       }
-      const questions = preview.lacks.filter(f => f.code === 'QUESTION_OPEN').length;
-      const drafts = preview.lacks.length - questions;
+      // Every stage, the ones not open yet too: a line a stage, so nobody executes without being told what is unanswered.
       if (preview.lacks.length) {
-        const parts = [
-          questions ? `${questions} question${questions === 1 ? ' is' : 's are'} still open` : '',
-          drafts ? `${drafts} draft${drafts === 1 ? ' isn’t' : 's aren’t'} written` : ''
-        ].filter(Boolean);
-        list.push({ tone: 'warn', title: 'The scenario is still being built', detail: `${parts.join(', and ')}. It can be executed as it is.`,
+        const stages = (preview.lacksByStage ?? []).map(s => `${s.title}: ${lacking(s.questions, s.drafts)}`);
+        const questions = preview.lacks.filter(f => f.code === 'QUESTION_OPEN').length;
+        list.push({ tone: 'warn', title: 'The scenario is still being built',
+          detail: `${stages.length ? stages.join('. ') : lacking(questions, preview.lacks.length - questions)}. It can be executed as it is.`,
           fix: { label: 'Open the questions', page: 'questions' } });
       }
       for (const warning of preview.warnings) {
@@ -155,11 +185,12 @@ export class ExecuteDialogComponent implements OnInit {
       }
       const changed = preview.changes.length + (preview.networkChanged ? 1 : 0);
       list.push({ tone: 'ok', title: `It will be version ${preview.version}`,
-        detail: !preview.previous ? 'The scenario’s first execution.'
+        detail: !preview.previous ? (changed ? 'The scenario’s first execution. What was recorded so far is listed below.' : 'The scenario’s first execution.')
           : changed ? `${changed} change${changed === 1 ? '' : 's'} since ${preview.previous.name}, listed below.`
           : `Nothing has changed since ${preview.previous.name}.` });
-    } else if (this.previewProblem()) {
-      list.push({ tone: 'warn', title: 'What it would be made from couldn’t be read', detail: this.previewProblem()! });
+    } else {
+      // Nothing to send back as basedOn: the API refuses an execution of a scenario nobody was shown.
+      list.push({ tone: 'bad', title: 'What it would be made from couldn’t be read', detail: `${this.previewProblem() ?? ''} Close this and try again.`.trim() });
     }
     if (this.network() === true) {
       const gs = this.grayspace();
@@ -262,7 +293,11 @@ export class ExecuteDialogComponent implements OnInit {
     const s = this.scenario();
     this.busy.set(true);
     this.error.set(null);
-    this.api.createExecution(s.id, this.name().trim(), this.preview()?.basedOn).subscribe({
+    const basedOn = this.preview()?.basedOn;
+    if (basedOn === undefined) {
+      return;
+    }
+    this.api.createExecution(s.id, this.name().trim(), basedOn).subscribe({
       next: execution => {
         this.busy.set(false);
         this.created.emit(execution);
@@ -279,6 +314,14 @@ export class ExecuteDialogComponent implements OnInit {
       }
     });
   }
+}
+
+/** "3 questions open, 1 draft not written". */
+function lacking(questions: number, drafts: number): string {
+  return [
+    questions ? `${questions} question${questions === 1 ? '' : 's'} open` : '',
+    drafts ? `${drafts} draft${drafts === 1 ? '' : 's'} not written` : ''
+  ].filter(Boolean).join(', ');
 }
 
 /** A change's name: its question's label, or what else it was. */

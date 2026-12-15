@@ -10,7 +10,7 @@ Mission Control is where a person builds a scenario and executes it. It walks so
 | Word | Meaning |
 |---|---|
 | **Scenario** | The plan for a training, an exercise or an experiment. |
-| **Execution** | One run of a scenario. A scenario can be executed many times; two executions share nothing but the scenario they came from. |
+| **Execution** | A scenario carried out once. A scenario can be executed many times; two executions share nothing but the scenario they came from. |
 | **Timeline** | The scenario's events in order (an exercise planner's MSEL). An **event** is one row of it. |
 | **Phase** | A named group of consecutive events. |
 | **Ready to execute** | A scenario whose last stage passes: no open questions, no drafts to write, no check that stops it. Until then it is **Building**. It is a label; a scenario can be executed either way. |
@@ -56,7 +56,7 @@ Each scenario has these pages:
 
 ### The Scenario in Chronicle
 
-From the moment a scenario is made, Mission Control writes it to its own record in Chronicle, and again after every change: answers, drafts, the timeline, the network, the name and the members. Nobody presses anything. The head and the Finish page say **In Chronicle, up to date**, with a link to the record, or **Waiting for Chronicle** when Chronicle hasn't taken the latest change. If Chronicle is down, building carries on and the record catches up when it is back. An event taken off the timeline leaves the record, with whoever was to carry it out.
+From the moment a scenario is made, Mission Control writes it to its own record in Chronicle, and again after every change: answers, drafts, the timeline, the network, the name and the members. Nobody presses anything. The head and the Finish page say **In Chronicle, up to date**, with a link to the record, or **Waiting for Chronicle** when Chronicle hasn't taken the latest change. If Chronicle is down, building carries on and the record catches up when it is back. If Chronicle answers and will not take the record, they say **Refused by Chronicle** with Chronicle's reason, and Mission Control tries again every few minutes, and at once when the scenario changes. An event taken off the timeline leaves the record, with whoever was to carry it out.
 
 Once the scenario is in Chronicle, the apps that carry out events read it and say which events they will take. GHOSTS, for example, matches NPC events to its workflows. A match made from an event's wording is *proposed* (violet) until a person confirms it, and a workflow GHOSTS drafted *needs approval* in GHOSTS before it can run. An event nobody takes waits for a person; **Give it to exercise control** says the exercise control team will deliver it.
 
@@ -65,8 +65,8 @@ Once the scenario is in Chronicle, the apps that carry out events read it and sa
 **Execute** makes an execution of the scenario as it stands. It is the one gate:
 
 - The scenario's record in Chronicle is brought up to date first. If Chronicle fails, no execution is made.
-- A **check that stops** (for example an event after the exercise ends) refuses the execution until it is put right. Open questions and missing drafts don't: the dialog reports them as what the scenario still lacks.
-- The dialog lists what changed since the last execution, answer by answer. If the scenario changes while the dialog is open (the assistant may be recording answers), the execution isn't made and the dialog shows the scenario again.
+- A **check that stops** (for example an event after the exercise ends) refuses the execution until it is put right. Open questions and missing drafts don't: the dialog reports them as what the scenario still lacks, stage by stage, the stages that aren't open yet too.
+- The dialog lists what changed since the last execution, answer by answer, or, before the first execution, everything recorded since the scenario was created. What was recorded through the assistant is marked, and a long list folds. If anything an execution is made from changes while the dialog is open (an answer the assistant records, a draft, the network, the name), the execution isn't made and the dialog shows the scenario again.
 - Mission Control numbers the scenario's **versions** itself. An execution carries the version it was made from; the number goes up when the scenario changed since the execution before.
 
 Each execution gets:

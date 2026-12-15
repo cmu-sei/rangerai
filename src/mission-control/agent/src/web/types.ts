@@ -85,6 +85,11 @@ export interface WebAgentOptions {
   model?: string;
   /** The person can read the scenario (or follow the execution) but not change it: the agent only reads, and says so. */
   readOnly?: boolean;
+  /**
+   * Whether the person may read the scenario's sources (an Owner, an Editor or an Administrator): without it the agent
+   * can't search them. When not given, it is whoever isn't readOnly.
+   */
+  sources?: boolean;
 }
 
 export type WebAgentEvent =

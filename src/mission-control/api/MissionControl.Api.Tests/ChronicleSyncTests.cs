@@ -131,6 +131,128 @@ public class ChronicleSyncTests
     }
 
     [Fact]
+    public async Task A_write_that_is_cancelled_part_way_leaves_the_scenario_marked_as_behind()
+    {
+        using var factory = new ApiFactory();
+        var chronicle = new FakeChronicle();
+        using var app = With(factory, chronicle);
+        var client = ApiFactory.SignedIn(app);
+        var id = await CreateScenario(client);
+        SetStage(factory, id, ScenarioTypeOf(TabletopType).Find("keyEvents")!.Value.Stage);
+        await Synced(app, id);
+        Assert.Equal("synced", (string)(await ChronicleOf(client, id))["state"]!);
+        (await Put(client, id, "keyEvents", new { value = new[] { "Phishing email" } })).EnsureSuccessStatusCode();
+
+        // The write is cancelled once it has begun talking to Chronicle, as when the API is stopped.
+        using var stop = new CancellationTokenSource();
+        chronicle.Before = _ =>
+        {
+            stop.Cancel();
+            throw new OperationCanceledException(stop.Token);
+        };
+        using (var turn = await app.Services.GetRequiredService<MissionControl.Api.Infrastructure.KeyedLocks>().Hold(MissionControl.Api.Infrastructure.KeyedLocks.Scenario(id), CancellationToken.None))
+        using (var scope = app.Services.CreateScope())
+            await Assert.ThrowsAnyAsync<OperationCanceledException>(() =>
+                scope.ServiceProvider.GetRequiredService<MissionControl.Api.Infrastructure.ScenarioRecord>().Write(id, stop.Token));
+        chronicle.Before = null;
+
+        // Nothing was written, and the scenario doesn't say it was.
+        Assert.False(chronicle.Has("harbor-blackout", "pe-e1"));
+        Assert.Equal("off", (string)(await ChronicleOf(client, id))["state"]!);   // behind; "off" because this app writes only when asked
+        using (var scope = app.Services.CreateScope())
+            Assert.True(scope.ServiceProvider.GetRequiredService<MissionControl.Api.Infrastructure.BuilderDb>().Scenarios.Single(s => s.Id == id).ChroniclePending);
+
+        await Synced(app, id);
+        Assert.True(chronicle.Has("harbor-blackout", "pe-e1"));
+        Assert.Equal("synced", (string)(await ChronicleOf(client, id))["state"]!);
+    }
+
+    [Fact]
+    public async Task A_change_that_lands_while_the_record_is_written_keeps_it_marked_and_is_written_next()
+    {
+        using var factory = new ApiFactory { ChronicleSync = true };
+        var chronicle = new FakeChronicle();
+        using var app = With(factory, chronicle);
+        var client = ApiFactory.SignedIn(app);
+        var id = await CreateScenario(client);
+        SetStage(factory, id, ScenarioTypeOf(TabletopType).Find("keyEvents")!.Value.Stage);
+        await Flushed(app);
+        (await Put(client, id, "keyEvents", new { value = new[] { "Phishing email" } })).EnsureSuccessStatusCode();
+
+        // The write stops in the middle; an answer is recorded; the write finishes.
+        using var reached = new ManualResetEventSlim();
+        using var go = new ManualResetEventSlim();
+        chronicle.Before = r =>
+        {
+            if (r.Method == HttpMethod.Post && r.RequestUri!.AbsolutePath.EndsWith("/entries", StringComparison.Ordinal))
+            {
+                reached.Set();
+                go.Wait(TimeSpan.FromSeconds(30));
+            }
+            return null;
+        };
+        var write = Task.Run(() => Flushed(app));
+        Assert.True(reached.Wait(TimeSpan.FromSeconds(30)));
+        (await Put(client, id, "keyEvents", new { value = new[] { "Phishing email", "Ransom note" } })).EnsureSuccessStatusCode();
+        chronicle.Before = null;
+        go.Set();
+        await write;
+
+        // Written, without the answer that landed meanwhile, and so not yet as it stands.
+        Assert.True(chronicle.Has("harbor-blackout", "pe-e1"));
+        Assert.False(chronicle.Has("harbor-blackout", "pe-e2"));
+        var status = await ChronicleOf(client, id);
+        Assert.Equal(("waiting", null), ((string)status["state"]!, (string?)status["error"]));
+
+        await Flushed(app);
+        Assert.True(chronicle.Has("harbor-blackout", "pe-e2"));
+        Assert.Equal("synced", (string)(await ChronicleOf(client, id))["state"]!);
+    }
+
+    [Fact]
+    public async Task A_record_Chronicle_refuses_is_said_to_be_refused_with_its_reason_and_tried_again_slowly()
+    {
+        using var factory = new ApiFactory { ChronicleSync = true };
+        var chronicle = new FakeChronicle { Before = _ => FakeChronicle.Json("""{"title":"The record names a side it doesn't have.","code":"REFERENCE_UNKNOWN"}""", (HttpStatusCode)422) };
+        using var app = With(factory, chronicle);
+        var client = ApiFactory.SignedIn(app);
+        var id = await CreateScenario(client);
+        await Flushed(app);
+
+        var status = await ChronicleOf(client, id);
+        Assert.Equal("refused", (string)status["state"]!);
+        Assert.Contains("names a side", (string)status["error"]!);
+        Assert.Equal("refused", (string)(await client.GetFromJsonAsync<JsonArray>("/api/scenarios"))![0]!["chronicle"]!["state"]!);
+        Assert.True(PullTests.Schema.Evaluate(System.Text.Json.JsonSerializer.SerializeToElement(await client.GetFromJsonAsync<JsonObject>($"/api/scenarios/{id}"))).IsValid);
+
+        // A Chronicle that is down is asked again in a twentieth of a second here; one that refused isn't.
+        var asked = chronicle.Calls.Count;
+        await Task.Delay(600);
+        Assert.Equal(asked, chronicle.Calls.Count);
+
+        // Not being reachable is another thing, and says so.
+        chronicle.Before = _ => FakeChronicle.Json("""{"title":"down"}""", HttpStatusCode.ServiceUnavailable);
+        (await client.PutAsJsonAsync($"/api/scenarios/{id}/name", new { name = "Harbor Blackout II" })).EnsureSuccessStatusCode();
+        await Flushed(app);
+        Assert.Equal("waiting", (string)(await ChronicleOf(client, id))["state"]!);
+
+        chronicle.Before = null;
+        await Until(async () => (string)(await ChronicleOf(client, id))["state"]! == "synced");
+        Assert.Null((await ChronicleOf(client, id))["error"]);
+    }
+
+    [Theory]
+    [InlineData(400, true)]
+    [InlineData(403, true)]
+    [InlineData(422, true)]
+    [InlineData(408, false)]
+    [InlineData(429, false)]
+    [InlineData(502, false)]
+    [InlineData(503, false)]
+    public void Only_an_answer_that_says_no_is_a_refusal(int status, bool refused) =>
+        Assert.Equal(refused, MissionControl.Api.Infrastructure.ScenarioRecord.Refused(new MissionControl.Api.Infrastructure.ChronicleException(status, "x")));
+
+    [Fact]
     public async Task At_startup_every_scenario_whose_record_is_behind_is_written()
     {
         var database = Path.Combine(Path.GetTempPath(), $"sb-sync-{Guid.NewGuid():N}.db");

@@ -17,7 +17,7 @@ and a person approves it.
 ## Words
 
 - **Scenario:** the plan for a training, an exercise or an experiment.
-- **Execution:** one run of a scenario. A scenario can be executed many times. Two executions are separate
+- **Execution:** a scenario carried out once. A scenario can be executed many times. Two executions are separate
   events and share nothing but the scenario they came from.
 - **Timeline:** the scenario's ordered events (an exercise planner's MSEL). An **event** is one row of it.
 - **Phase:** a named group of consecutive events.

@@ -46,6 +46,8 @@
         <dd>
           @if (chronicle.state === 'synced') {
             <a [href]="chronicle.url" target="_blank" rel="noopener">Up to date</a>
+          } @else if (chronicle.state === 'refused') {
+            <span class="sb-pill warn">Refused by Chronicle</span>
           } @else {
             <span class="waiting" [attr.title]="chronicle.error ?? null">Waiting for Chronicle</span>
           }
@@ -54,6 +56,11 @@
     }
   }
 </dl>
+@if (store.facts()?.chronicle; as chronicle) {
+  @if (chronicle.state === 'refused') {
+    <p class="refused-why" role="status" data-testid="chronicle-refused">Chronicle would not take this scenario’s record, so what it holds is out of date. It said: {{ chronicle.error }} Mission Control tries again every few minutes, and at once when the scenario changes.</p>
+  }
+}
 
 @if (executing() && target(); as t) {
   <app-execute-dialog [scenario]="t" (closed)="executing.set(false)" (created)="executed()" />

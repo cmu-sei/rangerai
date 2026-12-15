@@ -17,14 +17,19 @@ public record PassageView(SourceRef Source, int Passage, int Of, string Text, in
     public static PassageView From(Passage p) => new(new SourceRef(p.Source.Id, p.Source.Name), p.Number, p.Of, p.Text, p.Offset, p.Page, p.Heading);
 }
 
-/// <summary>GET /scenarios/{id}/sources/search?q= — the passages of the scenario's sources that share the most words with q.</summary>
+/// <summary>
+/// GET /scenarios/{id}/sources/search?q= — the passages of the scenario's sources that share the most words with q. For
+/// the scenario's designers (<see cref="CitationRules.MaySee"/>): a passage is a source's own text.
+/// </summary>
 public class SearchEndpoint : IEndpoint
 {
     public RouteHandlerBuilder Register(RouteGroupBuilder group, string tag) =>
-        group.MapGet("/scenarios/{id:int}/sources/search", async (int id, string? q, BuilderDb db, CancellationToken ct) =>
+        group.MapGet("/scenarios/{id:int}/sources/search", async (int id, string? q, HttpContext http, BuilderDb db, CancellationToken ct) =>
             {
                 if (await db.Scenarios.FindAsync([id], ct) is null)
                     return ScenarioState.Missing(id);
+                if (!CitationRules.MaySee(http))
+                    return CitationRules.NotADesigner();
                 var sources = await db.Sources.Where(s => s.ScenarioId == id).OrderBy(s => s.Id).ToListAsync(ct);
                 return Results.Ok(SourceSearch.Search(sources, q ?? "").Select(PassageView.From));
             })
@@ -44,7 +49,7 @@ public class PassageEndpoint : IEndpoint
                 if (await db.Scenarios.FindAsync([id], ct) is null)
                     return ScenarioState.Missing(id);
                 if (!CitationRules.MaySee(http))
-                    return ErrorResults.Forbidden("NOT_A_DESIGNER", "Only the scenario's owners and editors open a cited passage.");
+                    return CitationRules.NotADesigner();
                 var source = await db.Sources.FirstOrDefaultAsync(s => s.Id == sourceId && s.ScenarioId == id, ct);
                 if (source is null)
                     return ErrorResults.NotFound(Citations.Unknown, $"Scenario {id} has no source {sourceId}. It may have been removed.");
@@ -59,11 +64,17 @@ public class PassageEndpoint : IEndpoint
 public static class CitationRules
 {
     /// <summary>
-    /// Whether the caller is given citations: the scenario's designers (an Owner, an Editor or an Administrator), as for a
-    /// document's decision ledger (<see cref="AudienceFilter"/>). A quote is a source's own text, and a source is the
-    /// designers' working material, so nobody else is shown one.
+    /// Whether the caller is given the scenario's sources and citations: the scenario's designers (an Owner, an Editor or
+    /// an Administrator), as for a document's decision ledger (<see cref="AudienceFilter"/>). A source is the designers'
+    /// working material, and a passage or a quote is its own text, so nobody else lists, searches or opens one: not a
+    /// Deployer or a Participant, and not a Range Operator, who runs executions and has no part in writing the scenario.
+    /// The one rule for the list, the search, a passage, and the citations on answers and proposals.
     /// </summary>
     public static bool MaySee(HttpContext http) => Executions.ExecutionRules.Audience(http) >= (int)Audience.Designers;
+
+    /// <summary>What someone who isn't a designer is told on a route that reads sources.</summary>
+    public static IResult NotADesigner() =>
+        ErrorResults.Forbidden("NOT_A_DESIGNER", "Only the scenario's owners and editors read its sources: they are the designers' working material.");
 
     /// <summary>The scenario's sources, to read citations against.</summary>
     public static Task<List<Source>> Sources(BuilderDb db, int scenarioId, CancellationToken ct) =>

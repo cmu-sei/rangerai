@@ -17,12 +17,13 @@ export function clockText(seconds: number): string {
 
 /**
  * A time from the start in seconds, in any form the API takes: 00:40 or 1:05:30 (hours and minutes, then seconds),
- * d.hh:mm:ss, 90m, 1h30m, 45s, with or without a leading T+. Null when it isn't one.
+ * d.hh:mm:ss, 90m, 1h30m, 45s, with or without a leading T+. A fraction of a second (00:05:30.5000000, as another app
+ * may write one) is read and dropped. Null when it isn't one.
  */
 export function offsetSeconds(offset: string | undefined | null): number | null {
   const text = (offset ?? "").trim().replace(/^T\+/i, "");
   if (!text) return null;
-  const clock = /^(?:(\d+)\.)?(\d{1,3}):(\d{2})(?::(\d{2}))?$/.exec(text);
+  const clock = /^(?:(\d+)\.)?(\d{1,3}):(\d{2})(?::(\d{2})(?:\.\d{1,7})?)?$/.exec(text);
   if (clock) {
     const [, d, h, m, s] = clock;
     if (Number(m) > 59 || Number(s ?? 0) > 59) return null;

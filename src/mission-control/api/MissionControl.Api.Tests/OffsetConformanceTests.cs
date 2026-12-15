@@ -17,11 +17,11 @@ public class OffsetConformanceTests
     private static readonly JsonNode Conformance =
         JsonNode.Parse(File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "Fixtures", "offsets.conformance.json")))!;
 
-    public static TheoryData<string, long> Accepted()
+    public static TheoryData<string, double> Accepted()
     {
-        var cases = new TheoryData<string, long>();
+        var cases = new TheoryData<string, double>();
         foreach (var c in Conformance["accepted"]!.AsArray())
-            cases.Add((string)c!["offset"]!, (long)c["seconds"]!);
+            cases.Add((string)c!["offset"]!, (double)c["seconds"]!);
         return cases;
     }
 
@@ -35,7 +35,7 @@ public class OffsetConformanceTests
 
     [Theory]
     [MemberData(nameof(Accepted))]
-    public void An_accepted_offset_reads_as_its_seconds_and_is_written_to_Chronicle_unchanged(string offset, long seconds)
+    public void An_accepted_offset_reads_as_its_seconds_and_is_written_to_Chronicle_unchanged(string offset, double seconds)
     {
         Assert.Equal(offset, TimelineEvents.Offset(offset, out var invalid));
         Assert.False(invalid);

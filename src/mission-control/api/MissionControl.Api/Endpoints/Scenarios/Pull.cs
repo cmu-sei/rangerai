@@ -12,7 +12,8 @@ namespace MissionControl.Api.Endpoints.Scenarios;
 /// GET /scenarios/{id} — the pull API: the full scenario JSON (schema/exercise-document.v0.schema.json), with its
 /// status (building, or ready once its last stage's gate passes), the version its last execution was made from, how
 /// many executions it has had, where its Chronicle record stands, and open findings. Every consumer decides for itself
-/// whether it accepts a draft. A decision's citations are given to the scenario's designers only.
+/// whether it accepts a draft. A decision's citations are given to the scenario's designers only, and the findings to
+/// the designers and those who may execute the scenario (<see cref="Access.SeesFindings"/>): a Participant's are empty.
 /// </summary>
 public class PullEndpoint : IEndpoint
 {
@@ -25,6 +26,8 @@ public class PullEndpoint : IEndpoint
                 var doc = ScenarioDocument.Build(s.ScenarioType, s.Scenario, s.Decisions, await db.Enclaves.FirstOrDefaultAsync(e => e.ScenarioId == id, ct),
                     await db.Runs.CountAsync(r => r.ScenarioId == id, ct), citations: Sources.CitationRules.MaySee(http));
                 // Said here only, not in what is written to Chronicle: whether the record holds the scenario as it stands.
+                if (!Access.SeesFindings(http))
+                    doc["findings"] = new System.Text.Json.Nodes.JsonArray();
                 doc["chronicle"] = JsonSerializer.SerializeToNode(ChronicleStatus.Of(s.Scenario, chronicle.Value), json.Value.SerializerOptions);
                 return Results.Ok(doc);
             })

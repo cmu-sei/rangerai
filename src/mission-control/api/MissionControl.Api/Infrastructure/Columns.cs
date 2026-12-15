@@ -45,6 +45,9 @@ public static class ScenarioTable
         Columns.Add(db, "Scenarios", "ReleasePending", "INTEGER NOT NULL DEFAULT 0");
         Columns.Add(db, "Scenarios", "ChronicleSynced", "TEXT NULL");
         Columns.Add(db, "Scenarios", "ChronicleError", "TEXT NULL");
+        Columns.Add(db, "Scenarios", "ChronicleRefused", "INTEGER NOT NULL DEFAULT 0");
+        // What goes up with every change to the scenario, for the Chronicle sync and the Execute guard to compare.
+        Columns.Add(db, "Scenarios", "Revision", "INTEGER NOT NULL DEFAULT 0");
         Columns.Add(db, "Scenarios", "GraySpaceDeployment", "TEXT NULL");
         Columns.Add(db, "Scenarios", "PlayerView", "INTEGER NOT NULL DEFAULT 1");
         // The password GraySpace gives the core's containers in the deployments Mission Control makes.

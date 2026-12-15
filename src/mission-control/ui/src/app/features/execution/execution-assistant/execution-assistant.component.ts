@@ -25,6 +25,8 @@ export class ExecutionAssistantComponent {
   readonly executionId = input.required<number>();
   /** The person may run the execution, so may add the events the assistant proposes. */
   readonly canControl = input(false);
+  /** Whether the person is one of the scenario's designers, who alone read its sources: the assistant searches them only then. */
+  readonly canReadSources = input(false);
   /** The execution has ended: it takes no new events. */
   readonly ended = input(false);
   /** An event the person added from a proposal. */
@@ -48,7 +50,7 @@ export class ExecutionAssistantComponent {
   }
 
   protected start(): void {
-    void this.assistant.start(this.scenarioId(), this.executionId(), !this.canControl());
+    void this.assistant.start(this.scenarioId(), this.executionId(), !this.canControl(), this.canReadSources());
   }
 
   protected send(): void {

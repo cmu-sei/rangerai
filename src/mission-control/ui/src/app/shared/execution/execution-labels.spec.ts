@@ -10,6 +10,7 @@ describe('execution labels', () => {
   it('shows an offset as hours and minutes, with seconds or days only when there are some', () => {
     expect(offsetText('00:05:00')).toBe('00:05');
     expect(offsetText('01:05:30')).toBe('01:05:30');
+    expect(offsetText('00:05:30.5000000')).toBe('00:05:30');   // another app's fraction of a second
     expect(offsetText('1.02:00:00')).toBe('1d 02:00');
     expect(offsetText(undefined)).toBe('');
     expect(offsetText('soon')).toBe('soon');
@@ -18,6 +19,7 @@ describe('execution labels', () => {
   it('reads an offset in every form the API takes', () => {
     expect(offsetSeconds('00:40')).toBe(2400);
     expect(offsetSeconds('1:05:30')).toBe(3930);
+    expect(offsetSeconds('00:05:30.5000000')).toBe(330);
     expect(offsetSeconds('T+00:10')).toBe(600);
     expect(offsetSeconds('90m')).toBe(5400);
     expect(offsetSeconds('1h30m')).toBe(5400);

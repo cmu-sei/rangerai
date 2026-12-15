@@ -182,16 +182,21 @@ export interface ExecutionChange {
 
 /** GET /api/scenarios/{id}/executions/preview: what an execution made now would be made from. */
 export interface ExecutionPreview {
-  /** The scenario's latest edit; sent back with the execution, which is refused if the scenario changed after it. */
-  basedOn: number;
+  /**
+   * Which scenario this describes. It is sent back with the execution as it came, and means nothing here: the API
+   * refuses the execution if anything it is made from changed after it.
+   */
+  basedOn: string;
   status: 'building' | 'ready';
   /** The version the execution would carry. */
   version: number;
   canExecute: boolean;
   /** Checks that refuse the execution. */
   stops: ExecutionFinding[];
-  /** What the scenario still lacks: open questions and missing drafts. They don't refuse it. */
+  /** What the scenario still lacks in every stage, the ones not open yet too: open questions and missing drafts. They don't refuse it. */
   lacks: ExecutionFinding[];
+  /** The same, counted by stage: only the stages that lack something. */
+  lacksByStage?: { stage: number; title: string; questions: number; drafts: number }[];
   warnings: ExecutionFinding[];
   previous?: { id: number; name: string; scenarioVersion?: number; created: string } | null;
   changes: ExecutionChange[];

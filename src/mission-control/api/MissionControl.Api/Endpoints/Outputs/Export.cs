@@ -18,16 +18,19 @@ public class ExportEndpoint : IEndpoint
 {
     public RouteHandlerBuilder Register(RouteGroupBuilder group, string tag) =>
         group.MapGet("/scenarios/{id:int}/export",
-                async (int id, string? format, ScenarioTypeCatalog scenarioTypes, BuilderDb db, IOptions<JsonOptions> json, CancellationToken ct) =>
+                async (int id, string? format, HttpContext http, ScenarioTypeCatalog scenarioTypes, BuilderDb db, IOptions<JsonOptions> json, CancellationToken ct) =>
                 {
                     if (format is not (null or "json" or "markdown"))
                         return ErrorResults.BadRequest("FORMAT_UNKNOWN", $"There is no export format '{format}'. Formats: json, markdown.");
                     if (await ScenarioState.Load(db, scenarioTypes, id, ct) is not { } s)
                         return ScenarioState.Missing(id);
                     if (format == "markdown")
-                        return Results.File(Encoding.UTF8.GetBytes(ScenarioMarkdown.Build(s.ScenarioType, s.Scenario, s.Decisions)),
+                        return Results.File(Encoding.UTF8.GetBytes(ScenarioMarkdown.Build(s.ScenarioType, s.Scenario, s.Decisions, Access.SeesFindings(http))),
                             "text/markdown; charset=utf-8", $"{s.Scenario.Slug}.scenario.md");
                     var document = ScenarioDocument.Build(s.ScenarioType, s.Scenario, s.Decisions, await db.Enclaves.FirstOrDefaultAsync(e => e.ScenarioId == id, ct));
+                    // As the pull document: what the checks found is for the designers and those who may execute.
+                    if (!Access.SeesFindings(http))
+                        document["findings"] = new System.Text.Json.Nodes.JsonArray();
                     return Results.File(JsonSerializer.SerializeToUtf8Bytes(document, json.Value.SerializerOptions),
                         "application/json", $"{s.Scenario.Slug}.scenario.json");
                 })

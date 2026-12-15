@@ -49,13 +49,14 @@
     </div>
   </div>
   } @else {
-    <p class="note read-only" data-testid="read-only">You can read this scenario's context. Its owners and editors add and remove sources.</p>
+    <p class="note read-only" data-testid="read-only">The context is the designers' working material: only this scenario's owners and editors add sources and read them.</p>
   }
 
   @if (error(); as error) {
     <p class="error" role="alert">{{ error }}</p>
   }
 
+  @if (store.canEdit()) {
   <section class="block" aria-labelledby="context-sources">
     <h2 id="context-sources">Sources{{ sources().length ? ' (' + sources().length + ')' : '' }}</h2>
     <div class="panel">
@@ -79,4 +80,5 @@
       }
     </div>
   </section>
+  }
 </section>

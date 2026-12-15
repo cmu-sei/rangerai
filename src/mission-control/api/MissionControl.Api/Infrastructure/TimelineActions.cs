@@ -148,7 +148,8 @@ public sealed class TimelineActions(ChronicleClient chronicle)
     }
 
     /// <summary>
-    /// A milestone of the execution's clock (start, pause, resume, end), as Mission Control controls it; everyone sees it.
+    /// A milestone of the execution's clock (start, pause, resume, end), as Mission Control controls it; everyone sees
+    /// it, and its note, so nothing goes in the note that participants shouldn't read.
     /// One already in the record with this id and type (published by a move whose answer was lost, or that couldn't save
     /// the clock afterwards) publishes nothing more, so the move can be asked again instead of being refused for good.
     /// Answers when the milestone happened: the time the record already holds for it, otherwise <paramref name="at"/>.
@@ -177,6 +178,30 @@ public sealed class TimelineActions(ChronicleClient chronicle)
         await chronicle.Append(chronicleId, ChronicleRecordBuilder.Entry(chronicleId, "asRun", milestone, at, null, actor.Author(),
             $"The execution {(type switch { "start" => "started", "pause" => "paused", "resume" => "resumed", _ => "ended" })}.", op, revises), ct);
         return at;
+    }
+
+    /// <summary>The id of the observation that keeps why an execution was started while events weren't ready.</summary>
+    public const string StartedAnywayId = "ob-start-anyway";
+
+    /// <summary>
+    /// Keeps why a person started the execution while <paramref name="events"/> events weren't ready: an observation by
+    /// that person about the start milestone, for exercise control only. The milestone itself is for everyone, and a
+    /// reason written by exercise control, with a count of events some can't see, isn't. One already in the record
+    /// (from a start that couldn't save the clock afterwards) publishes nothing more.
+    /// </summary>
+    public async Task StartedAnyway(string chronicleId, string milestoneId, int events, string reason, DateTime at, Actor actor, CancellationToken ct)
+    {
+        var record = await Record(chronicleId, ct);
+        if (Items(record).ContainsKey(StartedAnywayId))
+            return;
+        var observation = new JsonObject
+        {
+            ["kind"] = "observation", ["id"] = StartedAnywayId, ["at"] = at.ToUniversalTime().ToString("O"), ["by"] = actor.User,
+            ["text"] = $"Started anyway: {ExecutionReadiness.Events(events)} {(events == 1 ? "was" : "were")} not ready. Reason: {reason.Trim()}",
+            ["about"] = new JsonArray(milestoneId), ["visibility"] = "excon"
+        };
+        await chronicle.Append(chronicleId, ChronicleRecordBuilder.Entry(chronicleId, "asRun", observation, at, null, actor.Author(),
+            "Why the execution was started while events weren't ready."), ct);
     }
 
     private static DateTime? When(JsonObject item) =>

@@ -57,7 +57,7 @@ public class Scenario
 
     /// <summary>
     /// The scenario changed, or a write to its Chronicle record didn't finish, so the record may not hold it as it stands.
-    /// <c>ChronicleSync</c> writes it again and clears this. (Its column is ReleasePending, from when a person released a scenario.)
+    /// <c>ChronicleSync</c> writes it again and clears this, once the write has succeeded and nothing changed meanwhile. (Its column is ReleasePending, from when a person released a scenario.)
     /// </summary>
     public bool ChroniclePending { get; set; } = true;
 
@@ -66,6 +66,20 @@ public class Scenario
 
     /// <summary>Why the last write to Chronicle failed; none once one succeeds.</summary>
     public string? ChronicleError { get; set; }
+
+    /// <summary>
+    /// The last write failed because Chronicle answered and refused the record (a 4xx), not because it couldn't be
+    /// reached: trying again soon won't help, so it is said plainly and tried again slowly.
+    /// </summary>
+    public bool ChronicleRefused { get; set; }
+
+    /// <summary>
+    /// Goes up by one every time a route changes anything the scenario's record, or an execution, is made from: an
+    /// answer, a draft, the enclave, the name, the members, the open stage. Nobody sets it; it only says "something
+    /// changed", so a write to Chronicle knows whether a change landed while it wrote, and Execute whether the scenario is
+    /// still the one the person was shown.
+    /// </summary>
+    public int Revision { get; set; }
 }
 
 /// <summary>One answered question. Open questions have no row.</summary>

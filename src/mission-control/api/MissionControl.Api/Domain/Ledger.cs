@@ -91,6 +91,22 @@ public static class Ledger
             scenario.Delegated) { ScenarioTypeVersion = scenarioType.Version };
     }
 
+    /// <summary>
+    /// What the scenario still lacks in every stage, the ones not open yet too: each question nobody has answered and
+    /// each draft nobody has written, as the findings <see cref="Progress"/> makes of the open stage's. It is for
+    /// someone about to execute the scenario to read; what holds a stage closed is <see cref="Progress"/>'s alone.
+    /// </summary>
+    public static List<Finding> Lacks(ScenarioType scenarioType, Scenario scenario, IReadOnlyList<Decision> decisions)
+    {
+        var answered = decisions.Select(d => d.QuestionId).ToHashSet();
+        var drafts = ReadDrafts(scenario);
+        return scenarioType.Stages.SelectMany(s => s.Questions.Where(q => !answered.Contains(q.Id))
+                .Select(q => new Finding(Finding.Stop, Finding.QuestionOpen, $"'{q.Id}' is not answered.", s.Number, q.Id))
+                .Concat(scenarioType.Drafts.Where(d => d.DueAfterStage == s.Number && IsBlank(drafts[d.Field]))
+                    .Select(d => new Finding(Finding.Stop, Finding.DraftMissing, $"The {d.Field} draft isn't written yet.", s.Number))))
+            .ToList();
+    }
+
     public static JsonObject ReadDrafts(Scenario scenario) => JsonNode.Parse(scenario.Drafts) as JsonObject ?? [];
 
     public static bool StageAnswered(ScenarioType scenarioType, int stage, IReadOnlyList<Decision> decisions) =>

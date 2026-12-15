@@ -3,6 +3,7 @@
 using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json.Nodes;
+using MissionControl.Api.Domain;
 using MissionControl.Api.Infrastructure;
 using static MissionControl.Api.Tests.TestApi;
 
@@ -97,7 +98,7 @@ public partial class ExecutionTests
         Assign(chronicle, X1, "pe-e3", "needsApproval", "Draft workflow \"Drop a ransom note\"", "draft-1");
         var finding = (await Readiness(client, id, execution)).Single(f => (string?)f["plannedEventId"] == "pe-e3");
         Assert.Equal(("ASSIGNMENT_NEEDS_APPROVAL", "stop"), ((string)finding["code"]!, (string)finding["severity"]!));
-        Assert.Contains("ghosts", (string)finding["hint"]!);   // the hint names the app
+        Assert.Contains("GHOSTS", (string)finding["hint"]!);   // the hint names the app, as Apps in the settings calls it
 
         // Passes: approved there, the app confirms it.
         Assign(chronicle, X1, "pe-e3", "confirmed", "Drop a ransom note", "drop-note");
@@ -184,7 +185,7 @@ public partial class ExecutionTests
     }
 
     [Fact]
-    public async Task DECISIONS_PENDING()
+    public async Task An_event_added_or_retimed_after_an_app_last_published_is_not_reported_as_waiting_on_that_app()
     {
         using var factory = new ApiFactory();
         var chronicle = new FakeChronicle();
@@ -193,25 +194,13 @@ public partial class ExecutionTests
         // An app follows the scenario's record: it took the first event before the execution was made.
         Assign(chronicle, "harbor-blackout", "pe-e1", "confirmed");
         var execution = (int)(await Execute(client, id, HttpStatusCode.Created))["id"]!;
-        var events = $"/api/scenarios/{id}/executions/{execution}/events";
 
-        // Passes: the app's latest entry is later than every event's.
-        Assert.DoesNotContain(await Readiness(client, id, execution), f => (string)f["code"]! == "DECISIONS_PENDING");
+        // An event that is no app's to carry out: the app rightly publishes nothing more, and nothing says it "may not have decided".
+        (await client.PostAsJsonAsync($"/api/scenarios/{id}/executions/{execution}/events", new { title = "A phone call", offset = "00:35" })).EnsureSuccessStatusCode();
 
-        // Fails, as a warning: an event added since the app last published anything in this record.
-        (await client.PostAsJsonAsync(events, new { title = "A second email", offset = "00:30" })).EnsureSuccessStatusCode();
-        var pending = (await Readiness(client, id, execution)).Single(f => (string)f["code"]! == "DECISIONS_PENDING");
-        Assert.Equal(("warning", "pe-a-second-email"), ((string)pending["severity"]!, (string)pending["plannedEventId"]!));
-        Assert.Contains("ghosts", (string)pending["message"]!);
-
-        // Passes again once the app has published anything after it: it has read the record since.
-        Assign(chronicle, X1, "pe-a-second-email", "confirmed");
-        Assert.Empty(await ReadinessOf(client, id, execution, "pe-a-second-email"));
-
-        // And an event exercise control has taken waits on no app.
-        (await client.PostAsJsonAsync(events, new { title = "A phone call", offset = "00:35" })).EnsureSuccessStatusCode();
-        (await client.PostAsJsonAsync($"{events}/pe-a-phone-call/excon", new { })).EnsureSuccessStatusCode();
-        Assert.Empty(await ReadinessOf(client, id, execution, "pe-a-phone-call"));
+        Assert.Equal([("EVENT_UNCARRIED", "warning")], await ReadinessOf(client, id, execution, "pe-a-phone-call"));
+        Assert.Empty(await ReadinessOf(client, id, execution, "pe-e1"));
+        Assert.DoesNotContain("DECISIONS_PENDING", (await TimelineOf(client, id, execution)).ToJsonString());
     }
 
     [Fact]
@@ -269,26 +258,144 @@ public partial class ExecutionTests
     }
 
     [Fact]
-    public async Task Start_anyway_records_the_reason_in_the_start_milestones_note()
+    public async Task Start_anyway_keeps_the_reason_for_exercise_control_and_tells_participants_only_that_it_started()
+    {
+        using var factory = new ApiFactory { Local = true };
+        var chronicle = new FakeChronicle();
+        using var app = With(factory, new FakeServer(), chronicle: chronicle);
+        var (owner, id, execution) = await Made(factory, app);
+        foreach (var (user, role) in new[] { ("pat", "Participant"), ("dee", "Deployer") })
+            (await owner.PutAsJsonAsync($"/api/scenarios/{id}/members/{user}", new { role })).EnsureSuccessStatusCode();
+        var (pat, dee) = (ApiFactory.SignedIn(app, "pat"), ApiFactory.SignedIn(app, "dee"));
+        Assign(chronicle, X1, "pe-e1", "proposed");
+        Assign(chronicle, X1, "pe-e3", "needsApproval", "Not scheduled: this event can't be read.", reference: null);
+        // And one only the designers see, which the count includes.
+        chronicle.Publish(X1, "intent", JsonNode.Parse("""
+            {"kind":"plannedEvent","id":"pe-twist","title":"The twist","offset":"00:50:00","visibility":"designer"}
+            """)!.AsObject(), "mission-control");
+        Assign(chronicle, X1, "pe-twist", "proposed", "Secret workflow", visibility: "designer");
+
+        var started = await Start(dee, id, execution, "  The NPC email is optional today.  ");
+
+        Assert.Equal(HttpStatusCode.OK, started.StatusCode);
+        Assert.Equal("running", (string)(await Body(started))["clock"]!["state"]!);
+        // The milestone everyone reads says only that the execution started.
+        var milestone = chronicle.Item(X1, "ms-start");
+        Assert.Equal(("participant", null), ((string)milestone["visibility"]!, (string?)milestone["note"]));
+        // The reason and the count are an observation about it, for exercise control.
+        var kept = chronicle.Item(X1, "ob-start-anyway");
+        Assert.Equal(("observation", "excon", "dee", "ms-start"), ((string)kept["kind"]!, (string)kept["visibility"]!, (string)kept["by"]!, (string)kept["about"]![0]!));
+        Assert.Equal("Started anyway: 3 events were not ready. Reason: The NPC email is optional today.", (string)kept["text"]!);
+
+        // A Participant's feed: the start, and nothing of the reason or the count.
+        var theirs = await TimelineOf(pat, id, execution);
+        Assert.Equal(["Started"], theirs["feed"]!.AsArray().Select(f => (string)f!["text"]!));
+        Assert.DoesNotContain("optional", theirs.ToJsonString());
+        Assert.DoesNotContain("not ready", theirs.ToJsonString());
+        // Exercise control's feed has both.
+        var excon = (await TimelineOf(dee, id, execution))["feed"]!.AsArray().Select(f => (string)f!["text"]!).ToList();
+        Assert.Contains("Started", excon);
+        Assert.Contains((string)kept["text"]!, excon);
+
+        // Chronicle's own rule for its participant view, on the items as they were published.
+        static global::Chronicle.Item Read(JsonObject item) => global::Chronicle.ChronicleJson.Deserialize<global::Chronicle.Item>(item.ToJsonString());
+        Assert.True(global::Chronicle.AudienceView.Sees(Read(milestone), global::Chronicle.Audience.Participant));
+        Assert.False(global::Chronicle.AudienceView.Sees(Read(kept), global::Chronicle.Audience.Participant));
+        Assert.True(global::Chronicle.AudienceView.Sees(Read(kept), global::Chronicle.Audience.Excon));
+
+        // Pause, resume and end never ask: readiness is about starting.
+        foreach (var move in new[] { "pause", "resume", "end" })
+            (await Clock(owner, id, execution, move)).EnsureSuccessStatusCode();
+    }
+
+    [Fact]
+    public async Task A_start_whose_reason_Chronicle_didnt_take_is_asked_again_and_keeps_it_once()
     {
         using var factory = new ApiFactory();
         var chronicle = new FakeChronicle();
         using var app = With(factory, new FakeServer(), chronicle: chronicle);
         var (client, id, execution) = await Made(factory, app);
         Assign(chronicle, X1, "pe-e1", "proposed");
-        Assign(chronicle, X1, "pe-e3", "needsApproval", "Not scheduled: this event can't be read.", reference: null);
+        // Chronicle takes the milestone and refuses what comes after it.
+        chronicle.Before = r => r.Method == HttpMethod.Post && chronicle.Has(X1, "ms-start") ? FakeChronicle.Json("""{"title":"no"}""", HttpStatusCode.ServiceUnavailable) : null;
 
-        var started = await Start(client, id, execution, "  The NPC email is optional today.  ");
+        var failed = await Start(client, id, execution, "A dry run.");
+        chronicle.Before = null;
+        Assert.Equal("CHRONICLE_FAILED", await Code(failed));
+        Assert.Equal("notStarted", (string)(await TimelineOf(client, id, execution))["clock"]!["state"]!);
 
-        Assert.Equal(HttpStatusCode.OK, started.StatusCode);
-        Assert.Equal("running", (string)(await Body(started))["clock"]!["state"]!);
-        var note = (string)chronicle.Item(X1, "ms-start")["note"]!;
-        Assert.Equal("2 events were not ready. Reason for starting anyway: The NPC email is optional today.", note);
-        Assert.Contains(note, (string)(await TimelineOf(client, id, execution))["feed"]![0]!["text"]!);
+        (await Start(client, id, execution, "A dry run.")).EnsureSuccessStatusCode();
+        Assert.Equal("CLOCK_STARTED", await Code(await Start(client, id, execution, "A dry run.")));   // and writes nothing
 
-        // Pause, resume and end never ask: readiness is about starting.
-        foreach (var move in new[] { "pause", "resume", "end" })
-            (await Clock(client, id, execution, move)).EnsureSuccessStatusCode();
+        Assert.Single(chronicle.Entries(X1), e => (string?)e["itemId"] == "ob-start-anyway");
+        Assert.Single(chronicle.Entries(X1), e => (string?)e["itemId"] == "ms-start");
+    }
+
+    [Fact]
+    public async Task Readiness_is_for_those_who_may_start_the_clock()
+    {
+        using var factory = new ApiFactory { Local = true, Roles = new() { ["ro"] = [AppRoles.RangeOperator] } };
+        var chronicle = new FakeChronicle();
+        using var app = With(factory, new FakeServer(), chronicle: chronicle);
+        var (owner, id, execution) = await Made(factory, app);
+        foreach (var (user, role) in new[] { ("pat", "Participant"), ("dee", "Deployer"), ("ed", "Editor") })
+            (await owner.PutAsJsonAsync($"/api/scenarios/{id}/members/{user}", new { role })).EnsureSuccessStatusCode();
+        Assign(chronicle, X1, "pe-e1", "proposed");
+        chronicle.Publish(X1, "intent", JsonNode.Parse("""
+            {"kind":"plannedEvent","id":"pe-twist","title":"The twist","offset":"00:50:00","visibility":"designer"}
+            """)!.AsObject(), "mission-control");
+
+        // A Participant, and an Editor (who writes the scenario and doesn't run it), can't start it and are told nothing.
+        foreach (var user in new[] { "pat", "ed" })
+        {
+            var timeline = await TimelineOf(ApiFactory.SignedIn(app, user), id, execution);
+            Assert.Empty(timeline["readiness"]!.AsArray());
+            Assert.DoesNotContain("can't see", timeline.ToJsonString());
+        }
+        // The Owner, a Deployer and a Range Operator can, and are.
+        foreach (var user in new[] { "dev", "dee", "ro" })
+            Assert.NotEmpty(await Readiness(ApiFactory.SignedIn(app, user, roles: factory.Roles), id, execution));
+    }
+
+    [Fact]
+    public void An_assignment_with_no_visibility_has_its_events_so_an_event_the_reader_sees_is_not_counted_as_hidden()
+    {
+        static JsonObject Record(string? assignmentVisibility) => JsonNode.Parse($$"""
+            {
+              "intent": [{"kind":"plannedEvent","id":"pe-1","title":"Phishing email","offset":"00:10:00","visibility":"participant"}],
+              "asBuilt": [{"kind":"assignment","id":"as-1","of":"pe-1","by":"ghosts","state":"proposed"{{(assignmentVisibility is null ? "" : $",\"visibility\":\"{assignmentVisibility}\"")}}}]
+            }
+            """)!.AsObject();
+
+        // Read as a participant would be, were one ever given readiness: the event is theirs to see, and so is named.
+        var named = Assert.Single(ExecutionReadiness.Check(Record(null), 0));
+        Assert.Equal(("ASSIGNMENT_PROPOSED", "pe-1"), (named.Code, named.PlannedEventId));
+        // One an app marked for exercise control is still counted and not named.
+        var counted = Assert.Single(ExecutionReadiness.Check(Record("excon"), 0));
+        Assert.Equal(("EVENTS_NOT_SHOWN", null), (counted.Code, counted.PlannedEventId));
+        Assert.Equal("ASSIGNMENT_PROPOSED", Assert.Single(ExecutionReadiness.Check(Record("excon"), 1)).Code);
+    }
+
+    [Fact]
+    public async Task A_readiness_message_calls_an_app_by_its_configured_name_and_an_unlisted_one_as_it_published()
+    {
+        using var factory = new ApiFactory();
+        var chronicle = new FakeChronicle();
+        using var app = With(factory, new FakeServer(), chronicle: chronicle);
+        var (client, id, execution) = await Made(factory, app);
+        Assign(chronicle, X1, "pe-e1", "proposed");                                      // ghosts: Apps names it GHOSTS
+        Assign(chronicle, X1, "pe-e2", "proposed", by: "steamfitter");                   // not in Apps
+        Assign(chronicle, X1, "pe-e3", "needsApproval", "No such workflow.", reference: null);
+
+        var messages = (await Readiness(client, id, execution)).ToDictionary(f => (string)f["plannedEventId"]!, f => $"{(string)f["message"]!} {(string)f["hint"]!}");
+
+        Assert.Contains("GHOSTS matched it", messages["pe-e1"]);
+        Assert.Contains("steamfitter matched it", messages["pe-e2"]);
+        Assert.StartsWith("GHOSTS will not carry out", messages["pe-e3"]);
+        Assert.Contains("Do what GHOSTS asks", messages["pe-e3"]);
+        Assert.DoesNotContain("ghosts", string.Join(" ", messages.Values));
+        // And where Start is refused.
+        Assert.Contains("GHOSTS", (string)(await Body(await Start(client, id, execution)))["message"]!);
     }
 
     [Fact]

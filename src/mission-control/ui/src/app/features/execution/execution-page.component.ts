@@ -5,7 +5,7 @@ import { Observable, forkJoin } from 'rxjs';
 import type { EventProposal } from '@mission-control/agent-web';
 import { MembershipRole, TimelineEvent } from '../../core/models/builder.model';
 import { AddedEvent, AssignmentView, ExecutionTimeline, ExecutionView, ReadinessFinding, TimelineEventView } from '../../core/models/execution.model';
-import { canDeploy } from '../../core/services/access';
+import { canDeploy, canEdit } from '../../core/services/access';
 import { BuilderApiService, ExecutionDetail, errorCode, errorMessage } from '../../core/services/builder-api.service';
 import { MeService } from '../../core/services/me.service';
 import { TopBarComponent } from '../../shared/components/top-bar/top-bar.component';
@@ -76,6 +76,8 @@ export class ExecutionPageComponent implements OnInit {
 
   protected readonly execution = computed(() => this.detail()?.execution ?? null);
   protected readonly canControl = computed(() => canDeploy(this.me(), this.role()));
+  /** The scenario's designers read its sources; a Deployer or a Participant doesn't, and neither does their assistant. */
+  protected readonly canReadSources = computed(() => canEdit(this.me(), this.role()));
   protected readonly elapsed = computed(() => {
     const e = this.execution();
     if (!e) {

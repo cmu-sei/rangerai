@@ -69,6 +69,22 @@ public static class Access
     public static Task<MembershipRole?> RoleOf(HttpContext http, BuilderDb db, int scenarioId, CancellationToken ct) =>
         Memberships.RoleOf(db, scenarioId, Caller.From(http).User, ct);
 
+    /// <summary>
+    /// Whether the caller may execute the scenario and move an execution's clock (<see cref="Need.DeployScenario"/>): an
+    /// Owner or Deployer of it, or a Range Operator or Administrator.
+    /// </summary>
+    public static bool Deploys(Caller caller, MembershipRole? role) =>
+        role is MembershipRole.Owner or MembershipRole.Deployer || caller.SeesAll;
+
+    /// <summary>As <see cref="Deploys(Caller, MembershipRole?)"/>, for the caller of a route whose need has looked the role up.</summary>
+    public static bool Deploys(HttpContext http) => Deploys(Caller.From(http), RoleOn(http));
+
+    /// <summary>
+    /// Whether the caller is given what the checks found in the scenario's answers: its designers, and those who may
+    /// execute it. A finding quotes the answer it is about, ground truth included, so a Participant gets none.
+    /// </summary>
+    public static bool SeesFindings(HttpContext http) => Sources.CitationRules.MaySee(http) || Deploys(http);
+
     private sealed class NeedFilter(Need need) : IEndpointFilter
     {
         public async ValueTask<object?> InvokeAsync(EndpointFilterInvocationContext context, EndpointFilterDelegate next)
@@ -119,7 +135,7 @@ public static class Access
                 Need.OwnScenario when role is MembershipRole.Owner || admin => null,
                 Need.OwnScenario => ErrorResults.Forbidden("NOT_OWNER",
                     $"Only the scenario's owners (or an Administrator) do that, and {caller.User} is {Describe(role)}."),
-                Need.DeployScenario when role is MembershipRole.Owner or MembershipRole.Deployer || caller.SeesAll => null,
+                Need.DeployScenario when Deploys(caller, role) => null,
                 Need.DeployScenario => ErrorResults.Forbidden("NOT_A_DEPLOYER",
                     $"Only the scenario's owners and deployers, or a Range Operator, deploy it, and {caller.User} is {Describe(role)}."),
                 _ => throw new InvalidOperationException($"{need} isn't a scenario need.")

@@ -10,22 +10,29 @@ using MissionControl.Api.Infrastructure;
 namespace MissionControl.Api.Endpoints.Executions;
 
 /// <summary>
-/// One answer or draft that changed since the previous execution was made: what it was then, what it is now, and who
-/// changed it last, and when. Type is answer, draft or update (to a new version of the scenario type).
+/// One answer or draft that changed since the previous execution was made (or, before the first, since the scenario
+/// was): what it was then, what it is now, and who changed it last, whether as a person or through the agent, and when. Type is answer, draft or update (to a new version of the scenario type).
 /// </summary>
 public record ExecutionChange(string Target, string Label, string Type, JsonNode? Before, JsonNode? After, string By, Via Via, DateTime Time);
 
 public record PreviousExecution(int Id, string Name, int? ScenarioVersion, DateTime Created);
 
+/// <summary>How much one stage still lacks: its title, and how many of its questions are open and drafts unwritten.</summary>
+public record StageLacks(int Stage, string Title, int Questions, int Drafts);
+
 /// <summary>
-/// What an execution would be made from, for a person to look at before making one. <see cref="BasedOn"/> is the
-/// scenario's latest edit (0 for none), sent back with the execution so one made after a later edit is refused.
-/// <see cref="Stops"/> refuse it; <see cref="Lacks"/> (open questions, missing drafts) and <see cref="Warnings"/> don't.
-/// <see cref="Changes"/> is what changed since <see cref="Previous"/>, answer by answer; <see cref="Version"/> is the
-/// version the execution would carry.
+/// What an execution would be made from, for a person to look at before making one. <see cref="BasedOn"/> names the
+/// scenario as it was read (<see cref="ExecutionBasis"/>); it means nothing to a caller, who sends it back with the
+/// execution, so one made after anything changed is refused. <see cref="Stops"/> refuse it; <see cref="Lacks"/> (the
+/// open questions and missing drafts of every stage, the ones not open yet too, counted by stage in
+/// <see cref="LacksByStage"/>) and <see cref="Warnings"/> don't. <see cref="Changes"/> is what changed since
+/// <see cref="Previous"/>, answer by answer, or with no execution yet everything recorded since the scenario was made;
+/// <see cref="Version"/> is the version the execution would carry, which goes up exactly when there is a change to list
+/// or another network.
 /// </summary>
-public record ExecutionPreviewView(int BasedOn, string Status, int Version, bool CanExecute, IReadOnlyList<Finding> Stops, IReadOnlyList<Finding> Lacks,
-    IReadOnlyList<Finding> Warnings, PreviousExecution? Previous, IReadOnlyList<ExecutionChange> Changes, bool NetworkChanged, ChronicleStatus Chronicle);
+public record ExecutionPreviewView(string BasedOn, string Status, int Version, bool CanExecute, IReadOnlyList<Finding> Stops, IReadOnlyList<Finding> Lacks,
+    IReadOnlyList<StageLacks> LacksByStage, IReadOnlyList<Finding> Warnings, PreviousExecution? Previous, IReadOnlyList<ExecutionChange> Changes,
+    bool NetworkChanged, ChronicleStatus Chronicle);
 
 /// <summary>GET /scenarios/{id}/executions/preview — what an execution made now would be made from. Nothing is asked of Chronicle or GraySpace.</summary>
 public class PreviewEndpoint : IEndpoint
@@ -37,45 +44,85 @@ public class PreviewEndpoint : IEndpoint
                 if (await ScenarioState.Load(db, scenarioTypes, id, ct) is not { } state)
                     return ScenarioState.Missing(id);
                 var scenario = state.Scenario;
+                var enclave = await db.Enclaves.AsNoTracking().FirstOrDefaultAsync(e => e.ScenarioId == id, ct);
+                // After the scenario was read, so what is shown is never newer than what basedOn names.
+                var basis = await ExecutionPreview.Basis(db, scenario, enclave, ct);
                 var findings = checks.Findings(state.ScenarioType, scenario, state.Decisions, state.Enclave);
                 var stops = ExecuteGate.Stops(findings);
+                var lacks = Ledger.Lacks(state.ScenarioType, scenario, state.Decisions);
                 var previous = await db.Runs.AsNoTracking().Where(r => r.ScenarioId == id).OrderByDescending(r => r.Id).FirstOrDefaultAsync(ct);
-                var edits = previous is null ? [] : await ExecutionPreview.EditsSince(db, previous, ct);
-                var networkChanged = previous is { Network: true } && state.ScenarioType.Topology
-                    && (await db.Enclaves.AsNoTracking().FirstOrDefaultAsync(e => e.ScenarioId == id, ct))?.Spec is { } spec && spec != previous.Spec;
-                var changed = edits.Count > 0 || networkChanged;
+                var changes = ExecutionPreview.Changes(state.ScenarioType, await ExecutionPreview.EditsSince(db, id, previous, basis.Edit, ct));
+                var networkChanged = previous is { Network: true } && state.ScenarioType.Topology && enclave?.Spec is { } spec && spec != previous.Spec;
                 return Results.Ok(new ExecutionPreviewView(
-                    await ExecutionPreview.LatestEdit(db, id, ct),
+                    basis.Token,
                     ScenarioDocument.Status(state.ScenarioType, scenario, state.Decisions),
-                    previous is not null && scenario.Version is { } last && !changed ? last : (scenario.Version ?? 0) + 1,
-                    stops.Count == 0, stops, ExecuteGate.Lacks(findings), ExecuteGate.Warnings(findings),
+                    ExecutionPreview.Version(scenario, previous, changes.Count > 0 || networkChanged),
+                    stops.Count == 0, stops, lacks,
+                    state.ScenarioType.Stages.Select(s => new StageLacks(s.Number, s.Title,
+                            lacks.Count(f => f.Stage == s.Number && f.Code == Finding.QuestionOpen), lacks.Count(f => f.Stage == s.Number && f.Code == Finding.DraftMissing)))
+                        .Where(s => s.Questions + s.Drafts > 0).ToList(),
+                    ExecuteGate.Warnings(findings),
                     previous is null ? null : new PreviousExecution(previous.Id, previous.Name, previous.ScenarioVersion, previous.Started),
-                    ExecutionPreview.Changes(state.ScenarioType, edits), networkChanged, ChronicleStatus.Of(scenario, chronicle.Value)));
+                    changes, networkChanged, ChronicleStatus.Of(scenario, chronicle.Value)));
             })
             .Requires(Need.ReadScenario).ReadsExecution().WithTags(tag);
 }
 
-/// <summary>What changed in a scenario since an execution was made, read from its <see cref="Edit"/> log.</summary>
+/// <summary>
+/// One reading of what an execution is made from, small enough to compare: the scenario's
+/// <see cref="Scenario.Revision"/>, which every route that changes an answer, a draft, the enclave, the name, the members
+/// or the open stage moves on; its latest edit to an answer or a draft, which is saved with the answer itself; and its
+/// name and enclave as they were read. <see cref="Token"/> is what a caller is given and sends back, as it is: it is
+/// compared and never read.
+/// </summary>
+public sealed record ExecutionBasis(int Revision, int Edit, string Name, string? EnclaveSpec)
+{
+    public string Token
+    {
+        get
+        {
+            var content = System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes($"{Name}\n{EnclaveSpec}"));
+            return $"{Revision}.{Edit}.{Convert.ToHexString(content, 0, 6).ToLowerInvariant()}";
+        }
+    }
+}
+
+/// <summary>What an execution would be made from, and what changed in a scenario since one was made, read from its <see cref="Edit"/> log.</summary>
 public static class ExecutionPreview
 {
-    /// <summary>The scenario's latest edit, or 0 when it has none.</summary>
+    /// <summary>The scenario's latest edit to an answer or a draft, or 0 when it has none. Handing decisions over isn't one.</summary>
     public static async Task<int> LatestEdit(BuilderDb db, int scenarioId, CancellationToken ct) =>
-        await db.Edits.Where(e => e.ScenarioId == scenarioId).MaxAsync(e => (int?)e.Id, ct) ?? 0;
+        await db.Edits.Where(e => e.ScenarioId == scenarioId && e.Target != DelegationEndpoint.Target).MaxAsync(e => (int?)e.Id, ct) ?? 0;
+
+    /// <summary>
+    /// The reading <paramref name="scenario"/> and <paramref name="enclave"/> belong to. Call it after they, and the
+    /// answers, were read: the revision and the latest edit are read here, last, so a basis that equals an earlier one
+    /// says nothing changed between the two, and what was read before this is what the earlier one named.
+    /// </summary>
+    public static async Task<ExecutionBasis> Basis(BuilderDb db, Scenario scenario, Enclave? enclave, CancellationToken ct) =>
+        new(await ScenarioRecord.Revision(db, scenario.Id, ct) ?? 0, await LatestEdit(db, scenario.Id, ct), scenario.Name, enclave?.Spec);
 
     /// <summary>
     /// The edits to answers and drafts after <paramref name="execution"/> was made, oldest first: those after the edit it
-    /// was made on, or, for one from before that was kept, after its time. Handing decisions over isn't one.
+    /// was made on, or, for one from before that was kept, after its time; with no execution, every edit since the
+    /// scenario was made. None later than <paramref name="upTo"/>, the edit of the reading asked about. Handing
+    /// decisions over isn't one.
     /// </summary>
-    public static async Task<List<Edit>> EditsSince(BuilderDb db, Run execution, CancellationToken ct)
+    public static async Task<List<Edit>> EditsSince(BuilderDb db, int scenarioId, Run? execution, int upTo, CancellationToken ct)
     {
-        var edits = db.Edits.AsNoTracking().Where(e => e.ScenarioId == execution.ScenarioId && e.Target != DelegationEndpoint.Target);
-        edits = execution.ScenarioEdit is { } on ? edits.Where(e => e.Id > on) : edits.Where(e => e.Time > execution.Started);
+        var edits = db.Edits.AsNoTracking().Where(e => e.ScenarioId == scenarioId && e.Target != DelegationEndpoint.Target && e.Id <= upTo);
+        if (execution is not null)
+            edits = execution.ScenarioEdit is { } on ? edits.Where(e => e.Id > on) : edits.Where(e => e.Time > execution.Started);
         return await edits.OrderBy(e => e.Id).ToListAsync(ct);
     }
 
-    /// <summary>Whether <paramref name="next"/> would be made from something else than <paramref name="previous"/> was: an edit since, or another network.</summary>
-    public static async Task<bool> Changed(BuilderDb db, Run previous, Run next, CancellationToken ct) =>
-        (next.Network && next.Spec != previous.Spec) || (await EditsSince(db, previous, ct)).Count > 0;
+    /// <summary>
+    /// The version an execution carries: the last one's, or the next when it is the first or is made from something else
+    /// (<paramref name="changed"/>: a change the preview lists, or another network). An answer changed and changed back
+    /// is no change, here as in the list.
+    /// </summary>
+    public static int Version(Scenario scenario, Run? previous, bool changed) =>
+        previous is not null && scenario.Version is { } last && !changed ? last : (scenario.Version ?? 0) + 1;
 
     /// <summary>One change for each answer or draft: from what it was before the first edit to what the last left, leaving out any that ended as it began.</summary>
     public static List<ExecutionChange> Changes(ScenarioType scenarioType, IReadOnlyList<Edit> edits)

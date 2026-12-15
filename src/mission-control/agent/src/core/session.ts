@@ -42,12 +42,18 @@ export interface SessionOptions {
    * read, and is told so. The API refuses their changes anyway, the agent's included.
    */
   readOnly?: boolean;
+  /**
+   * Whether the person may read the scenario's sources: its owners and editors, and Administrators, as the API has it.
+   * Without it the agent gets no search_sources: a source is the designers' working material, and the API refuses
+   * anyone else its passages. When not given, it is whoever can change the scenario (not readOnly).
+   */
+  sources?: boolean;
 }
 
 /** What the agent is told when the person it works for can't change the scenario. */
 export const READ_ONLY_NOTE =
   "The person you work for can read this scenario but not change it: only its owners and editors do. " +
-  "Explain the scenario and answer their questions from it and its sources. Don't ask interview questions, and don't try to record, propose, draft or advance anything.";
+  "Explain the scenario and answer their questions from it. Don't ask interview questions, and don't try to record, propose, draft or advance anything.";
 
 /** What the assistant is told during an execution when the person can follow it but not run it. */
 export const EXECUTION_READ_ONLY_NOTE =
@@ -78,6 +84,8 @@ export class BuilderSession {
     });
     const executing = options.executionId !== undefined;
     // During an execution: its timeline, proposing events, and the scenario's sources; nothing of the interview.
+    // The sources are for the scenario's designers: a Participant or a Deployer gets no tool that searches them.
+    const sources = options.sources ?? !options.readOnly;
     const all = executing
       ? [
           ...createExecutionTools({
@@ -89,7 +97,8 @@ export class BuilderSession {
           ...building.filter(t => t.name === "search_sources"),
         ]
       : building;
-    const tools = options.readOnly ? all.filter(t => !SAVES.has(t.name) && t.name !== "ask_user") : all;
+    const allowed = sources ? all : all.filter(t => t.name !== "search_sources");
+    const tools = options.readOnly ? allowed.filter(t => !SAVES.has(t.name) && t.name !== "ask_user") : allowed;
     const prompt = options.systemPrompt ?? (executing ? executionPrompt() : systemPrompt());
     this.agent = new Agent({
       initialState: {

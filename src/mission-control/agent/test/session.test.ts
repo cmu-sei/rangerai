@@ -33,8 +33,10 @@ describe("BuilderSession", () => {
       streamFn: stream,
       readOnly: true,
     });
-    expect(s.agent.state.tools.map(t => t.name).sort()).toEqual(["get_progress", "lookup_technique", "search_sources"]);
+    // No search_sources: a Participant or a Deployer doesn't read the designers' sources, through the agent or otherwise.
+    expect(s.agent.state.tools.map(t => t.name).sort()).toEqual(["get_progress", "lookup_technique"]);
     expect(s.agent.state.systemPrompt).toContain(READ_ONLY_NOTE);
+    expect(READ_ONLY_NOTE).not.toContain("sources");
     expect(session().s.agent.state.tools.map(t => t.name)).toContain("record_answer");
   });
 
@@ -165,7 +167,7 @@ describe("BuilderSession", () => {
 });
 
 describe("BuilderSession during an execution", () => {
-  function executing(readOnly = false) {
+  function executing(readOnly = false, sources?: boolean) {
     const { faux, stream } = fauxModel();
     const api = new FakeApi();
     const s = new BuilderSession({
@@ -175,6 +177,7 @@ describe("BuilderSession during an execution", () => {
       executionId: 3,
       streamFn: stream,
       readOnly,
+      sources,
     });
     const events: SessionEvent[] = [];
     s.subscribe(e => events.push(e));
@@ -191,8 +194,14 @@ describe("BuilderSession during an execution", () => {
   it("only reads for someone who can follow the execution but not run it", () => {
     const { s } = executing(true);
 
-    expect(s.agent.state.tools.map(t => t.name)).toEqual(["get_timeline", "search_sources"]);
+    expect(s.agent.state.tools.map(t => t.name)).toEqual(["get_timeline"]);
     expect(s.agent.state.systemPrompt).toContain(EXECUTION_READ_ONLY_NOTE);
+  });
+
+  it("gives a Deployer, who runs the execution and isn't a designer, no search of the sources", () => {
+    expect(executing(false, false).s.agent.state.tools.map(t => t.name)).toEqual(["get_timeline", "propose_event"]);
+    // An Owner who only follows this one still reads their own sources.
+    expect(executing(true, true).s.agent.state.tools.map(t => t.name)).toEqual(["get_timeline", "search_sources"]);
   });
 
   it("emits a proposed event for the person to add, and adds nothing", async () => {

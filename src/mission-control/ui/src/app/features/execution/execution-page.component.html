@@ -49,7 +49,7 @@
         <aside class="side">
           <app-execution-feed [feed]="timeline()?.feed ?? []" />
           @if (e.chronicleId) {
-            <app-execution-assistant [scenarioId]="scenarioId()" [executionId]="executionId()" [canControl]="canControl()" [ended]="ended()"
+            <app-execution-assistant [scenarioId]="scenarioId()" [executionId]="executionId()" [canControl]="canControl()" [canReadSources]="canReadSources()" [ended]="ended()"
               (added)="proposalAdded($event)" (edit)="editProposal($event)" />
           }
         </aside>

@@ -48,7 +48,7 @@ async function render(me: Me = admin, executions: ExecutionView[] = [december, d
     ]),
     getScenarioType: vi.fn(() => of({ id: 'crucible-tabletop', version: '0.1.0', name: 'Crucible tabletop exercise', drafts: [], stages: [] })),
     getTimeline: vi.fn(() => of({ scenarioId: 1, chronicleId: 'harbor-blackout', published: true, phases: [], counts: { events: 0, assigned: 0, unassigned: 0, proposed: 0, needsApproval: 0 } })),
-    getExecutionPreview: vi.fn(() => of({ basedOn: 3, status: 'ready', version: 3, canExecute: true, stops: [], lacks: [], warnings: [], previous: null, changes: [], networkChanged: false })),
+    getExecutionPreview: vi.fn(() => of({ basedOn: 'r3', status: 'ready', version: 3, canExecute: true, stops: [], lacks: [], warnings: [], previous: null, changes: [], networkChanged: false })),
     getGraySpace: vi.fn(() => of({ connected: true })),
     createScenario: vi.fn(() => of(scenario(9, 'New One'))),
     moveClock: vi.fn(() => of(december)),

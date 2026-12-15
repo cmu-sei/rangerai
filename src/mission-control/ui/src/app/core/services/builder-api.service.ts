@@ -340,9 +340,9 @@ export class BuilderApiService {
    * too, built from here (202). Left empty, the name is "{Scenario} execution {n}" and the core is the connected deployment's.
    * basedOn is the preview's: the API refuses (VERSION_CHANGED) when the scenario changed after it.
    */
-  createExecution(id: number, name: string, basedOn?: number, coreVersion = '', coreScope = ''): Observable<ExecutionView> {
+  createExecution(id: number, name: string, basedOn: string, coreVersion = '', coreScope = ''): Observable<ExecutionView> {
     return this.http.post<ExecutionView>(`${this.base}/scenarios/${id}/executions`,
-      { name: name || null, coreVersion: coreVersion || null, coreScope: coreScope || null, ...(basedOn === undefined ? {} : { basedOn }) });
+      { name: name || null, coreVersion: coreVersion || null, coreScope: coreScope || null, basedOn });
   }
 
   /** Moves an execution's clock; each move is published to its record as a milestone. */

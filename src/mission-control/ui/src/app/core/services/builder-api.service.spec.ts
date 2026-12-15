@@ -26,12 +26,9 @@ describe('BuilderApiService', () => {
 
     api.getExecutionPreview(7).subscribe();
     backend.expectOne('/api/scenarios/7/executions/preview');
-    api.createExecution(7, 'December cohort').subscribe();
+    api.createExecution(7, 'December cohort', '12.41.ab12cd34ef56').subscribe();
     expect(backend.expectOne(r => r.method === 'POST' && r.url === '/api/scenarios/7/executions').request.body)
-      .toEqual({ name: 'December cohort', coreVersion: null, coreScope: null });
-    api.createExecution(7, '', 41).subscribe();
-    expect(backend.expectOne(r => r.method === 'POST' && r.url === '/api/scenarios/7/executions').request.body)
-      .toEqual({ name: null, coreVersion: null, coreScope: null, basedOn: 41 });
+      .toEqual({ name: 'December cohort', coreVersion: null, coreScope: null, basedOn: '12.41.ab12cd34ef56' });   // the preview's, as it came
     api.getAllExecutions().subscribe();
     expect(backend.expectOne(r => r.url === '/api/executions').request.params.keys()).toEqual([]);
     api.moveClock(7, 3, 'pause').subscribe();

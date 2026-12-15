@@ -202,7 +202,8 @@ public static partial class TimelineEvents
 
     /// <summary>
     /// An offset from the start as Chronicle writes one (hh:mm:ss, or d.hh:mm:ss past a day). Takes hh:mm, hh:mm:ss,
-    /// d.hh:mm:ss, 1d 02:00 (as the pages show a time past a day), a leading + or H+/T+, and 90m, 1h, 1h30m, 45s.
+    /// d.hh:mm:ss, hh:mm:ss.f (a fraction of a second, as another app may write one), 1d 02:00 (as the pages show a time
+    /// past a day), a leading + or H+/T+, and 90m, 1h, 1h30m, 45s.
     /// <paramref name="invalid"/> when there was text that isn't one.
     /// </summary>
     public static string? Offset(string? text, out bool invalid)
@@ -217,7 +218,9 @@ public static partial class TimelineEvents
         if (Units().Match(s) is { Success: true } m && (m.Groups[1].Success || m.Groups[2].Success || m.Groups[3].Success))
             span = new TimeSpan(Int(m.Groups[1]), Int(m.Groups[2]), Int(m.Groups[3]));
         else if (Clock().Match(s) is { Success: true } c)
-            span = new TimeSpan(Int(c.Groups[1]), Int(c.Groups[2]), Int(c.Groups[3]), Int(c.Groups[4]));
+            // A fraction of a second, as another app may write one (00:05:30.5000000), is kept: up to seven digits, in ticks.
+            span = new TimeSpan(Int(c.Groups[1]), Int(c.Groups[2]), Int(c.Groups[3]), Int(c.Groups[4]))
+                + (c.Groups[5].Success ? TimeSpan.FromTicks(long.Parse(c.Groups[5].Value.PadRight(7, '0'), CultureInfo.InvariantCulture)) : TimeSpan.Zero);
         else
         {
             invalid = true;
@@ -262,6 +265,6 @@ public static partial class TimelineEvents
     [GeneratedRegex(@"^(?:(\d+)\s*h)?\s*(?:(\d+)\s*m(?:in)?)?\s*(?:(\d+)\s*s)?$", RegexOptions.IgnoreCase)]
     private static partial Regex Units();
 
-    [GeneratedRegex(@"^(?:(\d+)\.)?(\d{1,3}):([0-5]?\d)(?::([0-5]?\d))?$")]
+    [GeneratedRegex(@"^(?:(\d+)\.)?(\d{1,3}):([0-5]?\d)(?::([0-5]?\d)(?:\.(\d{1,7}))?)?$")]
     private static partial Regex Clock();
 }
