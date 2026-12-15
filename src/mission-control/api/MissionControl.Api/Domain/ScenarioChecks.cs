@@ -195,15 +195,16 @@ public static partial class ScenarioChecks
     // ---- 15: citations ----
 
     /// <summary>
-    /// An answer that cites a source since removed: the answer stays, and nobody can open what it came from. The names
-    /// are as <see cref="Citations.Read"/> gives them, cleaned, and the message puts each in quotes.
+    /// An answer that cites a source since removed: the answer stays, and nobody can open what it came from. A question
+    /// recorded as not applying has no answer to check. The names are as <see cref="Citations.Read"/> gives them,
+    /// cleaned, and the message puts each in quotes.
     /// </summary>
     private static void RemovedSources(Reading reading, IReadOnlyList<Decision> decisions)
     {
         foreach (var stage in reading.ScenarioType.Stages)
         foreach (var question in stage.Questions)
         {
-            var removed = decisions.Where(d => d.QuestionId == question.Id).SelectMany(d => Citations.Read(d.Citations))
+            var removed = decisions.Where(d => d.QuestionId == question.Id && !d.NotApplicable).SelectMany(d => Citations.Read(d.Citations))
                 .Where(c => c.Removed).Select(c => c.Name).Distinct().ToList();
             if (removed.Count > 0)
                 reading.Findings.Add(new Finding(Defaults[CitationSourceRemoved], CitationSourceRemoved,

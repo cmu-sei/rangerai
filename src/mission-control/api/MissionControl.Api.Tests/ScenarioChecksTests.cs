@@ -545,6 +545,21 @@ public class ScenarioChecksTests
     }
 
     [Fact]
+    public void A_question_that_does_not_apply_cites_nothing_to_check()
+    {
+        var decisions = new List<Decision>
+        {
+            new()
+            {
+                QuestionId = "description", Stage = 2, Value = Decision.NoValue, Who = Who.Proposed, DecidedBy = "dev", Via = Via.Agent, Reason = "The source says there is none.",
+                Citations = Citations.Write([new Citation(5, "Old notes", 2, 2, 1200, Removed: true)])
+            }
+        };
+
+        Assert.Empty(ScenarioChecks.Run(Type, new Scenario(), decisions));
+    }
+
+    [Fact]
     public void Network_placeholder_hint_names_the_small_office()
     {
         var answers = Sound();
