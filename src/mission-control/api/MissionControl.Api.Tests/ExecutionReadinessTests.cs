@@ -119,6 +119,11 @@ public partial class ExecutionTests
         Assert.Equal(("ASSIGNMENT_NOT_SCHEDULED", "stop"), ((string)finding["code"]!, (string)finding["severity"]!));
         Assert.Contains(how, (string)finding["message"]!);   // the app's own sentence, whichever app it is
         Assert.Contains("steamfitter", (string)finding["message"]!);
+        // It can't be confirmed here either, and the refusal says why in the app's words, not that something was drafted.
+        var confirm = await Body(await client.PostAsync($"/api/scenarios/{id}/executions/{execution}/assignments/as-steamfitter-pe-e2/confirm", null));
+        Assert.Equal("NEEDS_APPROVAL", (string)confirm["code"]!);
+        Assert.Contains(how, (string)confirm["message"]!);
+        Assert.DoesNotContain("drafted", (string)confirm["message"]!);
 
         // Passes: given to exercise control, a person carries it out.
         (await client.PostAsJsonAsync($"/api/scenarios/{id}/executions/{execution}/events/pe-e2/excon", new { })).EnsureSuccessStatusCode();

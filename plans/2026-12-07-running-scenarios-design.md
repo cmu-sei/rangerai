@@ -82,7 +82,7 @@ Both sides build against this section. An implementer who needs to depart from i
    | `by` | The app or role that will carry it out, for example `ghosts` or `excon` (required) |
    | `how` | One plain sentence a person can read, for example "Send email workflow" |
    | `reference` | The app's own handle, for example a workflow ref (optional) |
-   | `state` | `proposed` (matched by a model, wants a person's confirmation), `confirmed`, or `needsApproval` (the app drafted something new that a person must approve) |
+   | `state` | `proposed` (matched by a model, wants a person's confirmation), `confirmed`, or `needsApproval` (with a `reference`: the app drafted something new that a person must approve in that app; with none: the app will not carry the event out as things stand, and `how` says why) |
 
    An event with no assignment has nobody to carry it out. More than one app may assign itself to an event.
 6. **Milestones** are the existing As Run `milestone` (start, pause, resume, end), published by Mission Control

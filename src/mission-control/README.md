@@ -17,7 +17,8 @@ author name in Chronicle keep that name. People only ever read "Mission Control"
   scenario's version, which moves on by itself when the scenario changed since the last execution. Each execution
   gets its own Chronicle record (`{slug}-x{n}`, copied from the scenario's), its own
   GraySpace deployment when the scenario type has a network, and a clock that Mission Control starts, pauses, resumes
-  and ends, publishing each as a milestone. Its page shows the timeline as it happens, what has been reported, and an
+  and ends, publishing each as a milestone. Before the start, its page lists the events that aren't ready, and Start
+  asks for a reason while one of them stops it. Its page shows the timeline as it happens, what has been reported, and an
   assistant that reads the execution and proposes events for a person to add.
 - **Pull:** other tools take the scenario JSON from `GET /api/scenarios/{id}` (schema `schema/exercise-document.v0.schema.json`).
 
@@ -42,8 +43,8 @@ author name in Chronicle keep that name. People only ever read "Mission Control"
 | `GET /api/scenarios/{id}/executions/preview` | What an execution would be made from: `basedOn`, what stops it, what the scenario still lacks, and what changed since the last execution |
 | `GET`/`POST /api/scenarios/{id}/executions` | A scenario's executions; make one (202 while its network is built, 201 without one). `basedOn` is the preview's |
 | `GET`/`DELETE /api/scenarios/{id}/executions/{executionId}` | One execution, with its network's job, log and hosts; tear its network down |
-| `POST …/executions/{executionId}/start`, `pause`, `resume`, `end`, `retry` | Move the clock, published as milestones; retry a halted network |
-| `GET …/executions/{executionId}/timeline` | The execution's events with their results, the next event, counts and the feed |
+| `POST …/executions/{executionId}/start`, `pause`, `resume`, `end`, `retry` | Move the clock, published as milestones; retry a halted network. Start takes `{ "anyway": "reason" }` to start while a readiness finding stops it |
+| `GET …/executions/{executionId}/timeline` | The execution's events with their results, the next event, counts and the feed; until the clock starts, `readiness`: what won't happen as the timeline says |
 | `POST …/executions/{executionId}/events` | Add an event to this execution only |
 | `POST …/executions/{executionId}/events/{plannedEventId}/carried-out` | A person carried the event out by hand |
 | `POST …/events/{plannedEventId}/excon`, `POST …/assignments/{assignmentId}/confirm` | Give an event to exercise control, or confirm an app's assignment (on the scenario's routes too) |
@@ -51,6 +52,15 @@ author name in Chronicle keep that name. People only ever read "Mission Control"
 Making an execution answers 409 `CHECKS_STOPPED` (with the findings) while a check stops it, 409 `VERSION_CHANGED`
 when the scenario was edited after the `basedOn` sent, and `CHRONICLE_FAILED` when Chronicle didn't take the
 scenario's record. The rule for what stops is in one place, `Domain/ExecuteGate.cs`.
+
+Before the clock starts, the timeline's `readiness` lists each event that won't happen as the timeline says, read
+only from what apps and people published in the execution's record (`Domain/ExecutionReadiness.cs`). A stop
+(`ASSIGNMENT_PROPOSED`, `ASSIGNMENT_NEEDS_APPROVAL`, `ASSIGNMENT_NOT_SCHEDULED`) refuses Start with 409 `NOT_READY`
+and the findings, unless the person gives a reason to start anyway, which the start milestone's note keeps; a blank
+reason is 400 `REASON_REQUIRED`. A warning (`EVENT_UNCARRIED`, `EVENT_NO_TIME`, `DECISIONS_PENDING`) refuses nothing.
+An assignment that needs approval with no `reference` is the app saying it will not carry the event out as things
+stand; Mission Control shows the app's own `how`. Design:
+[docs/specs/2026-12-10-execution-readiness-design.md](docs/specs/2026-12-10-execution-readiness-design.md).
 
 The assistant may read executions and timelines but not change them: every route that changes one refuses a call with
 `X-Via: agent`. Its edits to a scenario reach Chronicle like anyone's.
