@@ -350,7 +350,10 @@ export class BuilderApiService {
     return this.http.post<ExecutionView>(`${this.base}/scenarios/${id}/executions/${executionId}/${move}`, note ? { note } : {});
   }
 
-  /** Starts an execution's clock while a readiness finding stops it: the reason goes into the start milestone's note. */
+  /**
+   * Starts an execution's clock while a readiness finding stops it. The reason is sent as "anyway", never as the start
+   * milestone's note, which participants read: the API keeps it as an observation only exercise control can read.
+   */
   startAnyway(id: number, executionId: number, reason: string): Observable<ExecutionView> {
     return this.http.post<ExecutionView>(`${this.base}/scenarios/${id}/executions/${executionId}/start`, { anyway: reason });
   }

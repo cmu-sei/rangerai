@@ -36,6 +36,15 @@ describe('BuilderApiService', () => {
     backend.verify();
   });
 
+  it('sends the reason to start anyway apart from the start milestone’s note, which participants read', () => {
+    const { api, backend } = setup();
+
+    api.startAnyway(7, 3, 'The NPC emails are optional today.').subscribe();
+    expect(backend.expectOne(r => r.method === 'POST' && r.url === '/api/scenarios/7/executions/3/start').request.body)
+      .toEqual({ anyway: 'The NPC emails are optional today.' });
+    backend.verify();
+  });
+
   it('reads an execution and its timeline, and tears down and retries its network', () => {
     const { api, backend } = setup();
 

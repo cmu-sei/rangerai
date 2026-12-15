@@ -4,7 +4,8 @@ import { DialogComponent } from '../../shared/components/dialog/dialog.component
 
 /**
  * Start anyway: shown instead of starting while a readiness finding stops the start. It lists what isn't ready and
- * asks why the person starts all the same; the reason goes into the start milestone's note in the execution's record.
+ * asks why the person starts all the same; the reason is kept in the execution's record as an observation only exercise
+ * control can read, not in the start milestone, which participants read.
  */
 @Component({
   selector: 'app-start-anyway-dialog',
