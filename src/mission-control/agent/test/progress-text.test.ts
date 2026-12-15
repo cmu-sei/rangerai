@@ -88,4 +88,43 @@ describe("formatProgress", () => {
     expect(text).toContain("Sources: Port notice (12,400 characters), Log (800 characters). Search them with search_sources before you recommend an answer, and name the source in your reason.");
     expect(formatProgress(base)).not.toContain("Sources:");
   });
+
+  it("lists what the checks found, where, and what to do, apart from what holds the gate", () => {
+    const text = formatProgress({
+      ...base,
+      open: [],
+      answered: [
+        { id: "attackTechniques", stage: 2, value: ["T1566 Phishing", "T9999 Made Up"], who: "proposed", by: "dev", via: "agent", time: "t" },
+        { id: "rulesOfEngagement", stage: 1, value: "TBD", who: "stated", by: "dev", via: "person", time: "t" },
+        { id: "complements", stage: 0, value: null, notApplicable: true, reason: "It stands alone.", who: "proposed", by: "dev", via: "agent", time: "t" },
+      ],
+      gate: {
+        passes: false,
+        findings: [
+          { severity: "stop", code: "DRAFT_MISSING", message: "The executiveSummary draft isn't written yet.", stage: 2 },
+          { severity: "stop", code: "ATTACK_UNKNOWN_TECHNIQUE", message: "T9999 isn't an ATT&CK technique.", stage: 2, questionId: "attackTechniques", item: 1, hint: "Take the id from lookup_technique." },
+          { severity: "warning", code: "ANSWER_IS_PLACEHOLDER", message: "“TBD” in 'rulesOfEngagement' is a placeholder, not an answer.", stage: 1, questionId: "rulesOfEngagement" },
+        ],
+      },
+      draftsDue: ["executiveSummary"],
+    });
+
+    expect(text).toContain("- stop ATTACK_UNKNOWN_TECHNIQUE in attackTechniques (proposed), item 2: T9999 isn't an ATT&CK technique. Take the id from lookup_technique.");
+    expect(text).toContain("- warning ANSWER_IS_PLACEHOLDER in rulesOfEngagement (stated): “TBD” in 'rulesOfEngagement' is a placeholder, not an answer.");
+    expect(text).toContain("complements (doesn't apply, proposed by dev)");
+    expect(text).toContain("  complements: doesn't apply (It stands alone.)");
+    // Only what holds the stage closes the gate.
+    expect(text.split("\n").at(-1)).toBe("Gate: closed. The executiveSummary draft isn't written yet.");
+  });
+
+  it("says at the last stage that a stop from the checks is still in the way of an execution", () => {
+    const stop = { severity: "stop" as const, code: "VOCAB_BANNED_TERM", message: "The banned term “crisis” is in 'description'.", stage: 2, questionId: "description" };
+    const last = { ...base, open: [], lastStage: true, gate: { passes: true, findings: [stop] } };
+
+    expect(formatProgress(last).split("\n").at(-1)).toBe("Gate: passes. This is the last stage, but a stop from the checks keeps the scenario from being executed: fix it.");
+    expect(formatProgress({ ...last, gate: { passes: true, findings: [{ ...stop, severity: "warning" }] } }).split("\n").at(-1))
+      .toBe("Gate: passes. This is the last stage; the work is done.");
+    // Before the last stage a stop never holds the stage: the fake model reads this line.
+    expect(formatProgress({ ...last, lastStage: false }).split("\n").at(-1)).toBe("Gate: passes. Call advance_stage.");
+  });
 });

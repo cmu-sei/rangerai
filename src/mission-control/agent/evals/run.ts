@@ -1,5 +1,5 @@
 // The evaluation: each model in turn, a run at a time (never in parallel on one machine), the
-// ten checks on each run, then the report and the verdict.
+// twelve checks on each run, then the report and the verdict.
 //
 //   node evals/run.ts --api http://localhost:5280,http://localhost:5281 --models gemma4:26b,us.anthropic.claude-sonnet-5-5 --repeat 3
 //   node evals/run.ts --models fake --repeat 1          # plumbing, with node evals/fake-model.ts up

@@ -8,6 +8,8 @@ export interface Fixture {
   openingQuestions: Record<string, string[]>;
   /** The answer the scripted person gives on each question's card. */
   answers: Record<string, string | string[]>;
+  /** Questions the scripted person says don't apply to this scenario, each with the reason they give. */
+  notApplicable?: Record<string, string>;
   /** Questions the person answers with "You decide". */
   delegate: string[];
   summary: { required: string[]; banned: string[] };
@@ -19,6 +21,8 @@ export interface Call {
   isError: boolean;
   /** A refusal's code, from the tool result's details. */
   code?: string;
+  /** The text the tool answered with. */
+  result?: string;
   /** Which prompt it happened in. */
   prompt: number;
 }

@@ -23,12 +23,10 @@
     "headcount": "20 people, four teams of five",
     "timeSlot": "4 March 2027, 09:00 to 13:00, one 15-minute break",
     "plainEnglish": "Yes",
-    "scopeDocuments": "None yet",
     "sourceLimits": "Public sources only",
     "world": "Fictional world",
     "audienceType": "Civilian",
     "recording": "Team answers are recorded; AI summarises them by theme for the after-action review",
-    "complements": "None",
     "objectives": [
       "Assess an outage under uncertainty",
       "Decide who leads the response",
@@ -48,7 +46,6 @@
     ],
     "actorType": "none",
     "motive": "There is no attacker",
-    "attackPath": "Not applicable: there is no attacker",
     "escalationCeiling": "Never a full outage, nobody hurt, no cargo lost",
     "realVsFictional": "Real: the season. Fictional: every port, company, person and number",
     "ending": "Power restored and a generator repair planned before the deadline",
@@ -59,7 +56,6 @@
       "Harbor Booking Service",
       "Port Operators Group"
     ],
-    "actorName": "None",
     "nationalBodies": "By role only: your port authority, your ministry",
     "fixedTerms": [
       "booking system",
@@ -84,9 +80,6 @@
     "description": "A heatwave afternoon at a busy port goes wrong when the cranes stop. Leaders have to decide what to restore first and who to tell",
     "placeAndTime": "A fictional mid-sized European port, a July afternoon in the present day",
     "actorCapability": "Organized",
-    "attackTechniques": [
-      "T1499 Endpoint Denial of Service"
-    ],
     "population": "Port staff, the shipping line, two reporters and the public on social media; about thirty voices",
     "informationEnvironment": "Local news site, a regional radio station, social media posts from the public, staff email",
     "keyEvents": [
@@ -109,10 +102,17 @@
     "adjudication": "Exercise control decides",
     "fog": "Partial: each role sees what it would"
   },
+  "notApplicable": {
+    "scopeDocuments": "Nothing has been written for this exercise yet",
+    "complements": "It stands alone: no other exercise goes with it",
+    "attackPath": "There is no attacker, so nothing is attacked",
+    "actorName": "There is no actor to name"
+  },
   "delegate": [
     "framework",
     "redHerring",
-    "publicHandles"
+    "publicHandles",
+    "attackTechniques"
   ],
   "summary": {
     "required": [

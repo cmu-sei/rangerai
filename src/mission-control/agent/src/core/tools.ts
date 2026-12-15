@@ -1,4 +1,4 @@
-// The agent's nine tools. They hold the rules, so a small model can't get around them: a
+// The agent's eleven tools. They hold the rules, so a small model can't get around them: a
 // refusal comes back as a result with a code (which the evaluation counts) and a message that
 // says what to do instead. API refusals pass through the same way.
 
@@ -6,11 +6,11 @@ import { Type } from "@earendil-works/pi-ai";
 import type { AgentTool, AgentToolResult } from "@earendil-works/pi-agent-core";
 import { ApiError } from "./api.ts";
 import { checkArguments } from "./malformed.ts";
-import type { BuilderApi, PassageView, Progress, ProposalView, QuestionView } from "./api.ts";
+import type { AttackTechnique, BuilderApi, PassageView, Progress, ProposalView, QuestionView } from "./api.ts";
 import { formatProgress } from "./progress-text.ts";
 
 /** What the tools need from the API; the tests pass an in-memory stand-in. */
-export type ToolApi = Pick<BuilderApi, "progress" | "scenarioType" | "putDecision" | "propose" | "putDraft" | "advance" | "searchSources">;
+export type ToolApi = Pick<BuilderApi, "progress" | "scenarioType" | "putDecision" | "propose" | "putDraft" | "advance" | "searchSources" | "lookupTechniques">;
 
 export interface QuestionCard {
   questionId: string;
@@ -71,6 +71,10 @@ const plain = (text: string) => text.toLowerCase().replace(/["“”'‘’]/g, 
 /** A list answer written as text: one item per line, without the bullet or number a model puts in front. */
 const lines = (text: string): string[] =>
   text.split(/\r?\n/).map(l => l.replace(/^\s*(?:[-*•]|\d+[.)])\s+/, "").trim()).filter(Boolean);
+
+/** "T1192 Spearphishing Link (enterprise). REVOKED by MITRE: don't use it." */
+const techniqueText = (t: AttackTechnique) =>
+  `${t.id} ${t.name} (${t.domains.join(", ")})${t.revoked ? ". REVOKED by MITRE: don't use it." : t.deprecated ? ". DEPRECATED by MITRE: don't use it." : ""}`;
 
 const passageText = (p: PassageView) => `[${p.source.name}, passage ${p.passage} of ${p.of}]\n${p.text}`;
 
@@ -346,5 +350,55 @@ export function createTools(ctx: ToolContext): AgentTool<any, ToolDetails>[] {
     },
   });
 
-  return [getProgress, askUser, recordAnswer, recordAnswers, addEvent, proposeChange, draft, advanceStage, searchSources];
+  // A question that doesn't apply gets this, not a placeholder: the gate counts it answered, the scenario carries
+  // nothing for it, and the placeholder check has nothing to report. The API refuses a placeholder from the agent.
+  const markNotApplicable = tool({
+    name: "mark_not_applicable",
+    label: "Doesn't apply",
+    description: "Records that a question doesn't apply to this scenario, with the reason, instead of an answer such as \"none\" or \"n/a\". If the designer said so, quote their exact words. For an answer the designer stated, it becomes a proposal for them to apply.",
+    parameters: Type.Object({
+      questionId: Type.String({ description: "The question's id, from get_progress" }),
+      reason: Type.String({ description: "Why it doesn't apply to this scenario, in one sentence" }),
+      quote: Type.Optional(Type.String({ description: "The designer's own words, when they said it doesn't apply" })),
+    }),
+    execute: async (params: { questionId: string; reason: string; quote?: string }) => {
+      if (!params.reason?.trim()) return refuse("REASON_REQUIRED", "Say why the question doesn't apply, in one sentence.");
+      const stated = !!params.quote?.trim();
+      if (stated && !ctx.said.some(text => plain(text).includes(plain(params.quote!))))
+        return refuse("QUOTE_NOT_THEIRS", "That quote isn't in anything the designer wrote to you. Leave the quote out, and it is recorded as your proposal.");
+      try {
+        await ctx.api.putDecision(ctx.scenarioId, params.questionId, {
+          notApplicable: true, who: stated ? "stated" : "proposed", reason: params.reason, ...(stated ? { quote: params.quote } : {}),
+        });
+      } catch (e) {
+        if (!(e instanceof ApiError) || e.code !== "STATED") throw e;
+        // The designer stated an answer: only they change it.
+        const proposal = await ctx.api.propose(ctx.scenarioId, { questionId: params.questionId, notApplicable: true, reason: params.reason });
+        ctx.onProposal(proposal);
+        return ok(`The designer stated '${params.questionId}', so this is proposal P-${proposal.id}, waiting for an owner or editor to apply or discard it. Don't treat it as decided.`,
+          `proposed P-${proposal.id}`);
+      }
+      return ok(`Recorded that ${params.questionId} doesn't apply: ${params.reason}`, `${params.questionId} doesn't apply`);
+    },
+  });
+
+  // A model's memory of technique ids is unreliable, and ATT&CK revokes ids: the id comes from here.
+  const lookupTechnique = tool({
+    name: "lookup_technique",
+    label: "ATT&CK",
+    description: "Looks up MITRE ATT&CK techniques by id (T1566, T1003.001) or by words of the name (\"phishing\"). Returns each match's id, name and matrices, and says when MITRE has revoked or deprecated it. Take every technique id from here, never from memory.",
+    parameters: Type.Object({
+      query: Type.String({ description: "A technique id, or a few words of its name" }),
+    }),
+    execute: async (params: { query: string }) => {
+      if (!params.query?.trim()) return refuse("QUERY_EMPTY", "Give a technique id or a few words of its name.");
+      const techniques = await ctx.api.lookupTechniques(params.query);
+      if (!techniques.length)
+        return ok(`ATT&CK has no technique matching "${params.query}". Don't use that id; look the technique up by other words of its name.`, "no match");
+      const usable = techniques.filter(t => !t.revoked && !t.deprecated).length;
+      return ok(techniques.map(techniqueText).join("\n"), `${techniques.length} ${techniques.length === 1 ? "technique" : "techniques"}${usable < techniques.length ? `, ${techniques.length - usable} withdrawn` : ""}`);
+    },
+  });
+
+  return [getProgress, askUser, recordAnswer, recordAnswers, addEvent, proposeChange, draft, advanceStage, searchSources, markNotApplicable, lookupTechnique];
 }

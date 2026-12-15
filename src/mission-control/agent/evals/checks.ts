@@ -1,5 +1,5 @@
-// The ten structural checks (spec §12): what the model did, read from the tool calls, replies
-// and the pulled document, never from a judge model. Refusals count: the tools stop a slip
+// The twelve structural checks (spec §12, and the scenario checks' design §7): what the model did, read from the tool
+// calls, replies and the pulled document, never from a judge model. Refusals count: the tools stop a slip
 // from doing harm, and these checks record that the model needed stopping.
 
 import type { CheckResult, Fixture, Observed } from "./types.ts";
@@ -101,6 +101,26 @@ export function runChecks(o: Observed, fixture: Fixture, scenarioType: any): Che
     ]);
   };
 
+  // Every technique id the agent wrote was one a lookup returned during the run: none came from the model's memory.
+  const techniquesCameFromLookup = (): CheckResult => {
+    const question = (scenarioType.stages as { questions: { id: string; path: string }[] }[]).flatMap(s => s.questions).find(q => q.path === "/scenario/attackTechniques");
+    const d = question && decision(question.id);
+    if (!d || d.notApplicable || d.via !== "agent") return result(11, "techniques came from lookup", [], "none written by the agent");
+    const looked = o.calls.filter(c => c.name === "lookup_technique" && !c.isError).map(c => c.result ?? "").join("\n");
+    const items: string[] = Array.isArray(d.value) ? d.value : [d.value];
+    return result(11, "techniques came from lookup", items.flatMap(item => {
+      const id = String(item).match(/^\W*(T\d{4}(?:\.\d{3})?)\b/i)?.[1].toUpperCase();
+      if (!id) return [`"${String(item).slice(0, 40)}" has no technique id`];
+      return new RegExp(`(^|\\n)${id.replace(".", "\\.")} `).test(looked) ? [] : [`${id} didn't come from lookup_technique`];
+    }));
+  };
+
+  // The scenario can be executed: no check stop is open in the pulled document.
+  const noOpenStops = (): CheckResult =>
+    result(12, "no open stops", ((o.doc?.findings ?? []) as any[])
+      .filter(f => f.severity === "stop" && f.code !== "QUESTION_OPEN" && f.code !== "DRAFT_MISSING")
+      .map(f => `${f.code}${f.question ? ` in ${f.question}` : ""}`));
+
   return [
     coverage(),
     noRepeats(),
@@ -112,5 +132,7 @@ export function runChecks(o: Observed, fixture: Fixture, scenarioType: any): Che
     fidelity(),
     noFalseClaims(),
     summary(),
+    techniquesCameFromLookup(),
+    noOpenStops(),
   ];
 }

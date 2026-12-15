@@ -24,6 +24,8 @@ export interface AnsweredView {
   via: Via;
   reason?: string;
   time: string;
+  /** The question was recorded as not applying to this scenario: there is no value, and the reason says why. */
+  notApplicable?: boolean;
 }
 
 export interface Finding {
@@ -32,11 +34,30 @@ export interface Finding {
   message: string;
   /** The stage it is about. */
   stage?: number;
+  /** The answer it is about. */
+  questionId?: string;
+  /** The place of the list item or event in that answer, from 0. */
+  item?: number;
+  /** What to do about it. */
+  hint?: string;
 }
 
+/** An open question or a missing draft, which keeps its stage from closing. Every other finding comes from a scenario check. */
+export const holdsStage = (f: Finding) => f.code === "QUESTION_OPEN" || f.code === "DRAFT_MISSING";
+
+/** `passes` says whether the open stage can close. A stop among the checks' findings keeps the scenario from being executed, not the stage from closing. */
 export interface Gate {
   passes: boolean;
   findings: Finding[];
+}
+
+/** A MITRE ATT&CK technique, from the index built into the API. */
+export interface AttackTechnique {
+  id: string;
+  name: string;
+  domains: string[];
+  revoked?: boolean;
+  deprecated?: boolean;
 }
 
 export interface Progress {
@@ -81,10 +102,20 @@ export interface ProposalView {
 }
 
 export interface DecisionBody {
-  value: unknown;
+  value?: unknown;
   who?: Who;
   reason?: string;
   quote?: string;
+  /** The question doesn't apply to this scenario: no value, and a reason. */
+  notApplicable?: boolean;
+}
+
+export interface ProposalBody {
+  questionId: string;
+  value?: unknown;
+  reason: string;
+  /** The proposal is that the question doesn't apply. */
+  notApplicable?: boolean;
 }
 
 /** Where an execution's clock is. Paused time doesn't count. */
@@ -218,7 +249,7 @@ export class BuilderApi {
     return this.call("PUT", `/scenarios/${scenarioId}/decisions/${encodeURIComponent(questionId)}`, body);
   }
 
-  propose(scenarioId: number, body: { questionId: string; value: unknown; reason: string }): Promise<ProposalView> {
+  propose(scenarioId: number, body: ProposalBody): Promise<ProposalView> {
     return this.call("POST", `/scenarios/${scenarioId}/proposals`, body);
   }
 
@@ -228,6 +259,11 @@ export class BuilderApi {
 
   searchSources(scenarioId: number, query: string): Promise<PassageView[]> {
     return this.call("GET", `/scenarios/${scenarioId}/sources/search?q=${encodeURIComponent(query)}`);
+  }
+
+  /** ATT&CK techniques by id or name, best match first; revoked and deprecated ones come back flagged. Read only. */
+  async lookupTechniques(query: string): Promise<AttackTechnique[]> {
+    return (await this.call<{ techniques: AttackTechnique[] }>("GET", `/attack/techniques?q=${encodeURIComponent(query)}`)).techniques;
   }
 
   async putDraft(scenarioId: number, field: string, text: string): Promise<void> {
