@@ -76,6 +76,28 @@ public sealed class ChronicleClient(global::Chronicle.Client.ChronicleClient api
             return true;
         });
 
+    /// <summary>
+    /// What would stop Chronicle from starting an execution from the scenario's record as it stands, found the way
+    /// Chronicle finds it: the copy it would make (<c>ChronicleRecord.StartExecution</c>), checked by its own rules
+    /// (<c>Validation.Check</c>), both from the Chronicle library this is built with. Nothing is stored. Empty when
+    /// nothing would, when there is no such record, and when this version of the library can't read the record: then
+    /// Chronicle's answer to starting the execution is the one that counts.
+    /// </summary>
+    public async Task<IReadOnlyList<string>> SeedFindings(string scenarioId, CancellationToken ct)
+    {
+        try
+        {
+            if (await Call(() => api.GetAsync(scenarioId, global::Chronicle.Client.ChronicleView.Designer, ct)) is not { Role: global::Chronicle.ChronicleRole.Scenario } scenario)
+                return [];
+            var seed = global::Chronicle.ChronicleRecord.StartExecution(scenario, $"{scenarioId}-x", scenario.Name, DateTimeOffset.UtcNow);
+            return [.. global::Chronicle.Validation.Check(seed).Where(f => f.Severity == global::Chronicle.Severity.Error).Select(f => f.Message)];
+        }
+        catch (System.Text.Json.JsonException)
+        {
+            return [];
+        }
+    }
+
     /// <summary>Appends one entry; returns it as stored, with its sequence.</summary>
     public Task<JsonObject?> Append(string chronicleId, JsonObject entry, CancellationToken ct) =>
         Call(() => api.PublishJsonAsync(chronicleId, entry, ct));

@@ -89,6 +89,11 @@ public class CreateEndpoint : IEndpoint
                 if (written.Notes != basis.Notes)
                     return ErrorResults.Conflict("RECORD_CHANGED",
                         $"{scenario.Name} is as you saw it, but its Chronicle record has something to show that it didn't when you looked: something the scenario no longer has is kept there, or no longer is, because of what another app wrote. Review what an execution would be made from again.");
+                // Chronicle checks the copy an execution starts from, and refuses one that names what isn't in the
+                // record: something another app wrote, which no note of Mission Control's covers. The same copy is
+                // made and checked here, by Chronicle's own rules, so it is refused before GraySpace is asked.
+                if (await chronicle.SeedFindings(scenario.Slug, ct) is { Count: > 0 } unseedable)
+                    return RecordRefused(scenario, string.Join(" ", unseedable));
                 var network = state.ScenarioType.Topology;
                 var scope = body?.CoreScope?.Trim() is { Length: > 0 } s ? s : null;
                 if (scope is not (null or "full" or "tier1"))
@@ -189,10 +194,9 @@ public class CreateEndpoint : IEndpoint
                     }
                     catch (ChronicleException e) when (e.Status == StatusCodes.Status422UnprocessableEntity)
                     {
-                        // Chronicle checked the copy and wouldn't store it: another app's item names something that is
-                        // no longer there. Its findings say which; the preview lists what Mission Control knows of.
-                        return ErrorResults.Conflict("SCENARIO_RECORD_REFUSED",
-                            $"Chronicle can't start an execution from {scenario.Name}'s record as it stands: something in it names something that is no longer there, and the app that wrote it has to update it. {e.Message}");
+                        // Chronicle checked the copy and wouldn't store it all the same: written to since the check
+                        // above, or by rules newer than the ones this was built with. Its findings say which.
+                        return RecordRefused(scenario, e.Message);
                     }
                     catch (ChronicleException e) when (e.Status == StatusCodes.Status404NotFound)
                     {
@@ -212,6 +216,10 @@ public class CreateEndpoint : IEndpoint
                     statusCode: network ? StatusCodes.Status202Accepted : StatusCodes.Status201Created);
             })
             .Requires(Need.DeployScenario).ChangesExecution().WithTags(tag);
+
+    private static IResult RecordRefused(Scenario scenario, string findings) =>
+        ErrorResults.Conflict("SCENARIO_RECORD_REFUSED",
+            $"Chronicle can't start an execution from {scenario.Name}'s record as it stands: something in it names something that is no longer there, and the app that wrote it has to update it. {findings}");
 
     private static IResult Changed(Scenario scenario) =>
         ErrorResults.Conflict("VERSION_CHANGED", $"{scenario.Name} changed since you looked. Review what an execution would be made from again.");

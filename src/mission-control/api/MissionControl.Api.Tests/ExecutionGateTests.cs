@@ -347,6 +347,30 @@ public partial class ExecutionTests
     }
 
     [Fact]
+    public async Task A_record_Chronicle_wouldnt_seed_an_execution_from_refuses_it_before_GraySpace_is_asked()
+    {
+        using var factory = new ApiFactory();
+        var grayspace = new FakeServer();
+        var chronicle = new FakeChronicle();
+        using var app = With(factory, grayspace, chronicle: chronicle);
+        var (client, id) = await Ready(app);
+        await Start(client, id);
+        // Another app's fact is known by an organization the record doesn't have: nothing Mission Control removed, so
+        // it has no note of it, and only Chronicle's own check of the copy finds it.
+        chronicle.Publish("harbor-blackout", "world", new JsonObject { ["kind"] = "fact", ["id"] = "f-rumour", ["text"] = "A rumour", ["knownBy"] = new JsonArray("org-x") }, "ghosts");
+        grayspace.Calls.Clear();
+        chronicle.Calls.Clear();
+
+        var refused = await PostExecution(client, id);
+
+        var why = await Body(refused);
+        Assert.Equal((HttpStatusCode.Conflict, "SCENARIO_RECORD_REFUSED"), (refused.StatusCode, (string)why["code"]!));
+        Assert.All(new[] { "f-rumour", "org-x" }, word => Assert.Contains(word, (string)why["message"]!));
+        Assert.Empty(grayspace.Calls);
+        Assert.DoesNotContain(chronicle.Calls, c => c.EndsWith("/executions", StringComparison.Ordinal));
+    }
+
+    [Fact]
     public async Task The_preview_and_the_execution_agree_on_the_version_when_the_previous_execution_had_no_network()
     {
         using var factory = new ApiFactory();
