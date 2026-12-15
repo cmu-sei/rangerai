@@ -125,6 +125,24 @@ public class NotApplicableTests
     }
 
     [Fact]
+    public async Task The_agent_may_record_the_answer_the_question_recommends_whatever_its_shape()
+    {
+        using var factory = new ApiFactory();
+        var owner = factory.Client();
+        var agent = factory.Client(agent: true);
+        var id = await CreateScenario(owner);
+        SetStage(factory, id, 1);
+
+        // The tabletop's framework question recommends "None", and the agent is told to offer what a question recommends.
+        var recorded = await Put(agent, id, "framework", new { value = "None", who = "proposed", reason = "The scenario type recommends it." });
+        Assert.Equal(HttpStatusCode.OK, recorded.StatusCode);
+        Assert.DoesNotContain((await Progress(owner, id))["gate"]!["findings"]!.AsArray(), f => (string?)f!["code"] == "ANSWER_IS_PLACEHOLDER");
+        // Any other placeholder for it is still one, and so is a line that says more.
+        Assert.Equal("PLACEHOLDER", await Code(await Put(agent, id, "framework", new { value = "TBD", who = "proposed", reason = "Nobody said." })));
+        (await Put(agent, id, "framework", new { value = "None, except the sponsor's own norms", who = "proposed", reason = "The sponsor asked." })).EnsureSuccessStatusCode();
+    }
+
+    [Fact]
     public async Task A_timeline_that_does_not_apply_has_no_events()
     {
         using var factory = new ApiFactory();

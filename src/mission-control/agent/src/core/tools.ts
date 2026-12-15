@@ -8,7 +8,7 @@ import { ApiError } from "./api.ts";
 import { checkArguments } from "./malformed.ts";
 import type { AttackTechnique, BuilderApi, Cite, PassageView, Progress, ProposalView, QuestionView } from "./api.ts";
 import { formatProgress } from "./progress-text.ts";
-import { FENCE_NOTE, fence, passageKey, readCites } from "./sources.ts";
+import { FENCE_NOTE, attribute, fence, passageKey, quoted, readCites } from "./sources.ts";
 
 /** What the tools need from the API; the tests pass an in-memory stand-in. */
 export type ToolApi = Pick<BuilderApi, "progress" | "scenarioType" | "putDecision" | "propose" | "putDraft" | "advance" | "searchSources" | "lookupTechniques">;
@@ -76,11 +76,30 @@ function tool(def: Omit<AgentTool<any, ToolDetails>, "execute"> & { execute: (pa
       try {
         return await def.execute(params);
       } catch (e) {
-        if (e instanceof ApiError) return refuse(e.code, e.message);
+        if (e instanceof ApiError) return refuse(e.code, apiSaid(e));
         throw e;
       }
     },
   };
+}
+
+/** What the API said. A refusal about a citation names sources, so it is quoted as a passage is (sources.ts). */
+const apiSaid = (e: ApiError) => (e.code.startsWith("CITATION_") ? quoted(e.message) : e.message);
+
+/**
+ * Whether <reason> names the source called <name>: the whole name, as whole words, in any case and however it is
+ * spaced. A name that could as well be a word of the reason is never one: after a leading "the", "a" or "an", it
+ * needs two words or more and eight characters or more ("Incident report"), or to be one word written like a file or
+ * an id, with a digit, a dot, a dash or an underscore in it ("aar-2026.pdf"). So "Plan", "Notes" and "Overview" name
+ * nothing, and "Plan" is not found in "planning".
+ */
+export function namesSource(name: string, reason: string): boolean {
+  const words = name.trim().replace(/^(?:the|an?)\s+/i, "").split(/\s+/).filter(Boolean);
+  const length = words.join(" ").length;
+  const telling = words.length >= 2 ? length >= 8 : words.length === 1 && length >= 5 && /[\d._-]/.test(words[0]);
+  if (!telling) return false;
+  const pattern = words.map(w => w.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")).join("\\s+");
+  return new RegExp(`(?<![\\p{L}\\p{N}])${pattern}(?![\\p{L}\\p{N}])`, "iu").test(reason);
 }
 
 /** Lower case, single spaces, no quote marks or trailing stop: how a quote is matched to what was said. */
@@ -152,15 +171,14 @@ export function createTools(ctx: ToolContext): AgentTool<any, ToolDetails>[] {
   };
 
   // An answer taken from a source must cite it, so the designer can open what it came from. What can be told cheaply:
-  // a reason that names a source the model has read, on an answer that cites nothing.
+  // a reason that names a source the model has read (namesSource), on an answer that cites nothing.
   const uncited = (reason: string | undefined, cites: Cite[]): string | undefined => {
     if (cites.length || !reason) return undefined;
-    const said = reason.toLowerCase();
     const names = new Set([...shown.values()].map(p => p.source.name));
-    return [...names].find(name => name.trim().length >= 4 && said.includes(name.trim().toLowerCase()));
+    return [...names].find(name => namesSource(name, reason));
   };
   const citeIt = (name: string) =>
-    `Your reason names the source "${name}", but the answer cites no passage. Give cites with that source's id and the passage's number, from its <source> tag. If the answer isn't from the source, don't name it.`;
+    `Your reason names the source "${attribute(name)}", but the answer cites no passage. Give cites with that source's id and the passage's number, from its <source> tag. If the answer isn't from the source, don't name it.`;
 
   let scenarioType: Promise<Map<string, { question: ScenarioTypeQuestion; stage: number }>> | undefined;
   const questions = (scenarioTypeId: string, version: string) =>
@@ -290,7 +308,7 @@ export function createTools(ctx: ToolContext): AgentTool<any, ToolDetails>[] {
       who: Type.Union([Type.Literal("stated"), Type.Literal("proposed")]),
       reason: Type.Optional(Type.String()),
       quote: Type.Optional(Type.String({ description: "The designer's own words, for a stated answer" })),
-      cites: CitesList("For a proposed answer taken from a source: the passages it came from"),
+      cites: CitesList("For a proposed answer taken from a source: the passages it came from. An empty list says the answer cites nothing"),
     }),
     execute: async (params: { questionId: string; value: Answer; who: "stated" | "proposed"; reason?: string; quote?: string; cites?: unknown }) => {
       const cites = readCites(params.cites);
@@ -308,8 +326,10 @@ export function createTools(ctx: ToolContext): AgentTool<any, ToolDetails>[] {
           "That quote isn't in anything the designer wrote to you. Words from a source aren't theirs: record it as proposed, with the passage in cites.");
       const named = params.who === "proposed" ? uncited(params.reason, cites) : undefined;
       if (named) return refuse("CITATION_REQUIRED", citeIt(named));
+      // An empty list of cites is sent as one: it says the answer cites nothing, which is how an events answer lets go of what it cited.
       await ctx.api.putDecision(ctx.scenarioId, params.questionId, {
-        value: params.value, who: params.who, reason: params.reason, quote: params.quote, ...(cites.length ? { cites } : {}),
+        value: params.value, who: params.who, reason: params.reason, quote: params.quote,
+        ...(cites.length || (Array.isArray(params.cites) && params.who === "proposed") ? { cites } : {}),
       });
       return ok(`Recorded ${params.questionId} as ${params.who}: ${JSON.stringify(params.value)}.${cited(cites)}`, `recorded ${params.questionId}`);
     },
@@ -359,7 +379,7 @@ export function createTools(ctx: ToolContext): AgentTool<any, ToolDetails>[] {
           recorded.push(a.questionId);
         } catch (e) {
           if (!(e instanceof ApiError)) throw e;
-          refused.push(`${a.questionId}: ${e.code}. ${e.message}`);
+          refused.push(`${a.questionId}: ${e.code}. ${apiSaid(e)}`);
         }
       }
       if (!recorded.length) return refuse("NONE_RECORDED", `Nothing was recorded.\n${refused.join("\n")}`);
@@ -395,7 +415,8 @@ export function createTools(ctx: ToolContext): AgentTool<any, ToolDetails>[] {
         return refuse("NOT_EVENTS", `'${questionId}' isn't an events question. Record its answer with record_answers.`);
       const before = progress.answered.find(a => a.id === questionId)?.value;
       const events = [...(Array.isArray(before) ? before : []), event];
-      // The answer keeps what its earlier events cited: the API adds these to them.
+      // The answer keeps what its earlier events cited of the sources still there: the API adds these to them. No
+      // cites are sent when there are none, since an empty list would say the whole answer cites nothing.
       await ctx.api.putDecision(ctx.scenarioId, questionId, { value: events, who: "proposed", reason, ...(cites.length ? { cites } : {}) });
       return ok(`Added "${event.title}" to ${questionId}: ${events.length} ${events.length === 1 ? "event" : "events"} now.${cited(cites)}`, `added event ${events.length} to ${questionId}`);
     },

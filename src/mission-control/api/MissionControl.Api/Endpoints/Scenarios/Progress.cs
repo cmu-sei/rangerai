@@ -17,8 +17,10 @@ public class ProgressEndpoint : IEndpoint
             {
                 if (await ScenarioState.Load(db, scenarioTypes, id, ct) is not { } state)
                     return ScenarioState.Missing(id);
-                var sources = await db.Sources.Where(s => s.ScenarioId == id).OrderBy(s => s.Id)
-                    .Select(s => new SourceSummary(s.Id, s.Name, s.Kind, s.Text.Length)).ToListAsync(ct);
+                // The agent reads the names from here: each as names are kept now, whenever it was stored.
+                var sources = (await db.Sources.Where(s => s.ScenarioId == id).OrderBy(s => s.Id)
+                    .Select(s => new SourceSummary(s.Id, s.Name, s.Kind, s.Text.Length)).ToListAsync(ct))
+                    .Select(s => s with { Name = SourceText.CleanName(s.Name) }).ToList();
                 var progress = state.Progress() with { Sources = sources, YourRole = Access.RoleOn(http)?.ToString() };
                 // Citations are for the scenario's designers: a quote is a source's own text.
                 return Results.Ok(Sources.CitationRules.MaySee(http) ? progress

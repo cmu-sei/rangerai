@@ -159,6 +159,39 @@ public class ScenarioChecksTests
         Only(With("attackTechniques", new[] { "T1003.999 Not a sub-technique" }), ScenarioChecks.AttackUnknownTechnique);
     }
 
+    [Theory]
+    [InlineData("Spearphishing (T9999)", "T9999")]
+    [InlineData("MITRE T9999 Foo", "T9999")]
+    [InlineData("T1566, T9999", "T9999")]
+    [InlineData("Phishing [t9999.001]", "T9999.001")]
+    public void An_unknown_id_anywhere_in_an_item_is_a_stop(string item, string id)
+    {
+        var finding = Only(With("attackTechniques", new[] { "T1566 Phishing", item }), ScenarioChecks.AttackUnknownTechnique);
+
+        Assert.Equal((Finding.Stop, 1), (finding.Severity, finding.Item));
+        Assert.Contains(id, finding.Message);
+        Assert.True(ScenarioChecks.BadTechnique(item));
+    }
+
+    [Fact]
+    public void A_revoked_id_anywhere_in_an_item_is_a_stop_and_each_bad_id_is_named_once()
+    {
+        Only(With("attackTechniques", new[] { "Spearphishing Link (T1192)" }), ScenarioChecks.AttackRevokedTechnique);
+        Assert.True(ScenarioChecks.BadTechnique("Spearphishing Link (T1192)"));
+
+        var findings = With("attackTechniques", new[] { "T9999 and T9998, then T9999 again, with T1192" });
+        Assert.Equal([ScenarioChecks.AttackUnknownTechnique, ScenarioChecks.AttackUnknownTechnique, ScenarioChecks.AttackRevokedTechnique], findings.Select(f => f.Code));
+    }
+
+    [Fact]
+    public void A_good_id_anywhere_in_an_item_is_an_id()
+    {
+        Assert.Empty(With("attackTechniques", new[] { "Spearphishing (T1566.002)", "MITRE T1566 Phishing", "T1566, T1003.001" }));
+        Assert.False(ScenarioChecks.BadTechnique("Spearphishing (T1566.002)"));
+        // What only looks like one isn't: part of a longer word or number.
+        Only(With("attackTechniques", new[] { "the AT1566 relay, build XT15660" }), ScenarioChecks.AttackNoId);
+    }
+
     // ---- Objectives ----
 
     [Fact]
@@ -227,7 +260,8 @@ public class ScenarioChecksTests
     [InlineData("9 am to 1:30 pm", 270)]
     [InlineData("22:00 to 02:00", 240)]
     [InlineData("Two days", 2880)]
-    [InlineData("FY 2026-2027, about 3 hours", 180)]
+    [InlineData("FY 2026-2027, 3 hours", 180)]
+    [InlineData("FY 2026-2027, about 3 hours", null)]   // hedged
     [InlineData("One afternoon in March", null)]
     [InlineData("Three two-hour sessions", null)]
     [InlineData("2 hours on each of 3 days", null)]
@@ -235,6 +269,109 @@ public class ScenarioChecksTests
     [InlineData("", null)]
     public void A_time_slots_length_is_read_where_it_is_plain(string prose, int? minutes) =>
         Assert.Equal(minutes, (int?)ScenarioChecks.Duration(prose)?.TotalMinutes);
+
+    // What the audit found read too short. A length is given only when it is plain, and is never shorter than the words allow.
+    [Theory]
+    [InlineData("Two days of play, then a half-day review", 60 * 60)]   // days are whole days: the review may be on the third
+    [InlineData("One day, then a half-day to write up", 36 * 60)]
+    [InlineData("Half a day", 12 * 60)]
+    [InlineData("A day and a half", 36 * 60)]
+    [InlineData("Half an hour", 30)]
+    [InlineData("A one and a half day exercise", 36 * 60)]
+    [InlineData("Half a day, then half a day", 24 * 60)]
+    [InlineData("About an hour, no hard limit", null)]
+    [InlineData("Roughly 4 hours", null)]
+    [InlineData("4 hours or so", null)]
+    [InlineData("At least 4 hours", null)]
+    [InlineData("Up to 4 hours or more", null)]
+    [InlineData("4 hours, may run over", null)]
+    [InlineData("~4 hours", null)]
+    [InlineData("Two days, 09:00 to 17:00", 48 * 60)]   // a day count beside a clock range: the days win
+    [InlineData("Three days, 0800-1600 local", 72 * 60)]
+    [InlineData("Monday to Wednesday, 09:00-17:00", 72 * 60)]
+    [InlineData("Mon-Fri 9 am to 5 pm", 120 * 60)]
+    [InlineData("Monday and Wednesday, 09:00-17:00", null)]   // which days, and how far apart: not read
+    [InlineData("4-6 March, 09:00 to 17:00", null)]
+    [InlineData("March 4 to March 6, 09:00 to 17:00", null)]
+    [InlineData("2027-03-04 to 2027-03-06, 09:00 to 17:00", null)]
+    [InlineData("09:00 to 12:00 and 13:00 to 16:00", 7 * 60)]   // from the first start to the last end
+    [InlineData("09:00 to 17:00, 09:00 to 13:00", null)]   // two days? not said
+    [InlineData("Day 1: 4 hours. Day 2: 4 hours", 48 * 60)]
+    [InlineData("Day 1: 09:00 to 13:00. Day 2: 09:00 to 13:00", 48 * 60)]
+    [InlineData("Morning: 4 hours. Afternoon: 4 hours", 8 * 60)]   // lengths said one after another add up
+    [InlineData("4 hours, then 4 hours", 8 * 60)]
+    [InlineData("Two days (48 hours)", 48 * 60)]   // the same length said twice is one length
+    [InlineData("09:00 to 13:00, then a one-hour review", 5 * 60)]
+    [InlineData("09:00 to 13:00, a one-hour review", null)]   // inside the four hours, or after them?
+    [InlineData("3 rounds of 2 hours", null)]
+    [InlineData("Two weeks", 14 * 24 * 60)]
+    [InlineData("A weekend", null)]
+    public void A_time_slots_length_is_never_shorter_than_the_words_allow(string prose, int? minutes) =>
+        Assert.Equal(minutes, (int?)ScenarioChecks.Duration(prose)?.TotalMinutes);
+
+    // An event at a time each slot plainly allows is never stopped.
+    [Theory]
+    [InlineData("Two days of play, then a half-day review", "2.03:00:00")]   // in the review, on the third morning
+    [InlineData("About an hour, no hard limit", "02:30")]
+    [InlineData("Two days, 09:00 to 17:00", "1.07:00:00")]   // 16:00 on the second day
+    [InlineData("Three days, 0800-1600 local", "2.07:30:00")]
+    [InlineData("Monday to Wednesday, 09:00-17:00", "2.06:00:00")]
+    [InlineData("09:00 to 12:00 and 13:00 to 16:00", "06:30")]   // 15:30
+    [InlineData("Day 1: 4 hours. Day 2: 4 hours", "1.03:00:00")]
+    public void An_event_inside_the_time_slot_is_not_stopped(string slot, string offset)
+    {
+        var answers = Sound();
+        answers["timeSlot"] = slot;
+        answers["keyEvents"] = new[] { Event("Lights out", "00:10", objectiveIds: ["O1"]), Event("Late, and inside", offset, objectiveIds: ["O2"]) };
+
+        Assert.DoesNotContain(Run(answers), f => f.Code == ScenarioChecks.TimeOutsideDuration);
+    }
+
+    /// <summary>
+    /// The latest time an event may plainly have under each time slot the shipped scenario types recommend. A scenario
+    /// type that recommends a new one adds it here.
+    /// </summary>
+    private static readonly Dictionary<string, string> RecommendedTimeSlots = new()
+    {
+        ["48 hours, online"] = "1.23:59:00",
+        ["About an hour, no hard limit"] = "03:00",   // no hard limit
+        ["Two days of play, then a half-day review"] = "2.12:00:00",   // the review, to noon on the third day
+        ["One day, then a half-day to write up"] = "1.12:00:00",
+        ["Four hours, then a one-hour review"] = "05:00"
+    };
+
+    [Fact]
+    public void No_shipped_scenario_types_recommended_time_slot_stops_an_event_it_allows()
+    {
+        var seen = 0;
+        foreach (var type in ShippedTypes())
+        foreach (var slot in type.AllQuestions.Where(q => q.Path == "/engagement/timeSlot" && q.Recommended is not null))
+        {
+            seen++;
+            Assert.True(RecommendedTimeSlots.TryGetValue(slot.Recommended!, out var latest), $"{type.Id} recommends the time slot “{slot.Recommended}”: add the latest time it allows to RecommendedTimeSlots.");
+            var events = type.AllQuestions.FirstOrDefault(q => q.Path == "/scenario/keyEvents");
+            var end = TimeSpan.ParseExact(latest!, "c", System.Globalization.CultureInfo.InvariantCulture);
+            // What the check reads is no shorter than the words…
+            Assert.True(ScenarioChecks.Duration(slot.Recommended) is not { } read || read >= end, $"{type.Id}: “{slot.Recommended}” is read as {ScenarioChecks.Duration(slot.Recommended)}.");
+            if (events is not { Answer: AnswerType.Events })
+                continue;
+            // …and an event anywhere in it is not stopped.
+            foreach (var offset in new[] { TimeSpan.Zero, end / 2, end })
+            {
+                var answers = new Dictionary<string, object> { [slot.Id] = slot.Recommended!, [events.Id] = new[] { Event("Somewhere inside", offset.ToString("c")) } };
+                Assert.DoesNotContain(Run(answers, type), f => f.Code == ScenarioChecks.TimeOutsideDuration);
+            }
+        }
+        Assert.True(seen >= 5, "The shipped scenario types recommend time slots; none was read.");
+    }
+
+    /// <summary>Every scenario type the product ships with (scenario-types/).</summary>
+    private static List<Domain.ScenarioType> ShippedTypes()
+    {
+        var types = ScenarioTypeCatalog.ReadDirectory(ApiFactory.ScenarioTypesDirectory);
+        Assert.True(types.Count >= 7);
+        return types;
+    }
 
     [Fact]
     public void EVENT_NO_TIME()
@@ -409,7 +546,10 @@ public class ScenarioChecksTests
     public static TheoryData<string> NotPlaceholders =>
     [
         "None of the hosts are patched", "No hosts are patched", "Nothing leaves the range without sign-off", "No-fly zone ops: the air cell",
-        "No live malware", "Not specified by the sponsor, so the team chooses", "Nominal network: corp-lan", "NATO: friendly", "Nagios: monitoring"
+        "No live malware", "Not specified by the sponsor, so the team chooses", "Nominal network: corp-lan", "NATO: friendly", "Nagios: monitoring",
+        // A placeholder word, and then what there is: the rest is the answer.
+        "None, except DC01", "None but DC01", "None except the domain controller", "N/A for the lab, see the range guide", "None: DC01 only",
+        "None - apart from the jump host", "Nothing; the range is quiet", "None (tabletop), except the mail server", "No hosts, except DC01"
     ];
 
     [Theory]
@@ -427,6 +567,41 @@ public class ScenarioChecksTests
     {
         Assert.False(EnclaveDrafter.SaysNone(line));
         Assert.DoesNotContain(With("rulesOfEngagement", line), f => f.Code == ScenarioChecks.AnswerIsPlaceholder);
+    }
+
+    [Fact]
+    public void A_questions_own_recommended_answer_is_an_answer()
+    {
+        var framework = Q("framework", "/engagement/framework") with { Recommended = "None" };
+        var type = Type with { Stages = [.. Type.Stages, new ScenarioTypeStage(5, "Extras", [framework, Q("other", "/engagement/other")])] };
+        var answers = Sound();
+
+        // As recommended, however it is typed; the same word for a question that doesn't recommend it is a placeholder.
+        answers["framework"] = " none. ";
+        answers["other"] = "None";
+        Assert.Equal("other", Only(Run(answers, type), ScenarioChecks.AnswerIsPlaceholder).QuestionId);
+        Assert.Null(ScenarioChecks.PlaceholderIn(framework, JsonValue.Create("None")));
+        Assert.Equal("N/A", ScenarioChecks.PlaceholderIn(framework, JsonValue.Create("N/A")));
+    }
+
+    [Fact]
+    public void No_shipped_scenario_types_recommended_answer_is_a_placeholder()
+    {
+        var shaped = new List<string>();
+        foreach (var type in ShippedTypes())
+        foreach (var question in type.AllQuestions.Where(q => q.Recommended is not null && q.Answer != AnswerType.Events))
+        {
+            object given = question.Answer == AnswerType.List ? new[] { question.Recommended! } : question.Recommended!;
+            if (EnclaveDrafter.SaysNone(question.Recommended!.Trim()))
+                shaped.Add($"{type.Id}/{question.Id}");
+            var value = JsonSerializer.SerializeToNode(given);
+
+            // The agent is told to offer it, so it is not refused when it records it, and nobody is warned of it.
+            Assert.True(ScenarioChecks.PlaceholderIn(question, value) is null, $"{type.Id}/{question.Id}: “{question.Recommended}” is refused as a placeholder.");
+            Assert.DoesNotContain(Run(new Dictionary<string, object> { [question.Id] = given }, type), f => f.Code == ScenarioChecks.AnswerIsPlaceholder);
+        }
+        // The walk means something: a shipped scenario type does recommend an answer of a placeholder's shape.
+        Assert.Contains("crucible-tabletop/framework", shaped);
     }
 
     [Fact]

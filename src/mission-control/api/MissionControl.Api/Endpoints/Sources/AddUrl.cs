@@ -9,6 +9,7 @@ public record AddUrlSource(string? Url, string? Name);
 
 /// <summary>
 /// POST /scenarios/{id}/sources/url — a page's text, fetched once now by the API. A PDF link is read as a PDF.
+/// It is named as the caller says, or by the page's title, or by its address; the name is cleaned as every source's is.
 /// On a closed range most links won't resolve; the refusal says so and asks for the text instead.
 /// </summary>
 public class AddUrlEndpoint : IEndpoint
@@ -36,7 +37,8 @@ public class AddUrlEndpoint : IEndpoint
                         var reason = e is TaskCanceledException ? "it took longer than 20 seconds" : e.Message;
                         return ErrorResults.Unprocessable("URL_UNREACHABLE", $"Couldn't fetch {url}: {reason}. If it can't be reached from here, paste its text instead.");
                     }
-                    var name = !string.IsNullOrWhiteSpace(body.Name) ? body.Name.Trim() : title ?? (url.Host + url.AbsolutePath).TrimEnd('/');
+                    // The page's title is whatever its author wrote: it is cleaned like any name, and a title of nothing is no name.
+                    var name = new[] { body.Name, title, (url.Host + url.AbsolutePath).TrimEnd('/') }.Select(SourceText.CleanName).First(n => n.Length > 0);
                     return await SourceRules.Save(db, scenario, caller, SourceKind.Url, name, url.ToString(), text, ct);
                 })
             .Requires(Need.EditScenario).WithTags(tag);

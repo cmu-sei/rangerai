@@ -18,7 +18,7 @@ public class AddTextEndpoint : IEndpoint
                 var caller = Caller.From(http);
                 if (SourceRules.AgentRefused(caller) is { } refused)
                     return refused;
-                var name = body.Name?.Trim();
+                var name = SourceText.CleanName(body.Name);
                 if (string.IsNullOrEmpty(name))
                     return ErrorResults.BadRequest("NAME_REQUIRED", "Give the text a name, such as where it came from.");
                 if (string.IsNullOrWhiteSpace(body.Text))

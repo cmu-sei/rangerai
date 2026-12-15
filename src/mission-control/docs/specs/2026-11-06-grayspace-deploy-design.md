@@ -220,7 +220,7 @@ Some things only a deployment knows. When GraySpace's check finds one that leave
 
 ### Answers as People Write Them
 
-The drafter reads answers without their markdown (list markers, emphasis, headings, table rows), takes any answer that opens with "None", "N/A" or "No network…" as no answer, and makes no host from a line that names nothing. Hosts are published only where a router has the addresses; a name served twice is one record and one certificate; mailboxes are only names a mail server can make; a directory's NetBIOS name is letters and digits, fifteen at most. The scenario's name reaches GraySpace (deployment, Player view, enclave description) on one line, cut to a length it can show.
+The drafter reads answers without their markdown (list markers, emphasis, headings, table rows), takes an answer that says only "None", "N/A" or "No network…" as no answer ("None, except DC01" is an answer), and makes no host from a line that names nothing. Hosts are published only where a router has the addresses; a name served twice is one record and one certificate; mailboxes are only names a mail server can make; a directory's NetBIOS name is letters and digits, fifteen at most. The scenario's name reaches GraySpace (deployment, Player view, enclave description) on one line, cut to a length it can show.
 
 ## Posting to GraySpace: What Is Guaranteed, and What Is Not
 

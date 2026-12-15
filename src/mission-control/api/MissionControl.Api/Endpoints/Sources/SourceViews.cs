@@ -9,10 +9,13 @@ namespace MissionControl.Api.Endpoints.Sources;
 /// <param name="Pages">How many pages a PDF source has; absent for a source without pages.</param>
 public record SourceView(int Id, SourceKind Kind, string Name, string? Origin, int Characters, string AddedBy, DateTime Added, int? Pages = null)
 {
-    public static SourceView From(Source s) => new(s.Id, s.Kind, s.Name, s.Origin, s.Text.Length, s.AddedBy, s.Added, s.Pages()?.Count);
+    public static SourceView From(Source s) => new(s.Id, s.Kind, SourceText.CleanName(s.Name), s.Origin, s.Text.Length, s.AddedBy, s.Added, s.Pages()?.Count);
 }
 
-/// <summary>What adding any kind of source shares: only a person adds one, and it must hold some text, but not too much.</summary>
+/// <summary>
+/// What adding any kind of source shares: only a person adds one, it must hold some text, but not too much, and its
+/// name is cleaned (<see cref="SourceText.CleanName"/>) before it is kept.
+/// </summary>
 public static class SourceRules
 {
     public static IResult? AgentRefused(Caller caller) => caller.IsAgent
@@ -25,6 +28,8 @@ public static class SourceRules
     /// <param name="content">The text as read, with where a PDF's pages and a DOCX's headings start; they are kept with the text.</param>
     public static async Task<IResult> Save(BuilderDb db, Scenario scenario, Caller caller, SourceKind kind, string name, string? origin, SourceContent content, CancellationToken ct)
     {
+        // Whatever the page or the file was called, the name kept is one short line of plain words.
+        name = SourceText.CleanName(name) is { Length: > 0 } clean ? clean : kind == SourceKind.File ? "Uploaded file" : "Untitled";
         content = SourceText.Settle(content);
         var text = content.Text;
         if (text.Length == 0)
