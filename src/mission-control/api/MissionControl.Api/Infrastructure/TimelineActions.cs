@@ -68,7 +68,8 @@ public sealed class TimelineActions(ChronicleClient chronicle)
     /// <summary>
     /// Confirms an app's proposed assignment: revises its state to confirmed, stated. One confirmed already is left alone.
     /// One that needs approval is refused: what the app drafted is approved in that app (GHOSTS keeps a drafted workflow
-    /// out of n8n until then), and confirming it here would have the app carry out something nobody approved.
+    /// out of n8n until then), and confirming it here would have the app carry out something nobody approved. With no
+    /// reference there is no draft: the app is saying it won't carry the event out, and the refusal gives its reason.
     /// </summary>
     public async Task<JsonObject> Confirm(string chronicleId, string assignmentId, Actor actor, int audience, CancellationToken ct)
     {
@@ -78,8 +79,10 @@ public sealed class TimelineActions(ChronicleClient chronicle)
         if ((string?)current["state"] == "confirmed" && (string?)current["standing"] is null or "stated")
             return current;
         if ((string?)current["state"] == "needsApproval")
-            throw new TimelineException(StatusCodes.Status409Conflict, "NEEDS_APPROVAL",
-                $"{(string?)current["by"]} drafted something new to carry out {(string?)current["of"]}. A person approves the draft in {(string?)current["by"]}, which then confirms it; it can't be confirmed here.");
+            throw new TimelineException(StatusCodes.Status409Conflict, "NEEDS_APPROVAL", string.IsNullOrWhiteSpace((string?)current["reference"])
+                // Nothing drafted: the app is saying it won't carry the event out, and confirming that would say the opposite.
+                ? $"{(string?)current["by"]} will not carry out {(string?)current["of"]} as things stand{((string?)current["how"] is { Length: > 0 } how ? $". It says: {how}" : ".")} It can't be confirmed here; give the event to exercise control instead."
+                : $"{(string?)current["by"]} drafted something new to carry out {(string?)current["of"]}. A person approves the draft in {(string?)current["by"]}, which then confirms it; it can't be confirmed here.");
         var confirmed = (JsonObject)current.DeepClone();
         confirmed["state"] = "confirmed";
         confirmed.Remove("standing");

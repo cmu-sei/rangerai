@@ -26,11 +26,11 @@ const first: ExecutionPreview = {
 const stop = { severity: 'stop', code: 'ATTACK_ID_UNKNOWN', message: 'T9999 isn’t an ATT&CK technique.', stage: 2 };
 const open = (id: string) => ({ severity: 'stop', code: 'QUESTION_OPEN', message: `'${id}' is not answered.`, stage: 1 });
 
-async function render(preview: ExecutionPreview = first, topology = true, connected = true) {
+async function render(preview: ExecutionPreview = first, topology = true, connected = true, shown: ScenarioTimeline = timeline) {
   const api = {
     getScenarioType: vi.fn(() => of({ id: 'live', version: '1', name: 'Live fire', drafts: [], stages: [], topology })),
     getExecutionPreview: vi.fn(() => of(preview)),
-    getTimeline: vi.fn(() => of(timeline)),
+    getTimeline: vi.fn(() => of(shown)),
     getGraySpace: vi.fn(() => of({ connected })),
     createExecution: vi.fn(() => of({ id: 8, scenarioId: 1, name: 'December cohort' }))
   };
@@ -60,6 +60,18 @@ describe('ExecuteDialogComponent', () => {
     ]);
     expect(root.querySelector('a[href="/scenarios/1/timeline"]')).not.toBeNull();
     expect(create(root).disabled).toBe(false);
+  });
+
+  it('says an event an app will not carry out apart from those that wait to be confirmed', async () => {
+    const refused = event('E5', 'The CISO calls');
+    refused.assignments = [{ id: 'as-ghosts-E5', by: 'ghosts', how: 'Not scheduled: this event has no time.', state: 'needsApproval', standing: 'stated' }];
+    const { root } = await render(first, false, true, { ...timeline, phases: [{ name: 'Break-in', events: [...timeline.phases[0].events, refused] }],
+      counts: { events: 5, assigned: 4, unassigned: 1, proposed: 1, needsApproval: 1 } });
+
+    expect(checks(root).slice(-2)).toEqual([
+      { tone: 'warn', text: '1 event will not be carried out as things stand The app that would carry it out says why on the timeline. Review it' },
+      { tone: 'warn', text: '1 event waits for a person to confirm who carries it out Review them' }
+    ]);
   });
 
   it('names the execution, creates it and opens its page', async () => {

@@ -1,0 +1,379 @@
+// Copyright 2017 Carnegie Mellon University. All Rights Reserved. See LICENSE.md file for terms.
+
+using System.Net;
+using System.Net.Http.Json;
+using System.Text.Json.Nodes;
+using MissionControl.Api.Infrastructure;
+using static MissionControl.Api.Tests.TestApi;
+
+namespace MissionControl.Api.Tests;
+
+/// <summary>
+/// Readiness: what an execution's record says of each event before the clock starts, gathered as findings, and Start
+/// held while one of them stops. One execution that fails and one that passes for each code.
+/// </summary>
+public partial class ExecutionTests
+{
+    private const string X1 = "harbor-blackout-x1";
+
+    /// <summary>Publishes an assignment as an app would. No reference when <paramref name="reference"/> is null.</summary>
+    private static void Assign(FakeChronicle chronicle, string record, string of, string state, string? how = "Send email workflow", string? reference = "send-email",
+        string by = "ghosts", string visibility = "excon")
+    {
+        var item = new JsonObject { ["kind"] = "assignment", ["id"] = $"as-{by}-{of}", ["of"] = of, ["by"] = by, ["state"] = state, ["visibility"] = visibility };
+        if (how is not null)
+            item["how"] = how;
+        if (reference is not null)
+            item["reference"] = reference;
+        chronicle.Publish(record, "asBuilt", item, by, chronicle.Has(record, $"as-{by}-{of}") ? "earlier" : null);
+    }
+
+    private static async Task<List<JsonObject>> Readiness(HttpClient client, int scenario, int execution) =>
+        (await TimelineOf(client, scenario, execution))["readiness"]!.AsArray().OfType<JsonObject>().ToList();
+
+    /// <summary>The readiness findings about one event, as (code, severity).</summary>
+    private static async Task<List<(string Code, string Severity)>> ReadinessOf(HttpClient client, int scenario, int execution, string plannedEventId) =>
+        (await Readiness(client, scenario, execution)).Where(f => (string?)f["plannedEventId"] == plannedEventId)
+            .Select(f => ((string)f["code"]!, (string)f["severity"]!)).ToList();
+
+    /// <summary>An execution of the three-event scenario, not started.</summary>
+    private static async Task<(HttpClient Client, int Scenario, int Execution)> Made(ApiFactory factory, Microsoft.AspNetCore.Mvc.Testing.WebApplicationFactory<Program> app)
+    {
+        var (client, id) = await WithEvents(factory, app);
+        return (client, id, (int)(await Execute(client, id, HttpStatusCode.Created))["id"]!);
+    }
+
+    private static Task<HttpResponseMessage> Start(HttpClient client, int scenario, int execution, string? anyway = null) =>
+        client.PostAsJsonAsync($"/api/scenarios/{scenario}/executions/{execution}/start", anyway is null ? new JsonObject() : new JsonObject { ["anyway"] = anyway });
+
+    [Fact]
+    public async Task ASSIGNMENT_PROPOSED()
+    {
+        using var factory = new ApiFactory();
+        var chronicle = new FakeChronicle();
+        using var app = With(factory, new FakeServer(), chronicle: chronicle);
+        var (client, id, execution) = await Made(factory, app);
+
+        // Fails: an app proposed, and nobody confirmed.
+        Assign(chronicle, X1, "pe-e1", "proposed");
+        var finding = (await Readiness(client, id, execution)).Single(f => (string?)f["plannedEventId"] == "pe-e1");
+        Assert.Equal(("ASSIGNMENT_PROPOSED", "stop", "Phishing email"), ((string)finding["code"]!, (string)finding["severity"]!, (string)finding["eventTitle"]!));
+        Assert.Contains("Send email workflow", (string)finding["message"]!);
+        Assert.Contains("Confirm", (string)finding["hint"]!);
+
+        // Passes: a person confirms it.
+        (await client.PostAsync($"/api/scenarios/{id}/executions/{execution}/assignments/as-ghosts-pe-e1/confirm", null)).EnsureSuccessStatusCode();
+        Assert.Empty(await ReadinessOf(client, id, execution, "pe-e1"));
+    }
+
+    [Fact]
+    public async Task A_confirmed_assignment_beside_a_proposed_one_makes_the_event_ready()
+    {
+        using var factory = new ApiFactory();
+        var chronicle = new FakeChronicle();
+        using var app = With(factory, new FakeServer(), chronicle: chronicle);
+        var (client, id, execution) = await Made(factory, app);
+
+        Assign(chronicle, X1, "pe-e1", "proposed");
+        Assign(chronicle, X1, "pe-e1", "confirmed", "Post to the mail server", "post-mail", by: "steamfitter");
+
+        Assert.Empty(await ReadinessOf(client, id, execution, "pe-e1"));
+
+        // With nothing confirmed, the event is reported once, by the open state nearest to ready.
+        Assign(chronicle, X1, "pe-e3", "proposed");
+        Assign(chronicle, X1, "pe-e3", "needsApproval", "Draft workflow", "draft-1", by: "steamfitter");
+        Assert.Equal([("ASSIGNMENT_PROPOSED", "stop")], await ReadinessOf(client, id, execution, "pe-e3"));
+    }
+
+    [Fact]
+    public async Task ASSIGNMENT_NEEDS_APPROVAL()
+    {
+        using var factory = new ApiFactory();
+        var chronicle = new FakeChronicle();
+        using var app = With(factory, new FakeServer(), chronicle: chronicle);
+        var (client, id, execution) = await Made(factory, app);
+
+        // Fails: the app drafted something (it has a reference) that a person approves in that app.
+        Assign(chronicle, X1, "pe-e3", "needsApproval", "Draft workflow \"Drop a ransom note\"", "draft-1");
+        var finding = (await Readiness(client, id, execution)).Single(f => (string?)f["plannedEventId"] == "pe-e3");
+        Assert.Equal(("ASSIGNMENT_NEEDS_APPROVAL", "stop"), ((string)finding["code"]!, (string)finding["severity"]!));
+        Assert.Contains("ghosts", (string)finding["hint"]!);   // the hint names the app
+
+        // Passes: approved there, the app confirms it.
+        Assign(chronicle, X1, "pe-e3", "confirmed", "Drop a ransom note", "drop-note");
+        Assert.Empty(await ReadinessOf(client, id, execution, "pe-e3"));
+    }
+
+    [Fact]
+    public async Task ASSIGNMENT_NOT_SCHEDULED()
+    {
+        using var factory = new ApiFactory();
+        var chronicle = new FakeChronicle();
+        using var app = With(factory, new FakeServer(), chronicle: chronicle);
+        var (client, id, execution) = await Made(factory, app);
+        const string how = "Refused: this event's time is before the start of the execution or can't be read, so the app will not carry it out. Give it a time at or after the start.";
+
+        // Fails: needs approval with no reference is the app saying it will not carry the event out as things stand.
+        Assign(chronicle, X1, "pe-e2", "needsApproval", how, reference: null, by: "steamfitter");
+        var finding = (await Readiness(client, id, execution)).Single(f => (string?)f["plannedEventId"] == "pe-e2");
+        Assert.Equal(("ASSIGNMENT_NOT_SCHEDULED", "stop"), ((string)finding["code"]!, (string)finding["severity"]!));
+        Assert.Contains(how, (string)finding["message"]!);   // the app's own sentence, whichever app it is
+        Assert.Contains("steamfitter", (string)finding["message"]!);
+        // It can't be confirmed here either, and the refusal says why in the app's words, not that something was drafted.
+        var confirm = await Body(await client.PostAsync($"/api/scenarios/{id}/executions/{execution}/assignments/as-steamfitter-pe-e2/confirm", null));
+        Assert.Equal("NEEDS_APPROVAL", (string)confirm["code"]!);
+        Assert.Contains(how, (string)confirm["message"]!);
+        Assert.DoesNotContain("drafted", (string)confirm["message"]!);
+
+        // Passes: given to exercise control, a person carries it out.
+        (await client.PostAsJsonAsync($"/api/scenarios/{id}/executions/{execution}/events/pe-e2/excon", new { })).EnsureSuccessStatusCode();
+        Assert.Empty(await ReadinessOf(client, id, execution, "pe-e2"));
+    }
+
+    [Fact]
+    public async Task EVENT_UNCARRIED()
+    {
+        using var factory = new ApiFactory();
+        var chronicle = new FakeChronicle();
+        using var app = With(factory, new FakeServer(), chronicle: chronicle);
+        var (client, id, execution) = await Made(factory, app);
+
+        // Fails, as a warning: nobody has taken the event. A tabletop, where people do everything by hand, starts all the same.
+        Assert.Equal([("EVENT_UNCARRIED", "warning")], await ReadinessOf(client, id, execution, "pe-e1"));
+
+        // Passes: an app carries it out.
+        Assign(chronicle, X1, "pe-e1", "confirmed");
+        Assert.Empty(await ReadinessOf(client, id, execution, "pe-e1"));
+    }
+
+    [Fact]
+    public async Task Event_given_to_exercise_control_is_ready()
+    {
+        using var factory = new ApiFactory();
+        var chronicle = new FakeChronicle();
+        using var app = With(factory, new FakeServer(), chronicle: chronicle);
+        var (client, id, execution) = await Made(factory, app);
+        Assign(chronicle, X1, "pe-e1", "proposed");
+
+        foreach (var e in new[] { "pe-e1", "pe-e2", "pe-e3" })
+            (await client.PostAsJsonAsync($"/api/scenarios/{id}/executions/{execution}/events/{e}/excon", new { })).EnsureSuccessStatusCode();
+
+        Assert.Empty(await Readiness(client, id, execution));   // the one an app only proposed for, too
+    }
+
+    [Fact]
+    public async Task EVENT_NO_TIME()
+    {
+        using var factory = new ApiFactory();
+        var chronicle = new FakeChronicle();
+        using var app = With(factory, new FakeServer(), chronicle: chronicle);
+        var (client, id, execution) = await Made(factory, app);
+        var events = $"/api/scenarios/{id}/executions/{execution}/events";
+
+        // Fails, as a warning: no time, and nobody has said how it comes about.
+        (await client.PostAsJsonAsync(events, new { title = "The CISO calls" })).EnsureSuccessStatusCode();
+        Assert.Equal([("EVENT_UNCARRIED", "warning"), ("EVENT_NO_TIME", "warning")], await ReadinessOf(client, id, execution, "pe-the-ciso-calls"));
+        // An assignment that says nothing of how doesn't explain it either.
+        Assign(chronicle, X1, "pe-the-ciso-calls", "proposed", how: null, reference: null);
+        Assert.Contains(("EVENT_NO_TIME", "warning"), await ReadinessOf(client, id, execution, "pe-the-ciso-calls"));
+
+        // Passes: exercise control has it and decides when; and an event with a time never fails it.
+        (await client.PostAsJsonAsync($"{events}/pe-the-ciso-calls/excon", new { how = "When the help desk escalates." })).EnsureSuccessStatusCode();
+        Assert.Empty(await ReadinessOf(client, id, execution, "pe-the-ciso-calls"));
+        Assert.DoesNotContain(await Readiness(client, id, execution), f => (string)f["code"]! == "EVENT_NO_TIME");
+    }
+
+    [Fact]
+    public async Task DECISIONS_PENDING()
+    {
+        using var factory = new ApiFactory();
+        var chronicle = new FakeChronicle();
+        using var app = With(factory, new FakeServer(), chronicle: chronicle);
+        var (client, id) = await WithEvents(factory, app);
+        // An app follows the scenario's record: it took the first event before the execution was made.
+        Assign(chronicle, "harbor-blackout", "pe-e1", "confirmed");
+        var execution = (int)(await Execute(client, id, HttpStatusCode.Created))["id"]!;
+        var events = $"/api/scenarios/{id}/executions/{execution}/events";
+
+        // Passes: the app's latest entry is later than every event's.
+        Assert.DoesNotContain(await Readiness(client, id, execution), f => (string)f["code"]! == "DECISIONS_PENDING");
+
+        // Fails, as a warning: an event added since the app last published anything in this record.
+        (await client.PostAsJsonAsync(events, new { title = "A second email", offset = "00:30" })).EnsureSuccessStatusCode();
+        var pending = (await Readiness(client, id, execution)).Single(f => (string)f["code"]! == "DECISIONS_PENDING");
+        Assert.Equal(("warning", "pe-a-second-email"), ((string)pending["severity"]!, (string)pending["plannedEventId"]!));
+        Assert.Contains("ghosts", (string)pending["message"]!);
+
+        // Passes again once the app has published anything after it: it has read the record since.
+        Assign(chronicle, X1, "pe-a-second-email", "confirmed");
+        Assert.Empty(await ReadinessOf(client, id, execution, "pe-a-second-email"));
+
+        // And an event exercise control has taken waits on no app.
+        (await client.PostAsJsonAsync(events, new { title = "A phone call", offset = "00:35" })).EnsureSuccessStatusCode();
+        (await client.PostAsJsonAsync($"{events}/pe-a-phone-call/excon", new { })).EnsureSuccessStatusCode();
+        Assert.Empty(await ReadinessOf(client, id, execution, "pe-a-phone-call"));
+    }
+
+    [Fact]
+    public async Task Readiness_lists_stops_first_and_goes_away_once_the_clock_has_started()
+    {
+        using var factory = new ApiFactory();
+        var chronicle = new FakeChronicle();
+        using var app = With(factory, new FakeServer(), chronicle: chronicle);
+        var (client, id, execution) = await Made(factory, app);
+        Assign(chronicle, X1, "pe-e2", "proposed");   // the last event on the timeline
+
+        Assert.Equal([("ASSIGNMENT_PROPOSED", "pe-e2"), ("EVENT_UNCARRIED", "pe-e1"), ("EVENT_UNCARRIED", "pe-e3")],
+            (await Readiness(client, id, execution)).Select(f => ((string)f["code"]!, (string)f["plannedEventId"]!)));
+
+        (await Start(client, id, execution, "A dry run.")).EnsureSuccessStatusCode();
+        Assert.Empty(await Readiness(client, id, execution));   // it is about starting
+    }
+
+    [Fact]
+    public async Task Start_is_refused_with_NOT_READY_while_a_stop_is_open()
+    {
+        using var factory = new ApiFactory();
+        var chronicle = new FakeChronicle();
+        using var app = With(factory, new FakeServer(), chronicle: chronicle);
+        var (client, id, execution) = await Made(factory, app);
+        Assign(chronicle, X1, "pe-e1", "proposed");
+
+        var refused = await Start(client, id, execution);
+
+        Assert.Equal(HttpStatusCode.Conflict, refused.StatusCode);
+        var body = await Body(refused);
+        Assert.Equal("NOT_READY", (string)body["code"]!);
+        Assert.Contains("Phishing email", (string)body["message"]!);
+        // The findings are the stops; the warnings about the other two events aren't why it was refused.
+        Assert.Equal([("ASSIGNMENT_PROPOSED", "pe-e1")], body["findings"]!.AsArray().Select(f => ((string)f!["code"]!, (string)f["plannedEventId"]!)));
+        Assert.Equal("notStarted", (string)(await TimelineOf(client, id, execution))["clock"]!["state"]!);
+        Assert.False(chronicle.Has(X1, "ms-start"));
+    }
+
+    [Fact]
+    public async Task A_warning_does_not_refuse_start()
+    {
+        using var factory = new ApiFactory();
+        var chronicle = new FakeChronicle();
+        using var app = With(factory, new FakeServer(), chronicle: chronicle);
+        var (client, id, execution) = await Made(factory, app);
+        (await client.PostAsJsonAsync($"/api/scenarios/{id}/executions/{execution}/events", new { title = "The CISO calls" })).EnsureSuccessStatusCode();
+        Assert.All(await Readiness(client, id, execution), f => Assert.Equal("warning", (string)f["severity"]!));
+        Assert.NotEmpty(await Readiness(client, id, execution));
+
+        var started = await Start(client, id, execution);
+
+        Assert.Equal(HttpStatusCode.OK, started.StatusCode);
+        Assert.Null(chronicle.Item(X1, "ms-start")["note"]);
+    }
+
+    [Fact]
+    public async Task Start_anyway_records_the_reason_in_the_start_milestones_note()
+    {
+        using var factory = new ApiFactory();
+        var chronicle = new FakeChronicle();
+        using var app = With(factory, new FakeServer(), chronicle: chronicle);
+        var (client, id, execution) = await Made(factory, app);
+        Assign(chronicle, X1, "pe-e1", "proposed");
+        Assign(chronicle, X1, "pe-e3", "needsApproval", "Not scheduled: this event can't be read.", reference: null);
+
+        var started = await Start(client, id, execution, "  The NPC email is optional today.  ");
+
+        Assert.Equal(HttpStatusCode.OK, started.StatusCode);
+        Assert.Equal("running", (string)(await Body(started))["clock"]!["state"]!);
+        var note = (string)chronicle.Item(X1, "ms-start")["note"]!;
+        Assert.Equal("2 events were not ready. Reason for starting anyway: The NPC email is optional today.", note);
+        Assert.Contains(note, (string)(await TimelineOf(client, id, execution))["feed"]![0]!["text"]!);
+
+        // Pause, resume and end never ask: readiness is about starting.
+        foreach (var move in new[] { "pause", "resume", "end" })
+            (await Clock(client, id, execution, move)).EnsureSuccessStatusCode();
+    }
+
+    [Fact]
+    public async Task Start_anyway_needs_a_reason_and_the_reason_is_left_out_when_nothing_stops()
+    {
+        using var factory = new ApiFactory();
+        var chronicle = new FakeChronicle();
+        using var app = With(factory, new FakeServer(), chronicle: chronicle);
+        var (client, id, execution) = await Made(factory, app);
+        Assign(chronicle, X1, "pe-e1", "proposed");
+
+        var blank = await Start(client, id, execution, "   ");
+        Assert.Equal((HttpStatusCode.BadRequest, "REASON_REQUIRED"), (blank.StatusCode, await Code(blank)));
+        Assert.False(chronicle.Has(X1, "ms-start"));
+
+        // The assistant never starts an execution, with a reason or without.
+        var agent = ApiFactory.SignedIn(app, "dev", agent: true);
+        Assert.Equal("AGENT_CANNOT_EXECUTE", await Code(await Start(agent, id, execution, "Because.")));
+
+        // Settled while the dialog was open: it starts, and the record doesn't say "anyway".
+        (await client.PostAsync($"/api/scenarios/{id}/executions/{execution}/assignments/as-ghosts-pe-e1/confirm", null)).EnsureSuccessStatusCode();
+        (await Start(client, id, execution, "It was proposed a moment ago.")).EnsureSuccessStatusCode();
+        Assert.Null(chronicle.Item(X1, "ms-start")["note"]);
+    }
+
+    [Fact]
+    public async Task What_a_person_cant_see_still_holds_start_and_is_counted_not_named()
+    {
+        using var factory = new ApiFactory { Local = true };
+        var chronicle = new FakeChronicle();
+        using var app = With(factory, new FakeServer(), chronicle: chronicle);
+        var (owner, id) = await WithEvents(factory, app);
+        var execution = (int)(await Execute(owner, id, HttpStatusCode.Created))["id"]!;
+        (await owner.PutAsJsonAsync($"/api/scenarios/{id}/members/ro", new { role = "Deployer" })).EnsureSuccessStatusCode();
+        var ro = ApiFactory.SignedIn(app, "ro");
+        chronicle.Publish(X1, "intent", JsonNode.Parse("""
+            {"kind":"plannedEvent","id":"pe-twist","title":"The twist","offset":"00:50:00","visibility":"designer"}
+            """)!.AsObject(), "mission-control");
+        Assign(chronicle, X1, "pe-twist", "proposed", "Secret workflow", visibility: "designer");
+
+        // The owner, a designer, is told which event.
+        Assert.Equal([("ASSIGNMENT_PROPOSED", "stop")], await ReadinessOf(owner, id, execution, "pe-twist"));
+
+        // A Deployer reads as exercise control: told that something isn't ready, not what.
+        var hidden = (await Readiness(ro, id, execution)).First();
+        Assert.Equal(("EVENTS_NOT_SHOWN", "stop"), ((string)hidden["code"]!, (string)hidden["severity"]!));
+        Assert.Null(hidden["plannedEventId"]);
+        var refused = await Body(await Start(ro, id, execution));
+        Assert.Equal("NOT_READY", (string)refused["code"]!);
+        Assert.DoesNotContain("twist", refused.ToJsonString(), StringComparison.OrdinalIgnoreCase);
+        Assert.DoesNotContain("Secret", refused.ToJsonString());
+
+        // Anyone who may start the clock may start anyway.
+        (await Start(ro, id, execution, "The designers know.")).EnsureSuccessStatusCode();
+    }
+
+    [Fact]
+    public async Task A_scenario_whose_events_are_all_confirmed_or_given_to_exercise_control_starts_with_no_stops()
+    {
+        using var factory = new ApiFactory();
+        var chronicle = new FakeChronicle();
+        using var app = With(factory, new FakeServer(), chronicle: chronicle);
+        var (client, id) = await WithEvents(factory, app);
+        // The apps read the scenario's record and say which events they take: one matched outright, one from its wording.
+        Assign(chronicle, "harbor-blackout", "pe-e1", "confirmed");
+        Assign(chronicle, "harbor-blackout", "pe-e3", "proposed", "Drop a file workflow", "drop-file");
+        var execution = (int)(await Execute(client, id, HttpStatusCode.Created))["id"]!;
+        var at = $"/api/scenarios/{id}/executions/{execution}";
+
+        // One assignment left proposed: Start is refused, naming the event.
+        var refused = await Body(await Start(client, id, execution));
+        Assert.Equal("NOT_READY", (string)refused["code"]!);
+        Assert.Equal(["Ransom note"], refused["findings"]!.AsArray().Select(f => (string)f!["eventTitle"]!));
+
+        // Confirm it, and give the event nobody took to exercise control.
+        (await client.PostAsync($"{at}/assignments/as-ghosts-pe-e3/confirm", null)).EnsureSuccessStatusCode();
+        (await client.PostAsJsonAsync($"{at}/events/pe-e2/excon", new { })).EnsureSuccessStatusCode();
+        Assert.Empty(await Readiness(client, id, execution));
+
+        var started = await Start(client, id, execution);
+        Assert.Equal(HttpStatusCode.OK, started.StatusCode);
+        Assert.Equal("running", (string)(await Body(started))["status"]!);
+        Assert.Null(chronicle.Item(X1, "ms-start")["note"]);
+        // Each event still says who carries it out, at the time its timeline gives.
+        Assert.Equal([("pe-e1", "00:10:00", "ghosts"), ("pe-e3", "00:20:00", "ghosts"), ("pe-e2", "00:40:00", "excon")],
+            EventsOf(await TimelineOf(client, id, execution)).Select(e => ((string)e["plannedEventId"]!, (string)e["offset"]!, (string)e["assignments"]![0]!["by"]!)));
+    }
+}

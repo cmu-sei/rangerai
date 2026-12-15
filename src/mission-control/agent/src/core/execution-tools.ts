@@ -95,7 +95,7 @@ export function createExecutionTools(ctx: ExecutionToolContext): AgentTool<any, 
   const getTimeline = tool({
     name: "get_timeline",
     label: "Timeline",
-    description: "Returns the execution's clock, each event in order with when it is due, who carries it out and whether it has happened, the next event, and the latest reports, newest first.",
+    description: "Returns the execution's clock, each event in order with when it is due, who carries it out and whether it has happened, the next event, and the latest reports, newest first. Before the clock starts it also lists what isn't ready: what stops Start and what to know about.",
     parameters: Type.Object({}),
     execute: async () => {
       const t = await ctx.api.executionTimeline(ctx.scenarioId, ctx.executionId);

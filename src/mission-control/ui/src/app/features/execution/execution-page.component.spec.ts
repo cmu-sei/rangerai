@@ -5,7 +5,7 @@ import { RouterTestingHarness } from '@angular/router/testing';
 import { of, throwError } from 'rxjs';
 import { HttpErrorResponse } from '@angular/common/http';
 import { Me } from '../../core/models/builder.model';
-import { ExecutionTimeline, ExecutionView, TimelineEventView } from '../../core/models/execution.model';
+import { ExecutionTimeline, ExecutionView, ReadinessFinding, TimelineEventView } from '../../core/models/execution.model';
 import { BuilderApiService, ExecutionDetail } from '../../core/services/builder-api.service';
 import { MeService } from '../../core/services/me.service';
 import { ExecutionPageComponent, REFRESH } from './execution-page.component';
@@ -48,6 +48,22 @@ const timeline = (extra: Partial<ExecutionTimeline> = {}): ExecutionTimeline => 
   ...extra
 });
 
+const notStarted = { state: 'notStarted' as const, elapsedSeconds: 0, pauses: 0 };
+const stop: ReadinessFinding = {
+  severity: 'stop', code: 'ASSIGNMENT_PROPOSED', stage: 0, plannedEventId: 'pe-e3', eventTitle: chat.title,
+  message: '“Staff report locked files in chat” is proposed, not confirmed: ghosts matched it to “Chat message workflow” and waits for a person to confirm.',
+  hint: 'Open the event and press Confirm: it is one click.'
+};
+const warning: ReadinessFinding = {
+  severity: 'warning', code: 'EVENT_UNCARRIED', stage: 0, plannedEventId: 'pe-e4', eventTitle: backup.title,
+  message: '“Backup server goes offline” has nobody to carry it out: no app has taken it, and it isn’t given to exercise control.'
+};
+/** An execution made and not started, with what its timeline says isn't ready. */
+const before = (readiness: ReadinessFinding[]) => ({
+  execution: execution({ status: 'ready', clock: notStarted }),
+  timeline: timeline({ clock: notStarted, next: phish, readiness, phases: [{ name: 'Break-in', events: [{ ...phish, happened: false, results: [] }, alert] }, { name: 'Spread', events: [chat, backup] }] })
+});
+
 const deployer: Me = { user: 'jordan', admin: false, roles: [], permissions: [] };
 
 async function render(options: { execution?: ExecutionView; timeline?: ExecutionTimeline; role?: string | null; detail?: Partial<ExecutionDetail> } = {}) {
@@ -61,6 +77,10 @@ async function render(options: { execution?: ExecutionView; timeline?: Execution
       current = move === 'pause'
         ? execution({ status: 'paused', clock: { ...current.clock, state: 'paused' } })
         : move === 'end' ? execution({ status: 'ended', clock: { ...current.clock, state: 'ended' } }) : execution();
+      return of(current);
+    }),
+    startAnyway: vi.fn((_: number, __: number, _reason: string) => {
+      current = execution();
       return of(current);
     }),
     carryOut: vi.fn(() => of({ kind: 'injectDelivery', id: 'delivery-pe-e2', at: 't', plannedEventId: 'pe-e2', visibility: 'excon' })),
@@ -170,6 +190,78 @@ describe('ExecutionPageComponent', () => {
     button(root, 'Start')!.click();
 
     expect(api.moveClock).toHaveBeenCalledWith(7, 3, 'start');
+  });
+
+  it('lists what isn’t ready above Start, stops first, and opens a finding’s event where it can be settled', async () => {
+    const { root, api, harness } = await render(before([stop, warning]));
+
+    const list = root.querySelector('app-execution-readiness')!;
+    expect(list.compareDocumentPosition(root.querySelector('app-execution-strip')!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(Array.from(list.querySelectorAll('li')).map(li => li.getAttribute('data-tone'))).toEqual(['bad', 'warn']);
+    expect(text(list.querySelector('li'))).toContain('is proposed, not confirmed');
+    expect(text(list.querySelector('li small'))).toBe('Open the event and press Confirm: it is one click.');
+
+    list.querySelector<HTMLButtonElement>('button[data-code="ASSIGNMENT_PROPOSED"]')!.click();
+    harness.detectChanges();
+    const drawer = root.querySelector('app-execution-drawer')!;
+    expect(text(drawer.querySelector('h2'))).toBe('Staff report locked files in chat');
+    button(drawer, 'Confirm')!.click();
+    expect(api.confirmAssignmentInExecution).toHaveBeenCalledWith(7, 3, 'as-ghosts-pe-e3');
+  });
+
+  it('asks for a reason before it starts while something stops the start, and starts anyway with it', async () => {
+    const { root, api, harness } = await render(before([stop, warning]));
+
+    const start = root.querySelector<HTMLButtonElement>('[data-testid="start"]')!;
+    expect(text(start)).toBe('Start anyway…');
+    expect(start.classList).not.toContain('primary');
+    start.click();
+    harness.detectChanges();
+
+    expect(api.moveClock).not.toHaveBeenCalled();
+    const dialog = root.querySelector('app-start-anyway-dialog')!;
+    expect(Array.from(dialog.querySelectorAll('.sb-checks li')).map(text)).toEqual([stop.message]);   // the stops, not the warnings
+    const reason = dialog.querySelector<HTMLTextAreaElement>('textarea[name="reason"]')!;
+    reason.value = 'The chat message is optional today.';
+    reason.dispatchEvent(new Event('input'));
+    harness.detectChanges();
+    button(dialog, 'Start anyway')!.click();
+    harness.detectChanges();
+
+    expect(api.startAnyway).toHaveBeenCalledWith(7, 3, 'The chat message is optional today.');
+    expect(root.querySelector('app-start-anyway-dialog')).toBeNull();
+    // Started: the list is about starting, so it is gone.
+    expect(text(root.querySelector('[data-testid="status"]'))).toBe('Running');
+    expect(root.querySelector('app-execution-readiness')).toBeNull();
+  });
+
+  it('starts at once when only warnings are open, and shows no list when everything is ready or the clock has started', async () => {
+    const { root, api } = await render(before([warning]));
+
+    expect(root.querySelector('app-execution-readiness')).not.toBeNull();
+    const start = root.querySelector<HTMLButtonElement>('[data-testid="start"]')!;
+    expect(text(start)).toBe('Start');
+    start.click();
+    expect(api.moveClock).toHaveBeenCalledWith(7, 3, 'start');
+    expect(root.querySelector('app-start-anyway-dialog')).toBeNull();
+
+    TestBed.resetTestingModule();
+    expect((await render(before([]))).root.querySelector('app-execution-readiness')).toBeNull();
+    TestBed.resetTestingModule();
+    expect((await render({ timeline: timeline({ readiness: [stop] }) })).root.querySelector('app-execution-readiness')).toBeNull();
+  });
+
+  it('asks for a reason when the API refuses the start because an app decided since the page last read', async () => {
+    const { root, api, harness } = await render(before([]));
+    api.moveClock.mockReturnValueOnce(throwError(() => new HttpErrorResponse({ status: 409, error: { code: 'NOT_READY', message: 'Not ready.', findings: [stop] } })) as never);
+    api.getExecutionTimeline.mockReturnValue(of(before([stop]).timeline));
+
+    button(root, 'Start')!.click();
+    harness.detectChanges();
+
+    const dialog = root.querySelector('app-start-anyway-dialog')!;
+    expect(Array.from(dialog.querySelectorAll('.sb-checks li')).map(text)).toEqual([stop.message]);
+    expect(root.querySelector('app-execution-readiness')).not.toBeNull();
   });
 
   it('retries a halted network, and tears one down only before the start or after the end', async () => {
@@ -309,14 +401,15 @@ describe('ExecutionPageComponent', () => {
     try {
       const { api, set } = await render();
       const reads = () => api.getExecution.mock.calls.length;
-      await new Promise(r => setTimeout(r, 40));
-      expect(reads()).toBeGreaterThan(2);
+      // However slowly the timers fire, it keeps reading while the execution is live.
+      await vi.waitFor(() => expect(reads()).toBeGreaterThan(2), { timeout: 5000 });
 
+      // The read already on its way finds it ended, and is the last.
+      const live = reads();
       set(execution({ status: 'ended', clock: { ...execution().clock, state: 'ended' } }));
-      await new Promise(r => setTimeout(r, 20));
-      const settled = reads();
+      await vi.waitFor(() => expect(reads()).toBe(live + 1), { timeout: 5000 });
       await new Promise(r => setTimeout(r, 40));
-      expect(reads()).toBe(settled);
+      expect(reads()).toBe(live + 1);
     } finally {
       Object.assign(REFRESH, before);
     }

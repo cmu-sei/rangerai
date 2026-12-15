@@ -78,6 +78,7 @@ export interface AssignmentView {
   /** ghosts, excon, or another app. */
   by: string;
   how?: string;
+  /** The app's own handle for what it will use. With needsApproval: what it drafted; none means it won't carry the event out as things stand. */
   reference?: string;
   state: AssignmentState;
   standing: string;
@@ -155,6 +156,18 @@ export interface ExecutionFinding {
   stage: number;
 }
 
+/**
+ * Something between an execution and its start: an event that won't happen as its timeline says. A stop holds Start
+ * until it is settled or the person gives a reason to start anyway; a warning holds nothing.
+ */
+export interface ReadinessFinding extends ExecutionFinding {
+  /** The event it is about; none when it counts events the reader can't see. */
+  plannedEventId?: string;
+  eventTitle?: string;
+  /** What a person can do about it. */
+  hint?: string;
+}
+
 /** One answer or draft that changed since the previous execution was made. */
 export interface ExecutionChange {
   target: string;
@@ -230,6 +243,8 @@ export interface ExecutionTimeline {
   counts: TimelineCounts;
   /** The record's As Run, newest first, at most 200. */
   feed: FeedItem[];
+  /** What stands between the execution and its start, stops first. Empty once the clock has started. */
+  readiness?: ReadinessFinding[];
 }
 
 /** POST .../executions/{executionId}/events: an event added during the execution, and who may see it. */

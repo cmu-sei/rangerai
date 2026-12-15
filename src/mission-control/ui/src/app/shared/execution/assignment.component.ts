@@ -1,10 +1,11 @@
 import { ChangeDetectionStrategy, Component, input, output } from '@angular/core';
 import { AssignmentView } from '../../core/models/execution.model';
-import { carrierName } from './execution-labels';
+import { carrierName, wontCarryOut } from './execution-labels';
 
 /**
  * One assignment of an event, as both event drawers show it: who carries the event out, how, and where that stands.
- * A proposed assignment can be confirmed here when the person may; one that needs approval is approved in its own app.
+ * A proposed assignment can be confirmed here when the person may; one that needs approval is approved in its own app,
+ * unless the app drafted nothing (no reference): then it is saying it won't carry the event out, in its own words.
  */
 @Component({
   selector: 'app-assignment',
@@ -18,7 +19,7 @@ import { carrierName } from './execution-labels';
   `,
   template: `
     @let a = assignment();
-    <span class="sb-pill" [class.agent]="a.state !== 'confirmed'"><span class="sb-dot" [class.ok]="a.state === 'confirmed'" [class.warn]="a.state !== 'confirmed'"></span>{{ carrierName(a.by) }}</span>
+    <span class="sb-pill" [class.agent]="a.state !== 'confirmed' && !wontCarryOut(a)" [class.warn]="wontCarryOut(a)"><span class="sb-dot" [class.ok]="a.state === 'confirmed'" [class.warn]="a.state !== 'confirmed'"></span>{{ carrierName(a.by) }}</span>
     @switch (a.state) {
       @case ('confirmed') {
         @if (a.by === 'excon') {
@@ -36,7 +37,11 @@ import { carrierName } from './execution-labels';
         }
       }
       @case ('needsApproval') {
-        <p>Nothing {{ carrierName(a.by) }} already has fits this event, so it drafted something new@if (a.how) {: <strong>{{ a.how }}</strong>}. A person approves it in {{ carrierName(a.by) }} before it can run.</p>
+        @if (wontCarryOut(a)) {
+          <p data-testid="wont-carry-out">{{ carrierName(a.by) }} will not carry this event out as things stand.@if (a.how) { It says: <strong>{{ a.how }}</strong>}</p>
+        } @else {
+          <p>Nothing {{ carrierName(a.by) }} already has fits this event, so it drafted something new@if (a.how) {: <strong>{{ a.how }}</strong>}. A person approves it in {{ carrierName(a.by) }} before it can run.</p>
+        }
       }
     }`
 })
@@ -51,4 +56,5 @@ export class AssignmentComponent {
   readonly confirmed = output<void>();
 
   protected readonly carrierName = carrierName;
+  protected readonly wontCarryOut = wontCarryOut;
 }

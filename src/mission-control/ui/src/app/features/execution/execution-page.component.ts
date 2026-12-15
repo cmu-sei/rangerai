@@ -4,9 +4,9 @@ import { MatSnackBar, MatSnackBarModule } from '@angular/material/snack-bar';
 import { Observable, forkJoin } from 'rxjs';
 import type { EventProposal } from '@mission-control/agent-web';
 import { MembershipRole, TimelineEvent } from '../../core/models/builder.model';
-import { AddedEvent, AssignmentView, ExecutionTimeline, ExecutionView, TimelineEventView } from '../../core/models/execution.model';
+import { AddedEvent, AssignmentView, ExecutionTimeline, ExecutionView, ReadinessFinding, TimelineEventView } from '../../core/models/execution.model';
 import { canDeploy } from '../../core/services/access';
-import { BuilderApiService, ExecutionDetail, errorMessage } from '../../core/services/builder-api.service';
+import { BuilderApiService, ExecutionDetail, errorCode, errorMessage } from '../../core/services/builder-api.service';
 import { MeService } from '../../core/services/me.service';
 import { TopBarComponent } from '../../shared/components/top-bar/top-bar.component';
 import { carrierName, elapsedAt } from '../../shared/execution/execution-labels';
@@ -15,8 +15,10 @@ import { ExecutionAssistantComponent } from './execution-assistant/execution-ass
 import { ExecutionDrawerComponent } from './execution-drawer/execution-drawer.component';
 import { ExecutionFeedComponent } from './execution-feed.component';
 import { ExecutionNetworkComponent, MOVING } from './execution-network.component';
+import { ExecutionReadinessComponent } from './execution-readiness.component';
 import { ClockMove, ExecutionStripComponent } from './execution-strip.component';
 import { ExecutionTimelineComponent } from './execution-timeline/execution-timeline.component';
+import { StartAnywayDialogComponent } from './start-anyway-dialog.component';
 
 /** How often the page reads the execution again: while its network is being built, and while it is live. */
 export const REFRESH = { moving: 3000, live: 5000 };
@@ -31,15 +33,17 @@ const MOVES: Record<ClockMove, { done: string; ask?: string }> = {
 /**
  * An execution's page, at /scenarios/{id}/executions/{executionId}: the strip with its status, clock, counts and next
  * event, and the controls for its clock; its network while GraySpace builds it; its timeline as it happens, with a
- * result for each event and the "now" line; what is being reported; and the assistant. It reads the execution again
- * every few seconds while it is live, and the clock ticks between reads.
+ * result for each event and the "now" line; what is being reported; and the assistant. Until the clock starts, what
+ * isn't ready is listed above the strip, and Start asks for a reason while something there stops it. It reads the
+ * execution again every few seconds while it is live, and the clock ticks between reads.
  */
 @Component({
   selector: 'app-execution-page',
   standalone: true,
   imports: [
     RouterLink, MatSnackBarModule, TopBarComponent, ExecutionStripComponent, ExecutionNetworkComponent, ExecutionTimelineComponent,
-    ExecutionFeedComponent, ExecutionDrawerComponent, ExecutionAssistantComponent, EventDrawerComponent
+    ExecutionFeedComponent, ExecutionDrawerComponent, ExecutionAssistantComponent, EventDrawerComponent, ExecutionReadinessComponent,
+    StartAnywayDialogComponent
   ],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './execution-page.component.html',
@@ -80,6 +84,12 @@ export class ExecutionPageComponent implements OnInit {
     return elapsedAt(e, this.readAt(), this.now());
   });
   protected readonly ended = computed(() => this.execution()?.clock.state === 'ended');
+  /** What stands between the execution and its start. It is about starting: gone once the clock has. */
+  protected readonly readiness = computed(() => this.execution()?.clock.state === 'notStarted' ? this.timeline()?.readiness ?? [] : []);
+  protected readonly stops = computed(() => this.readiness().filter(f => f.severity === 'stop'));
+  /** The Start anyway dialog is open, and why the API refused the last try. */
+  protected readonly startingAnyway = signal(false);
+  protected readonly startError = signal<string | null>(null);
   protected readonly selected = computed(() => {
     const id = this.open();
     return id ? (this.timeline()?.phases ?? []).flatMap(p => p.events).find(e => e.id === id) ?? null : null;
@@ -130,6 +140,8 @@ export class ExecutionPageComponent implements OnInit {
           this.readAt.set(Date.now());
           this.now.set(Date.now());
           this.error.set(null);
+          // Settled while the person was being asked: Start is plain Start again.
+          if (!this.stops().length) this.startingAnyway.set(false);
           this.follow(detail.execution);
         },
         error: e => {
@@ -142,11 +154,65 @@ export class ExecutionPageComponent implements OnInit {
   }
 
   protected move(move: ClockMove): void {
+    if (move === 'start') {
+      this.start();
+      return;
+    }
     const ask = MOVES[move].ask;
     if (ask && !confirm(ask)) {
       return;
     }
     this.act(this.api.moveClock(this.scenarioId(), this.executionId(), move), MOVES[move].done);
+  }
+
+  /** Starts the clock, or, while something stops the start, asks why the person starts anyway. */
+  private start(): void {
+    if (this.stops().length) {
+      this.startError.set(null);
+      this.startingAnyway.set(true);
+      return;
+    }
+    this.busy.set(true);
+    this.api.moveClock(this.scenarioId(), this.executionId(), 'start').subscribe({
+      next: () => this.started(),
+      error: e => {
+        this.busy.set(false);
+        if (errorCode(e) === 'NOT_READY') {
+          // An app decided since the page last read: show what stops it now, and ask.
+          const findings = (e as { error?: { findings?: ReadinessFinding[] } }).error?.findings ?? [];
+          const timeline = this.timeline();
+          if (timeline) {
+            this.timeline.set({ ...timeline, readiness: [...findings, ...(timeline.readiness ?? []).filter(f => f.severity !== 'stop')] });
+          }
+          this.startError.set(null);
+          this.startingAnyway.set(true);
+          this.load();
+        } else {
+          this.snackBar.open(errorMessage(e), 'Close');
+        }
+      }
+    });
+  }
+
+  protected startAnyway(reason: string): void {
+    this.busy.set(true);
+    this.startError.set(null);
+    this.api.startAnyway(this.scenarioId(), this.executionId(), reason).subscribe({
+      next: () => {
+        this.startingAnyway.set(false);
+        this.started();
+      },
+      error: e => {
+        this.busy.set(false);
+        this.startError.set(errorMessage(e));
+      }
+    });
+  }
+
+  private started(): void {
+    this.busy.set(false);
+    this.snackBar.open(MOVES.start.done, 'Close', { duration: 4000 });
+    this.load();
   }
 
   protected retry(): void {
@@ -162,8 +228,12 @@ export class ExecutionPageComponent implements OnInit {
   }
 
   protected choose(event: TimelineEventView): void {
+    this.openEvent(event.id);
+  }
+
+  protected openEvent(id: string): void {
     this.adding.set(null);
-    this.open.set(event.id);
+    this.open.set(id);
   }
 
   protected carryOut(change: { event: TimelineEventView; note: string }): void {

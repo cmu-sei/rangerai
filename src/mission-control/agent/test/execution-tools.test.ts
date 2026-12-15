@@ -153,6 +153,39 @@ describe("timeline text", () => {
     expect(clockText(4360)).toBe("01:12:40");
   });
 
+  it("lists what stands between the execution and its start, stops first, with what a person can do", () => {
+    const t = api.timeline;
+    const out = formatTimeline({
+      ...t,
+      clock: { ...t.clock, state: "notStarted", elapsedSeconds: 0 },
+      readiness: [
+        { severity: "stop", code: "ASSIGNMENT_PROPOSED", message: "“Staff report locked files in chat” is proposed, not confirmed.", stage: 0, plannedEventId: "pe-e3", hint: "Open the event and press Confirm: it is one click." },
+        { severity: "warning", code: "EVENT_UNCARRIED", message: "Nobody carries out “Backup server goes offline”.", stage: 0, plannedEventId: "pe-e4" },
+      ],
+    });
+
+    expect(out).toContain("Not ready to start: 1 stops Start, 1 to know about. A person settles each, or starts anyway with a reason; you can't.");
+    expect(out).toContain("- stops Start, pe-e3 (ASSIGNMENT_PROPOSED): “Staff report locked files in chat” is proposed, not confirmed. Open the event and press Confirm: it is one click.");
+    expect(out).toContain("- to know about, pe-e4 (EVENT_UNCARRIED): Nobody carries out “Backup server goes offline”.");
+    expect(out.indexOf("Not ready to start")).toBeLessThan(out.indexOf("Phase Break-in:"));
+    // Warnings alone never hold Start, and nothing is said of readiness when there is nothing to say.
+    expect(formatTimeline({ ...t, readiness: [{ severity: "warning", code: "EVENT_UNCARRIED", message: "Nobody carries out it.", stage: 0 }] }))
+      .toContain("Ready to start, with 1 to know about:");
+    expect(formatTimeline({ ...t, readiness: [] })).not.toContain("to start");
+  });
+
+  it("says an app that won't carry an event out in the app's own words, and a draft as waiting for approval in the app", () => {
+    const t = api.timeline;
+    const event = t.phases[0].events[0];
+    const withAssignment = (a: Partial<typeof event.assignments[0]>) =>
+      formatTimeline({ ...t, phases: [{ name: "Break-in", events: [{ ...event, assignments: [{ id: "as-1", by: "steamfitter", state: "needsApproval", standing: "stated", ...a }] }] }] });
+
+    expect(withAssignment({ how: "Not scheduled: this event has no time. Give it a time.", reference: undefined }))
+      .toContain("steamfitter (will not carry it out as things stand): Not scheduled: this event has no time. Give it a time.");
+    expect(withAssignment({ how: "Draft workflow", reference: "draft-1" }))
+      .toContain("steamfitter (drafted something a person must approve in steamfitter): Draft workflow");
+  });
+
   it("shows at most twenty reports and says how many there are", () => {
     const t = api.timeline;
     const feed = Array.from({ length: 25 }, (_, i) => ({ ...t.feed[0], sequence: i }));

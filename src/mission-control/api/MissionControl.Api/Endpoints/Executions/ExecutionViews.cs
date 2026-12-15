@@ -71,10 +71,20 @@ public record ExecutionDetail(ExecutionView Execution, JsonNode? Job, string? Lo
 
 /// <summary>An execution's timeline, read from its record, and its clock. <see cref="Unavailable"/> says why it is empty when Chronicle didn't answer.</summary>
 public record ExecutionTimeline(int ExecutionId, string? ChronicleId, ClockView Clock, string? Unavailable, IReadOnlyList<PhaseView> Phases,
-    TimelineEventView? Next, TimelineCounts Counts, IReadOnlyList<FeedItem> Feed);
+    TimelineEventView? Next, TimelineCounts Counts, IReadOnlyList<FeedItem> Feed)
+{
+    /// <summary>What stands between the execution and its start (<see cref="ExecutionReadiness"/>), stops first; empty once the clock has started.</summary>
+    public IReadOnlyList<ReadinessFinding> Readiness { get; init; } = [];
+}
 
-/// <summary>A note for a milestone, such as why the execution paused.</summary>
-public record ClockAction(string? Note);
+/// <summary>
+/// A note for a milestone, such as why the execution paused. For Start, <paramref name="Anyway"/> is why the person
+/// starts while a readiness finding stops it.
+/// </summary>
+public record ClockAction(string? Note, string? Anyway = null);
+
+/// <summary>Why Start was refused, with the readiness findings that stop it.</summary>
+public record NotReady(string Code, string Message, IReadOnlyList<ReadinessFinding> Findings);
 
 public static class ExecutionRules
 {
