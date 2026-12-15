@@ -9,14 +9,16 @@ namespace MissionControl.Api.Endpoints.Enclaves;
 /// <summary>The enclave, its last instance and last job as GraySpace reports them, and the job's log so far.</summary>
 public record FollowView(EnclaveView Enclave, JsonNode? Instance, JsonNode? Job, string? Log);
 
-/// <summary>GET /scenarios/{id}/enclave/instance — what GraySpace says of the scenario's last instance and job; the page polls it while a job runs.</summary>
+/// <summary>GET /scenarios/{id}/enclave/instance — what GraySpace says of the scenario's last instance and job; the page polls it while a job runs. A Participant is refused, as for the enclave.</summary>
 public class FollowEndpoint : IEndpoint
 {
     public RouteHandlerBuilder Register(RouteGroupBuilder group, string tag) =>
-        group.MapGet("/scenarios/{id:int}/enclave/instance", async (int id, BuilderDb db, GraySpaceClient grayspace, AsBuiltRelay relay, CancellationToken ct) =>
+        group.MapGet("/scenarios/{id:int}/enclave/instance", async (int id, HttpContext http, BuilderDb db, GraySpaceClient grayspace, AsBuiltRelay relay, CancellationToken ct) =>
             {
                 if (await EnclaveRules.Find(db, id, ct) is not { } enclave)
                     return ScenarioState.Missing(id);
+                if (!Access.SeesFindings(http))
+                    return Access.NotForParticipants("The enclave's instance");
                 JsonNode? instance = null;
                 if (enclave.InstanceId is { } instanceId)
                     try

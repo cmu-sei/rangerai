@@ -14,6 +14,23 @@ public enum Audience { Participants, Facilitators, Designers }
 /// </summary>
 public static class AudienceFilter
 {
+    /// <summary>Whether <paramref name="audience"/> may read an answer or draft of this visibility.</summary>
+    public static bool Sees(Audience audience, string? visibility) => Rank(visibility) <= (int)audience;
+
+    /// <summary>
+    /// The pull document as someone who reads as <paramref name="audience"/> is given it: filtered, and still a
+    /// document, with its decisions and findings empty.
+    /// </summary>
+    public static JsonObject Pulled(JsonObject document, ScenarioType scenarioType, Audience audience)
+    {
+        if (audience == Audience.Designers)
+            return document;
+        var doc = For(document, scenarioType, audience);
+        doc["decisions"] = new JsonArray();
+        doc["findings"] = new JsonArray();
+        return doc;
+    }
+
     public static JsonObject For(JsonObject document, ScenarioType scenarioType, Audience audience)
     {
         var doc = (JsonObject)document.DeepClone();

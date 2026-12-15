@@ -12,7 +12,8 @@ namespace MissionControl.Api.Endpoints.Outputs;
 
 /// <summary>
 /// GET /scenarios/{id}/export — the pull API's document, as <c>&lt;slug&gt;.scenario.json</c>; with
-/// <c>?format=markdown</c>, the same scenario as a readable <c>&lt;slug&gt;.scenario.md</c>.
+/// <c>?format=markdown</c>, the same scenario as a readable <c>&lt;slug&gt;.scenario.md</c>. Either way a Participant
+/// gets what participants read (<see cref="Access.ReadsAs"/>).
 /// </summary>
 public class ExportEndpoint : IEndpoint
 {
@@ -25,12 +26,11 @@ public class ExportEndpoint : IEndpoint
                     if (await ScenarioState.Load(db, scenarioTypes, id, ct) is not { } s)
                         return ScenarioState.Missing(id);
                     if (format == "markdown")
-                        return Results.File(Encoding.UTF8.GetBytes(ScenarioMarkdown.Build(s.ScenarioType, s.Scenario, s.Decisions, s.Enclave, Access.SeesFindings(http))),
+                        return Results.File(Encoding.UTF8.GetBytes(ScenarioMarkdown.Build(s.ScenarioType, s.Scenario, s.Decisions, s.Enclave, Access.SeesFindings(http), Access.ReadsAs(http))),
                             "text/markdown; charset=utf-8", $"{s.Scenario.Slug}.scenario.md");
                     var document = ScenarioDocument.Build(s.ScenarioType, s.Scenario, s.Decisions, await db.Enclaves.FirstOrDefaultAsync(e => e.ScenarioId == id, ct));
-                    // As the pull document: what the checks found is for the designers and those who may execute.
-                    if (!Access.SeesFindings(http))
-                        document["findings"] = new System.Text.Json.Nodes.JsonArray();
+                    // As the pull document: a Participant gets what participants read.
+                    document = AudienceFilter.Pulled(document, s.ScenarioType, Access.ReadsAs(http));
                     return Results.File(JsonSerializer.SerializeToUtf8Bytes(document, json.Value.SerializerOptions),
                         "application/json", $"{s.Scenario.Slug}.scenario.json");
                 })

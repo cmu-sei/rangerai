@@ -230,7 +230,9 @@ public class CitationTests
         {
             var client = factory.Client(user);
             var progress = await client.GetStringAsync($"/api/scenarios/{id}/progress");
-            Assert.Contains("Rehearse a generator failure", progress);   // the answer is theirs to read, as before
+            // The intent is exercise control's: a Deployer reads it, without what it cites; a Participant reads what participants read.
+            Assert.Equal(user == "dee", progress.Contains("Rehearse a generator failure"));
+            Assert.Contains("20 people", progress);
             Assert.DoesNotContain("left in manual", progress);
             Assert.DoesNotContain("citations", progress);
             Assert.DoesNotContain("left in manual", await client.GetStringAsync($"/api/scenarios/{id}"));

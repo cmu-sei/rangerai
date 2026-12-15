@@ -6,13 +6,16 @@ using MissionControl.Api.Infrastructure;
 
 namespace MissionControl.Api.Endpoints.Proposals;
 
-/// <summary>GET /scenarios/{id}/proposals[?status=pending] — the scenario's proposals, oldest first.</summary>
+/// <summary>
+/// GET /scenarios/{id}/proposals[?status=pending] — the scenario's proposals, oldest first. A Participant gets those
+/// about answers participants read (<see cref="Access.ReadsAs"/>).
+/// </summary>
 public class ListEndpoint : IEndpoint
 {
     public RouteHandlerBuilder Register(RouteGroupBuilder group, string tag) =>
-        group.MapGet("/scenarios/{id:int}/proposals", async (int id, string? status, HttpContext http, BuilderDb db, CancellationToken ct) =>
+        group.MapGet("/scenarios/{id:int}/proposals", async (int id, string? status, HttpContext http, ScenarioTypeCatalog scenarioTypes, BuilderDb db, CancellationToken ct) =>
         {
-            if (!await db.Scenarios.AnyAsync(s => s.Id == id, ct))
+            if (await db.Scenarios.AsNoTracking().FirstOrDefaultAsync(s => s.Id == id, ct) is not { } scenario)
                 return ScenarioState.Missing(id);
             ProposalStatus? wanted = null;
             if (!string.IsNullOrEmpty(status))
@@ -25,6 +28,14 @@ public class ListEndpoint : IEndpoint
                 .Where(p => p.ScenarioId == id && (wanted == null || p.Status == wanted))
                 .OrderBy(p => p.Id)
                 .ToListAsync(ct);
+            // A proposal carries the answer before and after: a Participant gets those about what participants read.
+            var audience = Access.ReadsAs(http);
+            if (audience != Audience.Designers)
+            {
+                var read = (scenarioTypes.Find(scenario.ScenarioTypeId, scenario.ScenarioTypeVersion)?.AllQuestions ?? [])
+                    .Where(q => AudienceFilter.Sees(audience, q.Visibility)).Select(q => q.Id).ToHashSet();
+                proposals = proposals.Where(p => read.Contains(p.QuestionId)).ToList();
+            }
             // Citations are for the scenario's designers, as an answer's are.
             var citations = Sources.CitationRules.MaySee(http);
             return Results.Ok(proposals.Select(ProposalView.From).Select(p => citations ? p : p with { Citations = null }));

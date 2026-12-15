@@ -386,7 +386,7 @@ before they ever sign in. Someone with no app-wide role can still sign in, and s
 | Owner | Everything on the scenario: edit, deploy, rename, archive, delegate, manage members |
 | Editor | Answer questions, write drafts, add and remove sources, apply or discard the agent's proposals, edit the enclave |
 | Deployer | See the scenario, and deploy or tear down its range |
-| Participant | See the scenario |
+| Participant | Reads what participants read: the answers, drafts and documents for participants, and nothing for exercise control or the designers |
 
 A scenario always keeps at least one Owner. An Owner manages members on the scenario's **Members** page.
 
