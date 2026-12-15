@@ -30,7 +30,7 @@
         [stops]="stops().length" (move)="move($event)" (addEvent)="addEvent()" />
 
       @if (detail(); as d) {
-        <app-execution-network [detail]="d" [canControl]="canControl()" [busy]="busy()" (retry)="retry()" (teardown)="teardown()" />
+        <app-execution-network [detail]="d" [canControl]="canControl()" [details]="!asParticipant()" [busy]="busy()" (retry)="retry()" (teardown)="teardown()" />
       }
 
       @if (!e.chronicleId) {

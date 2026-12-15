@@ -24,7 +24,12 @@
     @if (store.error(); as error) {
       <p class="error" role="alert">{{ error }}</p>
     }
-    <router-outlet />
+    <!-- A topology page asks the API for the enclave, which a participant is refused: it waits until it is known who reads, and a participant is told instead. -->
+    @if (onTopology() && store.asParticipant()) {
+      <p class="note" role="status" data-testid="not-for-participants">How the network is designed and built isn’t among what participants read. You see the questions, the timeline and the documents meant for participants.</p>
+    } @else if (!onTopology() || store.progress()) {
+      <router-outlet />
+    }
   </main>
 
   <aside class="agent" aria-label="Agent" data-tour="agent">

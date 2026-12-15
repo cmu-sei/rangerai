@@ -5,7 +5,7 @@ import { Observable, forkJoin } from 'rxjs';
 import type { EventProposal } from '@mission-control/agent-web';
 import { MembershipRole, TimelineEvent } from '../../core/models/builder.model';
 import { AddedEvent, AssignmentView, ExecutionTimeline, ExecutionView, ReadinessFinding, TimelineEventView } from '../../core/models/execution.model';
-import { canDeploy, canEdit } from '../../core/services/access';
+import { canDeploy, canEdit, readsAsParticipant } from '../../core/services/access';
 import { BuilderApiService, ExecutionDetail, errorCode, errorMessage } from '../../core/services/builder-api.service';
 import { MeService } from '../../core/services/me.service';
 import { TopBarComponent } from '../../shared/components/top-bar/top-bar.component';
@@ -63,6 +63,8 @@ export class ExecutionPageComponent implements OnInit {
   protected readonly busy = signal(false);
   /** The person's membership of the scenario, for what they may do. */
   private readonly role = signal<MembershipRole | null>(null);
+  /** The person's membership has been read: until then nobody is taken for a participant. */
+  private readonly roleRead = signal(false);
   protected readonly objectives = signal<{ id: string; text: string }[]>([]);
 
   /** The event open in the drawer, by its planned event id. */
@@ -77,6 +79,8 @@ export class ExecutionPageComponent implements OnInit {
   protected readonly execution = computed(() => this.detail()?.execution ?? null);
   protected readonly canControl = computed(() => canDeploy(this.me(), this.role()));
   /** The scenario's designers read its sources; a Deployer or a Participant doesn't, and neither does their assistant. */
+  /** Reads the scenario as a participant: the API gives them the execution without how its network is built. */
+  protected readonly asParticipant = computed(() => this.roleRead() && readsAsParticipant(this.me(), this.role()));
   protected readonly canReadSources = computed(() => canEdit(this.me(), this.role()));
   protected readonly elapsed = computed(() => {
     const e = this.execution();
@@ -120,7 +124,13 @@ export class ExecutionPageComponent implements OnInit {
     const params = Object.assign({}, ...this.route.snapshot.pathFromRoot.map(r => r.params)) as Record<string, string>;
     this.scenarioId.set(Number(params['id']));
     this.executionId.set(Number(params['executionId']));
-    this.api.getProgress(this.scenarioId()).subscribe({ next: p => this.role.set(p.yourRole ?? null), error: () => this.role.set(null) });
+    this.api.getProgress(this.scenarioId()).subscribe({
+      next: p => {
+        this.role.set(p.yourRole ?? null);
+        this.roleRead.set(true);
+      },
+      error: () => this.role.set(null)
+    });
     this.api.pull(this.scenarioId()).subscribe({
       next: doc => {
         const list = Array.isArray(doc['objectives']) ? (doc['objectives'] as { id?: unknown; text?: unknown }[]) : [];

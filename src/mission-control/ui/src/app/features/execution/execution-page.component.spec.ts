@@ -264,6 +264,23 @@ describe('ExecutionPageComponent', () => {
     expect(root.querySelector('app-execution-readiness')).not.toBeNull();
   });
 
+  it('shows a participant where the network stands, and offers no details of how it is built', async () => {
+    const network = { deployment: 'r7kq', enclave: 'harbor', prefix: 'harb', coreVersion: '2026.11', coreScope: 'tier1', state: 'deploying' as const, halted: false };
+    const building = execution({ status: 'deploying', clock: { state: 'notStarted', elapsedSeconds: 0, pauses: 0 }, network });
+    // As the API answers a participant: the execution alone.
+    const theirs = await render({ execution: building, role: 'Participant', detail: { job: null, log: null, instance: null, unavailable: null } as never });
+
+    const net = theirs.root.querySelector('app-execution-network')!;
+    expect(text(net.querySelector('[data-testid="network-state"]'))).toBe('Deploying the core and the enclave …');
+    expect(net.querySelector('.detail')).toBeNull();
+    expect(button(net as HTMLElement, 'Details')).toBeUndefined();
+    expect(button(net as HTMLElement, 'Hide details')).toBeUndefined();
+    TestBed.resetTestingModule();
+
+    const deployers = await render({ execution: building, role: 'Deployer' });
+    expect(deployers.root.querySelector('app-execution-network .detail')).not.toBeNull();
+  });
+
   it('retries a halted network, and tears one down only before the start or after the end', async () => {
     const network = { deployment: 'r7kq', enclave: 'harbor', prefix: 'harb', coreVersion: '2026.11', coreScope: 'tier1', state: 'deploying' as const, halted: true, problem: 'Rollout failed at terraform.' };
     const { root, api } = await render({ execution: execution({ status: 'failed', clock: { state: 'notStarted', elapsedSeconds: 0, pauses: 0 }, network }) });
