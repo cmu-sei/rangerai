@@ -296,9 +296,10 @@ public static partial class ScenarioChecks
 
     /// <summary>
     /// The length a time slot's prose gives, where it is plain: "Four hours", "4h", "90 minutes", "1h30m", "two days",
-    /// "09:00 to 13:00", "9 am to 1 pm". Lengths given one after another ("Four hours, then a one-hour review") are
-    /// added, so an event in the review is inside. Null when there is none, or more than one way to read it ("three
-    /// two-hour sessions", "2 hours on each of 3 days").
+    /// "09:00 to 13:00", "9 am to 1 pm". One span of the clock is the length, whatever else is said ("09:00 to 13:00,
+    /// one 15-minute break"). Lengths given one after another ("Four hours, then a one-hour review") are added, so an
+    /// event in the review is inside. Null when there is none, or more than one way to read it ("three two-hour
+    /// sessions", "2 hours on each of 3 days").
     /// </summary>
     public static TimeSpan? Duration(string? prose)
     {
@@ -314,6 +315,9 @@ public static partial class ScenarioChecks
                 return null;
             lengths.Add((m.Index, m.Index + m.Length, to > from ? to - from : to - from + TimeSpan.FromDays(1)));
         }
+        // From one time to another is the whole slot, whatever it holds: "09:00 to 13:00, one 15-minute break".
+        if (lengths.Count == 1)
+            return Repeated().IsMatch(text) ? null : lengths[0].Length;
         foreach (Match m in Length().Matches(text))
         {
             if (lengths.Any(l => m.Index < l.End && m.Index + m.Length > l.Start))
@@ -521,6 +525,19 @@ public static partial class ScenarioChecks
                             ? "A network answer that says nothing is read as no answer: with no segments and no hosts, the deploy builds a small office. Give the real answer, or record that the question doesn't apply, with the reason."
                             : "Give the real answer, or record that the question doesn't apply to this scenario, with the reason.");
         }
+    }
+
+    /// <summary>
+    /// The placeholder in a value given for <paramref name="question"/> (its text, a list item or an event's title);
+    /// null when it has none. The agent may not record one: it records that the question doesn't apply, with a reason.
+    /// </summary>
+    public static string? PlaceholderIn(ScenarioTypeQuestion question, JsonNode? value)
+    {
+        if (question.Answer == AnswerType.Choice)
+            return null;
+        var answer = new Answer(question, 0, value);
+        var texts = question.Answer == AnswerType.Events ? answer.Events.Select(e => e.Title).ToList() : answer.Texts;
+        return texts.FirstOrDefault(t => EnclaveDrafter.SaysNone(t.Trim()));
     }
 
     // ---- Words ----

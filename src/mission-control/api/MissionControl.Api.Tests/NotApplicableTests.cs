@@ -104,6 +104,27 @@ public class NotApplicableTests
     }
 
     [Fact]
+    public async Task The_agent_may_not_record_a_placeholder()
+    {
+        using var factory = new ApiFactory();
+        var owner = factory.Client();
+        var agent = factory.Client(agent: true);
+        var id = await CreateScenario(owner);
+
+        var refused = await Put(agent, id, "recording", new { value = "N/A (tabletop)", who = "proposed", reason = "Nothing to record." });
+        Assert.Equal((HttpStatusCode.BadRequest, "PLACEHOLDER"), (refused.StatusCode, await Code(refused)));
+        SetStage(factory, id, 1);
+        var item = await Put(agent, id, "teachingPoints", new { value = new[] { "Test the generators", "TBD" }, who = "proposed", reason = "From the brief." });
+        Assert.Contains("mark_not_applicable", (string)(await Body(item))["message"]!);
+        (await Put(owner, id, "complements", new { value = "The spring exercise" })).EnsureSuccessStatusCode();
+        Assert.Equal("PLACEHOLDER", await Code(await agent.PostAsJsonAsync($"/api/scenarios/{id}/proposals", new { questionId = "complements", value = "None", reason = "It stands alone." })));
+
+        // A sentence that only opens with such a word is an answer, and a person may write what they like.
+        (await Put(agent, id, "recording", new { value = "Nothing leaves the room: notes only", who = "proposed", reason = "The sponsor asked." })).EnsureSuccessStatusCode();
+        (await Put(owner, id, "scopeDocuments", new { value = "None" })).EnsureSuccessStatusCode();
+    }
+
+    [Fact]
     public async Task A_timeline_that_does_not_apply_has_no_events()
     {
         using var factory = new ApiFactory();

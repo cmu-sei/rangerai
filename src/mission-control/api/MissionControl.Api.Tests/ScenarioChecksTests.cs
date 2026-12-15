@@ -220,6 +220,8 @@ public class ScenarioChecksTests
     [InlineData("A four-hour block on Tuesday morning", null)]   // a block: one of several, for all it says
     [InlineData("A four-hour slot on Tuesday morning", 240)]
     [InlineData("4 hours (09:00 to 13:00)", 240)]
+    [InlineData("4 March 2027, 09:00 to 13:00, one 15-minute break", 240)]
+    [InlineData("09:00 to 13:00 on each of two days", null)]
     [InlineData("09:00 to 13:00", 240)]
     [InlineData("0900-1300", 240)]
     [InlineData("9 am to 1:30 pm", 270)]

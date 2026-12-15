@@ -36,6 +36,8 @@ public class CreateEndpoint : IEndpoint
                     return ErrorResults.BadRequest("VALUE_INVALID", invalid);
 
                 var caller = Caller.From(http);
+                if (caller.IsAgent && !body.NotApplicable && ScenarioChecks.PlaceholderIn(question, canonical) is { } placeholder)
+                    return ErrorResults.BadRequest("PLACEHOLDER", Decisions.PutEndpoint.NoPlaceholder(question.Id, placeholder));
                 var proposal = new Proposal
                 {
                     ScenarioId = id,
