@@ -347,6 +347,9 @@ public static partial class ScenarioChecks
             return null;
         // "1h30m" as "1h 30m", so each part is read on its own.
         var text = Compound().Replace(prose.ToLowerInvariant(), "$1 $2");
+        // "4 1/2 hours" as "4.5 hours": one number, not two.
+        text = MixedFraction().Replace(text, m => (double.Parse(m.Groups[1].Value, CultureInfo.InvariantCulture)
+            + double.Parse(m.Groups[2].Value, CultureInfo.InvariantCulture) / double.Parse(m.Groups[3].Value, CultureInfo.InvariantCulture)).ToString("0.###", CultureInfo.InvariantCulture));
         if (Hedged().IsMatch(text) || Repeated().IsMatch(text) || Counted().IsMatch(text) || SeveralDates(text))
             return null;
         // Days nobody counted ("8-hour days", "both days", "days 1 and 2"): more than one, and not said how many.
@@ -724,6 +727,10 @@ public static partial class ScenarioChecks
     [GeneratedRegex(@"(\d\s*(?:hours?|hrs?|h))(\d)")]
     private static partial Regex Compound();
 
+    // A whole number and a fraction of one: "4 1/2", "2 3/4".
+    [GeneratedRegex(@"(?<![\w.:/])(\d{1,3})\s+([1-9])/([2-9])(?![\w/])")]
+    private static partial Regex MixedFraction();
+
     // "4 hours", "a four-hour", "one and a half hours", "a day and a half", "two weeks".
     [GeneratedRegex(@"(?<![\w.:])(?<n>\d+(?:\.\d+)?|an?|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve)(?<half>\s+and\s+a\s+half)?[\s-]*(?<u>weeks?|wks?|days?|hours?|hrs?|h|minutes?|mins?|m)(?![\w])(?<after>\s+and\s+a\s+half\b)?")]
     private static partial Regex Length();
@@ -751,15 +758,16 @@ public static partial class ScenarioChecks
 
     // More than one of something, so the lengths said don't add up to the whole.
     [GeneratedRegex(@"\b(?:sessions?|blocks?|periods?|rounds?|phases?|parts?|shifts?|iterations?|runs|waves?|rotations?|modules?|lessons?|classes|sittings?|meetings?|each|every|per|daily|nightly|weekly|times|twice|thrice|mornings|afternoons|evenings|nights|weekends?|overnight|fortnight\w*|months?|years?
-            |workshops|exercises|slots|windows|halves|sprints|drills|stints|dates|occasions|both|several|multiple|couple|consecutive|successive|repeat\w*|again|recurring
+            |repeat\w*|recurring|(?:and|then)\s+again
             |multi[\s-]?(?:day|week|session|part|stage|phase)\w*|(?:mon|tues?|wed(?:nes)?|thu(?:rs)?|fri|sat(?:ur)?|sun)days
             |(?:first|second|third|fourth|fifth|next|following|last|final|1st|2nd|3rd|\d+th)\s+(?:day|week|night|morning|afternoon|evening)
             |weeks?\s*\#?\d|days?\s*\#?\d+\s*(?:-|–|—|to|and|&)\s*\d)\b
-        |×|\*|\bx\s*\d|\d\s*x\b|/\s*(?:day|week|wk|session)\b|\d\s+\d+/\d", RegexOptions.IgnorePatternWhitespace)]
+        |×|\*\s*\d|\bx\s*\d|\d\s*x\b|/\s*(?:day|week|wk|session)\b", RegexOptions.IgnorePatternWhitespace)]
     private static partial Regex Repeated();
 
-    // A count before a length: "three 8-hour days", "two four-hour exercises", "three half-day workshops".
-    [GeneratedRegex(@"(?<![\w.:])(?:\d+|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve)\s+(?:half\b|(?:\d+(?:\.\d+)?|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve)(?:\s+and\s+a\s+half)?[\s-]*(?:weeks?|wks?|days?|hours?|hrs?|h|minutes?|mins?|m)(?![\w]))")]
+    // A count before a length ("three 8-hour days", "two four-hour exercises", "three half-day workshops"), or before
+    // what there are several of ("three workshops of two hours"). Uncounted, "4 hours of exercises" is four hours.
+    [GeneratedRegex(@"(?<![\w.:])(?:\d+|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve)\s+(?:half\b|(?:workshops|exercises|slots|windows|halves|sprints|drills|stints|dates|occasions)\b|(?:\d+(?:\.\d+)?|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve)(?:\s+and\s+a\s+half)?[\s-]*(?:weeks?|wks?|days?|hours?|hrs?|h|minutes?|mins?|m)(?![\w]))")]
     private static partial Regex Counted();
 
     [GeneratedRegex(@"\b(?:days|weeks|wks)\b")]
