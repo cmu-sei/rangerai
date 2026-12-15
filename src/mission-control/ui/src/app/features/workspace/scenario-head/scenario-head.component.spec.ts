@@ -82,6 +82,20 @@ describe('ScenarioHeadComponent', () => {
     expect(why.textContent).toContain('tries again every few minutes');
   });
 
+  it('says what a write to Chronicle could not do, under the facts, and nothing when there is no note', async () => {
+    const note = 'The record’s name couldn’t be updated: this Chronicle is older and keeps the name it was made with.';
+    const { root } = await render({ ...ready, chronicle: { ...synced, note } });
+
+    expect(root.querySelector('[data-testid="chronicle-status"] a')?.textContent?.trim()).toBe('Up to date');
+    const said = root.querySelector('[data-testid="chronicle-note"]')!;
+    expect(said.getAttribute('role')).toBe('status');
+    expect(said.textContent?.trim()).toBe(note);
+    TestBed.resetTestingModule();
+
+    const plain = await render(ready);
+    expect(plain.root.querySelector('[data-testid="chronicle-note"]')).toBeNull();
+  });
+
   it('says quietly when Chronicle hasn\'t taken the scenario yet, with why on hover, and nothing when it isn\'t kept there', async () => {
     const down = await render({ ...building, chronicle: { ...building.chronicle!, error: 'Chronicle is not reachable.' } });
     const waiting = down.root.querySelector('[data-testid="chronicle-status"] .waiting')!;

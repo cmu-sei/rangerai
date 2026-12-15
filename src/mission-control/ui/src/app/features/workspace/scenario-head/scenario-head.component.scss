@@ -94,8 +94,9 @@
   }
 }
 
-// Why Chronicle refused the record: said in full under the facts, not left to a tooltip.
-.refused-why {
+// Why Chronicle refused the record, or what a write to it could not do: said in full under the facts, not left to a
+// tooltip.
+.record-says {
   margin: 8px 0 0;
   font-size: var(--sb-small);
   color: var(--sb-attention);

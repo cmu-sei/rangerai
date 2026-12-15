@@ -58,7 +58,10 @@
 </dl>
 @if (store.facts()?.chronicle; as chronicle) {
   @if (chronicle.state === 'refused') {
-    <p class="refused-why" role="status" data-testid="chronicle-refused">Chronicle would not take this scenario’s record, so what it holds is out of date. It said: {{ chronicle.error }} Mission Control tries again every few minutes, and at once when the scenario changes.</p>
+    <p class="record-says" role="status" data-testid="chronicle-refused">Chronicle would not take this scenario’s record, so what it holds is out of date. It said: {{ chronicle.error }} Mission Control tries again every few minutes, and at once when the scenario changes.</p>
+  }
+  @if (chronicle.state !== 'off' && chronicle.note) {
+    <p class="record-says" role="status" data-testid="chronicle-note">{{ chronicle.note }}</p>
   }
 }
 

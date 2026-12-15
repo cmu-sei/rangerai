@@ -146,7 +146,8 @@ export type ScenarioStatus = 'building' | 'ready';
  * Where a scenario's Chronicle record stands. Mission Control writes the record by itself: synced when it holds the
  * scenario as it is, waiting while a change is on its way or Chronicle couldn't be reached (error says why), refused
  * when Chronicle answered and would not take the record (error is its reason; waiting won't mend it), off when this
- * Mission Control only writes it as an execution is made.
+ * Mission Control only writes it as an execution is made. note is what a write that succeeded could not do (the
+ * record's name couldn't be updated because Chronicle is older, say).
  */
 export interface ChronicleStatus {
   state: 'synced' | 'waiting' | 'refused' | 'off';
@@ -154,6 +155,7 @@ export interface ChronicleStatus {
   url: string;
   synced?: string;
   error?: string;
+  note?: string;
 }
 
 /** A person's role on one scenario. */
