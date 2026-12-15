@@ -5,6 +5,7 @@ using System.Text.Json.Nodes;
 using Amazon.BedrockRuntime;
 using Amazon.BedrockRuntime.Model;
 using Amazon.Runtime.Documents;
+using MissionControl.Api.Domain;
 
 namespace MissionControl.Api.Infrastructure;
 
@@ -16,9 +17,11 @@ public static class BedrockChat
 {
     /// <summary>
     /// The Converse request for an OpenAI chat-completions body. Sampling settings (temperature, top_p) are left
-    /// out: current Claude models on Bedrock reject them. Tool choice is always the model's own.
+    /// out: current Claude models on Bedrock reject them. Tool choice is always the model's own. With
+    /// <paramref name="cachePoint"/>, a cache point follows the system prompt and another the tools: both are the same
+    /// on every turn of a conversation, so each turn after the first reads them from the cache.
     /// </summary>
-    public static ConverseRequest ToConverse(JsonObject body, string modelId, int leastMaxTokens)
+    public static ConverseRequest ToConverse(JsonObject body, string modelId, int leastMaxTokens, bool cachePoint = false)
     {
         var request = new ConverseRequest { ModelId = modelId, Messages = [], InferenceConfig = new InferenceConfiguration() };
         var system = new List<SystemContentBlock>();
@@ -68,7 +71,11 @@ public static class BedrockChat
             }
         }
         if (system.Count > 0)
+        {
+            if (cachePoint)
+                system.Add(new SystemContentBlock { CachePoint = CachePoint() });
             request.System = system;
+        }
 
         var tools = (body["tools"] as JsonArray ?? []).OfType<JsonObject>()
             .Select(t => t["function"] as JsonObject).OfType<JsonObject>()
@@ -82,7 +89,11 @@ public static class BedrockChat
                 }
             }).ToList();
         if (tools.Count > 0)
+        {
+            if (cachePoint)
+                tools.Add(new Tool { CachePoint = CachePoint() });
             request.ToolConfig = new ToolConfiguration { Tools = tools };
+        }
 
         var asksFor = Number(body["max_completion_tokens"]) ?? Number(body["max_tokens"]) ?? 0;
         request.InferenceConfig.MaxTokens = Math.Max(asksFor, leastMaxTokens);
@@ -97,9 +108,9 @@ public static class BedrockChat
         return request;
     }
 
-    public static ConverseStreamRequest ToConverseStream(JsonObject body, string modelId, int leastMaxTokens)
+    public static ConverseStreamRequest ToConverseStream(JsonObject body, string modelId, int leastMaxTokens, bool cachePoint = false)
     {
-        var whole = ToConverse(body, modelId, leastMaxTokens);
+        var whole = ToConverse(body, modelId, leastMaxTokens, cachePoint);
         return new ConverseStreamRequest
         {
             ModelId = whole.ModelId, Messages = whole.Messages, System = whole.System,
@@ -127,19 +138,24 @@ public static class BedrockChat
             ["id"] = id, ["object"] = "chat.completion", ["created"] = DateTimeOffset.UtcNow.ToUnixTimeSeconds(), ["model"] = model,
             ["choices"] = new JsonArray(new JsonObject { ["index"] = 0, ["message"] = message, ["finish_reason"] = Finish(response.StopReason) })
         };
-        if (Usage(response.Usage) is { } usage)
-            completion["usage"] = usage;
+        if (UsageOf(response.Usage) is { } usage)
+            completion["usage"] = Usage(usage);
         return completion;
     }
 
     /// <summary>
     /// Turns a Converse stream's events into OpenAI chat-completion chunks, one event at a time. The model's
-    /// reasoning, when it sends any, is not passed on: the OpenAI shape has no place for it.
+    /// reasoning, when it sends any, is not passed on: the OpenAI shape has no place for it. It keeps the stream's
+    /// stop reason and usage for the call's record, whether or not the caller asked for usage.
     /// </summary>
     public sealed class Chunks(string id, string model, bool withUsage)
     {
         private readonly long _created = DateTimeOffset.UtcNow.ToUnixTimeSeconds();
         private readonly Dictionary<int, int> _calls = [];   // content block index -> tool call index
+
+        /// <summary>Why the model stopped, once it has said; and what Bedrock counted, once it has sent its metadata.</summary>
+        public string? Stopped { get; private set; }
+        public ModelUsage? Counted { get; private set; }
 
         public JsonObject First() => Chunk(new JsonObject { ["role"] = "assistant", ["content"] = "" }, null);
 
@@ -166,10 +182,14 @@ public static class BedrockChat
                         ["tool_calls"] = new JsonArray(new JsonObject { ["index"] = call, ["function"] = new JsonObject { ["arguments"] = input } })
                     }, null);
                 case MessageStopEvent stop:
-                    return Chunk(new JsonObject(), Finish(stop.StopReason));
-                case ConverseStreamMetadataEvent { Usage: { } usage } when withUsage:
+                    Stopped = Finish(stop.StopReason);
+                    return Chunk(new JsonObject(), Stopped);
+                case ConverseStreamMetadataEvent { Usage: { } usage }:
+                    Counted = UsageOf(usage);
+                    if (!withUsage)
+                        return null;
                     var last = Chunk(null, null);
-                    last["usage"] = Usage(usage.InputTokens, usage.OutputTokens);
+                    last["usage"] = Usage(Counted!);
                     return last;
                 default:
                     return null;
@@ -192,12 +212,24 @@ public static class BedrockChat
         _ => "stop"
     };
 
-    private static JsonObject? Usage(TokenUsage? usage) => usage is null ? null : Usage(usage.InputTokens, usage.OutputTokens);
+    /// <summary>
+    /// Bedrock's counts. Converse counts what was read from and written to the cache apart from the rest of the input;
+    /// here, as in the OpenAI shape, the input is all of it, and the two cache counts are parts of it.
+    /// </summary>
+    public static ModelUsage? UsageOf(TokenUsage? usage) => usage is null ? null
+        : new ModelUsage(usage.InputTokens + usage.CacheReadInputTokens + usage.CacheWriteInputTokens, usage.OutputTokens,
+            usage.CacheReadInputTokens, usage.CacheWriteInputTokens);
 
-    private static JsonObject Usage(int input, int output) => new()
+    private static JsonObject Usage(ModelUsage usage)
     {
-        ["prompt_tokens"] = input, ["completion_tokens"] = output, ["total_tokens"] = input + output
-    };
+        var (input, output) = (usage.Input ?? 0, usage.Output ?? 0);
+        var json = new JsonObject { ["prompt_tokens"] = input, ["completion_tokens"] = output, ["total_tokens"] = input + output };
+        if (usage.CacheRead > 0 || usage.CacheWrite > 0)
+            json["prompt_tokens_details"] = new JsonObject { ["cached_tokens"] = usage.CacheRead ?? 0, ["cache_write_tokens"] = usage.CacheWrite ?? 0 };
+        return json;
+    }
+
+    private static CachePointBlock CachePoint() => new() { Type = CachePointType.Default };
 
     /// <summary>Adds blocks to the conversation; Converse wants roles to alternate, so a second message from one role joins the first.</summary>
     private static void Append(List<Message> messages, ConversationRole role, List<ContentBlock> blocks)

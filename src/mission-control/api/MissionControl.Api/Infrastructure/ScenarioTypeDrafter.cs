@@ -11,14 +11,18 @@ using MissionControl.Api.Endpoints.Model;
 namespace MissionControl.Api.Infrastructure;
 
 /// <summary>Why the model couldn't draft: its server failed, or its replies kept breaking a rule.</summary>
-public sealed class DraftFailed(string message) : Exception(message);
+public sealed class DraftFailed(string message, string stop = ModelCall.Error) : Exception(message)
+{
+    /// <summary>How the model call ended, for its record: error, or timeout.</summary>
+    public string Stop => stop;
+}
 
 /// <summary>
 /// Has a model write a scenario type's draft for an admin: first the stages, then each stage's questions. The scenario type rules are
 /// enforced here, not left to the prompt: a reply that breaks one goes back to the model with what's wrong, up to
 /// <see cref="Tries"/> replies in all. What it writes only ever reaches the draft; publishing is the admin's.
 /// </summary>
-public sealed class ScenarioTypeDrafter(IHttpClientFactory clients, IOptions<ModelOptions> options, IBedrockModel bedrock)
+public sealed class ScenarioTypeDrafter(IHttpClientFactory clients, IOptions<ModelOptions> options, IBedrockModel bedrock, ModelCallLog calls)
 {
     public const int Tries = 3;
     public const int MaxStages = 8;
@@ -182,22 +186,44 @@ public sealed class ScenarioTypeDrafter(IHttpClientFactory clients, IOptions<Mod
 
     private static JsonObject Message(string role, string content) => new() { ["role"] = role, ["content"] = content };
 
-    /// <summary>The reply's text, and why the model stopped it ("stop", or "length" when it hit its limit).</summary>
-    private Task<(string Content, string? Finish)> Complete(JsonArray messages, CancellationToken ct) =>
-        options.Value.IsBedrock ? CompleteOnBedrock(messages, ct) : CompleteOnLocal(messages, ct);
+    /// <summary>
+    /// The reply's text, and why the model stopped it ("stop", or "length" when it hit its limit). These calls don't go
+    /// through the pass-through, so each is recorded here, for no scenario.
+    /// </summary>
+    private async Task<(string Content, string? Finish)> Complete(JsonArray messages, CancellationToken ct)
+    {
+        var call = await calls.Begin(ct);
+        try
+        {
+            var (content, finish, usage, model) = await (options.Value.IsBedrock ? CompleteOnBedrock(messages, ct) : CompleteOnLocal(messages, ct));
+            await call.End(finish, usage, model);
+            return (content, finish);
+        }
+        catch (DraftFailed e)
+        {
+            await call.End(e.Stop);
+            throw;
+        }
+        catch (OperationCanceledException)
+        {
+            await call.End(ModelCall.Cancelled);
+            throw;
+        }
+    }
 
-    private async Task<(string Content, string? Finish)> CompleteOnBedrock(JsonArray messages, CancellationToken ct)
+    private async Task<(string Content, string? Finish, ModelUsage? Usage, string? Model)> CompleteOnBedrock(JsonArray messages, CancellationToken ct)
     {
         var o = options.Value;
         try
         {
             var request = BedrockChat.ToConverse(new JsonObject { ["messages"] = messages.DeepClone() }, o.Bedrock.Model, o.Bedrock.MaxTokens);
-            var choice = BedrockChat.Completion(await bedrock.Converse(request, ct), "draft", o.Name)["choices"]![0]!;
-            return ((string?)choice["message"]?["content"] ?? "", (string?)choice["finish_reason"]);
+            var reply = await bedrock.Converse(request, ct);
+            var choice = BedrockChat.Completion(reply, "draft", o.Name)["choices"]![0]!;
+            return ((string?)choice["message"]?["content"] ?? "", (string?)choice["finish_reason"], BedrockChat.UsageOf(reply.Usage), null);
         }
         catch (OperationCanceledException) when (!ct.IsCancellationRequested)
         {
-            throw new DraftFailed($"{Capital(o.Where)} didn't answer within {o.TimeoutMinutes} minutes.");
+            throw new DraftFailed($"{Capital(o.Where)} didn't answer within {o.TimeoutMinutes} minutes.", ModelCall.Timeout);
         }
         catch (Exception e) when (e is Amazon.Runtime.AmazonServiceException or Amazon.Runtime.AmazonClientException or HttpRequestException)
         {
@@ -207,7 +233,7 @@ public sealed class ScenarioTypeDrafter(IHttpClientFactory clients, IOptions<Mod
 
     private static string Capital(string words) => char.ToUpperInvariant(words[0]) + words[1..];
 
-    private async Task<(string Content, string? Finish)> CompleteOnLocal(JsonArray messages, CancellationToken ct)
+    private async Task<(string Content, string? Finish, ModelUsage? Usage, string? Model)> CompleteOnLocal(JsonArray messages, CancellationToken ct)
     {
         var local = options.Value.Local;
         var body = new JsonObject { ["model"] = local.Model, ["messages"] = messages.DeepClone(), ["stream"] = false };
@@ -228,21 +254,25 @@ public sealed class ScenarioTypeDrafter(IHttpClientFactory clients, IOptions<Mod
         }
         catch (TaskCanceledException) when (!ct.IsCancellationRequested)
         {
-            throw new DraftFailed($"The model server at {local.Url} didn't answer within {options.Value.TimeoutMinutes} minutes.");
+            throw new DraftFailed($"The model server at {local.Url} didn't answer within {options.Value.TimeoutMinutes} minutes.", ModelCall.Timeout);
         }
         var text = await response.Content.ReadAsStringAsync(ct);
         if (!response.IsSuccessStatusCode)
             throw new DraftFailed($"The model server at {local.Url} answered {(int)response.StatusCode}: {text}");
         try
         {
-            var choice = JsonNode.Parse(text)?["choices"]?[0];
-            return ((string?)choice?["message"]?["content"] ?? "", (string?)choice?["finish_reason"]);
+            var reply = JsonNode.Parse(text);
+            var choice = reply?["choices"]?[0];
+            var usage = reply?["usage"] is JsonObject u ? new ModelUsage(Count(u["prompt_tokens"]), Count(u["completion_tokens"]), Count(u["prompt_tokens_details"]?["cached_tokens"]), null) : null;
+            return ((string?)choice?["message"]?["content"] ?? "", (string?)choice?["finish_reason"], usage, Text(reply?["model"]));
         }
         catch (Exception e) when (e is JsonException or InvalidOperationException)
         {
             throw new DraftFailed($"The model server at {local.Url} answered with something that isn't a chat completion.");
         }
     }
+
+    private static int? Count(JsonNode? node) => node is JsonValue v && v.TryGetValue<int>(out var n) ? n : null;
 
     /// <summary>
     /// Null when the reply holds a JSON object, fenced or not, from its first "{" to its last "}"; otherwise what's

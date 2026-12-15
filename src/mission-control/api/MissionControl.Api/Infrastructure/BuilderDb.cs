@@ -23,6 +23,7 @@ public class BuilderDb(DbContextOptions<BuilderDb> options) : DbContext(options)
     public DbSet<PublishedScenarioType> PublishedScenarioTypes => Set<PublishedScenarioType>();
     public DbSet<Membership> Memberships => Set<Membership>();
     public DbSet<Run> Runs => Set<Run>();
+    public DbSet<ModelCall> ModelCalls => Set<ModelCall>();
 
     /// <summary>SQLite keeps no time zone; every time written is UTC, so read it back as UTC.</summary>
     protected override void ConfigureConventions(ModelConfigurationBuilder configurationBuilder)
@@ -61,5 +62,6 @@ public class BuilderDb(DbContextOptions<BuilderDb> options) : DbContext(options)
         });
         // The same shape as RunTable.Prepare's DDL, for the same reason.
         RunTable.Map(modelBuilder);
+        ModelCallTable.Map(modelBuilder);
     }
 }

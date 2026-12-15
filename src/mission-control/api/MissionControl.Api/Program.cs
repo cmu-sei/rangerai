@@ -30,6 +30,8 @@ builder.Services.AddOptions<ModelOptions>().Bind(builder.Configuration.GetSectio
     .Validate(o => o.IsLocal || o.IsBedrock, $"Model:Method must be '{ModelOptions.MethodLocal}' or '{ModelOptions.MethodBedrock}'.")
     .ValidateOnStart();
 builder.Services.AddSingleton<IBedrockModel, AwsBedrockModel>();
+builder.Services.AddSingleton<BedrockCaching>();
+builder.Services.AddScoped<ModelCallLog>();
 builder.Services.AddHttpClient(ChatCompletionsEndpoint.Client)
     .ConfigureHttpClient((sp, client) =>
         client.Timeout = TimeSpan.FromMinutes(sp.GetRequiredService<IOptions<ModelOptions>>().Value.TimeoutMinutes));
@@ -109,6 +111,7 @@ using (var scope = app.Services.CreateScope())
     Memberships.Prepare(db);
     ScenarioTable.Prepare(db);
     RunTable.Prepare(db);
+    ModelCallTable.Prepare(db);
     if (mode == AuthMode.Local)
         app.Services.GetRequiredService<LocalUsers>().Prepare();
     var scenarioTypes = scope.ServiceProvider.GetRequiredService<ScenarioTypeCatalog>();

@@ -64,6 +64,7 @@ public sealed class ApiFactory : WebApplicationFactory<Program>
         builder.UseSetting("Model:Local:Url", "http://localhost:5299");
         builder.UseSetting("Model:Local:Model", "fake");
         builder.UseSetting("Model:Local:ApiKey", "");
+        builder.UseSetting("Model:RetryDelayMilliseconds", "1");   // a busy model is asked again, without the wait between
         if (Local)
         {
             builder.UseSetting("Authorization:Mode", "Local");
