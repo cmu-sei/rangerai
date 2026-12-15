@@ -89,6 +89,24 @@ public class ApiTests(ApiFactory factory) : IClassFixture<ApiFactory>
             (await http.PutAsync("/api/chronicles/nope/archive", new StringContent("""{ "archived": true }""", Encoding.UTF8, "application/json"))).StatusCode);
     }
 
+    [Theory]
+    [InlineData(""" "name": "x", "kind": "nope" """)]
+    [InlineData(""" "name": "x" """)]
+    [InlineData(""" "kind": "training" """)]
+    [InlineData(""" "name": "x", "kind": "training", "scenarioType": {} """)]
+    [InlineData(""" "name": "x", "kind": "training", "scenarioType": { "version": "1.0" } """)]
+    public async Task A_name_kind_or_scenario_type_a_new_record_is_refused_for_is_refused_the_same_when_set_later(string header)
+    {
+        var id = await NewChronicle();
+        StringContent Body(string json) => new(json, Encoding.UTF8, "application/json");
+
+        var create = await http.PostAsync("/api/chronicles", Body($$"""{ "schemaVersion": "0.1.0", "id": "t-{{Guid.NewGuid():N}}", "created": "2026-01-01T00:00:00Z", {{header}} }"""));
+        var set = await http.PutAsync($"/api/chronicles/{id}/header", Body($$"""{ {{header}} }"""));
+
+        Assert.Equal((HttpStatusCode.BadRequest, HttpStatusCode.BadRequest), (create.StatusCode, set.StatusCode));
+        Assert.Equal("Test", (string)JsonNode.Parse(await http.GetStringAsync($"/api/chronicles/{id}"))!["name"]!);
+    }
+
     [Fact]
     public async Task A_records_name_kind_scenario_type_and_description_are_set_and_its_next_execution_copies_them()
     {

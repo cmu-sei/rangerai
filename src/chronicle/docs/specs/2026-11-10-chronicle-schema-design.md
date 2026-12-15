@@ -152,7 +152,10 @@ a person who starts it is also its Designer. `name` defaults to the scenario's n
 reader holds a rung on (the list's shape, with `yourRung`, archived ones marked), then a `ready` event whose data is
 how many were sent, then a `chronicle` event for each new record the reader may see, as it is stored. A quiet stream
 sends a `heartbeat` event every 15 seconds. It carries new records only; an app follows a record's entries on that
-record's own stream.
+record's own stream. A record's header set later (`PUT /api/chronicles/{id}/header`) is on neither: each record is sent
+once, which followers rely on to pick each execution up once, and the header has no entry. An app that shows a
+record's name, kind, scenario type or description reads the record or the list again. An execution's record carries
+its scenario's header as it was when the execution was started.
 
 **A phase on a planned event.** `plannedEvent.phase` is an optional string, the phase's name. Events with the same
 phase are grouped, and phases are ordered by their earliest event: the smallest offset, and among phases with no
