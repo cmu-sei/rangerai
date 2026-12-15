@@ -383,7 +383,7 @@ before they ever sign in. Someone with no app-wide role can still sign in, and s
 
 | Membership | Can |
 |---|---|
-| Owner | Everything on the scenario: edit, deploy, rename, archive, delegate, publish to Chronicle, manage members |
+| Owner | Everything on the scenario: edit, deploy, rename, archive, delegate, manage members |
 | Editor | Answer questions, write drafts, add and remove sources, apply or discard the agent's proposals, edit the enclave |
 | Deployer | See the scenario, and deploy or tear down its range |
 | Participant | See the scenario |
@@ -397,12 +397,12 @@ A scenario always keeps at least one Owner. An Owner manages members on the scen
 | Range Operator | See every scenario, and deploy or tear down any of them | Edit a scenario they aren't an Owner or Editor of; use the Admin pages |
 | Integration | Calls from other apps, as their membership allows | Use the Admin pages |
 
-When a scenario is published to Chronicle, its Owners become the record's Designers, its Deployers its Excon members,
+When Mission Control writes a scenario to Chronicle, which it does by itself, its Owners become the record's Designers, its Deployers its Excon members,
 and its Participants its Participant members. Editors aren't carried over, because Designer would show them the
 ground truth.
 
-The agent acts with its person's rights, but never deploys, removes sources, applies or discards proposals, publishes,
-or manages members or users.
+The agent acts with its person's rights, but never deploys, removes sources, applies or discards proposals, makes or
+runs an execution, or manages members or users.
 
 ### In Chronicle
 
@@ -493,7 +493,7 @@ clear it. Or have an Administrator set them a new password on the users page, wh
 [Getting back in](#local). Changing `AdminPassword` alone does nothing once users exist. Other users and their roles
 are kept.
 
-**Mission Control can't publish to Chronicle.** Check Chronicle's mode, then the
+**Mission Control can't write to Chronicle** (a scenario says "Waiting for Chronicle", or Execute is refused). Check Chronicle's mode, then the
 [matching row](#mission-control-to-chronicle):
 
 - `401` from Chronicle: the key or token isn't accepted. For Local, the two `Key` values must match exactly. For

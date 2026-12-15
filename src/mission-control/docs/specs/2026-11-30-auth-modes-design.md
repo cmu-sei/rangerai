@@ -12,8 +12,8 @@ changes in Mission Control.
   trusted from anyone.
 - **Admins** are a config list of usernames (`Admins`, default `dev`). They manage template libraries, scenario
   types, plugins and GraySpace.
-- **Owners** may rename, archive, delegate, apply proposals and scenario-type updates, and publish to Chronicle
-  (admins may publish too).
+- **Owners** may rename, archive, delegate, and apply proposals and scenario-type updates. (Publishing to Chronicle
+  was an Owner's too, until Mission Control began writing the record by itself.)
 - **Everything else is open to anyone signed in:** every scenario in the list, decisions, drafts, sources, outputs,
   the model proxy, and deploying and destroying enclave instances.
 
@@ -52,7 +52,7 @@ Scenarios get members: `Owner`, `Editor`, `Deployer` or `Participant`.
 | Decisions, drafts, advance, sources (add and upload), outputs, proposals (apply and discard), model proxy | Owner, Editor |
 | Remove a source | Owner, Editor (and still never the agent) |
 | Rename, archive, delegation, scenario-type update apply, members | Owner |
-| Publish to Chronicle | Owner, Administrator (as now) |
+| Publish to Chronicle | Nobody: since 2026-12, Mission Control writes the record by itself |
 | Enclave create and destroy instance (deploy) | Owner, Deployer; Range Operator (and still never the agent) |
 
 Who may approve proposals is an open question: today only the Owner may. Under this design Editors may too. See
@@ -63,7 +63,7 @@ below.
 Mission Control still calls Chronicle as itself, with the `mission-control.service` client in `Keycloak` mode or
 an API key in `Local` mode (`Chronicle:Token:ApiKey`, new). That service account gets the `Integration` realm role.
 
-When Mission Control publishes, it names the scenario's Owners as the record's `Designer` members. It also names its
+When Mission Control writes a scenario's record, it names the scenario's Owners as the record's `Designer` members. It also names its
 Deployers as `Excon` and its Participants as `Participant`. Each person then sees their own rung in Chronicle
 without anyone setting it up twice.
 
@@ -99,7 +99,7 @@ Administrator role instead of `Admins`. New tests cover the following:
 - Range Operator deploying a scenario it isn't a member of.
 - The list filter.
 - The Owner backfill.
-- A publish carrying members to Chronicle.
+- A write of the scenario's record carrying members to Chronicle.
 - `Local` mode: sign-in, lockout and a disabled user.
 
 ## Decisions to Make
