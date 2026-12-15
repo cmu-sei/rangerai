@@ -297,7 +297,8 @@ public class CitationTests
         var owner = ApiFactory.SignedIn(app);
         var id = await CreateScenario(owner);
         var source = await AddText(owner, id, "Incident report", Report);
-        await Cite(ApiFactory.SignedIn(app, agent: true), id, "intent", "Rehearse a generator failure", new { source, passage = 1, quote = "left in manual" });
+        // An answer the record holds as a fact, so the answer is there to be seen without what it cites.
+        await Cite(ApiFactory.SignedIn(app, agent: true), id, "proficiency", "Rehearse a generator failure", new { source, passage = 1, quote = "left in manual" });
 
         await Synced(app, id);
 
