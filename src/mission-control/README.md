@@ -83,8 +83,9 @@ anything else a route that writes to the scenario's record changes (the scenario
 that queues the Chronicle sync moves on). It is checked when the request's turn comes, again against the very
 reading the scenario's record was written from, and once more when Chronicle has taken that write, just before the
 execution's own record is made: with a network, GraySpace is asked in between, and an answer recorded in those
-seconds, or while Chronicle is written to, refuses the execution instead of going into it unseen. The version goes up exactly when the preview has a change to list or the network is another; an answer changed
-and changed back is neither.
+seconds, or while Chronicle is written to, refuses the execution instead of going into it unseen. The version goes up exactly when the preview has a change to list or the network is another (the preview and
+the execution ask the same place); an answer changed and changed back is neither. After an execution made before its
+edit was recorded, what changed up to it can't be told, so the next one takes the next version, once.
 
 Before the clock starts, the timeline's `readiness` lists each event that won't happen as the timeline says, read
 only from what apps and people published in the execution's record (`Domain/ExecutionReadiness.cs`). A stop

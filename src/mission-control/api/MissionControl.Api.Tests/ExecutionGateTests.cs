@@ -337,6 +337,29 @@ public partial class ExecutionTests
     }
 
     [Fact]
+    public async Task After_an_execution_from_before_its_edit_was_kept_the_version_moves_on_once()
+    {
+        using var factory = new ApiFactory();
+        using var app = With(factory, new FakeServer());
+        var (client, id) = await WithEvents(factory, app);
+        var old = await Execute(client, id, HttpStatusCode.Created);
+        // As an execution made before this was kept: which edits it had can't be told.
+        using (var scope = app.Services.CreateScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<MissionControl.Api.Infrastructure.BuilderDb>();
+            db.Runs.Single(r => r.Id == (int)old["id"]!).ScenarioEdit = null;
+            db.SaveChanges();
+        }
+
+        var preview = await Preview(client, id);
+        var next = await Execute(client, id, HttpStatusCode.Created, new { basedOn = (string)preview["basedOn"]! });
+        var after = await Execute(client, id, HttpStatusCode.Created);
+
+        Assert.Equal((2, 0), ((int)preview["version"]!, preview["changes"]!.AsArray().Count));
+        Assert.Equal((1, 2, 2), ((int)old["scenarioVersion"]!, (int)next["scenarioVersion"]!, (int)after["scenarioVersion"]!));
+    }
+
+    [Fact]
     public async Task Before_the_first_execution_the_preview_lists_everything_recorded_since_the_scenario_was_made()
     {
         using var factory = new ApiFactory();

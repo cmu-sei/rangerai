@@ -27,8 +27,8 @@ public record StageLacks(int Stage, string Title, int Questions, int Drafts);
 /// open questions and missing drafts of every stage, the ones not open yet too, counted by stage in
 /// <see cref="LacksByStage"/>) and <see cref="Warnings"/> don't. <see cref="Changes"/> is what changed since
 /// <see cref="Previous"/>, answer by answer, or with no execution yet everything recorded since the scenario was made;
-/// <see cref="Version"/> is the version the execution would carry, which goes up exactly when there is a change to list
-/// or another network.
+/// <see cref="Version"/> is the version the execution would carry, which goes up when there is a change to list or
+/// another network (and once after an execution made before its edit was kept).
 /// </summary>
 public record ExecutionPreviewView(string BasedOn, string Status, int Version, bool CanExecute, IReadOnlyList<Finding> Stops, IReadOnlyList<Finding> Lacks,
     IReadOnlyList<StageLacks> LacksByStage, IReadOnlyList<Finding> Warnings, PreviousExecution? Previous, IReadOnlyList<ExecutionChange> Changes,
@@ -134,10 +134,11 @@ public static class ExecutionPreview
     /// <summary>
     /// The version an execution carries: the last one's, or the next when it is the first or is made from something else
     /// (<paramref name="changed"/>: a change the preview lists, or another network). An answer changed and changed back
-    /// is no change, here as in the list.
+    /// is no change, here as in the list. After an execution from before the edit it was made on was kept
+    /// (<see cref="Run.ScenarioEdit"/>), what changed up to it can't be told, so the version moves on, once.
     /// </summary>
     public static int Version(Scenario scenario, Run? previous, bool changed) =>
-        previous is not null && scenario.Version is { } last && !changed ? last : (scenario.Version ?? 0) + 1;
+        previous is { ScenarioEdit: not null } && scenario.Version is { } last && !changed ? last : (scenario.Version ?? 0) + 1;
 
     /// <summary>One change for each answer or draft: from what it was before the first edit to what the last left, leaving out any that ended as it began.</summary>
     public static List<ExecutionChange> Changes(ScenarioType scenarioType, IReadOnlyList<Edit> edits)
