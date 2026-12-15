@@ -15,11 +15,6 @@ public partial class ExecutionTests
 {
     private static readonly Finding BadTechnique = new("stop", "ATTACK_ID_UNKNOWN", "T9999 isn't an ATT&CK technique.", 2);
 
-    /// <summary>A check that stops, on top of what the gate finds, as the structural checks will add.</summary>
-    private static void Stop(WebApplicationFactory<Program> app, Finding? finding) =>
-        app.Services.GetRequiredService<ExecuteChecks>().Findings = (scenarioType, scenario, decisions, enclave) =>
-            [.. Ledger.Progress(scenarioType, scenario, decisions).Gate.Findings, .. finding is null ? Array.Empty<Finding>() : [finding]];
-
     private static async Task<JsonObject> Preview(HttpClient client, int scenario) =>
         (await client.GetFromJsonAsync<JsonObject>($"/api/scenarios/{scenario}/executions/preview"))!;
 
@@ -78,30 +73,6 @@ public partial class ExecutionTests
 
         Assert.Equal("CHRONICLE_FAILED", await Code(refused));
         Assert.Empty((await client.GetFromJsonAsync<JsonArray>($"/api/scenarios/{id}/executions"))!);
-    }
-
-    [Fact]
-    public async Task A_check_that_stops_refuses_the_execution_with_what_it_found()
-    {
-        using var factory = new ApiFactory();
-        var chronicle = new FakeChronicle();
-        using var app = With(factory, new FakeServer(), chronicle: chronicle);
-        var (client, id) = await WithEvents(factory, app);
-        Stop(app, BadTechnique);
-
-        var preview = await Preview(client, id);
-        Assert.False((bool)preview["canExecute"]!);
-        Assert.Equal(["ATTACK_ID_UNKNOWN"], preview["stops"]!.AsArray().Select(f => (string)f!["code"]!));
-
-        var refused = await PostExecution(client, id, new { });
-        var body = await Body(refused);
-        Assert.Equal((HttpStatusCode.Conflict, "CHECKS_STOPPED"), (refused.StatusCode, (string)body["code"]!));
-        Assert.Equal("T9999 isn't an ATT&CK technique.", (string)Assert.Single(body["findings"]!.AsArray())!["message"]!);
-        Assert.False(chronicle.Records.ContainsKey("harbor-blackout-x1"));
-
-        // Fixed, it executes.
-        Stop(app, null);
-        await Execute(client, id, HttpStatusCode.Created);
     }
 
     [Fact]

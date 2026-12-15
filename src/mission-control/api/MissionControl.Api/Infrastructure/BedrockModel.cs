@@ -73,7 +73,10 @@ public sealed class AwsBedrockModel(IOptions<ModelOptions> options) : IBedrockMo
         var bedrock = options.Bedrock;
         var config = new AmazonBedrockRuntimeConfig
         {
-            Timeout = TimeSpan.FromMinutes(options.TimeoutMinutes)
+            Timeout = TimeSpan.FromMinutes(options.TimeoutMinutes),
+            // One retry policy, not two: Model:Retries asks again and counts each attempt on the call's record,
+            // which the SDK's own retries would multiply and hide.
+            MaxErrorRetry = 0
         };
         // One or the other: setting the region after the address would put the region's own back.
         if (string.IsNullOrWhiteSpace(bedrock.ServiceUrl))

@@ -46,7 +46,7 @@ public class CreateEndpoint : IEndpoint
     public RouteHandlerBuilder Register(RouteGroupBuilder group, string tag) =>
         group.MapPost("/scenarios/{id:int}/executions", async (int id, CreateExecution? body, HttpContext http, ScenarioTypeCatalog scenarioTypes, BuilderDb db,
                 GraySpaceClient grayspace, ChronicleClient chronicle, RunReconciler reconciler, KeyedLocks locks,
-                ScenarioRecord record, ExecuteChecks checks,
+                ScenarioRecord record,
                 Microsoft.Extensions.Options.IOptions<EnclaveDraftOptions> options, CancellationToken ct) =>
             {
                 using var turn = await locks.Hold(KeyedLocks.Scenario(id), ct);
@@ -55,7 +55,7 @@ public class CreateEndpoint : IEndpoint
                 var scenario = state.Scenario;
                 // The request's filters read it before its turn came: read it again, as whoever went first left it.
                 await db.Entry(scenario).ReloadAsync(ct);
-                var findings = checks.Findings(state.ScenarioType, scenario, state.Decisions, state.Enclave);
+                var findings = ExecuteGate.Findings(state.ScenarioType, scenario, state.Decisions, state.Enclave);
                 if (ExecuteGate.Stops(findings) is { Count: > 0 } stops)
                     return Results.Json(new ChecksStopped("CHECKS_STOPPED",
                         $"{scenario.Name} can't be executed yet: {string.Join(" ", stops.Select(f => f.Message))}", stops), statusCode: StatusCodes.Status409Conflict);

@@ -77,7 +77,6 @@ builder.Services.AddScoped<ChroniclePublisher>();
 builder.Services.AddScoped<ScenarioRecord>();
 builder.Services.AddSingleton<ChronicleSync>();
 builder.Services.AddHostedService(sp => sp.GetRequiredService<ChronicleSync>());
-builder.Services.AddSingleton<ExecuteChecks>();
 builder.Services.AddSingleton<AppNames>();
 builder.Services.AddScoped<AsBuiltRelay>();
 builder.Services.AddScoped<TimelineActions>();

@@ -9,6 +9,10 @@ namespace MissionControl.Api.Domain;
 /// </summary>
 public static class ExecuteGate
 {
+    /// <summary>The findings Execute reads: the gate, as <see cref="Ledger.Progress"/> gives it, with what the checks found.</summary>
+    public static IReadOnlyList<Finding> Findings(ScenarioType scenarioType, Scenario scenario, IReadOnlyList<Decision> decisions, Enclave? enclave) =>
+        Ledger.Progress(scenarioType, scenario, decisions, enclave).Gate.Findings;
+
     /// <summary>The findings that refuse an execution.</summary>
     public static List<Finding> Stops(IEnumerable<Finding> findings) =>
         findings.Where(f => f.StopsExecute()).ToList();
@@ -18,14 +22,4 @@ public static class ExecuteGate
         findings.Where(f => f.HoldsStage()).ToList();
 
     public static List<Finding> Warnings(IEnumerable<Finding> findings) => findings.Where(f => f.Severity != Finding.Stop).ToList();
-}
-
-/// <summary>
-/// The findings Execute reads: the open stage's gate, as <see cref="Ledger.Progress"/> gives it. One place, so the
-/// rule can be given more to read (and a test can give it a stop).
-/// </summary>
-public sealed class ExecuteChecks
-{
-    public Func<ScenarioType, Scenario, IReadOnlyList<Decision>, Enclave?, IReadOnlyList<Finding>> Findings { get; set; } =
-        (scenarioType, scenario, decisions, enclave) => Ledger.Progress(scenarioType, scenario, decisions, enclave).Gate.Findings;
 }

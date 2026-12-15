@@ -42,7 +42,7 @@ public record ExecutionPreviewView(string BasedOn, string Status, int Version, b
 public class PreviewEndpoint : IEndpoint
 {
     public RouteHandlerBuilder Register(RouteGroupBuilder group, string tag) =>
-        group.MapGet("/scenarios/{id:int}/executions/preview", async (int id, HttpContext http, ScenarioTypeCatalog scenarioTypes, BuilderDb db, ExecuteChecks checks,
+        group.MapGet("/scenarios/{id:int}/executions/preview", async (int id, HttpContext http, ScenarioTypeCatalog scenarioTypes, BuilderDb db,
                 IOptions<ChronicleOptions> chronicle, CancellationToken ct) =>
             {
                 if (await ScenarioState.Load(db, scenarioTypes, id, ct) is not { } state)
@@ -51,7 +51,7 @@ public class PreviewEndpoint : IEndpoint
                 var enclave = await db.Enclaves.AsNoTracking().FirstOrDefaultAsync(e => e.ScenarioId == id, ct);
                 // After the scenario was read, so what is shown is never newer than what basedOn names.
                 var basis = await ExecutionPreview.Basis(db, scenario, enclave, ct);
-                var findings = checks.Findings(state.ScenarioType, scenario, state.Decisions, state.Enclave);
+                var findings = ExecuteGate.Findings(state.ScenarioType, scenario, state.Decisions, state.Enclave);
                 var stops = ExecuteGate.Stops(findings);
                 // What a check found quotes the answer it is about: for the designers and those who may execute, as in
                 // /progress. Anyone else is told whether it can be executed, and what it lacks, which quotes nothing.
