@@ -7,8 +7,11 @@ using MissionControl.Api.Infrastructure;
 namespace MissionControl.Api.Endpoints.Decisions;
 
 /// <param name="NotApplicable">The question doesn't apply to this scenario: no value is given, and the reason says why.</param>
-/// <param name="Cites">The passages of the scenario's sources a proposed answer came from. A stated answer cites nothing.</param>
-public record PutDecision(JsonNode? Value, Who? Who, string? Reason, string? Quote, bool NotApplicable = false, List<Cite>? Cites = null);
+/// <param name="Cites">
+/// The passages of the scenario's sources a proposed answer came from. A stated answer cites nothing. For an events
+/// answer they are added to what it cites already; an empty list says it cites nothing.
+/// </param>
+public record PutDecision(JsonNode? Value, Who? Who, string? Reason, string? Quote, bool NotApplicable = false, List<Cite?>? Cites = null);
 
 /// <summary>
 /// PUT /scenarios/{id}/decisions/{questionId} — record an answer, or that the question doesn't apply to this scenario
@@ -17,7 +20,8 @@ public record PutDecision(JsonNode? Value, Who? Who, string? Reason, string? Quo
 /// its quote, may never overwrite a stated one, and may not record a placeholder ("None", "N/A", "TBD"): 400 PLACEHOLDER.
 /// A proposed answer may cite the passages it came from (<c>cites</c>): 400 CITATION_UNKNOWN for a passage that isn't
 /// in the scenario's sources, 400 CITATION_QUOTE_NOT_FOUND for a quote that isn't in its passage, and 400
-/// CITATION_ON_STATED for a stated answer that cites, since that is the designer's own words.
+/// CITATION_ON_STATED for a stated answer that cites, since that is the designer's own words, and 400 CITATION_INVALID
+/// for a cite that names no source or no passage.
 /// </summary>
 public class PutEndpoint : IEndpoint
 {
@@ -91,12 +95,14 @@ public class PutEndpoint : IEndpoint
                 decision.Via = caller.Via;
                 decision.Reason = string.IsNullOrWhiteSpace(body.Reason) ? null : body.Reason.Trim();
                 decision.Quote = caller.IsAgent && who == Who.Stated ? body.Quote : null;
-                // An events answer is built an event at a time, each with its own passages, so it keeps what it cited
-                // before. Any other answer cites what this call gives, and a stated one nothing.
+                // A stated answer cites nothing. An events answer is built an event at a time, each with its own passages:
+                // recorded again with no word of cites, or with more, it keeps what it cited before of the sources still
+                // there, and lets go of what it cited of a source since removed. An empty list of cites says the answer
+                // cites nothing. Any other answer cites what this call gives.
                 if (who == Who.Stated)
                     decision.Citations = null;
-                else if (question.Answer == AnswerType.Events && existing?.Who == Who.Proposed)
-                    decision.Citations = Citations.Write(Citations.Read(existing.Citations).Union(citations).ToList());
+                else if (question.Answer == AnswerType.Events && existing?.Who == Who.Proposed && body.Cites is not { Count: 0 })
+                    decision.Citations = Citations.Write(Citations.Read(existing.Citations).Where(c => !c.Removed).Union(citations).ToList());
                 else
                     decision.Citations = Citations.Write(citations);
                 decision.Time = now;

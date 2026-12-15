@@ -191,7 +191,10 @@ public static partial class ScenarioChecks
 
     // ---- 15: citations ----
 
-    /// <summary>An answer that cites a source since removed: the answer stays, and nobody can open what it came from.</summary>
+    /// <summary>
+    /// An answer that cites a source since removed: the answer stays, and nobody can open what it came from. The names
+    /// are as <see cref="Citations.Read"/> gives them, cleaned, and the message puts each in quotes.
+    /// </summary>
     private static void RemovedSources(Reading reading, IReadOnlyList<Decision> decisions)
     {
         foreach (var stage in reading.ScenarioType.Stages)
@@ -203,7 +206,7 @@ public static partial class ScenarioChecks
                 reading.Findings.Add(new Finding(Defaults[CitationSourceRemoved], CitationSourceRemoved,
                     $"The answer cites {string.Join(" and ", removed.Select(n => $"“{Short(n)}”"))}, which {(removed.Count == 1 ? "was" : "were")} removed from the scenario's sources.",
                     stage.Number, question.Id, null,
-                    "Check that the answer still stands without it. Recording the answer again clears this."));
+                    "Check that the answer still stands without it. Recording the answer again clears this: it then cites only sources that are still there."));
         }
     }
 

@@ -273,6 +273,78 @@ public class CitationTests
         Assert.DoesNotContain("left in manual", doc.ToJsonString());
     }
 
+    // The agent shows a passage with "<", ">" and "&" escaped and invisible characters taken out, and quotes what it saw.
+    private const string Marked = "If load < 40% & the gen\u200Berator is cold, wait ＜five＞ minutes. The text &lt;b&gt; is not a tag.";
+
+    [Theory]
+    [InlineData("load &lt; 40% &amp; the generator is cold", "load < 40% & the gen\u200Berator is cold")]   // as the fence shows it
+    [InlineData("load < 40% & the generator is cold", "load < 40% & the gen\u200Berator is cold")]   // as the passage means it
+    [InlineData("wait &lt;five&gt; minutes", "wait ＜five＞ minutes")]   // look-alike brackets are shown as brackets
+    [InlineData("The text &amp;lt;b&amp;gt; is not a tag", "The text &lt;b&gt; is not a tag")]   // an entity in the passage is text
+    [InlineData("The text &lt;b&gt; is not a tag", "The text &lt;b&gt; is not a tag")]
+    public async Task A_quote_copied_from_the_fenced_passage_is_found_and_kept_as_the_passage_has_it(string quote, string kept)
+    {
+        using var factory = new ApiFactory();
+        var id = await CreateScenario(factory.Client());
+        var source = await AddText(factory.Client(), id, "Runbook", Marked);
+
+        var put = await Cite(factory.Client(agent: true), id, "intent", "Rehearse a cold start", new { source, passage = 1, quote });
+
+        Assert.Equal(HttpStatusCode.OK, put.StatusCode);
+        // What is kept is the passage's own words, so opening the citation finds them there.
+        Assert.Equal(kept, (string)(await Answer(factory.Client(), id, "intent"))["citations"]![0]!["quote"]!);
+        Assert.Contains(kept, Marked);
+    }
+
+    [Fact]
+    public async Task A_cite_that_names_no_passage_is_refused_and_is_not_an_error()
+    {
+        using var factory = new ApiFactory();
+        var agent = factory.Client(agent: true);
+        var id = await CreateScenario(factory.Client());
+        var source = await AddText(factory.Client(), id, "Incident report", Report);
+
+        foreach (var cite in new object?[] { null, new { passage = 1 }, new { source }, new { quote = "generator failed" } })
+        {
+            var put = await Cite(agent, id, "intent", "Rehearse a generator failure", cite!);
+            Assert.Equal((HttpStatusCode.BadRequest, "CITATION_INVALID"), (put.StatusCode, await Code(put)));
+        }
+        await Put(factory.Client(), id, "headcount", new { value = "20 people" });
+        var proposal = await agent.PostAsJsonAsync($"/api/scenarios/{id}/proposals", new { questionId = "headcount", value = "40 people", reason = "The log counts forty.", cites = new object?[] { null } });
+        Assert.Equal((HttpStatusCode.BadRequest, "CITATION_INVALID"), (proposal.StatusCode, await Code(proposal)));
+        Assert.DoesNotContain((await Progress(factory.Client(), id))["answered"]!.AsArray(), a => (string)a!["id"]! == "intent");
+    }
+
+    [Fact]
+    public async Task Recording_an_events_answer_again_drops_what_it_cited_of_a_removed_source()
+    {
+        using var factory = new ApiFactory();
+        var owner = factory.Client();
+        var agent = factory.Client(agent: true);
+        var id = await CreateScenario(owner);
+        SetStage(factory, id, 3);
+        var report = await AddText(owner, id, "Incident report", Report);
+        var log = await AddText(owner, id, "Maintenance log", "The transfer switch was serviced in May.");
+        var one = new[] { new { title = "The generator fails" } };
+        var two = new[] { new { title = "The generator fails" }, new { title = "The switch is found in manual" } };
+        await Cite(agent, id, "keyEvents", one, new { source = report, passage = 1, quote = "generator failed" });
+        await Cite(agent, id, "keyEvents", two, new { source = log, passage = 1, quote = "serviced in May" });
+        (await owner.DeleteAsync($"/api/scenarios/{id}/sources/{log}")).EnsureSuccessStatusCode();
+        var finding = (await Progress(owner, id))["gate"]!["findings"]!.AsArray().Single(f => (string)f!["code"]! == "CITATION_SOURCE_REMOVED")!;
+        Assert.Contains("Recording the answer again", (string)finding["hint"]!);
+
+        // As the hint says: recorded again, with nothing said of citations, as add_event does.
+        (await Put(agent, id, "keyEvents", new { value = two, who = "proposed", reason = "The same events." })).EnsureSuccessStatusCode();
+
+        Assert.DoesNotContain("CITATION_SOURCE_REMOVED", await FindingCodes(owner, id));
+        // What the earlier event cited, and can still be opened, stays.
+        Assert.Equal("generator failed", (string)(await Answer(owner, id, "keyEvents"))["citations"]!.AsArray().Single()!["quote"]!);
+
+        // An empty list of cites says the answer cites nothing.
+        (await Put(agent, id, "keyEvents", new { value = two, who = "proposed", reason = "From the designer's brief, not the report.", cites = Array.Empty<object>() })).EnsureSuccessStatusCode();
+        Assert.Null((await Answer(owner, id, "keyEvents"))["citations"]);
+    }
+
     [Fact]
     public void A_quote_is_found_whatever_its_whitespace_and_not_whatever_its_words()
     {

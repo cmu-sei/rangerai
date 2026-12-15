@@ -8,7 +8,7 @@ namespace MissionControl.Api.Endpoints.Proposals;
 
 /// <param name="NotApplicable">The proposal is that the question doesn't apply to this scenario: no value is given.</param>
 /// <param name="Cites">The passages of the scenario's sources the proposed value came from.</param>
-public record CreateProposal(string? QuestionId, JsonNode? Value, string? Reason, bool NotApplicable = false, List<Cite>? Cites = null);
+public record CreateProposal(string? QuestionId, JsonNode? Value, string? Reason, bool NotApplicable = false, List<Cite?>? Cites = null);
 
 /// <summary>
 /// POST /scenarios/{id}/proposals — suggest a change to a stated answer, or that its question doesn't apply

@@ -30,6 +30,7 @@ public static partial class Citations
     public const string Unknown = "CITATION_UNKNOWN";
     public const string QuoteNotFound = "CITATION_QUOTE_NOT_FOUND";
     public const string OnStated = "CITATION_ON_STATED";
+    public const string Invalid = "CITATION_INVALID";
 
     /// <summary>How citations and heading starts are stored: camelCase, readable text, nothing for what isn't there.</summary>
     public static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web)
@@ -44,32 +45,37 @@ public static partial class Citations
 
     /// <summary>
     /// Each of <paramref name="cites"/> as the decision keeps it, read against the scenario's <paramref name="sources"/>;
-    /// or why one can't be kept. The same passage and quote given twice is kept once.
+    /// or why one can't be kept. The same passage and quote given twice is kept once. A quote is kept as the passage has
+    /// it. A source's name is put in a message cleaned and in quotes: it is whatever a page's author called the page.
     /// </summary>
-    public static CitationProblem? Resolve(IReadOnlyList<Cite>? cites, IReadOnlyList<Source> sources, out List<Citation> resolved)
+    public static CitationProblem? Resolve(IReadOnlyList<Cite?>? cites, IReadOnlyList<Source> sources, out List<Citation> resolved)
     {
         resolved = [];
         foreach (var cite in cites ?? [])
         {
+            if (cite?.Source is null || cite.Passage is null)
+                return new CitationProblem(Invalid,
+                    "Each citation needs the source's id and the passage's number, as search_sources shows them: { \"source\": 12, \"passage\": 3 }.");
             if (sources.FirstOrDefault(s => s.Id == cite.Source) is not { } source)
                 return new CitationProblem(Unknown, sources.Count == 0
                     ? "The scenario has no sources, so there is nothing to cite. Leave cites out."
-                    : $"There is no source {cite.Source} on this scenario. Its sources are: {string.Join(", ", sources.Select(s => $"{s.Id} ({s.Name})"))}. Cite a passage search_sources returned, by its source id and passage number.");
+                    : $"There is no source {cite.Source} on this scenario. Its sources are: {string.Join(", ", sources.Select(s => $"{s.Id} {Named(s.Name)}"))}. Cite a passage search_sources returned, by its source id and passage number.");
             var passages = SourceSearch.Of(source);
             if (passages.FirstOrDefault(p => p.Number == cite.Passage) is not { } passage)
                 return new CitationProblem(Unknown,
-                    $"{source.Name} (source {source.Id}) has no passage {cite.Passage}: it has {passages.Count}. Cite a passage search_sources returned, by its source id and passage number.");
+                    $"Source {source.Id} ({Named(source.Name)}) has no passage {cite.Passage}: it has {passages.Count}. Cite a passage search_sources returned, by its source id and passage number.");
             var quote = string.IsNullOrWhiteSpace(cite.Quote) ? null : Spaces().Replace(cite.Quote, " ").Trim();
             var at = 0;
             if (quote is not null)
             {
-                if (Find(passage.Text, quote) is not { } found)
+                if (Match(passage.Text, quote) is not var (found, words))
                     return new CitationProblem(QuoteNotFound,
-                        $"The quote “{EnclaveDrafter.OneLine(quote, 80)}” isn't in passage {passage.Number} of {source.Name}. Copy the words exactly as the passage has them, or leave the quote out.");
+                        $"The quote “{EnclaveDrafter.OneLine(quote, 80)}” isn't in passage {passage.Number} of source {source.Id} ({Named(source.Name)}). Copy the words exactly as the passage has them, or leave the quote out.");
                 at = found;
+                quote = words;
             }
             // The page and the heading are those of the quoted words, when there are any: a passage may run over a page's end.
-            var citation = new Citation(source.Id, source.Name, passage.Number, passage.Of, passage.Offset,
+            var citation = new Citation(source.Id, SourceText.CleanName(source.Name), passage.Number, passage.Of, passage.Offset,
                 SourceSearch.PageAt(source.Pages(), passage.Offset + at),
                 quote is null ? passage.Heading : SourceSearch.HeadingAt(source.HeadingList(), passage.Offset + at) ?? passage.Heading,
                 quote);
@@ -79,18 +85,45 @@ public static partial class Citations
         return null;
     }
 
+    /// <summary>A source's name as a message gives it: cleaned (<see cref="SourceText.CleanName"/>) and in quotes, so it reads as a name and nothing else.</summary>
+    public static string Named(string name) => $"“{SourceText.CleanName(name)}”";
+
     /// <summary>Where <paramref name="quote"/> starts in <paramref name="text"/>, with any run of whitespace in either counting as one space; null when it isn't there.</summary>
-    public static int? Find(string text, string quote)
+    public static int? Find(string text, string quote) => Match(text, quote)?.Start;
+
+    /// <summary>
+    /// Where <paramref name="quote"/> starts in <paramref name="text"/>, and the words there as the text has them (each
+    /// run of whitespace one space); null when it isn't there. The quote is compared as the model was shown the
+    /// passage: the agent's fence takes out the characters nobody sees, shows every look-alike of an angle bracket as
+    /// the bracket, and escapes "&amp;", "&lt;" and "&gt;", so a quote copied from it may carry those escapes. Any run
+    /// of whitespace in either counts as one space.
+    /// </summary>
+    public static (int Start, string Words)? Match(string text, string quote)
     {
-        var words = quote.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries);
-        if (words.Length == 0)
-            return null;
-        var match = Regex.Match(text, string.Join(@"\s+", words.Select(Regex.Escape)), RegexOptions.CultureInvariant, TimeSpan.FromSeconds(2));
-        return match.Success ? match.Index : null;
+        var (seen, at) = SourceText.Seen(text);
+        // As the fence escaped it, then as it is: a passage may itself say "&lt;".
+        foreach (var candidate in new[] { Unescaped().Replace(quote, m => Escapes[m.Groups[1].Value.ToLowerInvariant()]), quote }.Distinct())
+        {
+            var words = SourceText.Seen(candidate).Text.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries);
+            if (words.Length == 0)
+                continue;
+            var match = Regex.Match(seen, string.Join(@"\s+", words.Select(Regex.Escape)), RegexOptions.CultureInvariant, TimeSpan.FromSeconds(2));
+            if (!match.Success)
+                continue;
+            var start = at[match.Index];
+            var last = at[match.Index + match.Length - 1];
+            var end = last + (char.IsHighSurrogate(text[last]) ? 2 : 1);
+            return (start, Spaces().Replace(text[start..end], " ").Trim());
+        }
+        return null;
     }
 
+    /// <summary>What the agent's fence escapes, and what each escape stands for.</summary>
+    private static readonly Dictionary<string, string> Escapes = new() { ["amp"] = "&", ["lt"] = "<", ["gt"] = ">", ["quot"] = "\"" };
+
+    /// <summary>The stored list, each source named as names are kept now (<see cref="SourceText.CleanName"/>).</summary>
     public static List<Citation> Read(string? stored) =>
-        string.IsNullOrEmpty(stored) ? [] : JsonSerializer.Deserialize<List<Citation>>(stored, Json) ?? [];
+        string.IsNullOrEmpty(stored) ? [] : (JsonSerializer.Deserialize<List<Citation>>(stored, Json) ?? []).Select(c => c with { Name = SourceText.CleanName(c.Name) }).ToList();
 
     /// <summary>The list as it is stored; null for none, so an answer that cites nothing keeps nothing.</summary>
     public static string? Write(IReadOnlyCollection<Citation> citations) => citations.Count == 0 ? null : JsonSerializer.Serialize(citations, Json);
@@ -109,4 +142,7 @@ public static partial class Citations
 
     [GeneratedRegex(@"\s+")]
     private static partial Regex Spaces();
+
+    [GeneratedRegex(@"&(amp|lt|gt|quot);", RegexOptions.IgnoreCase)]
+    private static partial Regex Unescaped();
 }

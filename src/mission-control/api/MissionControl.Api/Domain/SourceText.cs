@@ -27,6 +27,79 @@ public static partial class SourceText
 
     public static readonly string[] FileTypes = [".pdf", ".docx", ".txt", ".md", ".csv", ".json", ".html", ".htm"];
 
+    /// <summary>The longest name a source is kept under.</summary>
+    public const int MaxNameLength = 120;
+
+    // "<" and ">" and the characters that pass for them. The agent's fence (agent/src/core/sources.ts) has the same lists.
+    private const string LeftBrackets = "\u003C\uFF1C\uFE64\u2039\u3008\u2329\u27E8\u02C2\u1438\u276C\u276E\u2770\u00AB\u300A\u27EA\u226A\u227A\u29FC";
+    private const string RightBrackets = "\u003E\uFF1E\uFE65\u203A\u3009\u232A\u27E9\u02C3\u1433\u276D\u276F\u2771\u00BB\u300B\u27EB\u226B\u227B\u29FD";
+
+    /// <summary>
+    /// Whether a character is one nobody sees: a format character (zero-width space and joiners, soft hyphen, direction
+    /// marks, tag characters), a control character other than a line end or a tab, a filler, or a variation selector.
+    /// </summary>
+    private static bool Invisible(Rune rune) => Rune.GetUnicodeCategory(rune) switch
+    {
+        System.Globalization.UnicodeCategory.Format => true,
+        System.Globalization.UnicodeCategory.Control => rune.Value is not ('\n' or '\r' or '\t'),
+        System.Globalization.UnicodeCategory.Surrogate or System.Globalization.UnicodeCategory.PrivateUse => true,
+        _ => rune.Value is 0x034F or 0x115F or 0x1160 or 0x17B4 or 0x17B5 or 0x3164 or 0xFFA0 or 0xFFFD or (>= 0xFE00 and <= 0xFE0F) or (>= 0xE0100 and <= 0xE01EF)
+    };
+
+    /// <summary>
+    /// A source's name as it is kept and shown: one line of plain words, no longer than <see cref="MaxNameLength"/>.
+    /// A page's title or a file's name is whatever its author wrote, and a name is read by the model, so it holds no
+    /// line ends, no characters nobody sees, no angle brackets or their look-alikes, no entities and no double quotes:
+    /// nothing in it can pass for a tag, end the quotes it is put in, or start a line of its own. Empty when nothing is left.
+    /// </summary>
+    public static string CleanName(string? name)
+    {
+        var decoded = name ?? "";
+        // "&amp;lt;" is "<" to whoever decodes it twice.
+        for (var i = 0; i < 5 && WebUtility.HtmlDecode(decoded) is var once && once != decoded; i++)
+            decoded = once;
+        var text = new StringBuilder(decoded.Length);
+        foreach (var rune in decoded.EnumerateRunes())
+        {
+            if (Rune.IsWhiteSpace(rune) || LeftBrackets.Contains(rune.ToString()) || RightBrackets.Contains(rune.ToString()))
+                text.Append(' ');
+            else if (rune.Value is '"' or 0x201C or 0x201D or 0x201E or 0x201F or 0x2033 or 0x2036 or 0xFF02)
+                text.Append('\'');
+            else if (!Invisible(rune))
+                text.Append(rune.ToString());
+        }
+        var clean = AnySpace().Replace(text.ToString(), " ").Trim();
+        if (clean.Length <= MaxNameLength)
+            return clean;
+        var cut = MaxNameLength - 1;
+        if (char.IsHighSurrogate(clean[cut - 1]))
+            cut--;
+        return clean[..cut].TrimEnd() + "…";
+    }
+
+    /// <summary>
+    /// Text as the agent's fence shows it to the model, before its escaping: without the characters nobody sees, and with
+    /// every look-alike of an angle bracket as the bracket. <c>At</c> gives, for each character of the result, where it
+    /// is in <paramref name="text"/>, so words found in the result are found in the text.
+    /// </summary>
+    public static (string Text, int[] At) Seen(string text)
+    {
+        var seen = new StringBuilder(text.Length);
+        var at = new List<int>(text.Length);
+        var index = 0;
+        foreach (var rune in text.EnumerateRunes())
+        {
+            var shown = Invisible(rune) ? "" : LeftBrackets.Contains(rune.ToString()) ? "<" : RightBrackets.Contains(rune.ToString()) ? ">" : rune.ToString();
+            foreach (var c in shown)
+            {
+                seen.Append(c);
+                at.Add(index);
+            }
+            index += rune.Utf16SequenceLength;
+        }
+        return (seen.ToString(), at.ToArray());
+    }
+
     /// <summary>The file's text, or null for a type this doesn't read. A damaged file throws.</summary>
     public static string? FromFile(byte[] data, string fileName) => Read(data, fileName)?.Text;
 
@@ -191,6 +264,9 @@ public static partial class SourceText
 
     [GeneratedRegex(@"\n\s*\n(\s*\n)*")]
     private static partial Regex BlankLines();
+
+    [GeneratedRegex(@"\s+")]
+    private static partial Regex AnySpace();
 
     [GeneratedRegex(@"^heading ?[1-9]$", RegexOptions.IgnoreCase)]
     private static partial Regex HeadingName();

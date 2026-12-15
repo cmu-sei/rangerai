@@ -14,7 +14,7 @@ public record SourceRef(int Id, string Name);
 /// </summary>
 public record PassageView(SourceRef Source, int Passage, int Of, string Text, int Offset, int? Page = null, string? Heading = null)
 {
-    public static PassageView From(Passage p) => new(new SourceRef(p.Source.Id, p.Source.Name), p.Number, p.Of, p.Text, p.Offset, p.Page, p.Heading);
+    public static PassageView From(Passage p) => new(new SourceRef(p.Source.Id, SourceText.CleanName(p.Source.Name)), p.Number, p.Of, p.Text, p.Offset, p.Page, p.Heading);
 }
 
 /// <summary>GET /scenarios/{id}/sources/search?q= — the passages of the scenario's sources that share the most words with q.</summary>
@@ -71,9 +71,10 @@ public static class CitationRules
 
     /// <summary>
     /// <paramref name="cites"/> as the decision keeps them, or the refusal: 400 CITATION_UNKNOWN for a passage that isn't
-    /// in the scenario's sources, 400 CITATION_QUOTE_NOT_FOUND for a quote that isn't in its passage.
+    /// in the scenario's sources, 400 CITATION_QUOTE_NOT_FOUND for a quote that isn't in its passage, 400 CITATION_INVALID
+    /// for one that names no source or no passage.
     /// </summary>
-    public static async Task<(List<Citation> Citations, IResult? Refused)> Resolve(BuilderDb db, int scenarioId, IReadOnlyList<Cite>? cites, CancellationToken ct)
+    public static async Task<(List<Citation> Citations, IResult? Refused)> Resolve(BuilderDb db, int scenarioId, IReadOnlyList<Cite?>? cites, CancellationToken ct)
     {
         if (cites is not { Count: > 0 })
             return ([], null);
