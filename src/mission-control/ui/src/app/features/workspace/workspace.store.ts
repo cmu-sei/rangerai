@@ -51,8 +51,11 @@ export class WorkspaceStore implements OnDestroy {
   readonly canDeploy = computed(() => canDeploy(this.me(), this.yourRole()));
   /** Renames, archives, hands over decisions and manages members (Owner, Administrator). */
   readonly canOwn = computed(() => canOwn(this.me(), this.yourRole()));
-  /** Only a Participant: the API gives them what participants read, so the workspace shows no more than that. */
-  readonly asParticipant = computed(() => readsAsParticipant(this.me(), this.yourRole()));
+  /**
+   * Reads the scenario as a participant: the API gives them what participants read, so the workspace shows no more
+   * than that. Nobody does until the scenario is read, which is when their membership is known.
+   */
+  readonly asParticipant = computed(() => !!this.progress() && readsAsParticipant(this.me(), this.yourRole()));
   readonly answers = computed(() => new Map((this.progress()?.answered ?? []).map(a => [a.id, a] as const)));
 
   private openStage = -1;

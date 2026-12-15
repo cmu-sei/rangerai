@@ -87,9 +87,31 @@ describe('WorkspaceStore', () => {
     expect(store.selectedStage()).toBe(0);
   });
 
+  it('reads as a participant whoever the API gives no findings: neither a designer nor someone who may execute it', () => {
+    for (const [role, me] of [
+      ['Participant', { user: 'cd', admin: false, roles: ['Content Developer'], permissions: ['CreateScenarios'] }],
+      [null, { user: 'cd', admin: false, roles: ['Content Developer'], permissions: ['CreateScenarios'] }]
+    ] as const) {
+      const store = reader(role, me);
+
+      expect(store.asParticipant(), `${role} ${me.user}`).toBe(true);
+      expect(store.scenarioType()!.stages.flatMap(s => s.questions.map(q => q.id))).toEqual(['audience', 'rules']);
+      TestBed.resetTestingModule();
+    }
+  });
+
+  it('is nobody’s participant before the scenario is read', () => {
+    TestBed.configureTestingModule({
+      providers: [WorkspaceStore, { provide: BuilderApiService, useValue: {} }, { provide: MeService, useValue: { me: signal({ user: 'pat', admin: false, roles: [], permissions: [] }) } }]
+    });
+    expect(TestBed.inject(WorkspaceStore).asParticipant()).toBe(false);
+  });
+
   it('shows everyone else the whole scenario type: an editor, and a Participant who is a Range Operator or an Administrator', () => {
     for (const [role, me] of [
+      ['Owner', { user: 'kim', admin: false, roles: [], permissions: [] }],
       ['Editor', { user: 'lee', admin: false, roles: [], permissions: [] }],
+      ['Deployer', { user: 'dee', admin: false, roles: [], permissions: [] }],
       ['Participant', { user: 'ro', admin: false, roles: ['Range Operator'], permissions: ['DeployAny'] }],
       ['Participant', { user: 'root', admin: true, roles: ['Administrator'], permissions: ['Administer', 'DeployAny'] }],
       [null, { user: 'root', admin: true }]

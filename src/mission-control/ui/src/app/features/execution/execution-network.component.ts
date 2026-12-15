@@ -19,7 +19,8 @@ const LABELS: Record<RunState, string> = {
 /**
  * An execution's network on GraySpace: its own deployment, with its own core and an instance of the scenario's
  * enclave. While it is being built, its state, job, hosts and log show open; once it is live, a line that opens to
- * them. Retry a halted step, and tear the network down when the execution is over.
+ * them. Retry a halted step, and tear the network down when the execution is over. A participant is told where it
+ * stands and is given no details: the API keeps its job, hosts and log from them.
  */
 @Component({
   selector: 'app-execution-network',
@@ -39,7 +40,9 @@ const LABELS: Record<RunState, string> = {
             @if (n.removed) { · removed {{ n.removed | date: 'MMM d HH:mm' }} }
           </span>
           <span class="buttons">
-            <button class="sb-button ghost" type="button" [attr.aria-expanded]="open()" (click)="open.set(!open())">{{ open() ? 'Hide details' : 'Details' }}</button>
+            @if (details()) {
+              <button class="sb-button ghost" type="button" [attr.aria-expanded]="open()" (click)="open.set(!open())">{{ open() ? 'Hide details' : 'Details' }}</button>
+            }
             @if (canControl()) {
               @if (n.halted) {
                 <button class="sb-button" type="button" data-testid="retry" [disabled]="busy()" (click)="retry.emit()">Retry</button>
@@ -60,7 +63,7 @@ const LABELS: Record<RunState, string> = {
         @if (canControl() && canTearDown() && !tearDownNow()) {
           <p class="aside">End the execution before you tear its network down.</p>
         }
-        @if (open()) {
+        @if (details() && open()) {
           <div class="detail">
             @if (n.url && n.state !== 'removed') {
               <p class="aside">GraySpace address for GHOSTS and other apps: <code data-testid="network-url">{{ n.url }}</code></p>
@@ -103,6 +106,8 @@ const LABELS: Record<RunState, string> = {
 export class ExecutionNetworkComponent {
   readonly detail = input.required<ExecutionDetail>();
   readonly canControl = input(false);
+  /** Whether how the network is built (its job, hosts and log) is this person's to read. */
+  readonly details = input(true);
   readonly busy = input(false);
   readonly retry = output<void>();
   readonly teardown = output<void>();

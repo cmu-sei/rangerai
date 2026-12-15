@@ -27,11 +27,13 @@ export function canDeploy(me: Me | null | undefined, role: MembershipRole | null
 }
 
 /**
- * Only a Participant of the scenario: the API gives them what participants read and nothing else. A Range Operator or
- * an Administrator reads all of it, whatever their membership.
+ * Reads the scenario as a participant: the API gives them what participants read and nothing else. It is anyone who is
+ * neither one of its designers (canEdit) nor someone who may execute it (canDeploy), which is the API's own rule for
+ * who is given what the checks found: in practice a Participant member who is no Range Operator or Administrator.
+ * Nobody is taken for one before it is known who they are.
  */
 export function readsAsParticipant(me: Me | null | undefined, role: MembershipRole | null | undefined): boolean {
-  return role === 'Participant' && !hasRole(me, 'Administrator') && !can(me, 'DeployAny');
+  return !!me && !canEdit(me, role) && !canDeploy(me, role);
 }
 
 /** A question or draft participants read: one with no visibility, or "participant". */

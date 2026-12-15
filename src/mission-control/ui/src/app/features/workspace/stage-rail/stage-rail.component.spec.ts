@@ -35,6 +35,19 @@ const stages = (f: ComponentFixture<unknown>) =>
   Array.from((f.nativeElement as HTMLElement).querySelectorAll<HTMLButtonElement>('button.stage'));
 
 describe('StageRailComponent', () => {
+  it('counts a participant’s stage from what they are given: an answered question they don’t read is neither open nor answered', async () => {
+    // Stage 1 as a participant's store holds it (d is exercise control's, and gone), and progress as the API gives it to them.
+    const theirs = { ...scenarioType, stages: scenarioType.stages.map(s => s.number === 1 ? { ...s, questions: [q('c'), q('e')] } : s) };
+    const rail = TestBed.createComponent(StageRailComponent);
+    rail.componentRef.setInput('scenarioType', theirs);
+    rail.componentRef.setInput('progress', progress({ answered: [answered('a', 0), answered('b', 0), answered('c', 1)] }));
+    rail.componentRef.setInput('plain', true);
+    await rail.whenStable();
+
+    expect(stages(rail)[1].querySelector('.count')?.textContent?.trim()).toBe('1/2');
+    expect(stages(rail)[1].querySelector('.note')?.textContent?.trim()).toBe('1 open');
+  });
+
   it('says only how much of the open stage is answered to someone who reads part of the scenario, not what its gate waits for', async () => {
     const some = TestBed.createComponent(StageRailComponent);
     some.componentRef.setInput('scenarioType', scenarioType);

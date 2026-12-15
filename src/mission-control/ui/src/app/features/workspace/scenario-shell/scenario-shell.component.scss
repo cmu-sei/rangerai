@@ -85,6 +85,12 @@
   color: var(--sb-error);
 }
 
+// Said in place of a page the person isn't given.
+.note {
+  margin: 16px 24px 0;
+  color: var(--sb-muted);
+}
+
 @media (max-width: 1280px) {
   .body {
     grid-template-columns: 220px minmax(0, 1fr) 340px;

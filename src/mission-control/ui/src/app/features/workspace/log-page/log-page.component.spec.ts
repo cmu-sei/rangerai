@@ -1,7 +1,9 @@
+import { signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { of, throwError } from 'rxjs';
 import { LogEntry, ModelUse } from '../../../core/models/builder.model';
 import { BuilderApiService } from '../../../core/services/builder-api.service';
+import { MeService } from '../../../core/services/me.service';
 import { WorkspaceStore } from '../workspace.store';
 import { LogPageComponent } from './log-page.component';
 
@@ -16,7 +18,7 @@ const use: ModelUse = {
 
 async function render(modelUse = of(use), yourRole: string | null = null) {
   const api = { getLog: vi.fn(() => of(entries)), getModelUse: vi.fn(() => modelUse) };
-  TestBed.configureTestingModule({ providers: [WorkspaceStore, { provide: BuilderApiService, useValue: api }] });
+  TestBed.configureTestingModule({ providers: [WorkspaceStore, { provide: BuilderApiService, useValue: api }, { provide: MeService, useValue: { me: signal({ user: 'pat', admin: false, roles: [], permissions: [] }) } }] });
   TestBed.inject(WorkspaceStore).scenarioId.set(7);
   TestBed.inject(WorkspaceStore).progress.set({ yourRole } as never);
   const fixture = TestBed.createComponent(LogPageComponent);
@@ -45,7 +47,7 @@ describe('LogPageComponent', () => {
     expect(root.querySelector('.head .sub')?.textContent).toBe('The answers and drafts participants read, as they were decided, newest first.');
     TestBed.resetTestingModule();
 
-    const all = await render();
+    const all = await render(of(use), 'Editor');
     expect(all.root.querySelector('.head .sub')?.textContent).toBe('Every answer, draft and proposal, newest first.');
   });
 
