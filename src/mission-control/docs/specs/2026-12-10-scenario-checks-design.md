@@ -61,7 +61,7 @@ can fix the mechanical findings itself and leave the designer only what needs ju
 | 6 | ATT&CK data | A JSON index of techniques, built by a script from MITRE's `attack-stix-data` repository, enterprise, ICS and mobile, and committed with the source commit it was built from. |
 | 7 | The agent's lookup | A read-only `lookup_technique` tool. The system prompt has the rule: take every technique id from the lookup. |
 | 8 | Finding shape | `Finding` has the question id, the item's index and a hint. The hint says what to do, such as the declared objective ids when an event names an unknown one. |
-| 9 | Placeholder answers | The drafter reads a placeholder as no answer. Check 13 reports each placeholder as a warning, in every answer. Check 13 and the drafter share one function, `EnclaveDrafter.SaysNone`, so they always agree on what a placeholder is. The agent may not record one (`PLACEHOLDER`). |
+| 9 | Placeholder answers | The drafter reads a placeholder as no answer. Check 13 reports each placeholder as a warning, in every answer. Check 13 and the drafter share one function, `EnclaveDrafter.SaysNone`, so they always agree on what a placeholder is. The agent may not record one (`PLACEHOLDER`). The answer a question itself recommends is never one. |
 | 10 | A question that doesn't apply | A person or the agent records that a question doesn't apply to this scenario, with a reason. The gate counts it answered, the document and Chronicle carry nothing for it, and the checks have nothing to report. Section 6. |
 | 11 | Checks with a deploy | Deploy everything returns the findings about the network answers (`/network/*`) beside the notes of what `Repair` changed. They add no refusal: `EnclaveChecker` and GraySpace's validation already refuse what GraySpace can't build. |
 | 12 | A bad id is never a fact | `ChronicleRecordBuilder` writes no `attackTechnique` fact for an item whose id ATT&CK doesn't have or has revoked. The scenario is written to Chronicle as it is built, so the finding says why the fact is missing. |
@@ -83,24 +83,39 @@ answers are left out: they are about words, not written in them.
 | 4 | `ATTACK_NO_ID` | `/scenario/attackTechniques` | An item has no technique id at all, such as `phishing`. The hint suggests the lookup. | warning |
 | 5 | `REF_UNKNOWN_OBJECTIVE` | `/scenario/keyEvents`, `/objectives` | An event's `objectiveIds` names an objective the scenario doesn't have. The hint lists the ones it has. | stop |
 | 6 | `OBJECTIVE_UNSERVED` | `/scenario/keyEvents`, `/objectives` | No event serves an objective. | warning |
-| 7 | `TIME_OUTSIDE_DURATION` | `/scenario/keyEvents`, `/engagement/timeSlot` | An event's offset is after the exercise ends. | stop |
-| 8 | `TIME_NO_DURATION` | `/engagement/timeSlot` | The answer gives no length that the check can read, so check 7 can't run. | warning |
+| 7 | `TIME_OUTSIDE_DURATION` | `/scenario/keyEvents`, `/engagement/timeSlot` | An event's offset is after the exercise ends. Only when the time slot's length is plain; the length read is never shorter than the words allow. | stop |
+| 8 | `TIME_NO_DURATION` | `/engagement/timeSlot` | The answer gives no length that the check can read plainly (none, hedged, or more than one reading), so check 7 can't run. | warning |
 | 9 | `EVENT_NO_TIME` | `/scenario/keyEvents` | An event has no offset. An execution needs one to know when the event happens. | warning |
 | 10 | `REF_UNKNOWN_PARTY` | `/scenario/keyEvents`, `/names/organizations`, `/network/personas`, team answers | An event's `from` or `to` names no organization, persona or team that the scenario declares. | warning |
 | 11 | `HOST_NOT_IN_ENCLAVE` | `/network/hosts`, the enclave | A host listed in the answer is missing from the enclave, or the reverse. | warning |
 | 12 | `VOCAB_BANNED_TERM` | `/vocabulary/banned`, what participants read | A banned term appears, as whole words, in what participants read. | stop |
 | 13 | `GROUND_TRUTH_LEAK` | `/groundTruth`, what participants read | The text of a ground-truth item that isn't participant-visible appears in what participants read. | warning |
-| 14 | `ANSWER_IS_PLACEHOLDER` | every answer | A text answer, list item or event title is a placeholder, such as "None (no network segments)", "N/A" or "TBD". For a network answer the hint says what the drafter does with it: the small office. | warning |
-| 15 | `CITATION_SOURCE_REMOVED` | every answer's citations | The answer cites a source that has since been removed from the scenario. The citation stays on the answer, marked removed, and nobody can open the passage. Recording the answer again clears it. From the [citations design](2026-12-10-citations-design.md). | warning |
+| 14 | `ANSWER_IS_PLACEHOLDER` | every answer | A text answer, list item or event title is a placeholder, such as "None (no network segments)", "N/A" or "TBD", and isn't the answer the question recommends. For a network answer the hint says what the drafter does with it: the small office. | warning |
+| 15 | `CITATION_SOURCE_REMOVED` | every answer's citations | The answer cites a source that has since been removed from the scenario. The citation stays on the answer, marked removed, and nobody can open the passage. Recording the answer again clears it, for a timeline too: an events answer recorded again keeps only what it cites of sources still there. From the [citations design](2026-12-10-citations-design.md). | warning |
 
 How each check reads what it needs:
 
-- **The length of the exercise (7, 8).** `ScenarioChecks.Duration` reads the `timeSlot` prose where it is plain: "Four
-  hours", "4h", "90 minutes", "1h30m", "two days", "09:00 to 13:00", "9 am to 1 pm". One span of the clock is the
-  length, whatever else is said ("09:00 to 13:00, one 15-minute break"). Lengths given one after another are added
-  ("Four hours, then a one-hour review" is five hours), so an event in the review is inside: the check never stops an
-  event that could be in time. Anything with more than one reading ("three two-hour sessions", "45 minutes to 1 hour")
-  gives `TIME_NO_DURATION`, and no event is stopped for its time.
+- **The length of the exercise (7, 8).** `ScenarioChecks.Duration` reads the `timeSlot` prose. An event after the
+  length is refused Execute, so the rule is: **a length is given only when it is plain, and it is never shorter than
+  the words allow.** Anything else gives `TIME_NO_DURATION`, a warning, and no event is stopped for its time.
+  - A length in words: "Four hours", "4h", "90 minutes", "1h30m", "two weeks". A day is 24 hours and "a half-day" or
+    "half a day" is 12, because an event's offset counts from the start of the execution: "Two days" ends 48 hours in.
+  - Hours of the clock: "09:00 to 13:00", "0900-1300", "9 am to 1 pm". Several run from the first start to the last
+    end, when each starts after the one before: "09:00 to 12:00 and 13:00 to 16:00" is seven hours. A break said
+    beside them is inside them ("09:00 to 13:00, one 15-minute break" is four hours).
+  - Days beside hours of the clock are whole days, since the last event may be on the last day: "Two days, 09:00 to
+    17:00" is 48 hours, "Monday to Wednesday, 09:00-17:00" is 72, and "Day 1: 4 hours. Day 2: 4 hours" is 48.
+  - Lengths said one after another add up: "Four hours, then a one-hour review" is five hours, "Two days of play,
+    then a half-day review" is 60, "Morning: 4 hours. Afternoon: 4 hours" is eight. The same length said twice is one
+    ("4 hours (09:00 to 13:00)", "Two days (48 hours)").
+  - No length is read from hedged words ("about an hour", "roughly", "at least", "or so", "or more", "no hard limit",
+    "may run over"), from repeats ("three two-hour sessions", "2 hours on each of 3 days", "3 rounds of 2 hours"),
+    from a span of dates or several days of the week ("4-6 March", "Monday and Wednesday"), or from lengths with
+    nothing to say how they join ("45 minutes to 1 hour", "09:00 to 13:00, a one-hour review").
+
+  The reading is generous on purpose: "Two days, 09:00 to 17:00" could end 32 hours in, and is read as 48. A stop
+  that is wrong keeps a sound scenario from being executed; a stop that is missed costs one late event. A test walks
+  every shipped scenario type and holds its recommended time slot to this.
 - **Parties (10).** The declared names are the organizations (the text before a colon), the named people of
   `/network/personas`, and the words of the team answers under `/engagement/` (`participants`, `unit`, `blueTeams`,
   `redTeam`, `players`, `defenders`, `learner`, `agents`, `controlCell`). Exercise control, the facilitators, the
@@ -113,9 +128,14 @@ How each check reads what it needs:
 - **Ground truth (13).** An exact match, ignoring case and runs of white space. An item shorter than eight characters
   isn't looked for.
 - **Placeholders (14).** `EnclaveDrafter.SaysNone`: a placeholder word, then nothing more, or only what such an answer
-  goes on to say: the thing there is none of, "needed", "yet", "for this scenario", or anything after punctuation.
-  "None", "None (no network segments)", "N/A", "TBD", "Not specified" and "No network segments" are placeholders.
-  "None of the hosts are patched" and "No live malware" are answers, and the drafter keeps such a line.
+  goes on to say: the thing there is none of, "needed", "yet", "for this scenario", a parenthesis, or the same again
+  after a colon or a dash. "None", "None (no network segments)", "None: no network segments", "N/A", "TBD", "Not
+  specified" and "No network segments" are placeholders. A line that goes on to say what there is is an answer:
+  "None, except DC01", "N/A for the lab, see the range guide", "None: DC01 only". So are "None of the hosts are
+  patched" and "No live malware", and the drafter keeps such a line. The check (and the agent's refusal) has one
+  exception the drafter doesn't need: **the answer a question itself recommends is never a placeholder**, whatever
+  its shape. The tabletop's framework question recommends "None", the agent is told to offer what a question
+  recommends, and the scenario type's author chose it as an answer. A test walks every shipped scenario type.
 
 Checks 1 to 3 and 5 to 8 carry over from the GHOSTS validator (`ATTACK_*`, `REF_UNKNOWN_OBJECTIVE`,
 `TIME_OUTSIDE_DURATION`, `TIME_NO_DURATION`). Checks 12 and 13 are the vocabulary and spoiler checks that section 4
@@ -148,7 +168,9 @@ Chronicle as it is built, and Execute is the one gate. So:
   Chronicle is kept out where the record is built (decision 12).
 - A document or export is marked as a draft while a stop is open. A warning doesn't make it one.
 
-The release preview of the proposal, with `VERSION_CHANGED` and `NOTHING_CHANGED`, isn't built.
+The release preview of the proposal isn't built, and neither is `NOTHING_CHANGED`. `VERSION_CHANGED` is built, on
+Execute: making an execution answers 409 `VERSION_CHANGED` when the scenario was edited after the `basedOn` the caller
+was shown (`Endpoints/Executions/Create.cs`).
 
 ## 5. The ATT&CK index and lookup
 
@@ -202,7 +224,8 @@ and in the gate panel.
 4. **The lookup:** ranking, flags and the source commit (`AttackIndexTests`), and that an unknown or revoked id is
    never built as a fact.
 5. **Placeholders:** the drafter's test and the check's test read one list of placeholder lines, so they can't drift
-   apart; a second list holds sentences that only open with a placeholder word.
+   apart; a second list holds sentences that only open with a placeholder word, or go on to say what there is. No
+   shipped scenario type's recommended answer is refused or warned of.
 6. **Doesn't apply:** `NotApplicableTests`, for a person, the agent and a proposal, and the document's schema.
 7. **A deploy:** "TBD" for Hosts deploys the small office, and the answer carries the `ANSWER_IS_PLACEHOLDER` warnings
    (`GraySpaceTests`).

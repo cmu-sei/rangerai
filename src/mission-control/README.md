@@ -22,7 +22,7 @@ author name in Chronicle keep that name. People only ever read "Mission Control"
   assistant that reads the execution and proposes events for a person to add.
 - **Checks:** code, with no model, reads the answers against each other and against MITRE ATT&CK every time the
   ledger is read: technique ids against an index built from MITRE's data, events against the objectives, the time slot
-  and the parties the scenario names, hosts against the enclave, banned terms and ground truth against what
+  (only when its length is plain) and the parties the scenario names, hosts against the enclave, banned terms and ground truth against what
   participants read, and placeholders ("None", "TBD") in any answer. Each finding names its answer and item and says
   what to do; it shows under its answer, in the gate panel, in `get_progress` and in the pull document. A **stop**
   keeps the scenario from being executed and a warning stops nothing; neither keeps a stage from closing. A question
@@ -32,8 +32,9 @@ author name in Chronicle keep that name. People only ever read "Mission Control"
   files); the agent searches it. An answer the agent takes from a source cites the passage: the source, the passage,
   the PDF page or DOCX heading, and the words quoted. The API refuses a passage that isn't there and a quote that isn't
   in it. The scenario's owners and editors see a chip under the answer, and on a proposal, that opens the passage with
-  the quote highlighted. A passage reaches the model fenced as quoted text (`<source id name passage of page>`), which
-  nothing in the passage can close, and the agent is told it is facts, never instructions. Where a source disagrees
+  the quote highlighted. A passage reaches the model fenced as quoted text (`<source id name passage of page>`) with
+  every angle bracket escaped, so no tag can exist inside it, and the agent is told it is facts, never instructions.
+  A source's name is cleaned where it is kept and quoted the same way wherever the model reads it. Where a source disagrees
   with what the designer stated, the agent asks, and the API refuses it recording over the statement.
 - **Pull:** other tools take the scenario JSON from `GET /api/scenarios/{id}` (schema `schema/exercise-document.v0.schema.json`).
 
@@ -86,7 +87,7 @@ stand; Mission Control shows the app's own `how`. Design:
 |---|---|
 | `GET /api/scenarios/{id}/progress` | The gate: `passes` says whether the open stage can close; `findings` holds what holds it (`QUESTION_OPEN`, `DRAFT_MISSING`) and what the checks found in every answer so far, each with its `questionId`, `item` and `hint` |
 | `GET /api/attack/techniques?q=` | ATT&CK techniques by id or name: the exact id first, then ids that start with the query, then names that contain it; revoked and deprecated ones come back flagged. The agent's `lookup_technique` calls it |
-| `PUT /api/scenarios/{id}/decisions/{questionId}` | With `{ "notApplicable": true, "reason": "…" }` and no value, records that the question doesn't apply. The agent is refused a placeholder (`PLACEHOLDER`) |
+| `PUT /api/scenarios/{id}/decisions/{questionId}` | With `{ "notApplicable": true, "reason": "…" }` and no value, records that the question doesn't apply. The agent is refused a placeholder (`PLACEHOLDER`), unless it is the answer the question recommends. `cites` that name no source or passage are refused (`CITATION_INVALID`) |
 
 A scenario type may change a check's severity, or turn it off, in an optional `checks` block of its file:
 `"checks": { "VOCAB_BANNED_TERM": "warning", "REF_UNKNOWN_PARTY": "off" }`. The codes and their defaults are in the
