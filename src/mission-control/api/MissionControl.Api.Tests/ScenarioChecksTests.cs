@@ -363,8 +363,42 @@ public class ScenarioChecksTests
     [InlineData("Three workshops of two hours")]
     [InlineData("Two exercises of four hours")]
     [InlineData("4 hours on two dates")]
+    [InlineData("3*8h")]
+    [InlineData("3 * 4 hours")]
+    [InlineData("4 hours, and again in the afternoon")]
+    [InlineData("4 hours, several days")]
+    [InlineData("4 hours on a couple of mornings")]
     public void A_time_slot_that_says_a_length_more_than_once_gives_no_length(string prose) =>
         Assert.Null(ScenarioChecks.Duration(prose));
+
+    // One day, said with words that are also used of repeats: the length is still read, so a late event is still stopped.
+    [Theory]
+    [InlineData("09:00 to 17:00, both teams on site", 480)]
+    [InlineData("Four hours, several teams", 240)]
+    [InlineData("4 hours, multiple teams", 240)]
+    [InlineData("4 hours for a couple of teams", 240)]
+    [InlineData("09:00 to 13:00, the teams meet again at 11:00", 240)]
+    [InlineData("4 hours of exercises", 240)]
+    [InlineData("4 hours of workshops and drills", 240)]
+    [InlineData("4 hours*", 240)]
+    [InlineData("4 1/2 hours*", 270)]   // a mixed fraction, and a footnote mark
+    [InlineData("4 1/2 hours", 270)]
+    [InlineData("2 3/4 hours", 165)]
+    public void A_one_day_time_slot_keeps_its_length_beside_words_also_used_of_repeats(string prose, int minutes) =>
+        Assert.Equal(minutes, (int?)ScenarioChecks.Duration(prose)?.TotalMinutes);
+
+    [Fact]
+    public void An_event_a_day_late_is_stopped_whatever_else_a_one_day_time_slot_says()
+    {
+        foreach (var slot in new[] { "09:00 to 17:00, both teams on site", "4 1/2 hours*" })
+        {
+            var answers = Sound();
+            answers["timeSlot"] = slot;
+            answers["keyEvents"] = new[] { Event("Lights out", "00:10", objectiveIds: ["O1"]), Event("A day late", "1.02:00:00", objectiveIds: ["O2"]) };
+
+            Assert.Equal(1, Only(Run(answers), ScenarioChecks.TimeOutsideDuration).Item);
+        }
+    }
 
     [Fact]
     public void An_event_on_a_later_day_of_several_counted_days_is_not_stopped()

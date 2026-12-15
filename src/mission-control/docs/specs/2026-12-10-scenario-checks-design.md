@@ -98,8 +98,9 @@ How each check reads what it needs:
 - **The length of the exercise (7, 8).** `ScenarioChecks.Duration` reads the `timeSlot` prose. An event after the
   length is refused Execute, so the rule is: **a length is given only when it is plain, and it is never shorter than
   the words allow.** Anything else gives `TIME_NO_DURATION`, a warning, and no event is stopped for its time.
-  - A length in words: "Four hours", "4h", "90 minutes", "1h30m", "two weeks". A day is 24 hours and "a half-day" or
-    "half a day" is 12, because an event's offset counts from the start of the execution: "Two days" ends 48 hours in.
+  - A length in words: "Four hours", "4h", "90 minutes", "1h30m", "4 1/2 hours", "two weeks". A day is 24 hours and
+    "a half-day" or "half a day" is 12, because an event's offset counts from the start of the execution: "Two days"
+    ends 48 hours in.
   - Hours of the clock: "09:00 to 13:00", "0900-1300", "9 am to 1 pm". Several run from the first start to the last
     end, when each starts after the one before: "09:00 to 12:00 and 13:00 to 16:00" is seven hours. A break said
     beside them is inside them ("09:00 to 13:00, one 15-minute break" is four hours).
@@ -110,8 +111,9 @@ How each check reads what it needs:
     ("4 hours (09:00 to 13:00)", "Two days (48 hours)").
   - No length is read from hedged words ("about an hour", "roughly", "at least", "or so", "or more", "no hard limit",
     "may run over"), from repeats ("three two-hour sessions", "2 hours on each of 3 days", "3 rounds of 2 hours"),
-    from a count before a length ("three 8-hour days", "two four-hour exercises"), from days nobody counted ("8-hour
-    days", "4 hours on both days", "days 1 and 2"),
+    from a count before a length or before what there are several of ("three 8-hour days", "two four-hour
+    exercises", "three workshops of two hours"), from days nobody counted ("8-hour days", "4 hours on both days",
+    "days 1 and 2"),
     from a span of dates or several days of the week ("4-6 March", "Monday and Wednesday"), or from lengths with
     nothing to say how they join ("45 minutes to 1 hour", "09:00 to 13:00, a one-hour review").
 
