@@ -168,7 +168,7 @@ export class ExecuteDialogComponent implements OnInit {
     }
     const list: Check[] = [];
     const preview = this.preview();
-    if (preview) {
+    if (preview && preview.basedOn != null) {
       for (const stop of preview.stops) {
         list.push({ tone: 'bad', title: stop.message, detail: 'A check stops the execution until this is put right.' });
       }
@@ -240,8 +240,8 @@ export class ExecuteDialogComponent implements OnInit {
     return list;
   });
 
-  /** A check that stops, or a network without GraySpace: the API would refuse it. */
-  protected readonly blocked = computed(() => (this.checks() ?? []).some(c => c.tone === 'bad'));
+  /** Nothing read yet, a check that stops, or a network without GraySpace: there is nothing to create, or the API would refuse it. */
+  protected readonly blocked = computed(() => this.checks()?.some(c => c.tone === 'bad') ?? true);
 
   ngOnInit(): void {
     this.load();
@@ -291,12 +291,12 @@ export class ExecuteDialogComponent implements OnInit {
       return;
     }
     const s = this.scenario();
-    this.busy.set(true);
-    this.error.set(null);
     const basedOn = this.preview()?.basedOn;
-    if (basedOn === undefined) {
+    if (basedOn == null) {
       return;
     }
+    this.busy.set(true);
+    this.error.set(null);
     this.api.createExecution(s.id, this.name().trim(), basedOn).subscribe({
       next: execution => {
         this.busy.set(false);

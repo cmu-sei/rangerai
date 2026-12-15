@@ -193,6 +193,45 @@ describe('ExecuteDialogComponent', () => {
     void root;
   });
 
+  it('offers Create only once what it would be made from is read, and pressing it before then locks nothing', async () => {
+    const { fixture, api } = await render();
+    const pending = new Subject<ExecutionPreview>();
+    api.getExecutionPreview.mockReturnValue(pending as never);
+    const again = TestBed.createComponent(ExecuteDialogComponent);
+    again.componentRef.setInput('scenario', target);
+    await again.whenStable();
+    const dialog = again.nativeElement as HTMLElement;
+    const closed = vi.fn();
+    again.componentInstance.closed.subscribe(closed);
+
+    expect(create(dialog).disabled).toBe(true);
+    dialog.querySelector('form')!.dispatchEvent(new Event('submit'));   // Enter in the name field, say
+    pending.next(first);
+    pending.complete();
+    await again.whenStable();
+
+    expect(api.createExecution).not.toHaveBeenCalled();
+    expect(create(dialog).disabled).toBe(false);
+    Array.from(dialog.querySelectorAll('button')).find(b => b.textContent?.trim() === 'Cancel')!.click();
+    expect(closed).toHaveBeenCalledTimes(1);
+    fixture.destroy();
+  });
+
+  it('creates nothing, and can still be closed, when what was read doesn’t say which scenario it describes', async () => {
+    const { fixture, api, root } = await render({ ...first, basedOn: undefined as never }, false);
+    const closed = vi.fn();
+    fixture.componentInstance.closed.subscribe(closed);
+
+    expect(checks(root)[0]).toEqual({ tone: 'bad', text: 'What it would be made from couldn’t be read Close this and try again.' });
+    expect(create(root).disabled).toBe(true);
+    root.querySelector('form')!.dispatchEvent(new Event('submit'));
+    await fixture.whenStable();
+
+    expect(api.createExecution).not.toHaveBeenCalled();
+    Array.from(root.querySelectorAll('button')).find(b => b.textContent?.trim() === 'Cancel')!.click();
+    expect(closed).toHaveBeenCalledTimes(1);
+  });
+
   it("won't create an execution while a check stops it, or a network without GraySpace", async () => {
     const { root } = await render({ ...first, canExecute: false, stops: [stop] }, true, false);
 
