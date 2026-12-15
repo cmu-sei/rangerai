@@ -135,8 +135,12 @@ The assistant may read executions and timelines but not change them: every route
 
 `Infrastructure/ChronicleSync.cs` is a background service with a queue of scenarios. Creating a scenario, and every
 route that changes what its record holds (answers, applied proposals, drafts, the enclave, the name, members, the open
-stage, a scenario type update), marks the scenario and queues it; the record is written a moment later
-(`Chronicle:SyncDebounceMilliseconds`, 1500), in the scenario's turn. The scenario stays marked as behind until the
+stage, a scenario type update), marks the scenario and queues it; the mark is saved in the same transaction as the
+change, so a process that stops right after a save still finds the scenario at startup. The record is written a moment
+later (`Chronicle:SyncDebounceMilliseconds`, 1500), in the scenario's turn. A write adds what is new, revises what
+changed, and retracts each World or Intent item Mission Control wrote that the scenario no longer has (an answer
+removed or recorded as not applying), unless another app's item still names it; a planned event goes with its
+assignments. The scenario stays marked as behind until the
 write has succeeded, and is cleared only if its revision is still the one read before it: a change that lands while
 Chronicle is written to, a write that is cancelled, or a process that is killed leaves it marked, and it is written
 again. A write Chronicle can't be reached for is tried again after `Chronicle:SyncRetrySeconds` (5), doubling up to
