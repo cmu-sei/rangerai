@@ -225,7 +225,7 @@ public static partial class ScenarioChecks
                 reading.Add(AttackNoId, answer, at, $"“{Short(item)}” doesn't start with an ATT&CK technique id.",
                     Suggest(index, item) is { } found
                         ? $"Start it with the technique's id. The technique lookup finds {found}."
-                        : "Start it with the technique's id, such as “T1566 Phishing”. Find the id with the technique lookup (lookup_technique).");
+                        : "Start it with the technique's id, such as “T1566 Phishing”. Find the id with the technique lookup (the agent's lookup_technique).");
                 continue;
             }
             var named = item[(item.IndexOf(id, StringComparison.OrdinalIgnoreCase) + id.Length)..].Trim(' ', ':', '-', '–', '—', ',', '.');
@@ -233,16 +233,16 @@ public static partial class ScenarioChecks
             if (technique is null)
                 reading.Add(AttackUnknownTechnique, answer, at, $"{id} isn't an ATT&CK technique.",
                     Suggest(index, named) is { } found
-                        ? $"Take the id from the technique lookup (lookup_technique), never from memory. It finds {found}."
-                        : "Take the id from the technique lookup (lookup_technique), never from memory: look the technique up by its name.");
+                        ? $"Take the id from the technique lookup (the agent's lookup_technique), never from memory. It finds {found}."
+                        : "Take the id from the technique lookup (the agent's lookup_technique), never from memory: look the technique up by its name.");
             else if (technique.Revoked)
                 reading.Add(AttackRevokedTechnique, answer, at, $"MITRE has revoked {id} ({technique.Name}).",
                     Suggest(index, technique.Name) is { } found
                         ? $"Use the technique that replaced it. The technique lookup (lookup_technique) finds {found}."
-                        : "Use the technique that replaced it: look it up by name with the technique lookup (lookup_technique).");
+                        : "Use the technique that replaced it: look it up by name with the technique lookup (the agent's lookup_technique).");
             else if (technique.Deprecated)
                 reading.Add(AttackDeprecatedTechnique, answer, at, $"MITRE has deprecated {id} ({technique.Name}).",
-                    "ATT&CK no longer uses it. Look for the technique that covers it now with the technique lookup (lookup_technique).");
+                    "ATT&CK no longer uses it. Look for the technique that covers it now with the technique lookup (the agent's lookup_technique).");
         }
     }
 
@@ -280,7 +280,7 @@ public static partial class ScenarioChecks
         for (var i = 0; i < ids.Count; i++)
             if (!served.Contains(ids[i]))
                 reading.Add(ObjectiveUnserved, objectives!, i, $"No event serves objective {ids[i]} (“{Short(texts[i])}”).",
-                    $"Add {ids[i]} to the objectiveIds of an event that exercises it, or add such an event.");
+                    $"Add {ids[i]} to the objectives of an event that exercises it, or add such an event.");
     }
 
     // ---- 7 and 8, and events with no time ----
@@ -541,7 +541,7 @@ public static partial class ScenarioChecks
             for (var i = 0; i < texts.Count; i++)
                 if (EnclaveDrafter.SaysNone(texts[i].Trim()))
                     reading.Add(AnswerIsPlaceholder, answer, answer.IsList ? i : null,
-                        $"“{Short(texts[i])}” in '{answer.Question.Id}' is a placeholder, not an answer.",
+                        $"“{Short(texts[i])}” for {answer.Question.Label} is a placeholder, not an answer.",
                         network
                             ? "A network answer that says nothing is read as no answer: with no segments and no hosts, the deploy builds a small office. Give the real answer, or record that the question doesn't apply, with the reason."
                             : "Give the real answer, or record that the question doesn't apply to this scenario, with the reason.");

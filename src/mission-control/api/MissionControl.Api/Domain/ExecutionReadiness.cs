@@ -121,7 +121,7 @@ public static class ExecutionReadiness
         var refused = e.Assignments[0];
         return Found(Stop, "ASSIGNMENT_NOT_SCHEDULED", e,
             $"{refused.By} will not carry out “{e.Title}” as things stand. {(Said(refused) is { } why ? $"It says: {why}" : "It didn't say why.")}",
-            $"Change what {refused.By} asks for, or give the event to exercise control.");
+            $"Do what {refused.By} asks, or give the event to exercise control.");
     }
 
     private static DateTimeOffset? When(JsonNode? node) =>

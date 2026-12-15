@@ -28,8 +28,11 @@ export class LogPageComponent {
     return labelFor(target, this.store.scenarioType());
   }
 
+  /** An answer as one line: a list's items, a timeline's events by their titles, and a question that doesn't apply said so. */
   protected show(value: unknown): string {
-    return Array.isArray(value) ? value.join('; ') : String(value);
+    if (value === null || value === undefined) return 'Doesn’t apply';
+    const one = (item: unknown) => item && typeof item === 'object' ? String((item as { title?: unknown }).title ?? JSON.stringify(item)) : String(item);
+    return Array.isArray(value) ? value.map(one).join('; ') : one(value);
   }
 
   constructor() {
