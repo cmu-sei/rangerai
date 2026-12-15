@@ -59,7 +59,7 @@ public class PreviewEndpoint : IEndpoint
                 var lacks = Ledger.Lacks(state.ScenarioType, scenario, state.Decisions);
                 var previous = await db.Runs.AsNoTracking().Where(r => r.ScenarioId == id).OrderByDescending(r => r.Id).FirstOrDefaultAsync(ct);
                 var changes = ExecutionPreview.Changes(state.ScenarioType, await ExecutionPreview.EditsSince(db, id, previous, basis.Edit, ct));
-                var networkChanged = previous is { Network: true } && state.ScenarioType.Topology && enclave?.Spec is { } spec && spec != previous.Spec;
+                var networkChanged = ExecutionPreview.NetworkChanged(previous, state.ScenarioType.Topology, enclave?.Spec);
                 return Results.Ok(new ExecutionPreviewView(
                     basis.Token,
                     ScenarioDocument.Status(state.ScenarioType, scenario, state.Decisions),
@@ -122,6 +122,14 @@ public static class ExecutionPreview
             edits = execution.ScenarioEdit is { } on ? edits.Where(e => e.Id > on) : edits.Where(e => e.Time > execution.Started);
         return await edits.OrderBy(e => e.Id).ToListAsync(ct);
     }
+
+    /// <summary>
+    /// Whether an execution with the enclave <paramref name="spec"/> has another network than <paramref name="previous"/>,
+    /// the one before it: another enclave, or a network where that one had none. The preview and the execution both ask
+    /// here, so the version one promises is the version the other records.
+    /// </summary>
+    public static bool NetworkChanged(Run? previous, bool network, string? spec) =>
+        previous is not null && network && spec is not null && (!previous.Network || spec != previous.Spec);
 
     /// <summary>
     /// The version an execution carries: the last one's, or the next when it is the first or is made from something else

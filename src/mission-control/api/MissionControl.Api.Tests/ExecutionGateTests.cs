@@ -314,6 +314,29 @@ public partial class ExecutionTests
     }
 
     [Fact]
+    public async Task The_preview_and_the_execution_agree_on_the_version_when_the_previous_execution_had_no_network()
+    {
+        using var factory = new ApiFactory();
+        using var app = With(factory, new FakeServer());
+        var (client, id) = await Ready(app);
+        var first = await Start(client, id);
+        // The previous execution was made when the scenario type had no topology.
+        using (var scope = app.Services.CreateScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<MissionControl.Api.Infrastructure.BuilderDb>();
+            var run = db.Runs.Single(r => r.Id == (int)first["id"]!);
+            (run.Network, run.Spec) = (false, "{}");
+            db.SaveChanges();
+        }
+
+        var preview = await Preview(client, id);
+        var second = await Start(client, id, new { basedOn = (string)preview["basedOn"]! });
+
+        Assert.Equal((2, true), ((int)preview["version"]!, (bool)preview["networkChanged"]!));
+        Assert.Equal(2, (int)second["scenarioVersion"]!);
+    }
+
+    [Fact]
     public async Task Before_the_first_execution_the_preview_lists_everything_recorded_since_the_scenario_was_made()
     {
         using var factory = new ApiFactory();
