@@ -337,6 +337,36 @@ public partial class ExecutionTests
     }
 
     [Fact]
+    public async Task The_preview_and_the_execution_agree_on_the_version_when_making_it_repairs_the_enclave()
+    {
+        using var factory = new ApiFactory();
+        using var app = With(factory, new FakeServer());
+        var (client, id) = await Ready(app);
+        var first = await Start(client, id);
+        // The enclave, as the previous execution had it, has a host under a name GraySpace doesn't take: making an
+        // execution renames it.
+        var spec = (await client.GetFromJsonAsync<JsonObject>($"/api/scenarios/{id}/enclave"))!["spec"]!.AsObject();
+        spec["hosts"] = new JsonArray(new JsonObject { ["name"] = "Web Server", ["image"] = "ubuntu-24.04-vm" });
+        using (var scope = app.Services.CreateScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<MissionControl.Api.Infrastructure.BuilderDb>();
+            db.Enclaves.Single(e => e.ScenarioId == id).Spec = spec.ToJsonString();
+            db.Runs.Single(r => r.Id == (int)first["id"]!).Spec = spec.ToJsonString();
+            db.SaveChanges();
+        }
+
+        var preview = await Preview(client, id);
+        var second = await Start(client, id, new { basedOn = (string)preview["basedOn"]! });
+
+        Assert.Contains("web-server", SpecOf(app, (int)second["id"]!));   // repaired
+        Assert.Equal((1, false), ((int)preview["version"]!, (bool)preview["networkChanged"]!));
+        Assert.Equal(1, (int)second["scenarioVersion"]!);
+        // The repaired enclave is the stored one now, and the next execution has the same network.
+        var next = await Preview(client, id);
+        Assert.Equal((1, false), ((int)next["version"]!, (bool)next["networkChanged"]!));
+    }
+
+    [Fact]
     public async Task After_an_execution_from_before_its_edit_was_kept_the_version_moves_on_once()
     {
         using var factory = new ApiFactory();

@@ -151,7 +151,9 @@ public class CreateEndpoint : IEndpoint
                     return Changed(scenario);
                 var previous = await db.Runs.AsNoTracking().Where(r => r.ScenarioId == id).OrderByDescending(r => r.Id).FirstOrDefaultAsync(ct);
                 var changes = ExecutionPreview.Changes(state.ScenarioType, await ExecutionPreview.EditsSince(db, id, previous, basis.Edit, ct));
-                run.ScenarioVersion = ExecutionPreview.Version(scenario, previous, changes.Count > 0 || ExecutionPreview.NetworkChanged(previous, network, run.Spec));
+                // The enclave as it was stored, which is what the preview compared: what this request repaired in it is
+                // no change of the designer's, and is the stored enclave from here on.
+                run.ScenarioVersion = ExecutionPreview.Version(scenario, previous, changes.Count > 0 || ExecutionPreview.NetworkChanged(previous, network, basis.EnclaveSpec));
 
                 // The execution's own record, seeded from the scenario's.
                 for (var attempt = 0; run.ChronicleId is null; attempt++)

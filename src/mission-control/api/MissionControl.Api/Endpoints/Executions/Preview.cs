@@ -128,7 +128,9 @@ public static class ExecutionPreview
     /// <summary>
     /// Whether an execution with the enclave <paramref name="spec"/> has another network than <paramref name="previous"/>,
     /// the one before it: another enclave, or a network where that one had none. The preview and the execution both ask
-    /// here, so the version one promises is the version the other records.
+    /// here, both with the enclave as it is stored, so the version one promises is the version the other records. What
+    /// making an execution repairs in the enclave (a name GraySpace takes, an image a role runs on) is saved as the stored
+    /// enclave and isn't counted as another network, then or after.
     /// </summary>
     public static bool NetworkChanged(Run? previous, bool network, string? spec) =>
         previous is not null && network && spec is not null && (!previous.Network || spec != previous.Spec);
