@@ -7,7 +7,7 @@ import { WorkspaceStore } from '../workspace.store';
 
 /** What each role may do on a scenario, in a line. */
 const ROLE_HINTS: Record<MembershipRole, string> = {
-  Owner: 'Everything, including members, publishing and archiving',
+  Owner: 'Everything, including members and archiving',
   Editor: 'Answers, drafts, context, proposals and topology',
   Deployer: 'Deploys and tears down the range',
   Participant: 'Reads the scenario'

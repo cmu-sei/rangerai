@@ -128,20 +128,30 @@ export interface ScenarioSummary {
   archived: boolean;
   /** The caller's membership of the scenario; absent when they have none (an Administrator or Range Operator sees it anyway). */
   yourRole?: MembershipRole | null;
-  /** building until it is released; ready (to execute) after. An older API leaves it out, which means building. */
+  /** building while it has open questions, drafts or stops; ready (to execute) once its last gate passes. An older API leaves it out, which means building. */
   status?: ScenarioStatus;
-  /** The last release's version (1, 2…) and time; absent while building. */
-  releasedVersion?: number;
-  released?: string;
-  /** Edited after its last release: executions still run the released version until the next release. */
-  changedSinceRelease?: boolean;
-  /** The last release or publish didn't finish: nothing executes until one does. */
-  releaseIncomplete?: boolean;
+  /** The version its last execution was made from; absent before the first. */
+  version?: number;
+  /** Where its Chronicle record stands. */
+  chronicle?: ChronicleStatus;
   /** How many executions it has had. */
   executions?: number;
 }
 
 export type ScenarioStatus = 'building' | 'ready';
+
+/**
+ * Where a scenario's Chronicle record stands. Mission Control writes the record by itself: synced when it holds the
+ * scenario as it is, waiting while a change is on its way or Chronicle hasn't taken it (error says why), off when this
+ * Mission Control only writes it as an execution is made.
+ */
+export interface ChronicleStatus {
+  state: 'synced' | 'waiting' | 'off';
+  chronicleId: string;
+  url: string;
+  synced?: string;
+  error?: string;
+}
 
 /** A person's role on one scenario. */
 export type MembershipRole = 'Owner' | 'Editor' | 'Deployer' | 'Participant';

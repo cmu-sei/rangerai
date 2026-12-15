@@ -1,22 +1,20 @@
 import { ChangeDetectionStrategy, Component, computed, effect, inject, signal, untracked } from '@angular/core';
-import { DatePipe } from '@angular/common';
 import { RouterLink } from '@angular/router';
-import { MatSnackBar, MatSnackBarModule } from '@angular/material/snack-bar';
 import { ExecutionView } from '../../../core/models/execution.model';
-import { BuilderApiService, errorMessage } from '../../../core/services/builder-api.service';
+import { BuilderApiService } from '../../../core/services/builder-api.service';
 import { ExecuteDialogComponent, ExecuteTarget } from '../../../shared/execution/execute-dialog.component';
 import { isUnderway, kindLabel, timelineSummary } from '../../../shared/execution/execution-labels';
 import { WorkspaceStore } from '../workspace.store';
 
 /**
- * A scenario's head, over every one of its pages: what it is, its name, and a row of facts (its status, the version
- * released, its owners, its network, its timeline, its executions), with Release for its owner and Execute once it is
- * ready.
+ * A scenario's head, over every one of its pages: what it is, its name, and a row of facts (its status, its version,
+ * its owners, its network, its timeline, its executions, and whether Chronicle holds it as it stands), with Execute
+ * for those who may make an execution, whatever its status.
  */
 @Component({
   selector: 'app-scenario-head',
   standalone: true,
-  imports: [DatePipe, RouterLink, MatSnackBarModule, ExecuteDialogComponent],
+  imports: [RouterLink, ExecuteDialogComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './scenario-head.component.html',
   styleUrls: ['./scenario-head.component.scss']
@@ -24,11 +22,9 @@ import { WorkspaceStore } from '../workspace.store';
 export class ScenarioHeadComponent {
   protected readonly store = inject(WorkspaceStore);
   private readonly api = inject(BuilderApiService);
-  private readonly snackBar = inject(MatSnackBar);
 
   protected readonly owners = signal<string[]>([]);
   protected readonly executions = signal<ExecutionView[]>([]);
-  protected readonly releasing = signal(false);
   protected readonly executing = signal(false);
 
   protected readonly label = computed(() => {
@@ -61,11 +57,7 @@ export class ScenarioHeadComponent {
       id: this.store.scenarioId(),
       name: this.store.name() ?? 'this scenario',
       scenarioTypeId: progress.scenarioTypeId,
-      scenarioTypeVersion: progress.scenarioTypeVersion,
-      releasedVersion: facts.release?.version,
-      released: facts.release?.released,
-      changedSinceRelease: facts.release?.changedSince,
-      releaseIncomplete: facts.release?.incomplete
+      scenarioTypeVersion: progress.scenarioTypeVersion
     };
   });
 
@@ -78,25 +70,9 @@ export class ScenarioHeadComponent {
     });
   }
 
-  protected release(): void {
-    this.releasing.set(true);
-    this.api.release(this.store.scenarioId()).subscribe({
-      next: released => {
-        this.releasing.set(false);
-        this.snackBar.open(`Version ${released.version} is ready to execute.`, 'Close', { duration: 6000 });
-        this.store.reloadDocument();
-        this.store.loadTimeline();
-      },
-      error: e => {
-        this.releasing.set(false);
-        this.snackBar.open(errorMessage(e), 'Close');
-        this.store.reloadDocument(); // a release that stopped part-way shows as unfinished
-      }
-    });
-  }
-
   protected executed(): void {
     this.executing.set(false);
+    this.store.reloadDocument();
   }
 
   private loadAround(id: number): void {

@@ -3,8 +3,8 @@ import { DatePipe } from '@angular/common';
 import { Router, RouterLink } from '@angular/router';
 import { forkJoin, of, catchError } from 'rxjs';
 import { GraySpaceStatus } from '../../core/models/grayspace.model';
-import { ExecutionView, ScenarioTimeline } from '../../core/models/execution.model';
-import { BuilderApiService, errorMessage } from '../../core/services/builder-api.service';
+import { ExecutionChange, ExecutionPreview, ExecutionView, ScenarioTimeline } from '../../core/models/execution.model';
+import { BuilderApiService, errorCode, errorMessage } from '../../core/services/builder-api.service';
 import { DialogComponent } from '../components/dialog/dialog.component';
 import { carrierName, carriers } from './execution-labels';
 
@@ -14,11 +14,6 @@ export interface ExecuteTarget {
   name: string;
   scenarioTypeId: string;
   scenarioTypeVersion: string;
-  releasedVersion?: number;
-  released?: string;
-  changedSinceRelease?: boolean;
-  /** The last release didn't finish, so nothing executes until one does. */
-  releaseIncomplete?: boolean;
 }
 
 interface Check {
@@ -30,14 +25,16 @@ interface Check {
 }
 
 /**
- * Execute: names the execution and shows, before it exists, what is ready and what isn't: the version it runs, its
- * network, and who carries out the events. Creating it makes the execution's own record and, with a network, starts
- * building that network; its clock starts on the execution's page.
+ * Execute: names the execution and shows, before it exists, what it would be made from: what a check stops, what the
+ * scenario still lacks, its network, who carries out the events, and what changed since the last execution. Creating
+ * it says which edit the person was shown, so one made after the scenario changed again is refused and this is read
+ * again. It makes the execution's own record and, with a network, starts building that network; its clock starts on
+ * the execution's page.
  */
 @Component({
   selector: 'app-execute-dialog',
   standalone: true,
-  imports: [RouterLink, DialogComponent],
+  imports: [DatePipe, RouterLink, DialogComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <app-dialog labelledBy="execute-title" (closed)="dismiss()">
@@ -71,6 +68,25 @@ interface Check {
           <p class="lede" role="status">Checking what is ready…</p>
         }
 
+        @if (changes(); as changed) {
+          <span class="field-label">Changed since {{ changed.since }}</span>
+          <ul class="sb-checks" data-testid="execute-changes" [attr.aria-label]="'Changed since ' + changed.since">
+            @for (change of changed.list; track change.target) {
+              <li>
+                <div>
+                  {{ change.label }}
+                  <small>Was: {{ change.before }}</small>
+                  <small>Now: {{ change.after }}</small>
+                  <small>{{ change.by }}, {{ change.time | date: 'MMM d, HH:mm' }}</small>
+                </div>
+              </li>
+            }
+            @if (changed.network) {
+              <li><div>The network<small>Its enclave was edited.</small></div></li>
+            }
+          </ul>
+        }
+
         @if (error(); as e) {
           <p class="error" role="alert">{{ e }}</p>
         }
@@ -97,22 +113,53 @@ export class ExecuteDialogComponent implements OnInit {
   private readonly grayspace = signal<GraySpaceStatus | null>(null);
   private readonly timeline = signal<ScenarioTimeline | null>(null);
   private readonly timelineProblem = signal<string | null>(null);
+  private readonly preview = signal<ExecutionPreview | null>(null);
+  private readonly previewProblem = signal<string | null>(null);
   private readonly loaded = signal(false);
+
+  /** What changed since the last execution, answer by answer; null when this is the first or nothing changed. */
+  protected readonly changes = computed(() => {
+    const preview = this.preview();
+    if (!this.loaded() || !preview?.previous || (!preview.changes.length && !preview.networkChanged)) {
+      return null;
+    }
+    return {
+      since: preview.previous.name,
+      network: preview.networkChanged,
+      list: preview.changes.map(c => ({ target: c.target, label: changeLabel(c), before: shortValue(c.before), after: shortValue(c.after), by: c.via === 'agent' ? `The assistant, for ${c.by}` : c.by, time: c.time }))
+    };
+  });
 
   protected readonly checks = computed<Check[] | null>(() => {
     if (!this.loaded()) {
       return null;
     }
-    const s = this.scenario();
     const list: Check[] = [];
-    if (s.releasedVersion && s.releaseIncomplete) {
-      list.push({ tone: 'bad', title: 'The last release didn’t finish', detail: 'Its record in Chronicle may hold only part of it. Its owner releases it again first.' });
-    } else if (s.releasedVersion) {
-      list.push(s.changedSinceRelease
-        ? { tone: 'warn', title: `It runs version ${s.releasedVersion}`, detail: `The scenario changed after version ${s.releasedVersion} was released. Release it again to include the changes.` }
-        : { tone: 'ok', title: `It runs version ${s.releasedVersion}`, detail: s.released ? `Released ${new DatePipe('en-US').transform(s.released, 'MMM d, HH:mm')}.` : undefined });
-    } else {
-      list.push({ tone: 'bad', title: 'The scenario isn’t ready to execute', detail: 'Its owner releases it first.' });
+    const preview = this.preview();
+    if (preview) {
+      for (const stop of preview.stops) {
+        list.push({ tone: 'bad', title: stop.message, detail: 'A check stops the execution until this is put right.' });
+      }
+      const questions = preview.lacks.filter(f => f.code === 'QUESTION_OPEN').length;
+      const drafts = preview.lacks.length - questions;
+      if (preview.lacks.length) {
+        const parts = [
+          questions ? `${questions} question${questions === 1 ? ' is' : 's are'} still open` : '',
+          drafts ? `${drafts} draft${drafts === 1 ? ' isn’t' : 's aren’t'} written` : ''
+        ].filter(Boolean);
+        list.push({ tone: 'warn', title: 'The scenario is still being built', detail: `${parts.join(', and ')}. It can be executed as it is.`,
+          fix: { label: 'Open the questions', page: 'questions' } });
+      }
+      for (const warning of preview.warnings) {
+        list.push({ tone: 'warn', title: warning.message });
+      }
+      const changed = preview.changes.length + (preview.networkChanged ? 1 : 0);
+      list.push({ tone: 'ok', title: `It will be version ${preview.version}`,
+        detail: !preview.previous ? 'The scenario’s first execution.'
+          : changed ? `${changed} change${changed === 1 ? '' : 's'} since ${preview.previous.name}, listed below.`
+          : `Nothing has changed since ${preview.previous.name}.` });
+    } else if (this.previewProblem()) {
+      list.push({ tone: 'warn', title: 'What it would be made from couldn’t be read', detail: this.previewProblem()! });
     }
     if (this.network() === true) {
       const gs = this.grayspace();
@@ -156,18 +203,31 @@ export class ExecuteDialogComponent implements OnInit {
     return list;
   });
 
-  /** Nothing to execute without a release, or a network without GraySpace: the API would refuse it. */
+  /** A check that stops, or a network without GraySpace: the API would refuse it. */
   protected readonly blocked = computed(() => (this.checks() ?? []).some(c => c.tone === 'bad'));
 
   ngOnInit(): void {
+    this.load();
+  }
+
+  /** Reads what the execution would be made from; again when the scenario changed while the dialog was open. */
+  private load(): void {
     const s = this.scenario();
+    this.loaded.set(false);
+    this.previewProblem.set(null);
+    this.timelineProblem.set(null);
     forkJoin({
       scenarioType: this.api.getScenarioType(s.scenarioTypeId, s.scenarioTypeVersion).pipe(catchError(() => of(null))),
+      preview: this.api.getExecutionPreview(s.id).pipe(catchError(e => {
+        this.previewProblem.set(errorMessage(e));
+        return of(null);
+      })),
       timeline: this.api.getTimeline(s.id).pipe(catchError(e => {
         this.timelineProblem.set(errorMessage(e));
         return of(null);
       }))
-    }).subscribe(({ scenarioType, timeline }) => {
+    }).subscribe(({ scenarioType, preview, timeline }) => {
+      this.preview.set(preview);
       this.timeline.set(timeline);
       const network = scenarioType ? !!scenarioType.topology : null;
       this.network.set(network);
@@ -196,7 +256,7 @@ export class ExecuteDialogComponent implements OnInit {
     const s = this.scenario();
     this.busy.set(true);
     this.error.set(null);
-    this.api.createExecution(s.id, this.name().trim()).subscribe({
+    this.api.createExecution(s.id, this.name().trim(), this.preview()?.basedOn).subscribe({
       next: execution => {
         this.busy.set(false);
         this.created.emit(execution);
@@ -204,8 +264,29 @@ export class ExecuteDialogComponent implements OnInit {
       },
       error: e => {
         this.busy.set(false);
-        this.error.set(errorMessage(e));
+        const code = errorCode(e);
+        // The scenario changed while this was open, or a check stops it now: show what there is, and let them decide again.
+        this.error.set(code === 'VERSION_CHANGED' ? 'The scenario changed while this was open. Look again at what it would be made from, then create the execution.' : errorMessage(e));
+        if (code === 'VERSION_CHANGED' || code === 'CHECKS_STOPPED') {
+          this.load();
+        }
       }
     });
   }
+}
+
+/** A change's name: its question's label, or what else it was. */
+function changeLabel(change: ExecutionChange): string {
+  return change.type === 'update' ? 'The scenario type’s version' : change.label;
+}
+
+/** An answer in a line: text as it is, a list as its items (an event by its title), cut short. */
+function shortValue(value: unknown): string {
+  if (value === null || value === undefined) {
+    return 'Not answered';
+  }
+  const text = Array.isArray(value)
+    ? value.map(item => typeof item === 'object' && item !== null ? String((item as { title?: unknown }).title ?? '') : String(item)).filter(Boolean).join('; ')
+    : String(value);
+  return text.length > 160 ? `${text.slice(0, 157)}…` : text;
 }

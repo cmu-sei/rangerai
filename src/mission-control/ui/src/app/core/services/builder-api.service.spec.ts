@@ -9,11 +9,9 @@ function setup() {
 }
 
 describe('BuilderApiService', () => {
-  it('releases a scenario and reads its timeline', () => {
+  it('reads a scenario\'s timeline, and gives and confirms who carries out an event', () => {
     const { api, backend } = setup();
 
-    api.release(7).subscribe();
-    expect(backend.expectOne(r => r.method === 'POST' && r.url === '/api/scenarios/7/release').request.body).toBeNull();
     api.getTimeline(7).subscribe();
     backend.expectOne('/api/scenarios/7/timeline');
     api.giveToExcon(7, 'pe-e2').subscribe();
@@ -26,9 +24,14 @@ describe('BuilderApiService', () => {
   it('creates an execution, and lists every execution', () => {
     const { api, backend } = setup();
 
+    api.getExecutionPreview(7).subscribe();
+    backend.expectOne('/api/scenarios/7/executions/preview');
     api.createExecution(7, 'December cohort').subscribe();
     expect(backend.expectOne(r => r.method === 'POST' && r.url === '/api/scenarios/7/executions').request.body)
       .toEqual({ name: 'December cohort', coreVersion: null, coreScope: null });
+    api.createExecution(7, '', 41).subscribe();
+    expect(backend.expectOne(r => r.method === 'POST' && r.url === '/api/scenarios/7/executions').request.body)
+      .toEqual({ name: null, coreVersion: null, coreScope: null, basedOn: 41 });
     api.getAllExecutions().subscribe();
     expect(backend.expectOne(r => r.url === '/api/executions').request.params.keys()).toEqual([]);
     api.moveClock(7, 3, 'pause').subscribe();

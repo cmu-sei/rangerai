@@ -3,7 +3,7 @@ import { HttpErrorResponse } from '@angular/common/http';
 import { TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
 import { of, throwError } from 'rxjs';
-import { DocumentView, Me, MembershipRole, PluginView } from '../../../core/models/builder.model';
+import { ChronicleStatus, DocumentView, Me, MembershipRole, PluginView } from '../../../core/models/builder.model';
 import { BuilderApiService } from '../../../core/services/builder-api.service';
 import { MeService } from '../../../core/services/me.service';
 import { WorkspaceStore } from '../workspace.store';
@@ -22,7 +22,10 @@ const plugins: PluginView[] = [
   plugin('player', 'Player'), plugin('steamfitter', 'Steamfitter'), plugin('ghosts', 'GHOSTS', 'http://ghosts.local:5000')
 ];
 
-async function render(documents: DocumentView[] = [readIn], me: Me | null = { user: 'dev', admin: true }, role: MembershipRole | null = 'Owner') {
+const inChronicle: ChronicleStatus = { state: 'synced', chronicleId: 'harbor-blackout', url: 'http://chronicle/events/harbor-blackout', synced: '2026-12-04T12:00:00Z' };
+
+async function render(documents: DocumentView[] = [readIn], me: Me | null = { user: 'dev', admin: true }, role: MembershipRole | null = 'Owner',
+  chronicle: ChronicleStatus | null = inChronicle) {
   const api = {
     getPlugins: vi.fn(() => of(plugins)),
     connectPlugin: vi.fn((id: string, url: string) => of({ ...plugins.find(p => p.id === id)!, connected: true, url, connectedBy: 'dev' })),
@@ -43,7 +46,7 @@ async function render(documents: DocumentView[] = [readIn], me: Me | null = { us
       provideRouter([]),
       { provide: BuilderApiService, useValue: api },
       { provide: MeService, useValue: { me: signal(me) } },
-      { provide: WorkspaceStore, useValue: { scenarioId: () => 7, progress: signal(null), yourRole: signal(role), canEdit: signal(role === 'Owner' || role === 'Editor' || !!me?.roles?.includes('Administrator') || (!me?.roles && !!me?.admin)), canOwn: signal(role === 'Owner' || !!me?.roles?.includes('Administrator') || (!me?.roles && !!me?.admin)), name: signal('Harbor Blackout'), schemaVersion: signal('0.1.0'), reloadDocument: vi.fn() } }
+      { provide: WorkspaceStore, useValue: { scenarioId: () => 7, progress: signal(null), facts: signal({ chronicle }), yourRole: signal(role), canEdit: signal(role === 'Owner' || role === 'Editor' || !!me?.roles?.includes('Administrator') || (!me?.roles && !!me?.admin)), canOwn: signal(role === 'Owner' || !!me?.roles?.includes('Administrator') || (!me?.roles && !!me?.admin)), name: signal('Harbor Blackout'), schemaVersion: signal('0.1.0'), reloadDocument: vi.fn() } }
     ]
   });
   const fixture = TestBed.createComponent(FinishPageComponent);
@@ -145,34 +148,33 @@ describe('FinishPageComponent', () => {
     expect(root.querySelector('input[aria-label="CITE API URL"]')).toBeNull();
   });
 
-  it('offers Publish to Chronicle to the scenario\'s owners and Administrators only', async () => {
-    const owner = await render([readIn], { user: 'lee', admin: false, roles: [], permissions: [] }, 'Owner');
-    expect(owner.root.querySelector('[data-testid="chronicle-publish"]')).not.toBeNull();
-    TestBed.resetTestingModule();
+  it('says the scenario is in Chronicle and up to date, with a link to its record and nothing to press', async () => {
+    const { root } = await render();
+    const card = root.querySelector('[data-testid="chronicle-card"]')!;
+
+    expect(card.querySelector('[data-testid="chronicle-status"]')?.textContent?.replace(/\s+/g, ' ').trim()).toMatch(/^In Chronicle, up to date ?harbor-blackout$/);
+    expect(card.querySelector('[data-testid="chronicle-open"]')?.getAttribute('href')).toBe('http://chronicle/events/harbor-blackout');
+    expect(card.querySelector('button')).toBeNull();
+    expect(root.querySelector('.block[aria-labelledby="finish-chronicle"]')?.textContent).not.toMatch(/publish|release/i);
+  });
+
+  it('says when it is waiting for Chronicle, and why', async () => {
+    const { root } = await render([readIn], undefined, 'Owner', { state: 'waiting', chronicleId: 'harbor-blackout', url: 'http://chronicle/events/harbor-blackout', error: 'Chronicle is not reachable.' });
+    const status = root.querySelector('[data-testid="chronicle-status"]')!;
+
+    expect(status.querySelector('.waiting')?.textContent?.trim()).toBe('Waiting for Chronicle');
+    expect(status.querySelector('[data-testid="chronicle-error"]')?.textContent?.trim()).toBe('Chronicle is not reachable. Mission Control keeps trying.');
+    expect(root.querySelector('[data-testid="chronicle-open"]')).toBeNull();   // never written: nothing to open
+  });
+
+  it('shows the same to everyone who can see the scenario', async () => {
     const editor = await render([readIn], { user: 'pat', admin: false, roles: [], permissions: [] }, 'Editor');
-    expect(editor.root.querySelector('[data-testid="chronicle-publish"]')).toBeNull();
-    expect(editor.root.querySelector('[data-testid="chronicle-owner-only"]')).not.toBeNull();
+    expect(editor.root.querySelector('[data-testid="chronicle-status"]')).not.toBeNull();
     expect(editor.root.querySelector('button[aria-label="Send to GHOSTS"]')).not.toBeNull();
     TestBed.resetTestingModule();
     const participant = await render([readIn], { user: 'sam', admin: false, roles: [], permissions: [] }, 'Participant');
+    expect(participant.root.querySelector('[data-testid="chronicle-status"]')).not.toBeNull();
     expect(participant.root.querySelector('button[aria-label="Send to GHOSTS"]')).toBeNull();
-    TestBed.resetTestingModule();
-    const admin = await render([readIn], { user: 'ada', admin: true, roles: ['Administrator'], permissions: ['Administer'] }, null);
-    expect(admin.root.querySelector('[data-testid="chronicle-publish"]')).not.toBeNull();
-  });
-
-  it('says which version is ready to execute when a publish changes a released scenario', async () => {
-    const { fixture, root, api } = await render();
-    (api as Record<string, unknown>)['publishChronicle'] = vi.fn(() => of({
-      chronicleId: 'harbor-blackout', entries: 12, parts: { world: 4, intent: 3 }, url: 'http://chronicle/events/harbor-blackout', releasedVersion: 3
-    }));
-
-    root.querySelector<HTMLButtonElement>('[data-testid="chronicle-publish"]')!.click();
-    await fixture.whenStable();
-
-    expect(root.querySelector('[data-testid="chronicle-version"]')!.textContent).toContain('version 3');
-    // The scenario's head reads the document again: the publish may have finished an unfinished release.
-    expect(TestBed.inject(WorkspaceStore).reloadDocument).toHaveBeenCalledTimes(1);
   });
 
   it('offers + only to admins', async () => {

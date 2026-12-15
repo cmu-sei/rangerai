@@ -11,7 +11,7 @@ export function can(me: Me | null | undefined, permission: Permission): boolean 
   return me.permissions.includes(permission);
 }
 
-/** Owners, and Administrators, rename, archive, hand over decisions, update the scenario type, publish and manage members. */
+/** Owners, and Administrators, rename, archive, hand over decisions, update the scenario type and manage members. */
 export function canOwn(me: Me | null | undefined, role: MembershipRole | null | undefined): boolean {
   return role === 'Owner' || hasRole(me, 'Administrator');
 }

@@ -167,17 +167,20 @@ describe('TimelinePageComponent', () => {
     expect(api.confirmAssignment).toHaveBeenCalledWith(7, 'as-ghosts-pe-e3');
   });
 
-  it("asks for the release first when the event isn't in the scenario's record", async () => {
-    const { fixture, root, store } = await render();
+  it("gives an event that isn't in the scenario's record yet to exercise control all the same", async () => {
+    const { fixture, api, root, store } = await render();
     store.timeline.set({ ...timeline, phases: [{ name: 'Break-in', events: [{ ...alert, inRecord: false }] }] });
     await fixture.whenStable();
 
     root.querySelector<HTMLElement>('tr.event[data-id="E2"]')!.click();
     await fixture.whenStable();
 
+    expect(root.querySelector('tr.event[data-id="E2"]')?.textContent).toContain('On its way to Chronicle');
     const drawer = root.querySelector('.drawer')!;
-    expect(button(drawer, 'Give it to exercise control')).toBeUndefined();
-    expect(drawer.textContent).toContain('Release the scenario first.');
+    expect(drawer.textContent).not.toMatch(/release/i);
+    button(drawer, 'Give it to exercise control')!.click();
+
+    expect(api.giveToExcon).toHaveBeenCalledWith(7, 'pe-e2');   // the API brings the record up to date first
   });
 
   it('adds an event in its place by time, writing the whole timeline answer with the others kept as they are', async () => {
