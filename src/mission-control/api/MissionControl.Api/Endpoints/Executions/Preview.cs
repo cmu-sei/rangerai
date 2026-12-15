@@ -70,7 +70,8 @@ public class PreviewEndpoint : IEndpoint
                     state.ScenarioType.Stages.Select(s => new StageLacks(s.Number, s.Title,
                             lacks.Count(f => f.Stage == s.Number && f.Code == Finding.QuestionOpen), lacks.Count(f => f.Stage == s.Number && f.Code == Finding.DraftMissing)))
                         .Where(s => s.Questions + s.Drafts > 0).ToList(),
-                    shown ? ExecuteGate.Warnings(findings) : [],
+                    // With what the record was last found to keep that the scenario no longer has: only the record shows it.
+                    shown ? [.. ExecuteGate.Warnings(findings), .. RecordNote.Read(scenario.ChronicleNotes).Select(n => new Finding(Finding.Warning, n.Code, n.Message, scenario.Stage))] : [],
                     previous is null ? null : new PreviousExecution(previous.Id, previous.Name, previous.ScenarioVersion, previous.Started),
                     shown ? changes : [], networkChanged, ChronicleStatus.Of(scenario, chronicle.Value)));
             })
@@ -81,16 +82,17 @@ public class PreviewEndpoint : IEndpoint
 /// One reading of what an execution is made from, small enough to compare: the scenario's
 /// <see cref="Scenario.Revision"/>, which every route that changes an answer, a draft, the enclave, the name, the members
 /// or the open stage moves on; its latest edit to an answer or a draft, which is saved with the answer itself; and its
-/// name and enclave as they were read. <see cref="Token"/> is what a caller is given and sends back, as it is: it is
+/// name and enclave as they were read; and what its record was last found to keep that the scenario no longer has
+/// (<see cref="Scenario.ChronicleNotes"/>), which the preview shows. <see cref="Token"/> is what a caller is given and sends back, as it is: it is
 /// compared and never read.
 /// </summary>
-public sealed record ExecutionBasis(int Revision, int Edit, string Name, string? EnclaveSpec)
+public sealed record ExecutionBasis(int Revision, int Edit, string Name, string? EnclaveSpec, string? Notes = null)
 {
     public string Token
     {
         get
         {
-            var content = System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes($"{Name}\n{EnclaveSpec}"));
+            var content = System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes($"{Name}\n{EnclaveSpec}\n{Notes}"));
             return $"{Revision}.{Edit}.{Convert.ToHexString(content, 0, 6).ToLowerInvariant()}";
         }
     }
@@ -109,7 +111,7 @@ public static class ExecutionPreview
     /// says nothing changed between the two, and what was read before this is what the earlier one named.
     /// </summary>
     public static async Task<ExecutionBasis> Basis(BuilderDb db, Scenario scenario, Enclave? enclave, CancellationToken ct) =>
-        new(await ScenarioRecord.Revision(db, scenario.Id, ct) ?? 0, await LatestEdit(db, scenario.Id, ct), scenario.Name, enclave?.Spec);
+        new(await ScenarioRecord.Revision(db, scenario.Id, ct) ?? 0, await LatestEdit(db, scenario.Id, ct), scenario.Name, enclave?.Spec, scenario.ChronicleNotes);
 
     /// <summary>
     /// The edits to answers and drafts after <paramref name="execution"/> was made, oldest first: those after the edit it
@@ -128,7 +130,9 @@ public static class ExecutionPreview
     /// <summary>
     /// Whether an execution with the enclave <paramref name="spec"/> has another network than <paramref name="previous"/>,
     /// the one before it: another enclave, or a network where that one had none. The preview and the execution both ask
-    /// here, so the version one promises is the version the other records.
+    /// here, both with the enclave as it is stored, so the version one promises is the version the other records. What
+    /// making an execution repairs in the enclave (a name GraySpace takes, an image a role runs on) is saved as the stored
+    /// enclave and isn't counted as another network, then or after.
     /// </summary>
     public static bool NetworkChanged(Run? previous, bool network, string? spec) =>
         previous is not null && network && spec is not null && (!previous.Network || spec != previous.Spec);

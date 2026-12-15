@@ -94,6 +94,27 @@ public sealed class ChronicleClient(global::Chronicle.Client.ChronicleClient api
         }
     }
 
+    /// <summary>
+    /// Sets what the record says about itself beside its items: name, kind, scenario type and description. False when
+    /// this Chronicle API is from before it could (it answers 404 or 405): the record keeps what it was made with.
+    /// </summary>
+    public async Task<bool> SetHeader(string chronicleId, JsonObject header, CancellationToken ct)
+    {
+        try
+        {
+            await Call(async () =>
+            {
+                await api.SetHeaderJsonAsync(chronicleId, header, ct);
+                return true;
+            });
+            return true;
+        }
+        catch (ChronicleException e) when (e.Status is StatusCodes.Status404NotFound or StatusCodes.Status405MethodNotAllowed)
+        {
+            return false;
+        }
+    }
+
     /// <summary>Names who reads the record, and how far; it replaces the record's members.</summary>
     public Task SetMembers(string chronicleId, IReadOnlyList<global::Chronicle.Client.ChronicleMember> members, CancellationToken ct) =>
         Call(async () =>

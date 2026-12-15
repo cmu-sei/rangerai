@@ -149,9 +149,15 @@ public class CreateEndpoint : IEndpoint
                 // wouldn't either, but it would be made of a scenario that is no longer the one shown.
                 if (await ScenarioRecord.Revision(db, id, ct) != written.Basis.Revision)
                     return Changed(scenario);
+                // Nor what the record keeps that the scenario no longer has: the write found it otherwise than the
+                // preview showed, so what an execution would copy isn't what the person read.
+                if (written.Notes != basis.Notes)
+                    return Changed(scenario);
                 var previous = await db.Runs.AsNoTracking().Where(r => r.ScenarioId == id).OrderByDescending(r => r.Id).FirstOrDefaultAsync(ct);
                 var changes = ExecutionPreview.Changes(state.ScenarioType, await ExecutionPreview.EditsSince(db, id, previous, basis.Edit, ct));
-                run.ScenarioVersion = ExecutionPreview.Version(scenario, previous, changes.Count > 0 || ExecutionPreview.NetworkChanged(previous, network, run.Spec));
+                // The enclave as it was stored, which is what the preview compared: what this request repaired in it is
+                // no change of the designer's, and is the stored enclave from here on.
+                run.ScenarioVersion = ExecutionPreview.Version(scenario, previous, changes.Count > 0 || ExecutionPreview.NetworkChanged(previous, network, basis.EnclaveSpec));
 
                 // The execution's own record, seeded from the scenario's.
                 for (var attempt = 0; run.ChronicleId is null; attempt++)
@@ -170,6 +176,13 @@ public class CreateEndpoint : IEndpoint
                     catch (ChronicleException e) when (e.Status == StatusCodes.Status409Conflict && attempt + 1 < RecordAttempts)
                     {
                         // Taken, by an execution from before this file: the next number.
+                    }
+                    catch (ChronicleException e) when (e.Status == StatusCodes.Status422UnprocessableEntity)
+                    {
+                        // Chronicle checked the copy and wouldn't store it: another app's item names something that is
+                        // no longer there. Its findings say which; the preview lists what Mission Control knows of.
+                        return ErrorResults.Conflict("SCENARIO_RECORD_REFUSED",
+                            $"Chronicle can't start an execution from {scenario.Name}'s record as it stands: something in it names something that is no longer there, and the app that wrote it has to update it. {e.Message}");
                     }
                     catch (ChronicleException e) when (e.Status == StatusCodes.Status404NotFound)
                     {

@@ -43,7 +43,7 @@ public partial class ExecutionTests
         using var app = With(factory, new FakeServer(), chronicle: chronicle);
         var client = ApiFactory.SignedIn(app);
         var id = await CreateScenario(client);
-        SetStage(factory, id, ScenarioTypeOf(TabletopType).Find("keyEvents")!.Value.Stage);
+        SetStage(app, id, ScenarioTypeOf(TabletopType).Find("keyEvents")!.Value.Stage);
         (await Put(client, id, "keyEvents", new { value = Events })).EnsureSuccessStatusCode();
         Assert.Empty(chronicle.Records);   // nothing has written it
 
@@ -84,7 +84,7 @@ public partial class ExecutionTests
         using var app = With(factory, new FakeServer(), chronicle: chronicle);
         var (client, id) = await WithEvents(factory, app);
         var tabletop = ScenarioTypeOf(TabletopType);
-        SetStage(factory, id, Math.Max(tabletop.Find("keyEvents")!.Value.Stage, tabletop.Find("attackTechniques")!.Value.Stage));
+        SetStage(app, id, Math.Max(tabletop.Find("keyEvents")!.Value.Stage, tabletop.Find("attackTechniques")!.Value.Stage));
         (await Put(client, id, "attackTechniques", new { value = new[] { "T1566 Phishing", "T9999 Made Up" } })).EnsureSuccessStatusCode();
 
         var preview = await Preview(client, id);
@@ -334,6 +334,36 @@ public partial class ExecutionTests
 
         Assert.Equal((2, true), ((int)preview["version"]!, (bool)preview["networkChanged"]!));
         Assert.Equal(2, (int)second["scenarioVersion"]!);
+    }
+
+    [Fact]
+    public async Task The_preview_and_the_execution_agree_on_the_version_when_making_it_repairs_the_enclave()
+    {
+        using var factory = new ApiFactory();
+        using var app = With(factory, new FakeServer());
+        var (client, id) = await Ready(app);
+        var first = await Start(client, id);
+        // The enclave, as the previous execution had it, has a host under a name GraySpace doesn't take: making an
+        // execution renames it.
+        var spec = (await client.GetFromJsonAsync<JsonObject>($"/api/scenarios/{id}/enclave"))!["spec"]!.AsObject();
+        spec["hosts"] = new JsonArray(new JsonObject { ["name"] = "Web Server", ["image"] = "ubuntu-24.04-vm" });
+        using (var scope = app.Services.CreateScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<MissionControl.Api.Infrastructure.BuilderDb>();
+            db.Enclaves.Single(e => e.ScenarioId == id).Spec = spec.ToJsonString();
+            db.Runs.Single(r => r.Id == (int)first["id"]!).Spec = spec.ToJsonString();
+            db.SaveChanges();
+        }
+
+        var preview = await Preview(client, id);
+        var second = await Start(client, id, new { basedOn = (string)preview["basedOn"]! });
+
+        Assert.Contains("web-server", SpecOf(app, (int)second["id"]!));   // repaired
+        Assert.Equal((1, false), ((int)preview["version"]!, (bool)preview["networkChanged"]!));
+        Assert.Equal(1, (int)second["scenarioVersion"]!);
+        // The repaired enclave is the stored one now, and the next execution has the same network.
+        var next = await Preview(client, id);
+        Assert.Equal((1, false), ((int)next["version"]!, (bool)next["networkChanged"]!));
     }
 
     [Fact]

@@ -5,16 +5,40 @@ using MissionControl.Api.Domain;
 
 namespace MissionControl.Api.Infrastructure;
 
-/// <summary>What a publish did: the Chronicle, how many entries it holds now, its World and Intent counts, and how many entries this publish added.</summary>
-public sealed record PublishResult(string ChronicleId, int Entries, int World, int Intent, int Published, int Subscribers, string Url);
+/// <summary>
+/// Something the person making an execution should know about the scenario's record, which only the record shows: an
+/// item the scenario no longer has that stays because another app's item names it (<see cref="KeepsRemoved"/>), or
+/// another app's item that names an event taken off the timeline (<see cref="NamesRemoved"/>).
+/// </summary>
+public sealed record RecordNote(string Code, string Message)
+{
+    public const string KeepsRemoved = "RECORD_KEEPS_REMOVED";
+    public const string NamesRemoved = "RECORD_NAMES_REMOVED";
+
+    /// <summary>The notes as the scenario keeps them (<see cref="Scenario.ChronicleNotes"/>); null for none.</summary>
+    public static string? Write(IReadOnlyList<RecordNote> notes) => notes.Count == 0 ? null : System.Text.Json.JsonSerializer.Serialize(notes);
+
+    public static List<RecordNote> Read(string? notes) => notes is null ? [] : System.Text.Json.JsonSerializer.Deserialize<List<RecordNote>>(notes) ?? [];
+}
+
+/// <summary>
+/// What a publish did: the Chronicle, how many entries it holds now, its World and Intent counts, how many entries this
+/// publish added, and what it found that a person should know (<see cref="RecordNote"/>).
+/// </summary>
+public sealed record PublishResult(string ChronicleId, int Entries, int World, int Intent, int Published, int Subscribers, string Url)
+{
+    public IReadOnlyList<RecordNote> Notes { get; init; } = [];
+}
 
 /// <summary>
 /// Publishes a scenario's World and Intent to its Chronicle, whose id is the scenario's slug. The first publish
-/// creates the record with its whole history; after that only what changed is published: an add for each new item,
+/// creates the record with its whole history; after that only what changed is published: the record's own name, kind,
+/// scenario type and description when one of them did, an add for each new item,
 /// a revise (naming the entry it replaces) for each changed one, and a retract for each World or Intent item Mission
 /// Control wrote last that the scenario no longer has (an answer changed, removed, or recorded as not applying), so the
-/// next execution doesn't copy it. A planned event goes with every assignment of it. An item another app's still names
-/// is left. Nothing another app or a person wrote last is retracted.
+/// next execution doesn't copy it. A planned event always goes, with every assignment of it, so nothing carries out
+/// what the designer removed. Any other item is left while another app's item still names it, and the publish says so
+/// (<see cref="PublishResult.Notes"/>). Nothing else another app or a person wrote last is retracted.
 /// </summary>
 public sealed class ChroniclePublisher(ChronicleClient chronicle)
 {
@@ -38,6 +62,10 @@ public sealed class ChroniclePublisher(ChronicleClient chronicle)
         if ((string?)existing["role"] == "execution")
             throw new ChronicleException(StatusCodes.Status409Conflict,
                 $"Chronicle's record {chronicleId} is an execution's, not this scenario's, so the scenario can't be published under that id. Rename the scenario's record by making the scenario again under another name.");
+
+        // What the record says about itself: a rename, or a newer version of the scenario type, is no item's change.
+        if (!ChronicleRecordBuilder.Same(Header(existing), Header(record)))
+            await chronicle.SetHeader(chronicleId, Header(record), ct);
 
         var have = ChronicleRecordBuilder.ItemsOf(existing).ToDictionary(x => (string)x.Item["id"]!, x => x.Item);
         var latest = new Dictionary<string, string>();
@@ -64,43 +92,78 @@ public sealed class ChroniclePublisher(ChronicleClient chronicle)
             published++;
         }
         // Last, when nothing Mission Control wrote names them any more.
-        foreach (var retract in Removed(existing, record, latest, chronicleId, new JsonObject { ["app"] = ChronicleClient.App, ["via"] = "app" }))
+        var (retracts, notes) = Removed(existing, record, latest, chronicleId, new JsonObject { ["app"] = ChronicleClient.App, ["via"] = "app" });
+        foreach (var retract in retracts)
         {
             await chronicle.Append(chronicleId, retract, ct);
             published++;
         }
         await chronicle.SetMembers(chronicleId, Rungs(members), ct);
-        return Result(await chronicle.Get(chronicleId, ct) ?? existing, published, await Register(record, doc, ct));
+        return Result(await chronicle.Get(chronicleId, ct) ?? existing, published, await Register(record, doc, ct)) with { Notes = notes };
+    }
+
+    /// <summary>A record's name, kind, scenario type and description: what an execution's record takes from it beside the items.</summary>
+    private static JsonObject Header(JsonObject record)
+    {
+        var header = new JsonObject();
+        foreach (var field in new[] { "name", "kind", "scenarioType", "description" })
+            if (record[field] is { } value)
+                header[field] = value.DeepClone();
+        return header;
     }
 
     /// <summary>
     /// Retracts for what the scenario no longer has: each World or Intent item Mission Control wrote last that the new
-    /// build doesn't have. Before a planned event, each assignment of it, by whichever app or person, since an assignment
-    /// of an event that isn't there would leave the record unable to seed an execution. For the same reason an item is
-    /// left when something that stays, and isn't Mission Control's to rewrite, still names it.
+    /// build doesn't have. A planned event always goes, and before it each assignment of it, by whichever app or person:
+    /// an event the designer took off the timeline must not be carried out. Any other item is left while something that
+    /// stays, and isn't Mission Control's to rewrite, still names it, since a record that names what isn't there can't
+    /// seed an execution; each one left is a note. So is another app's item that names an event taken off the timeline,
+    /// now or before: Chronicle refuses to seed from the record until that app lets go of it.
     /// </summary>
-    private static List<JsonObject> Removed(JsonObject existing, JsonObject built, Dictionary<string, string> latest, string chronicleId, JsonObject author)
+    private static (List<JsonObject> Retracts, List<RecordNote> Notes) Removed(JsonObject existing, JsonObject built, Dictionary<string, string> latest,
+        string chronicleId, JsonObject author)
     {
         var keep = built["history"]!.AsArray().OfType<JsonObject>().Select(e => (string?)e["itemId"]).OfType<string>().ToHashSet();
         var wroteLast = new Dictionary<string, string?>();
+        // The events taken off the timeline before, with their titles.
+        var offTimeline = new Dictionary<string, string>();
+        var titles = new Dictionary<string, string>();
         foreach (var e in (existing["history"] as JsonArray ?? []).OfType<JsonObject>())
-            if ((string?)e["itemId"] is { } itemId)
-                wroteLast[itemId] = (string?)e["author"]?["app"];
+        {
+            if ((string?)e["itemId"] is not { } itemId)
+                continue;
+            wroteLast[itemId] = (string?)e["author"]?["app"];
+            if ((string?)e["op"] != "retract")
+            {
+                offTimeline.Remove(itemId);
+                titles[itemId] = Label(e["item"] as JsonObject, itemId);
+            }
+            else if ((string?)e["kind"] == "plannedEvent")
+                offTimeline[itemId] = titles.GetValueOrDefault(itemId, itemId);
+        }
         // What an execution copies: the World, the Intent and the assignments.
         var copied = ChronicleRecordBuilder.ItemsOf(existing)
             .Where(x => (string?)x.Item["id"] is not null && (x.Part is "world" or "intent" || (x.Part == "asBuilt" && (string?)x.Item["kind"] == "assignment")))
             .Select(x => (x.Part, Id: (string)x.Item["id"]!, x.Item)).ToList();
         var gone = copied.Where(x => x.Part != "asBuilt" && !keep.Contains(x.Id) && wroteLast.GetValueOrDefault(x.Id) == ChronicleClient.App).ToDictionary(x => x.Id);
         bool Assigns(JsonObject item) => (string?)item["kind"] == "assignment" && (string?)item["of"] is { } of && gone.ContainsKey(of);
+        // What stays and isn't Mission Control's to rewrite. Any string one holds may be a reference.
+        var staying = () => copied.Where(x => !gone.ContainsKey(x.Id) && !keep.Contains(x.Id) && !Assigns(x.Item)).Select(x => (x.Id, Names: Strings(x.Item).ToHashSet())).ToList();
+        string App(string id) => wroteLast.GetValueOrDefault(id) ?? "another app";
+        var notes = new List<RecordNote>();
         while (true)
         {
-            // Any string a staying item holds may be a reference: one that is an item's id keeps that item.
-            var named = copied.Where(x => !gone.ContainsKey(x.Id) && !keep.Contains(x.Id) && !Assigns(x.Item)).SelectMany(x => Strings(x.Item)).ToHashSet();
-            var stay = gone.Keys.Where(named.Contains).ToList();
-            if (stay.Count == 0)
+            var others = staying();
+            var kept = gone.Values.Where(g => (string?)g.Item["kind"] != "plannedEvent")
+                .Select(g => (Gone: g, By: others.FirstOrDefault(o => o.Names.Contains(g.Id)).Id)).Where(k => k.By is not null).ToList();
+            if (kept.Count == 0)
                 break;
-            foreach (var id in stay)
-                gone.Remove(id);
+            foreach (var (g, by) in kept)
+            {
+                gone.Remove(g.Id);
+                notes.Add(new RecordNote(RecordNote.KeepsRemoved,
+                    $"“{Label(g.Item, g.Id)}” is no longer in the scenario, but stays in its Chronicle record and in executions made from it: {App(by)}'s {by} still names it."));
+            }
         }
         var now = DateTime.UtcNow;
         var retracts = new List<JsonObject>();
@@ -113,8 +176,21 @@ public sealed class ChroniclePublisher(ChronicleClient chronicle)
                     author.DeepClone().AsObject(), $"The event it carries out, {title}, is no longer on the timeline."));
             retracts.Add(ChronicleRecordBuilder.Retract(chronicleId, part, kind, id, latest.GetValueOrDefault(id), now, author.DeepClone().AsObject(),
                 kind == "plannedEvent" ? $"Taken off the timeline: {title}." : "No longer in the scenario."));
+            if (kind == "plannedEvent")
+                offTimeline[id] = title;
         }
-        return retracts;
+        foreach (var (id, names) in staying())
+            foreach (var (removed, title) in offTimeline.Where(e => !keep.Contains(e.Key) && names.Contains(e.Key)))
+                notes.Add(new RecordNote(RecordNote.NamesRemoved,
+                    $"“{title}” was taken off the timeline, but {App(id)}'s {id} still names it. Chronicle won't start an execution from the record until {App(id)} lets go of it."));
+        return (retracts, notes);
+    }
+
+    /// <summary>What a person calls an item: its name, title or text, cut short; its id when it has none.</summary>
+    private static string Label(JsonObject? item, string id)
+    {
+        var label = (string?)item?["name"] ?? (string?)item?["title"] ?? (string?)item?["text"] ?? id;
+        return label.Length > 60 ? label[..60] + "…" : label;
     }
 
     private static IEnumerable<string> Strings(JsonNode? node) => node switch

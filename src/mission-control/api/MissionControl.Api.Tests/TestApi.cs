@@ -110,10 +110,15 @@ public static class TestApi
         return (await scope.ServiceProvider.GetRequiredService<ScenarioRecord>().Write(scenarioId, CancellationToken.None))!;
     }
 
-    /// <summary>Setup shortcut: open a later stage without answering the earlier ones.</summary>
-    public static void SetStage(ApiFactory factory, int scenarioId, int stage)
+    /// <summary>
+    /// Setup shortcut: open a later stage without answering the earlier ones. <paramref name="app"/> is the host the
+    /// test calls: asking the <see cref="ApiFactory"/> an app was made from starts a second host on the same database,
+    /// and with <see cref="ApiFactory.ChronicleSync"/> on that host's own sync, which has no Chronicle to reach, keeps
+    /// marking the scenario's record as behind after the test's host wrote it.
+    /// </summary>
+    public static void SetStage(Microsoft.AspNetCore.Mvc.Testing.WebApplicationFactory<Program> app, int scenarioId, int stage)
     {
-        using var scope = factory.Services.CreateScope();
+        using var scope = app.Services.CreateScope();
         var db = scope.ServiceProvider.GetRequiredService<BuilderDb>();
         db.Scenarios.Single(s => s.Id == scenarioId).Stage = stage;
         db.SaveChanges();

@@ -97,6 +97,34 @@ public sealed class ChronicleStore(string connectionString, ILogger<ChronicleSto
         }
     }
 
+    /// <summary>
+    /// Sets a Chronicle's name, kind, scenario type and description. Its items and history are untouched. Returns the
+    /// record as it is now; null if there is no such Chronicle.
+    /// </summary>
+    public async Task<ChronicleRecord?> SetHeader(string id, string name, EventKind kind, ScenarioTypeRef? scenarioType, string? description, CancellationToken ct)
+    {
+        if (!slots.TryGetValue(id, out var slot))
+            return null;
+        await slot.Lock.WaitAsync(ct);
+        try
+        {
+            var record = slot.Record with { Name = name, Kind = kind, ScenarioType = scenarioType, Description = string.IsNullOrWhiteSpace(description) ? null : description };
+            await using var db = Open();
+            await using var update = db.CreateCommand();
+            update.CommandText = "UPDATE chronicles SET header = $h WHERE id = $id";
+            update.Parameters.AddWithValue("$h", ChronicleJson.Serialize(Header(record), indented: false));
+            update.Parameters.AddWithValue("$id", id);
+            await update.ExecuteNonQueryAsync(ct);
+            lock (slot.Subscribers)
+                slot.Record = record;
+            return record;
+        }
+        finally
+        {
+            slot.Lock.Release();
+        }
+    }
+
     /// <summary>One Chronicle, in full; null if there is none.</summary>
     public ChronicleRecord? Get(string id) => slots.TryGetValue(id, out var slot) ? slot.Record : null;
 

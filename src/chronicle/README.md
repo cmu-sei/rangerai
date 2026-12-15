@@ -77,6 +77,7 @@ One controller per resource, in `Controllers/Api/`:
 | | `GET /api/chronicles/stream` | Follow the records, as server-sent events: a `chronicle` event (the list's shape) for each record the caller may see, `ready` (data: how many), then one for each new record; a `heartbeat` every 15 s when quiet |
 | | `GET /api/chronicles/{id}` | One Chronicle, as an audience sees it |
 | | `PUT /api/chronicles/{id}/archive` | `{ "archived": true }` hides it from the list; `false` brings it back. Reads and publishes are unaffected |
+| | `PUT /api/chronicles/{id}/header` | `{ "name", "kind", "scenarioType", "description" }`: what the record says about itself beside its items, kept current by the app the scenario is designed in. Items, history, id and role are untouched; needs Designer |
 | | `GET /api/chronicles/{id}/findings` | The spec's validation findings |
 | | `POST /api/chronicles/validate` | Check a record; stores nothing |
 | `EntriesController` | `GET /api/chronicles/{id}/entries` | The history, filtered |

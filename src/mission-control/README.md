@@ -74,17 +74,21 @@ author name in Chronicle keep that name. People only ever read "Mission Control"
 
 Making an execution answers 409 `CHECKS_STOPPED` (with the findings) while a check stops it, 400 `BASED_ON_REQUIRED`
 without a `basedOn` (read the preview first), 409 `VERSION_CHANGED` when anything an execution is made from changed
-after the `basedOn` sent, and `CHRONICLE_FAILED` when Chronicle didn't take the scenario's record. The rule for what
+after the `basedOn` sent, `CHRONICLE_FAILED` when Chronicle didn't take the scenario's record, and 409
+`SCENARIO_RECORD_REFUSED`, with Chronicle's findings, when it won't seed an execution from the record because another
+app's item names something that is no longer there. The rule for what
 stops is in one place, `Domain/ExecuteGate.cs`.
 
 `basedOn` is the preview's, sent back as it came. It names one reading of the scenario and is only ever compared: it
-changes with every answer and draft (the latest edit), with the name and the enclave (as they were read), and with
+changes with every answer and draft (the latest edit), with the name and the enclave (as they were read), with what
+the record was last found to keep that the scenario no longer has (the preview's `RECORD_` warnings), and with
 anything else a route that writes to the scenario's record changes (the scenario's revision, which the same filter
 that queues the Chronicle sync moves on). It is checked when the request's turn comes, again against the very
 reading the scenario's record was written from, and once more when Chronicle has taken that write, just before the
 execution's own record is made: with a network, GraySpace is asked in between, and an answer recorded in those
-seconds, or while Chronicle is written to, refuses the execution instead of going into it unseen. The version goes up exactly when the preview has a change to list or the network is another (the preview and
-the execution ask the same place); an answer changed and changed back is neither. After an execution made before its
+seconds, or while Chronicle is written to, refuses the execution instead of going into it unseen. The version goes up exactly when the preview has a change to list or the stored enclave is another than the
+previous execution's (the preview and the execution ask the same place, with the same enclave; what making the
+execution repairs in it, such as a name GraySpace takes, is not counted); an answer changed and changed back is neither. After an execution made before its
 edit was recorded, what changed up to it can't be told, so the next one takes the next version, once.
 
 Before the clock starts, the timeline's `readiness` lists each event that won't happen as the timeline says, read
@@ -138,10 +142,13 @@ The assistant may read executions and timelines but not change them: every route
 route that changes what its record holds (answers, applied proposals, drafts, the enclave, the name, members, the open
 stage, a scenario type update), marks the scenario and queues it; the mark is saved in the same transaction as the
 change, so a process that stops right after a save still finds the scenario at startup. The record is written a moment
-later (`Chronicle:SyncDebounceMilliseconds`, 1500), in the scenario's turn. A write adds what is new, revises what
+later (`Chronicle:SyncDebounceMilliseconds`, 1500), in the scenario's turn. A write sets the record's own name, kind,
+scenario type and description when one changed (a rename, a newer scenario type version), adds what is new, revises what
 changed, and retracts each World or Intent item Mission Control wrote that the scenario no longer has (an answer
-removed or recorded as not applying), unless another app's item still names it; a planned event goes with its
-assignments. The scenario stays marked as behind until the
+removed or recorded as not applying). An event taken off the timeline always goes, with its assignments, so nothing
+carries out what the designer removed. Any other item stays while another app's item still names it (a record that
+names what isn't there can't seed an execution), and the Execute preview says so in a warning (`RECORD_KEEPS_REMOVED`);
+it also warns when another app's item still names a removed event (`RECORD_NAMES_REMOVED`). The scenario stays marked as behind until the
 write has succeeded, and is cleared only if its revision is still the one read before it: a change that lands while
 Chronicle is written to, a write that is cancelled, or a process that is killed leaves it marked, and it is written
 again. A write Chronicle can't be reached for is tried again after `Chronicle:SyncRetrySeconds` (5), doubling up to
