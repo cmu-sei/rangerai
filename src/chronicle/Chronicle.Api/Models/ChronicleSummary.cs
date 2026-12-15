@@ -31,3 +31,9 @@ public sealed record PutMember(Audience Rung);
 
 /// <summary>The body of <c>PUT /api/chronicles/{id}/archive</c>: true archives the Chronicle, false brings it back.</summary>
 public sealed record PutArchive(bool Archived);
+
+/// <summary>
+/// The body of <c>PUT /api/chronicles/{id}/header</c>: what a record says about itself beside its items. All of it is
+/// set, so a scenario type or a description left out is cleared.
+/// </summary>
+public sealed record PutHeader(string Name, EventKind Kind, ScenarioTypeRef? ScenarioType = null, string? Description = null);
