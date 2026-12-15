@@ -65,6 +65,29 @@ public class RecordVisibilityTests
 
     [Theory]
     [MemberData(nameof(Shipped))]
+    public void Nothing_the_record_calls_ground_truth_is_for_participants(string id)
+    {
+        // Chronicle's schema: ground truth is a fact at excon. An app following the record may keep that topic to
+        // exercise control, so an adversary answer that participants read goes under a topic of its own.
+        var type = Type(id);
+        var scenario = new Scenario { Name = "Harbor Blackout", Slug = "harbor-blackout", Stage = type.LastStage, ScenarioTypeId = type.Id, ScenarioTypeVersion = type.Version };
+        var doc = ScenarioDocument.Build(type, scenario, Answered(type));
+        var items = ChronicleRecordBuilder.ItemsOf(ChronicleRecordBuilder.Build(doc, scenario.Slug, "dev", DateTime.UtcNow, DateTime.UtcNow, type)).Select(x => x.Item).ToList();
+
+        Assert.Empty(items.Where(i => (string?)i["topic"] == "groundTruth" && (string?)i["visibility"] is null or "participant").Select(i => (string?)i["id"]));
+
+        if (type.AllQuestions.FirstOrDefault(q => q.Path == "/scenario/adversary") is not { } adversary)
+            return;
+        var participants = AudienceFilter.Sees(Audience.Participants, adversary.Visibility);
+        var fact = Assert.Single(items, i => Holds(i.ToJsonString(), adversary));
+        Assert.Equal(participants ? "adversary" : "groundTruth", (string?)fact["topic"]);
+        Assert.Equal(participants ? "adversary" : "ground-truth", (string?)fact["id"]);
+        // The item it was under before is no longer built, so the next publish retracts it.
+        Assert.Equal(!participants, items.Any(i => (string?)i["id"] == "ground-truth"));
+    }
+
+    [Theory]
+    [MemberData(nameof(Shipped))]
     public void A_question_that_says_it_is_not_for_participants_is_not_given_to_them(string id)
     {
         // "(exercise control only)", "(controllers only)": what the question tells its author is what its visibility says.
