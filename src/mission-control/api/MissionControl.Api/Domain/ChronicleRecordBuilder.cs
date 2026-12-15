@@ -11,7 +11,8 @@ namespace MissionControl.Api.Domain;
 /// (<see cref="ScenarioDocument"/>). Each item carries the decision that set it: its time, who made it, person or
 /// agent, whether it is still proposed, and the reason. Devices, services and personas come from the Hosts, Services
 /// and Named Simulated Users answers (<see cref="WorldParser"/>). The adversary fact and the escalation ceiling are
-/// for whoever their question's visibility says, given the scenario type.
+/// for whoever their question's visibility says, given the scenario type; the adversary is ground truth only where
+/// participants do not read it.
 /// </summary>
 /// <remarks>
 /// Who knows what: a planned event whose text names an organization or a persona gets <c>knownBy</c> that item, so the
@@ -86,7 +87,10 @@ public static partial class ChronicleRecordBuilder
         Fact("simulatedUsers", Text(net["simulatedUsers"]), "simulatedUsers", "excon");
         foreach (var e in Items(sc["groundTruth"]).Concat(Items(doc["groundTruth"])))
             Add("world", "fact", $"gt-{WorldParser.SlugOf(e.Id ?? e.Text)}", "groundTruth", ("topic", "groundTruth"), ("text", e.Text), ("visibility", e.Visibility));
-        Fact("groundTruth", Text(sc["adversary"]), "adversary", Visibility("/scenario/adversary", "excon"));
+        // Ground truth is a fact for exercise control, and an app following the record may take the topic to mean so. An
+        // adversary that participants are told of is a fact of its own; the ground-truth one is then no longer built.
+        var adversaryFor = Visibility("/scenario/adversary", "excon");
+        Fact(adversaryFor == "participant" ? "adversary" : "groundTruth", Text(sc["adversary"]), "adversary", adversaryFor);
         // An id that ATT&CK doesn't have, or has revoked, is never published as a fact: the scenario's findings say why.
         foreach (var e in Items(sc["attackTechniques"]).Where(e => !ScenarioChecks.BadTechnique(e.Text)))
             Fact("attackTechnique", e.Text, "attackTechniques", e.Visibility);
