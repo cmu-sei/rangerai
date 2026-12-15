@@ -109,7 +109,7 @@ public static partial class ScenarioChecks
     }
 
     /// <summary>Text a participant reads, and where it is.</summary>
-    private sealed record Passage(string? QuestionId, int Stage, int? Item, string Text, string Where);
+    private sealed record Passage(string? QuestionId, int Stage, int? Item, string Text, string Where, bool Choice = false);
 
     /// <summary>The answers by their place in the document, and what the checks have found so far.</summary>
     private sealed class Reading(ScenarioType scenarioType, IReadOnlyList<Decision> decisions)
@@ -594,11 +594,13 @@ public static partial class ScenarioChecks
                         passages.Add(new Passage(answer.Question.Id, answer.Stage, i, text, $"event {e.Id} (“{Short(e.Title)}”)"));
                 }
             }
-            else if (visible && answer.Question.Answer != AnswerType.Choice)
+            else if (visible)
             {
+                // A choice too: the option chosen is in the documents participants are given.
                 var texts = answer.Texts;
                 for (var i = 0; i < texts.Count; i++)
-                    passages.Add(new Passage(answer.Question.Id, answer.Stage, answer.IsList ? i : null, texts[i], answer.IsList ? $"item {i + 1} of {label}" : label));
+                    passages.Add(new Passage(answer.Question.Id, answer.Stage, answer.IsList ? i : null, texts[i], answer.IsList ? $"item {i + 1} of {label}" : label,
+                        answer.Question.Answer == AnswerType.Choice));
             }
         }
         var drafts = Ledger.ReadDrafts(scenario);
@@ -615,7 +617,7 @@ public static partial class ScenarioChecks
         foreach (var term in banned.Texts.Select(t => t.Trim()).Where(t => t.Length > 0 && !EnclaveDrafter.SaysNone(t)).Distinct(StringComparer.OrdinalIgnoreCase))
         foreach (var passage in passages.Where(p => Words(p.Text, term)))
             reading.Add(VocabBannedTerm, passage, $"The banned term “{Short(term)}” is in {passage.Where}, which participants read.",
-                $"Reword it without “{Short(term)}”, or take the term off the banned list ('{banned.Question.Id}').");
+                $"{(passage.Choice ? "Choose another option" : $"Reword it without “{Short(term)}”")}, or take the term off the banned list ('{banned.Question.Id}').");
     }
 
     private static void GroundTruthLeaks(Reading reading, List<Passage> passages)
@@ -632,7 +634,9 @@ public static partial class ScenarioChecks
             var id = truth.Question.IdPrefix is null ? $"item {i + 1}" : $"{truth.Question.IdPrefix}{i + 1}";
             foreach (var passage in passages.Where(p => Normal(p.Text).Contains(text, StringComparison.Ordinal)))
                 reading.Add(GroundTruthLeak, passage, $"Ground truth {id} (“{Short(items[i])}”) is word for word in {passage.Where}, which participants read.",
-                    "Reword what participants read so it doesn't give the ground truth away, unless they are meant to learn it there.");
+                    passage.Choice
+                        ? "Choose another option, unless participants are meant to learn it there."
+                        : "Reword what participants read so it doesn't give the ground truth away, unless they are meant to learn it there.");
         }
     }
 

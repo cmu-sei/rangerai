@@ -495,6 +495,26 @@ public class ScenarioChecksTests
     }
 
     [Fact]
+    public void A_choice_participants_read_is_checked_like_any_other_answer()
+    {
+        ScenarioTypeQuestion Choice(string id, string? visibility) =>
+            Q(id, $"/scenario/{id}", AnswerType.Choice, visibility: visibility) with { Options = ["A cyber 9/11", "A contractor cut the feeder cable"], Label = id == "cause" ? "Cause" : "Told to exercise control" };
+        var type = Type with { Stages = [.. Type.Stages, new ScenarioTypeStage(5, "Framing", [Choice("cause", null), Choice("told", "excon")])] };
+        var answers = Sound();
+        answers["told"] = "A cyber 9/11";   // exercise control's: not checked
+
+        answers["cause"] = "A cyber 9/11";
+        var banned = Assert.Single(Run(answers, type));
+        Assert.Equal((ScenarioChecks.VocabBannedTerm, Finding.Stop, "cause", null), (banned.Code, banned.Severity, banned.QuestionId, banned.Item));
+        Assert.True(banned.StopsExecute());
+        Assert.Contains("another option", banned.Hint);
+
+        answers["cause"] = "A contractor cut the feeder cable";
+        var leak = Assert.Single(Run(answers, type));
+        Assert.Equal((ScenarioChecks.GroundTruthLeak, "cause"), (leak.Code, leak.QuestionId));
+    }
+
+    [Fact]
     public void GROUND_TRUTH_LEAK()
     {
         var finding = Only(With("description", "The port loses power. A contractor cut the\nfeeder cable, as it turns out."), ScenarioChecks.GroundTruthLeak);

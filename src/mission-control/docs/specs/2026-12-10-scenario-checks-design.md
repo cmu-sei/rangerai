@@ -70,7 +70,7 @@ can fix the mechanical findings itself and leave the designer only what needs ju
 
 Each check reads answers by path (decision 2). A question recorded as not applying has nothing to check.
 
-"What participants read" means every text, list and events answer and every draft whose visibility is `participant`,
+"What participants read" means every text, choice, list and events answer and every draft whose visibility is `participant`,
 and the content of any event that is sent to someone (it has a channel or recipients), whoever may see the timeline.
 An inject is read by whoever it is sent to, even when the timeline itself is exercise control's. The vocabulary
 answers are left out: they are about words, not written in them.
