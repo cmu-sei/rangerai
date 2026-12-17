@@ -159,7 +159,7 @@ public partial class ExecutionTests
                 case ("GET", "/deployments/abc/api/v1/capabilities"):
                     return CapabilitiesStatus == HttpStatusCode.OK ? Json(Offered("grayspace-1.35-capabilities.json")) : Json("""{"detail":"GraySpace is unwell"}""", CapabilitiesStatus);
                 case ("GET", "/deployments/abc/api/v1/attachment-points"):
-                    return Json(Offered("grayspace-1.35-attachment-points.json"));
+                    return AttachmentPointsStatus == HttpStatusCode.OK ? Json(Offered("grayspace-1.35-attachment-points.json")) : Json("""{"detail":"GraySpace is unwell"}""", AttachmentPointsStatus);
             }
             if (method == "POST" && path.StartsWith("/deployments/abc/api/v1/enclaves/") && path.Split('?')[0].EndsWith("/validate"))
                 return Json(Validation, ValidationStatus);
@@ -176,6 +176,9 @@ public partial class ExecutionTests
 
         /// <summary>How GraySpace answers <c>GET /capabilities</c>: with what 1.35 offers, unless a test says otherwise.</summary>
         public HttpStatusCode CapabilitiesStatus { get; set; } = HttpStatusCode.OK;
+
+        /// <summary>How GraySpace answers <c>GET /attachment-points</c>: with what 1.35 offers, unless a test says otherwise.</summary>
+        public HttpStatusCode AttachmentPointsStatus { get; set; } = HttpStatusCode.OK;
 
         private static string Offered(string fixture) => File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "Fixtures", fixture));
 
@@ -615,20 +618,25 @@ public partial class ExecutionTests
 
         await Start(client, id);
 
-        // Its enclave started with no sites or hosts: what GraySpace is asked to check and keep has both.
-        foreach (var route in new[] { "POST /deployments/abc/api/v1/enclaves/", "PUT /deployments/abc/api/v1/enclaves/" })
-        {
-            var sent = JsonNode.Parse(grayspace.Calls.Last(c => c.Route.StartsWith(route)).Body!)!.AsObject();
-            Assert.NotEmpty(sent["sites"]!.AsArray());
-            Assert.NotEmpty(sent["hosts"]!.AsArray());
-        }
+        // Its enclave started with no sites or hosts: what GraySpace checks has both, and is what it keeps to deploy.
+        JsonObject Sent(string route) => JsonNode.Parse(grayspace.Calls.Last(c => c.Route.StartsWith(route)).Body!)!.AsObject();
+        var checkedSpec = Sent("POST /deployments/abc/api/v1/enclaves/");
+        Assert.NotEmpty(checkedSpec["sites"]!.AsArray());
+        Assert.NotEmpty(checkedSpec["hosts"]!.AsArray());
+        Assert.True(JsonNode.DeepEquals(checkedSpec, Sent("PUT /deployments/abc/api/v1/enclaves/")), "the enclave saved to GraySpace isn't the one it checked");
     }
 
-    [Fact]
-    public async Task An_execution_is_refused_when_GraySpace_wont_say_what_it_can_build_and_nothing_is_sent()
+    [Theory]
+    [InlineData("capabilities")]
+    [InlineData("attachment-points")]
+    public async Task An_execution_is_refused_when_GraySpace_wont_say_what_it_can_build_and_nothing_is_sent(string failing)
     {
         using var factory = new ApiFactory();
-        var grayspace = new FakeServer { CapabilitiesStatus = HttpStatusCode.InternalServerError };
+        var grayspace = new FakeServer();
+        if (failing == "capabilities")
+            grayspace.CapabilitiesStatus = HttpStatusCode.InternalServerError;
+        else
+            grayspace.AttachmentPointsStatus = HttpStatusCode.InternalServerError;
         using var app = With(factory, grayspace);
         var (client, id) = await Ready(app);
 
