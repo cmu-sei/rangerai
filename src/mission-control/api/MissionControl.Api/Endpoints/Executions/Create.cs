@@ -137,7 +137,7 @@ public class CreateEndpoint : IEndpoint
                     catch (GraySpaceException e)
                     {
                         return Results.Json(new GraySpaceError("ENCLAVE_UNCHECKED",
-                            $"GraySpace wouldn't say what it can build, so the network wasn't drafted and nothing was deployed: {e.Message}", e.Detail),
+                            $"GraySpace wouldn't say what it can build or where enclaves attach, so the network wasn't drafted and nothing was deployed: {e.Message}", e.Detail),
                             statusCode: StatusCodes.Status502BadGateway);
                     }
                     // Unbuildable repairs after heeding GraySpace's findings only when given a list for what changed.
@@ -145,8 +145,9 @@ public class CreateEndpoint : IEndpoint
                     if (await EnclaveRules.Unbuildable(grayspace, repaired, capabilities, slug, prefix, ct, heeded, options.Value) is { } unbuildable)
                         return unbuildable;
                     // What was checked is what is saved and deployed. Complete drafts a network into an enclave that has
-                    // none without listing it as a change, so this doesn't wait for one.
-                    enclave.Spec = repaired.ToJsonString();
+                    // none without listing it as a change, so this compares the specs rather than waiting for one.
+                    if (!JsonNode.DeepEquals(repaired, EnclaveRules.Spec(enclave)))
+                        enclave.Spec = repaired.ToJsonString();
                     await EnclaveRules.Save(grayspace, enclave, slug, ct);
                     EnclaveRules.Touch(db, enclave, http);
                     await db.SaveChangesAsync(ct);

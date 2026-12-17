@@ -624,6 +624,10 @@ public partial class ExecutionTests
         Assert.NotEmpty(checkedSpec["sites"]!.AsArray());
         Assert.NotEmpty(checkedSpec["hosts"]!.AsArray());
         Assert.True(JsonNode.DeepEquals(checkedSpec, Sent("PUT /deployments/abc/api/v1/enclaves/")), "the enclave saved to GraySpace isn't the one it checked");
+        // And the execution's own deployment builds that enclave.
+        await Step(app);
+        var own = grayspace.Deployments.Keys.Single();
+        Assert.True(JsonNode.DeepEquals(checkedSpec, Sent($"PUT /deployments/{own}/api/v1/enclaves/")), "the execution's deployment got another enclave");
     }
 
     [Theory]

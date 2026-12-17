@@ -211,8 +211,8 @@ Deploy everything and a new execution never send GraySpace an enclave it can't b
 Before these, the enclave is completed (`EnclaveDrafter.Complete`) from what GraySpace offers: an enclave nobody drafted
 (a scenario's starts with no sites or hosts) is drafted from the scenario's network answers. Completing needs GraySpace's
 `GET /capabilities` and attachment points, so when GraySpace won't give them a new execution answers 502
-`ENCLAVE_UNCHECKED` and sends nothing, as Deploy everything fails. Without that, an enclave that was never completed went
-to GraySpace with no network. The enclave that passed the checks is the one saved to GraySpace and deployed, and an
+`ENCLAVE_UNCHECKED` and sends nothing (Deploy everything fails too, with GraySpace's own error). Without that, an enclave
+that was never completed went to GraySpace with no network. The enclave that passed the checks is the one saved to GraySpace and deployed, and an
 enclave with no site is refused (`NO_SITE`, GraySpace 1.37).
 
 A scenario with no network answers drafts a small office; one with segments and no hosts gets that office on its first segment. Sites and internet hosts attach by the static addresses each router has left, so many sites don't crowd one router.
