@@ -478,7 +478,8 @@ public class ValidTopologyTests
         // What only the author can settle: Mission Control says so and sends nothing.
         ["a site attached to an ISP the core doesn't have"] = ("UNKNOWN_ROUTER", false, s => s["sites"]![0]!["attach"] = new JsonObject { ["isp"] = "Comcast" }),
         ["a site attached nowhere"] = ("INVALID_SPEC", false, s => s["sites"]![0]!["attach"] = new JsonObject()),
-        ["a hostname prefix GraySpace won't take"] = ("INVALID_SPEC", false, s => s["prefix"] = "Harbor-1")
+        ["a hostname prefix GraySpace won't take"] = ("INVALID_SPEC", false, s => s["prefix"] = "Harbor-1"),
+        ["no site"] = ("NO_SITE", false, s => s["sites"] = new JsonArray())
     };
 
     public static TheoryData<string> FaultNames => new(Faults.Keys);

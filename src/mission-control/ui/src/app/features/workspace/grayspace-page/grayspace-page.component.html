@@ -294,7 +294,9 @@
                       <option value="routed" [selected]="site.routed">Routed: a public /24</option>
                     </select>
                   </label>
-                  <span class="buttons end"><button class="sb-button ghost" type="button" (click)="removeSite(si)">Remove site</button></span>
+                  @if ((spec()?.sites?.length ?? 0) > 1) {
+                    <span class="buttons end"><button class="sb-button ghost" type="button" (click)="removeSite(si)">Remove site</button></span>
+                  }
                 </div>
                 @for (segment of site.segments; track $index; let gi = $index) {
                   <div class="fields nested">

@@ -208,6 +208,13 @@ Deploy everything and a new execution never send GraySpace an enclave it can't b
 2. **Mission Control's check** (`EnclaveChecker`). GraySpace's model and planner rules that need no deployment, against `GET /capabilities`. A problem here answers 422 `ENCLAVE_INVALID`, and nothing is sent, not even the enclave's version.
 3. **GraySpace's check** (`POST /enclaves/{slug}/validate`). It knows what is taken and what room there is. An error answers 422 `ENCLAVE_INVALID`; a check that fails to run answers 502 `ENCLAVE_UNCHECKED`. Either way nothing is deployed.
 
+Before these, the enclave is completed (`EnclaveDrafter.Complete`) from what GraySpace offers: an enclave nobody drafted
+(a scenario's starts with no sites or hosts) is drafted from the scenario's network answers. Completing needs GraySpace's
+`GET /capabilities` and attachment points, so when GraySpace won't give them a new execution answers 502
+`ENCLAVE_UNCHECKED` and sends nothing, as Deploy everything fails. Without that, an enclave that was never completed went
+to GraySpace with no network. The enclave that passed the checks is the one saved to GraySpace and deployed, and an
+enclave with no site is refused (`NO_SITE`, GraySpace 1.37).
+
 A scenario with no network answers drafts a small office; one with segments and no hosts gets that office on its first segment. Sites and internet hosts attach by the static addresses each router has left, so many sites don't crowd one router.
 
 `ValidTopologyTests` holds this in place: scenario answers as people leave them and enclaves broken by hand, each checked against GraySpace's published schema, `EnclaveChecker`, and, with `GRAYSPACE_LIVE_URL` (a deployment's base URL) and `GRAYSPACE_LIVE_TOKEN` set, GraySpace's own validate. The live tests also hold `EnclaveChecker` to GraySpace: what it refuses, GraySpace refuses by the same code. They only read and validate; nothing is saved or deployed.

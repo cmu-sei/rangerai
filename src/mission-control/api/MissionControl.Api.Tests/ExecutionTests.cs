@@ -154,6 +154,13 @@ public partial class ExecutionTests
                     return Json($$"""{"detail":"Deployment '{{id}}' isn't running (starting)"}""", HttpStatusCode.ServiceUnavailable);
                 return InRun(id, d, method, rest, body);
             }
+            switch (method, path.Split('?')[0])
+            {
+                case ("GET", "/deployments/abc/api/v1/capabilities"):
+                    return CapabilitiesStatus == HttpStatusCode.OK ? Json(Offered("grayspace-1.35-capabilities.json")) : Json("""{"detail":"GraySpace is unwell"}""", CapabilitiesStatus);
+                case ("GET", "/deployments/abc/api/v1/attachment-points"):
+                    return Json(Offered("grayspace-1.35-attachment-points.json"));
+            }
             if (method == "POST" && path.StartsWith("/deployments/abc/api/v1/enclaves/") && path.Split('?')[0].EndsWith("/validate"))
                 return Json(Validation, ValidationStatus);
             if (method == "PUT" && path.StartsWith("/deployments/abc/api/v1/enclaves/"))
@@ -166,6 +173,11 @@ public partial class ExecutionTests
         /// alias. The other name answers 404.
         /// </summary>
         public string CoreRoutes { get; set; } = "base";
+
+        /// <summary>How GraySpace answers <c>GET /capabilities</c>: with what 1.35 offers, unless a test says otherwise.</summary>
+        public HttpStatusCode CapabilitiesStatus { get; set; } = HttpStatusCode.OK;
+
+        private static string Offered(string fixture) => File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "Fixtures", fixture));
 
         /// <summary>The hosts a live instance's manifest lists, as JSON.</summary>
         public string Hosts { get; set; } = """[{"hostname":"ws-1"}]""";
@@ -591,6 +603,41 @@ public partial class ExecutionTests
         Assert.Equal((HttpStatusCode.BadGateway, "ENCLAVE_UNCHECKED"), (unchecked_.StatusCode, await Code(unchecked_)));
         Assert.Empty((await client.GetFromJsonAsync<JsonArray>($"/api/scenarios/{id}/executions"))!);
         Assert.DoesNotContain(grayspace.Calls, c => c.Route == "POST /api/v1/deployments");
+    }
+
+    [Fact]
+    public async Task A_scenario_nobody_drafted_a_network_for_executes_with_a_site_and_hosts()
+    {
+        using var factory = new ApiFactory();
+        var grayspace = new FakeServer();
+        using var app = With(factory, grayspace);
+        var (client, id) = await Ready(app);
+
+        await Start(client, id);
+
+        // Its enclave started with no sites or hosts: what GraySpace is asked to check and keep has both.
+        foreach (var route in new[] { "POST /deployments/abc/api/v1/enclaves/", "PUT /deployments/abc/api/v1/enclaves/" })
+        {
+            var sent = JsonNode.Parse(grayspace.Calls.Last(c => c.Route.StartsWith(route)).Body!)!.AsObject();
+            Assert.NotEmpty(sent["sites"]!.AsArray());
+            Assert.NotEmpty(sent["hosts"]!.AsArray());
+        }
+    }
+
+    [Fact]
+    public async Task An_execution_is_refused_when_GraySpace_wont_say_what_it_can_build_and_nothing_is_sent()
+    {
+        using var factory = new ApiFactory();
+        var grayspace = new FakeServer { CapabilitiesStatus = HttpStatusCode.InternalServerError };
+        using var app = With(factory, grayspace);
+        var (client, id) = await Ready(app);
+
+        var refused = await PostExecution(client, id, new { });
+
+        Assert.Equal((HttpStatusCode.BadGateway, "ENCLAVE_UNCHECKED"), (refused.StatusCode, await Code(refused)));
+        Assert.Contains("wouldn't say what it can build", await refused.Content.ReadAsStringAsync());
+        Assert.Empty((await client.GetFromJsonAsync<JsonArray>($"/api/scenarios/{id}/executions"))!);
+        Assert.DoesNotContain(grayspace.Calls, c => c.Route.Contains("/enclaves/") || c.Route == "POST /api/v1/deployments");
     }
 
     [Fact]

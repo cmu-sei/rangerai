@@ -354,6 +354,22 @@ describe('GraySpacePageComponent', () => {
     expect(api.validateEnclave).not.toHaveBeenCalled();
   });
 
+  it('keeps the last site: GraySpace builds no enclave without one', async () => {
+    const { fixture, root, api } = await render();
+    const removes = () => Array.from(root.querySelectorAll<HTMLButtonElement>('button')).filter(b => b.textContent?.trim() === 'Remove site');
+
+    button(root, 'Add site').click();
+    await fixture.whenStable();
+    expect(removes()).toHaveLength(0);
+    button(root, 'Add site').click();
+    await fixture.whenStable();
+    removes()[0].click();
+    await fixture.whenStable();
+
+    expect((api.putEnclave.mock.lastCall![1] as EnclaveSpec).sites).toHaveLength(1);
+    expect(removes()).toHaveLength(0);
+  });
+
   it('validates and saves to GraySpace, showing the findings and the version', async () => {
     const { fixture, root, api } = await render();
 
