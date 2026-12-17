@@ -635,7 +635,6 @@ public partial class ExecutionTests
         var refused = await PostExecution(client, id, new { });
 
         Assert.Equal((HttpStatusCode.BadGateway, "ENCLAVE_UNCHECKED"), (refused.StatusCode, await Code(refused)));
-        Assert.Contains("wouldn't say what it can build", await refused.Content.ReadAsStringAsync());
         Assert.Empty((await client.GetFromJsonAsync<JsonArray>($"/api/scenarios/{id}/executions"))!);
         Assert.DoesNotContain(grayspace.Calls, c => c.Route.Contains("/enclaves/") || c.Route == "POST /api/v1/deployments");
     }

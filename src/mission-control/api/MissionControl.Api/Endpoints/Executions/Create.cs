@@ -125,9 +125,7 @@ public class CreateEndpoint : IEndpoint
                     EnclaveRules.Identify(repaired, scenario);
                     var slug = (string)repaired["slug"]!;
                     var prefix = (string)repaired["prefix"]!;
-                    // The enclave is completed from what GraySpace offers, as Deploy everything does. A GraySpace that
-                    // won't say what it offers gets nothing: an enclave that was never completed is one with no network
-                    // (a scenario's starts with no sites or hosts), which GraySpace can't build.
+                    // Without what GraySpace offers the enclave can't be completed, and an uncompleted one may have no network.
                     JsonObject capabilities;
                     try
                     {
@@ -142,9 +140,7 @@ public class CreateEndpoint : IEndpoint
                             $"GraySpace wouldn't say what it can build, so the network wasn't drafted and nothing was deployed: {e.Message}", e.Detail),
                             statusCode: StatusCodes.Status502BadGateway);
                     }
-                    // An execution's network is built with nobody watching: one GraySpace can't build is refused now,
-                    // before it is saved there. What GraySpace's check finds that leaves one thing to do is done (Unbuildable
-                    // repairs after heeding only when given a list for what changed).
+                    // Unbuildable repairs after heeding GraySpace's findings only when given a list for what changed.
                     var heeded = new List<string>();
                     if (await EnclaveRules.Unbuildable(grayspace, repaired, capabilities, slug, prefix, ct, heeded, options.Value) is { } unbuildable)
                         return unbuildable;
