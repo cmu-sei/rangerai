@@ -145,8 +145,9 @@ public class CreateEndpoint : IEndpoint
                     if (await EnclaveRules.Unbuildable(grayspace, repaired, capabilities, slug, prefix, ct, heeded, options.Value) is { } unbuildable)
                         return unbuildable;
                     // What was checked is what is saved and deployed. Complete drafts a network into an enclave that has
-                    // none without listing it as a change, so this compares the specs rather than waiting for one.
-                    if (!JsonNode.DeepEquals(repaired, EnclaveRules.Spec(enclave)))
+                    // none without listing it as a change, so this compares the specs rather than waiting for one: with the
+                    // stored JSON as it is, so a draft saved as kind Slice is kept as the Enclave that was checked.
+                    if (!JsonNode.DeepEquals(repaired, JsonNode.Parse(enclave.Spec)))
                         enclave.Spec = repaired.ToJsonString();
                     await EnclaveRules.Save(grayspace, enclave, slug, ct);
                     EnclaveRules.Touch(db, enclave, http);

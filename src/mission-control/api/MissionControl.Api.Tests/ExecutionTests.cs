@@ -630,6 +630,37 @@ public partial class ExecutionTests
         Assert.True(JsonNode.DeepEquals(checkedSpec, Sent($"PUT /deployments/{own}/api/v1/enclaves/")), "the execution's deployment got another enclave");
     }
 
+    [Fact]
+    public async Task An_enclave_already_as_checked_is_kept_as_it_is_and_a_Slice_draft_is_executed_as_the_Enclave_checked()
+    {
+        using var factory = new ApiFactory();
+        var grayspace = new FakeServer();
+        using var app = With(factory, grayspace);
+        var (client, id) = await Ready(app);
+        async Task<string> Stored()
+        {
+            using var scope = app.Services.CreateScope();
+            return scope.ServiceProvider.GetRequiredService<BuilderDb>().Enclaves.Single(e => e.ScenarioId == id).Spec;
+        }
+        await Start(client, id);   // drafts and keeps the network
+        await Step(app);
+
+        var drafted = await Stored();
+        await Start(client, id);
+        await Step(app);
+        Assert.Equal(drafted, await Stored());   // nothing to change: not written again
+
+        var slice = JsonNode.Parse(drafted)!.AsObject();
+        slice["kind"] = "Slice";
+        (await client.PutAsJsonAsync($"/api/scenarios/{id}/enclave", new { spec = slice })).EnsureSuccessStatusCode();
+        await Start(client, id);
+        await Step(app);
+
+        Assert.Equal("Enclave", (string?)JsonNode.Parse(await Stored())!["kind"]);
+        var own = grayspace.Deployments.Keys.Last();
+        Assert.Equal("Enclave", (string?)JsonNode.Parse(grayspace.Calls.Last(c => c.Route.StartsWith($"PUT /deployments/{own}/api/v1/enclaves/")).Body!)!["kind"]);
+    }
+
     [Theory]
     [InlineData("capabilities")]
     [InlineData("attachment-points")]

@@ -491,6 +491,17 @@ public class ValidTopologyTests
         return spec;
     }
 
+    [Fact]
+    public void Internet_hosts_without_a_site_are_refused_as_no_site()
+    {
+        var capabilities = Capabilities();
+        var spec = Drafted(Doc().ToJsonString(), capabilities, AttachmentPoints());
+        spec["sites"] = new JsonArray();
+        spec["hosts"] = new JsonArray(new JsonObject { ["name"] = "news", ["internet"] = new JsonObject { ["isp"] = "Lumen" }, ["image"] = "ghosts-pandora" });
+
+        Assert.Contains(EnclaveChecker.Problems(spec, capabilities), p => p.Code == "NO_SITE" && p.Path == "sites");
+    }
+
     [Theory]
     [MemberData(nameof(FaultNames))]
     public void An_enclave_GraySpace_would_refuse_is_caught_before_it_is_sent_and_put_right_where_that_takes_no_decision(string fault)
