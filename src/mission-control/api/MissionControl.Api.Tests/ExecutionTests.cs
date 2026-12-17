@@ -157,7 +157,7 @@ public partial class ExecutionTests
             switch (method, path.Split('?')[0])
             {
                 case ("GET", "/deployments/abc/api/v1/capabilities"):
-                    return CapabilitiesStatus == HttpStatusCode.OK ? Json(Offered("grayspace-1.35-capabilities.json")) : Json("""{"detail":"GraySpace is unwell"}""", CapabilitiesStatus);
+                    return CapabilitiesStatus == HttpStatusCode.OK ? Json(CapabilitiesBody ?? Offered("grayspace-1.35-capabilities.json")) : Json("""{"detail":"GraySpace is unwell"}""", CapabilitiesStatus);
                 case ("GET", "/deployments/abc/api/v1/attachment-points"):
                     return AttachmentPointsStatus == HttpStatusCode.OK ? Json(Offered("grayspace-1.35-attachment-points.json")) : Json("""{"detail":"GraySpace is unwell"}""", AttachmentPointsStatus);
             }
@@ -176,6 +176,9 @@ public partial class ExecutionTests
 
         /// <summary>How GraySpace answers <c>GET /capabilities</c>: with what 1.35 offers, unless a test says otherwise.</summary>
         public HttpStatusCode CapabilitiesStatus { get; set; } = HttpStatusCode.OK;
+
+        /// <summary>The body of a successful <c>GET /capabilities</c> in place of 1.35's.</summary>
+        public string? CapabilitiesBody { get; set; }
 
         /// <summary>How GraySpace answers <c>GET /attachment-points</c>: with what 1.35 offers, unless a test says otherwise.</summary>
         public HttpStatusCode AttachmentPointsStatus { get; set; } = HttpStatusCode.OK;
@@ -637,41 +640,52 @@ public partial class ExecutionTests
         var grayspace = new FakeServer();
         using var app = With(factory, grayspace);
         var (client, id) = await Ready(app);
-        async Task<string> Stored()
+        async Task<string> Stored(string? write = null)
         {
             using var scope = app.Services.CreateScope();
-            return scope.ServiceProvider.GetRequiredService<BuilderDb>().Enclaves.Single(e => e.ScenarioId == id).Spec;
+            var db = scope.ServiceProvider.GetRequiredService<BuilderDb>();
+            var enclave = db.Enclaves.Single(e => e.ScenarioId == id);
+            if (write is not null)
+            {
+                enclave.Spec = write;
+                await db.SaveChangesAsync();
+            }
+            return enclave.Spec;
         }
         await Start(client, id);   // drafts and keeps the network
         await Step(app);
 
-        var drafted = await Stored();
+        // The same enclave written another way (as Mission Control never writes it): equal, so not written again.
+        var indented = await Stored(JsonNode.Parse(await Stored())!.ToJsonString(new System.Text.Json.JsonSerializerOptions { WriteIndented = true }));
         await Start(client, id);
         await Step(app);
-        Assert.Equal(drafted, await Stored());   // nothing to change: not written again
+        Assert.Equal(indented, await Stored());
 
-        var slice = JsonNode.Parse(drafted)!.AsObject();
+        var slice = JsonNode.Parse(indented)!.AsObject();
         slice["kind"] = "Slice";
-        (await client.PutAsJsonAsync($"/api/scenarios/{id}/enclave", new { spec = slice })).EnsureSuccessStatusCode();
-        await Start(client, id);
+        await Stored(slice.ToJsonString());
+        var run = (int)(await Start(client, id))["id"]!;
         await Step(app);
 
         Assert.Equal("Enclave", (string?)JsonNode.Parse(await Stored())!["kind"]);
-        var own = grayspace.Deployments.Keys.Last();
+        var own = (string)(await Run(client, id, run))["execution"]!["network"]!["deployment"]!;
         Assert.Equal("Enclave", (string?)JsonNode.Parse(grayspace.Calls.Last(c => c.Route.StartsWith($"PUT /deployments/{own}/api/v1/enclaves/")).Body!)!["kind"]);
     }
 
     [Theory]
     [InlineData("capabilities")]
     [InlineData("attachment-points")]
+    [InlineData("capabilities that aren't an object")]
     public async Task An_execution_is_refused_when_GraySpace_wont_say_what_it_can_build_and_nothing_is_sent(string failing)
     {
         using var factory = new ApiFactory();
         var grayspace = new FakeServer();
         if (failing == "capabilities")
             grayspace.CapabilitiesStatus = HttpStatusCode.InternalServerError;
-        else
+        else if (failing == "attachment-points")
             grayspace.AttachmentPointsStatus = HttpStatusCode.InternalServerError;
+        else
+            grayspace.CapabilitiesBody = "[]";
         using var app = With(factory, grayspace);
         var (client, id) = await Ready(app);
 
