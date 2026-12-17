@@ -478,7 +478,8 @@ public class ValidTopologyTests
         // What only the author can settle: Mission Control says so and sends nothing.
         ["a site attached to an ISP the core doesn't have"] = ("UNKNOWN_ROUTER", false, s => s["sites"]![0]!["attach"] = new JsonObject { ["isp"] = "Comcast" }),
         ["a site attached nowhere"] = ("INVALID_SPEC", false, s => s["sites"]![0]!["attach"] = new JsonObject()),
-        ["a hostname prefix GraySpace won't take"] = ("INVALID_SPEC", false, s => s["prefix"] = "Harbor-1")
+        ["a hostname prefix GraySpace won't take"] = ("INVALID_SPEC", false, s => s["prefix"] = "Harbor-1"),
+        ["no site"] = ("NO_SITE", false, s => { s["sites"] = new JsonArray(); s["hosts"] = new JsonArray(); })
     };
 
     public static TheoryData<string> FaultNames => new(Faults.Keys);
@@ -488,6 +489,17 @@ public class ValidTopologyTests
         var spec = Drafted(Doc().ToJsonString(), capabilities, points);
         Faults[fault].Break(spec);
         return spec;
+    }
+
+    [Fact]
+    public void Internet_hosts_without_a_site_are_refused_as_no_site()
+    {
+        var capabilities = Capabilities();
+        var spec = Drafted(Doc().ToJsonString(), capabilities, AttachmentPoints());
+        spec["sites"] = new JsonArray();
+        spec["hosts"] = new JsonArray(new JsonObject { ["name"] = "news", ["internet"] = new JsonObject { ["isp"] = "Lumen" }, ["image"] = "ghosts-pandora" });
+
+        Assert.Contains(EnclaveChecker.Problems(spec, capabilities), p => p.Code == "NO_SITE" && p.Path == "sites");
     }
 
     [Theory]

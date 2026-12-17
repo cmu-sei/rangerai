@@ -4,6 +4,7 @@ using System.Text.Json.Nodes;
 using Microsoft.EntityFrameworkCore;
 using MissionControl.Api.Domain;
 using MissionControl.Api.Endpoints.Enclaves;
+using MissionControl.Api.Endpoints.GraySpace;
 using MissionControl.Api.Infrastructure;
 
 namespace MissionControl.Api.Endpoints.Executions;
@@ -121,32 +122,32 @@ public class CreateEndpoint : IEndpoint
                     // An execution deploys with nobody to fix it: the enclave gets a name and prefix GraySpace takes,
                     // a network when it has none, hosts on images their roles run on, as Deploy everything does.
                     var repaired = EnclaveRules.Spec(enclave);
-                    var made = EnclaveRules.Identify(repaired, scenario);
+                    EnclaveRules.Identify(repaired, scenario);
                     var slug = (string)repaired["slug"]!;
                     var prefix = (string)repaired["prefix"]!;
-                    JsonObject? capabilities = null;
+                    // Without what GraySpace offers the enclave can't be completed, and an uncompleted one may have no network.
+                    JsonObject capabilities;
                     try
                     {
-                        capabilities = await grayspace.ForCore("capabilities", ct) as JsonObject;
-                        if (capabilities is not null)
-                            made.AddRange(EnclaveDrafter.Complete(ref repaired, ScenarioDocument.Build(state.ScenarioType, state.Scenario, state.Decisions), capabilities,
-                                await grayspace.AttachmentPoints(ct), options.Value));
+                        capabilities = await grayspace.ForCore("capabilities", ct) as JsonObject
+                            ?? throw new GraySpaceException(StatusCodes.Status502BadGateway, "GRAYSPACE_UNEXPECTED", "its capabilities weren't a JSON object");
+                        EnclaveDrafter.Complete(ref repaired, ScenarioDocument.Build(state.ScenarioType, state.Scenario, state.Decisions), capabilities,
+                            await grayspace.AttachmentPoints(ct), options.Value);
                     }
-                    catch (GraySpaceException)
+                    catch (GraySpaceException e)
                     {
-                        // GraySpace won't say what it offers: the names are still made right, and its check decides.
-                        capabilities = null;
+                        return Results.Json(new GraySpaceError("ENCLAVE_UNCHECKED",
+                            $"GraySpace wouldn't say what it can build or where enclaves attach, so the network wasn't drafted and nothing was deployed: {e.Message}", e.Detail),
+                            statusCode: StatusCodes.Status502BadGateway);
                     }
-                    if (capabilities is null)
-                        made.AddRange(EnclaveDrafter.Names(repaired));
-                    if (made.Count > 0)
-                        enclave.Spec = repaired.ToJsonString();
-                    // An execution's network is built with nobody watching: one GraySpace can't build is refused now,
-                    // before it is saved there. What GraySpace's check finds that leaves one thing to do is done.
+                    // Unbuildable repairs after heeding GraySpace's findings only when given a list for what changed.
                     var heeded = new List<string>();
                     if (await EnclaveRules.Unbuildable(grayspace, repaired, capabilities, slug, prefix, ct, heeded, options.Value) is { } unbuildable)
                         return unbuildable;
-                    if (heeded.Count > 0)
+                    // What was checked is what is saved and deployed. Complete drafts a network into an enclave that has
+                    // none without listing it as a change, so this compares the specs rather than waiting for one: with the
+                    // stored JSON as it is, so a draft saved as kind Slice is kept as the Enclave that was checked.
+                    if (!JsonNode.DeepEquals(repaired, JsonNode.Parse(enclave.Spec)))
                         enclave.Spec = repaired.ToJsonString();
                     await EnclaveRules.Save(grayspace, enclave, slug, ct);
                     EnclaveRules.Touch(db, enclave, http);

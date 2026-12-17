@@ -99,6 +99,9 @@ public static partial class EnclaveChecker
         }
 
         var sites = Objects(spec["sites"]);
+        // GraySpace 1.37: an instance's vnets are its sites' segments, and GraySpace can't build one without any.
+        if (sites.Count == 0)
+            Error("NO_SITE", "sites", "An enclave needs at least one site; internet hosts are added beside a site, not instead of one");
         var siteNames = new HashSet<string>();
         var segmentRoom = new Dictionary<string, int>();
         var routedSegments = new HashSet<string>();
