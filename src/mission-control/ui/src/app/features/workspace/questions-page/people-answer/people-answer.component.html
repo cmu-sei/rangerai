@@ -109,6 +109,12 @@
   }
   <button class="sb-button add-person" type="button" (click)="addPerson()">Add a person</button>
 
+  @if (unnamed()) {
+    <div class="short unnamed" role="alert">
+      <span class="sb-dot warn" aria-hidden="true"></span>
+      Give every group and person a name, or remove the row, before saving.
+    </div>
+  }
   @for (g of p.groups; track $index) {
     @if (namedIn(g).length > g.count) {
       <div class="short" role="note">

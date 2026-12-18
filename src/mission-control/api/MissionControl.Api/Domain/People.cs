@@ -37,6 +37,7 @@ public static class People
     /// <summary>The most people one group can hold: more than a range seats, and a slip of the hand (4000 for 40) is caught.</summary>
     public const int MaxCount = 1000;
 
+    /// <summary>A group's id is this and letters and digits that don't say its name (<see cref="GroupId"/>).</summary>
     public const string GroupPrefix = "pool-";
     public const string PersonPrefix = "persona-";
 
@@ -205,11 +206,22 @@ public static class People
     {
         if (given is not null && System.Text.RegularExpressions.Regex.IsMatch(given, "^[a-z0-9][a-z0-9-]{0,63}$") && taken.Add(given))
             return given;
-        var made = prefix + WorldParser.SlugOf(name);
+        var slug = prefix == GroupPrefix ? Opaque(name) : WorldParser.SlugOf(name);
+        var made = prefix + slug;
         for (var n = 2; !taken.Add(made); n++)
-            made = $"{prefix}{WorldParser.SlugOf(name)}-{n}";
+            made = $"{prefix}{slug}-{n}";
         return made;
     }
+
+    /// <summary>The id a group called <paramref name="name"/> is given when it is first stored.</summary>
+    public static string GroupId(string name) => GroupPrefix + Opaque(name);
+
+    /// <summary>
+    /// What a group's id is made of: the same for the same name, and not readable as it. A group is exercise control's,
+    /// and its id is on what participants read (a named person's record, a host's), where the name would give it away.
+    /// </summary>
+    private static string Opaque(string name) =>
+        Convert.ToHexStringLower(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(name.Trim().ToLowerInvariant())))[..10];
 
     private static string? Unknown(JsonObject item, params string[] known) => item.Select(f => f.Key).FirstOrDefault(k => !known.Contains(k));
 

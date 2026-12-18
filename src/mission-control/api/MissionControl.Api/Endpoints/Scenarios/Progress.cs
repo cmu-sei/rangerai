@@ -28,12 +28,12 @@ public class ProgressEndpoint : IEndpoint
                 if (audience != Audience.Designers)
                 {
                     var read = state.ScenarioType.AllQuestions.Where(q => AudienceFilter.Sees(audience, q.Visibility)).Select(q => q.Id).ToHashSet();
-                    // Of the people, a Participant gets those the story names.
+                    // Of the people, a Participant gets those the story names, and not why: the reason is about the whole answer.
                     var people = AudienceFilter.SeesGroups(audience) ? [] : state.ScenarioType.AllQuestions.Where(q => q.Answer == AnswerType.People).Select(q => q.Id).ToHashSet();
                     progress = progress with
                     {
                         Answered = progress.Answered.Where(a => read.Contains(a.Id))
-                            .Select(a => people.Contains(a.Id) ? a with { Value = People.ForParticipants(a.Value) } : a).ToList()
+                            .Select(a => people.Contains(a.Id) ? a with { Value = People.ForParticipants(a.Value), Reason = null } : a).ToList()
                     };
                 }
                 // Sources and citations are for the scenario's designers: a quote is a source's own text.

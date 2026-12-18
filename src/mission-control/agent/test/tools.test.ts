@@ -144,9 +144,26 @@ describe("add_group and add_person", () => {
     expect(staff.isError).toBeFalsy();
     expect(text(guards)).toContain("proposal P-2");
     expect((api.answers.get("p")!.value as any).groups).toEqual([]);   // the designer's, until they apply it
-    expect(api.proposals.map(p => (p.after as any).groups.map((g: any) => g.name))).toEqual([["Office staff"], ["Office staff", "Guards"]]);
-    expect((api.proposals[1].after as any).unstructured).toBeUndefined();
-    expect((api.proposals[1].after as any).named).toEqual([{ id: "persona-dana", name: "Dana" }]);
+    expect(api.made.map(p => (p.after as any).groups.map((g: any) => g.name))).toEqual([["Office staff"], ["Office staff", "Guards"]]);
+    expect((api.made[1].after as any).unstructured).toBeUndefined();
+    expect((api.made[1].after as any).named).toEqual([{ id: "persona-dana", name: "Dana" }]);
+  });
+
+  it("add to the answer as it is once the proposal was discarded or the designer changed the answer", async () => {
+    api.stage = 1;
+    const stated = (value: unknown) => api.answers.set("p", { id: "p", stage: 1, value, who: "stated", by: "dev", via: "person", time: "t" });
+    stated({ groups: [], named: [] });
+    await run("add_group", { questionId: "p", name: "Office staff", count: 4, reason: "r" });
+
+    // The owner discards it and asks for another.
+    api.made[0].status = "discarded";
+    await run("add_group", { questionId: "p", name: "Guards", count: 2, reason: "r" });
+    expect((api.made[1].after as any).groups.map((g: any) => g.name)).toEqual(["Guards"]);
+
+    // The designer edits the answer while that one waits.
+    stated({ groups: [{ id: "pool-1", name: "Security", count: 3 }], named: [] });
+    await run("add_person", { questionId: "p", name: "Sam", reason: "r" });
+    expect(api.made[2].after).toMatchObject({ groups: [{ name: "Security" }], named: [{ name: "Sam" }] });
   });
 
   it("ask_user refuses a people question: a card can't hold groups and named people", async () => {

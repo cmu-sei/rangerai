@@ -2,7 +2,7 @@ import { ChangeDetectionStrategy, Component, computed, input, output, signal } f
 import { DatePipe } from '@angular/common';
 import { RouterLink } from '@angular/router';
 import { AnsweredView, AnswerValue, Finding, PeopleAnswer, ScenarioTypeQuestion } from '../../../../core/models/builder.model';
-import { PeopleAnswerComponent, peopleOf } from '../people-answer/people-answer.component';
+import { PeopleAnswerComponent, peopleOf, unnamedRows } from '../people-answer/people-answer.component';
 import { eventsOf, itemText, offsetText } from '../../../../shared/execution/execution-labels';
 import { spaced } from '../../../../shared/labels/question-label';
 import { CitationsComponent } from '../../../../shared/citations/citations.component';
@@ -99,6 +99,10 @@ export class QuestionRowComponent {
     if (this.question().answer === 'people') {
       // Rows left empty are nobody; a group needs its name and a person theirs.
       const people = this.peopleDraft();
+      // A row that says something and has no name is not dropped without a word: the editor asks for its name.
+      if (unnamedRows(people)) {
+        return;
+      }
       const value: PeopleAnswer = {
         ...people,
         groups: people.groups.filter(g => g.name.trim()).map(g => ({ ...g, name: g.name.trim() })),

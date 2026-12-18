@@ -221,7 +221,7 @@ describe("BuilderSession during an execution", () => {
       type: "eventProposal",
       proposal: { id: "EP-1", executionId: 3, reason: "Nobody carries out the later one.", event: { title: "Backup server goes offline early", offset: "01:00:00", channel: "Network" } },
     }]);
-    expect(api.answers.size + api.proposals.length).toBe(0);
+    expect(api.answers.size + api.made.length).toBe(0);
   });
 
   it("tells the model what the person did with the next message, without a model call of its own", async () => {

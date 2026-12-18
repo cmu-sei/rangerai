@@ -75,7 +75,7 @@ export class FakeApi implements ToolApi {
   stage = 0;
   delegated = false;
   readonly answers = new Map<string, AnsweredView>();
-  readonly proposals: ProposalView[] = [];
+  readonly made: ProposalView[] = [];
   readonly drafts = new Map<string, string>();
   /** The context sources; a search returns the sources that contain any of the query's longer words. */
   readonly sources: { id: number; name: string; text: string; page?: number }[] = [];
@@ -177,11 +177,16 @@ export class FakeApi implements ToolApi {
     this.check();
     const citations = this.cited(body.cites);
     const proposal: ProposalView = {
-      id: this.proposals.length + 1, questionId: body.questionId, before: this.answers.get(body.questionId)?.value ?? null,
+      id: this.made.length + 1, questionId: body.questionId, before: this.answers.get(body.questionId)?.value ?? null,
       after: body.notApplicable ? null : body.value, reason: body.reason, proposedBy: "dev", status: "pending", ...(citations.length ? { citations } : {}),
     };
-    this.proposals.push(proposal);
+    this.made.push(proposal);
     return proposal;
+  }
+
+  async proposals(_scenarioId: number, status?: ProposalView["status"]): Promise<ProposalView[]> {
+    this.check();
+    return this.made.filter(p => !status || p.status === status);
   }
 
   async searchSources(_scenarioId: number, query: string): Promise<PassageView[]> {

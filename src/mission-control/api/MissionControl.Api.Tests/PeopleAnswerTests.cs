@@ -30,10 +30,10 @@ public class PeopleAnswerTests
         });
 
         var group = Assert.Single(people.Groups);
-        Assert.Equal(("pool-office-staff", "Office staff", 4, "office worker", "City Power", "browse and mail"),
+        Assert.Equal((People.GroupId("Office staff"), "Office staff", 4, "office worker", "City Power", "browse and mail"),
             (group.Id, group.Name, group.Count, group.Role, group.Organization, group.Description));
         var dana = Assert.Single(people.Named);
-        Assert.Equal(("persona-dana-whitlock", "Dana Whitlock", "press officer", "pool-office-staff"), (dana.Id, dana.Name, dana.Role, dana.Group));
+        Assert.Equal(("persona-dana-whitlock", "Dana Whitlock", "press officer", People.GroupId("Office staff")), (dana.Id, dana.Name, dana.Role, dana.Group));
         // Dana is one of the four.
         Assert.Equal(4, people.Total);
     }
@@ -45,15 +45,15 @@ public class PeopleAnswerTests
 
         var renamed = Stored(new
         {
-            groups = new[] { new { id = "pool-office-staff", name = "Billing office", count = 5 } },
+            groups = new[] { new { id = People.GroupId("Office staff"), name = "Billing office", count = 5 } },
             named = new[] { new { id = "persona-dana-whitlock", name = "Dana Reyes" } }
         }, first);
-        Assert.Equal(("pool-office-staff", "Billing office", 5), (renamed.Groups[0].Id, renamed.Groups[0].Name, renamed.Groups[0].Count));
+        Assert.Equal((People.GroupId("Office staff"), "Billing office", 5), (renamed.Groups[0].Id, renamed.Groups[0].Name, renamed.Groups[0].Count));
         Assert.Equal(("persona-dana-whitlock", "Dana Reyes"), (renamed.Named[0].Id, renamed.Named[0].Name));
 
         // Given again with no ids, as the agent gives it, each keeps the id it had under the same name.
         var again = Stored(new { groups = new[] { new { name = "office staff", count = 6 } }, named = new[] { new { name = "Dana Whitlock" }, new { name = "Sam Ortega" } } }, first);
-        Assert.Equal("pool-office-staff", again.Groups[0].Id);
+        Assert.Equal(People.GroupId("Office staff"), again.Groups[0].Id);
         Assert.Equal(["persona-dana-whitlock", "persona-sam-ortega"], again.Named.Select(n => n.Id));
     }
 
@@ -162,6 +162,8 @@ public class PeopleAnswerTests
 
         var people = await PeopleOf(owner, id);
         Assert.Equal((0, 0, Sentence), (people.Groups.Count, people.Named.Count, people.Unstructured));
+        // Whose answer it is and why are the sentence's, not those of saying that naming doesn't apply.
+        Assert.Null((await Progress(owner, id))["answered"]!.AsArray().Single(a => (string)a!["id"]! == "personas")!["reason"]);
         Assert.Contains((await Progress(owner, id))["gate"]!["findings"]!.AsArray(), f => (string)f!["code"]! == ScenarioChecks.PeopleNotGroups);
     }
 
@@ -177,7 +179,7 @@ public class PeopleAnswerTests
         (await owner.PutAsJsonAsync($"/api/scenarios/{id}/members/ed", new { role = "Editor" })).EnsureSuccessStatusCode();
         // A group and who is one of it, stated; and the agent's proposal of another.
         var night = new { name = "Night crew", count = 3, description = "Two of them are moles" };
-        (await Put(owner, id, "personas", new { value = new { groups = new[] { night }, named = new[] { new { name = "Dana Whitlock", group = "Night crew" } }, unstructured = Sentence } })).EnsureSuccessStatusCode();
+        (await Put(owner, id, "personas", new { value = new { groups = new[] { night }, named = new[] { new { name = "Dana Whitlock", group = "Night crew" } }, unstructured = Sentence }, reason = "The moles work nights." })).EnsureSuccessStatusCode();
         (await factory.Client(agent: true).PostAsJsonAsync($"/api/scenarios/{id}/proposals", new
         {
             questionId = "personas", reason = "The brief names a second shift.",
@@ -189,7 +191,8 @@ public class PeopleAnswerTests
             var participant = await factory.Client("pat").GetStringAsync($"/api/scenarios/{id}{route}");
             Assert.DoesNotContain("office staff", participant, StringComparison.OrdinalIgnoreCase);
             Assert.DoesNotContain("Night crew", participant);
-            Assert.DoesNotContain("night-crew", participant);
+            Assert.DoesNotContain(People.GroupId("Night crew"), participant);
+            Assert.DoesNotContain("work nights", participant);
             Assert.DoesNotContain("moles", participant);
             Assert.DoesNotContain("Swing crew", participant);
             var editor = await factory.Client("ed").GetStringAsync($"/api/scenarios/{id}{route}");

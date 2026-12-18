@@ -222,8 +222,25 @@ export class GraySpacePageComponent {
     });
   }
 
+  /**
+   * <paramref name="seen"/> for an answer about the scenario that is open now: one asked for before the scenario
+   * changed says nothing of this one.
+   */
+  private current<T>(seen: (value: T) => void): (value: T) => void {
+    const id = this.store.scenarioId();
+    return value => {
+      if (id === this.store.scenarioId()) {
+        seen(value);
+      }
+    };
+  }
+
   private load(id: number): void {
-    // Another scenario's deployment, offers and jobs are not this one's.
+    // Another scenario's deployment, offers, jobs and messages are not this one's.
+    this.note.set(null);
+    this.quick.set(null);
+    this.draftError.set(null);
+    this.connectionError.set(null);
     clearTimeout(this.reviewTimer);
     clearTimeout(this.timer);
     clearTimeout(this.baseTimer);
@@ -234,31 +251,31 @@ export class GraySpacePageComponent {
     this.findings.set(null);
     this.loadPlayerView();
     this.api.getEnclave(id).subscribe({
-      next: e => {
+      next: this.current(e => {
         this.enclave.set(e);
         // An empty enclave is drafted from the network answers on first open; with nothing to draft from, it stays empty.
         if (!e.spec.sites?.length && !e.spec.hosts?.length) {
           this.api.draftEnclave(id).subscribe({
-            next: drafted => {
+            next: this.current(drafted => {
               this.enclave.set(drafted);
               this.note.set('Drafted from the scenario’s network answers. Change anything below.');
-            },
+            }),
             error: () => undefined
           });
         }
-      },
-      error: e => this.draftError.set(errorMessage(e))
+      }),
+      error: this.current(e => this.draftError.set(errorMessage(e)))
     });
     this.api.getGraySpace().subscribe({
-      next: s => {
+      next: this.current(s => {
         this.status.set(s);
         if (s.answering) {
           this.loadReview();
         } else if (s.problem) {
           this.connectionError.set(s.problem);
         }
-      },
-      error: e => this.connectionError.set(errorMessage(e))
+      }),
+      error: this.current(e => this.connectionError.set(errorMessage(e)))
     });
   }
 
@@ -272,8 +289,8 @@ export class GraySpacePageComponent {
   private loadReview(): void {
     clearTimeout(this.reviewTimer);
     this.api.getReview(this.store.scenarioId()).subscribe({
-      next: r => this.reviewed(r),
-      error: e => this.connectionError.set(errorMessage(e))
+      next: this.current(r => this.reviewed(r)),
+      error: this.current(e => this.connectionError.set(errorMessage(e)))
     });
   }
 
@@ -332,11 +349,11 @@ export class GraySpacePageComponent {
 
   private loadOffers(): void {
     this.api.getGraySpaceOffers(this.store.scenarioId()).subscribe({
-      next: o => {
+      next: this.current(o => {
         this.offers.set(o);
         this.connectionError.set(null);
-      },
-      error: e => this.connectionError.set(errorMessage(e))
+      }),
+      error: this.current(e => this.connectionError.set(errorMessage(e)))
     });
   }
 
@@ -344,13 +361,13 @@ export class GraySpacePageComponent {
   protected refresh(): void {
     clearTimeout(this.timer);
     this.api.followEnclave(this.store.scenarioId()).subscribe({
-      next: f => {
+      next: this.current(f => {
         this.follow.set(f);
         if (f.job && !f.job.finished) {
           this.timer = setTimeout(() => this.refresh(), 2000);
         }
-      },
-      error: e => this.note.set(errorMessage(e))
+      }),
+      error: this.current(e => this.note.set(errorMessage(e)))
     });
   }
 
@@ -358,7 +375,7 @@ export class GraySpacePageComponent {
   protected refreshBase(): void {
     clearTimeout(this.baseTimer);
     this.api.followBase(this.store.scenarioId()).subscribe({
-      next: f => {
+      next: this.current(f => {
         const wasRunning = this.baseRunning();
         this.baseFollow.set(f);
         if (f.job && !f.job.finished) {
@@ -366,8 +383,8 @@ export class GraySpacePageComponent {
         } else if (wasRunning) {
           this.loadOffers();
         }
-      },
-      error: e => this.baseNote.set(errorMessage(e))
+      }),
+      error: this.current(e => this.baseNote.set(errorMessage(e)))
     });
   }
 

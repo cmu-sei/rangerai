@@ -2,7 +2,7 @@ import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
 import { of } from 'rxjs';
 import { BuilderApiService } from '../../../../core/services/builder-api.service';
-import { AnsweredView, AnswerValue, ScenarioTypeQuestion } from '../../../../core/models/builder.model';
+import { AnsweredView, AnswerValue, PeopleAnswer, ScenarioTypeQuestion } from '../../../../core/models/builder.model';
 import { QuestionRowComponent } from './question-row.component';
 
 const audience: ScenarioTypeQuestion = {
@@ -170,7 +170,7 @@ describe('QuestionRowComponent', () => {
     const cells = (fixture: ComponentFixture<unknown>, table: string) =>
       Array.from((fixture.nativeElement as HTMLElement).querySelectorAll(`table.${table} tbody tr`))
         .map(tr => Array.from(tr.querySelectorAll('td')).map(td => td.textContent?.replace(/\s+/g, ' ').trim()));
-    const type = (input: HTMLInputElement, value: string, event = 'input') => {
+    const type = (input: HTMLInputElement | HTMLSelectElement, value: string, event = 'input') => {
       input.value = value;
       input.dispatchEvent(new Event(event));
     };
@@ -199,24 +199,38 @@ describe('QuestionRowComponent', () => {
       el<HTMLButtonElement>(fixture, 'button.save').click();
 
       expect(saved).toEqual([{
-        groups: [{ ...stored.groups[0], count: 6 }, { name: 'Guards', count: 1 }],
+        groups: [{ ...stored.groups[0], count: 6 }, { id: expect.stringMatching(/^pool-[0-9a-f]{10}$/), name: 'Guards', count: 1 }],
         named: stored.named
       }]);
     });
 
-    it('saves without a group whose name was cleared, and its members are in no group', async () => {
+    it('keeps a new group’s members through a rename, and waits for a name before saving a row that says something', async () => {
       const { fixture, saved } = await render(people, answer({ id: 'personas', value: { groups: [], named: [{ id: 'persona-priya-raman', name: 'Priya Raman' }] } }));
+      const root = fixture.nativeElement as HTMLElement;
       el<HTMLButtonElement>(fixture, 'button.edit').click();
       await fixture.whenStable();
       el<HTMLButtonElement>(fixture, 'button.add-group').click();
       await fixture.whenStable();
       type(el<HTMLInputElement>(fixture, 'input.group-name'), 'Guards');
-      type(el<HTMLInputElement>(fixture, 'input.group-name'), '');
+      await fixture.whenStable();
+      const select = root.querySelector<HTMLSelectElement>('table.named select')!;
+      type(select, Array.from(select.options).find(o => o.textContent?.trim() === 'Guards')!.value, 'change');
       await fixture.whenStable();
 
+      // Cleared: the group has a member and no name, so nothing is saved and the editor says why.
+      type(el<HTMLInputElement>(fixture, 'input.group-name'), '');
+      await fixture.whenStable();
       el<HTMLButtonElement>(fixture, 'button.save').click();
+      expect(saved).toEqual([]);
+      expect(el(fixture, '.unnamed').textContent).toContain('Give every group and person a name');
 
-      expect(saved).toEqual([{ groups: [], named: [{ id: 'persona-priya-raman', name: 'Priya Raman' }] }]);
+      // Named again, Priya is still one of it; its id doesn't say its name.
+      type(el<HTMLInputElement>(fixture, 'input.group-name'), 'Back office');
+      await fixture.whenStable();
+      el<HTMLButtonElement>(fixture, 'button.save').click();
+      const value = saved[0] as PeopleAnswer;
+      expect(value.groups).toEqual([{ id: expect.stringMatching(/^pool-[0-9a-f]{10}$/), name: 'Back office', count: 1 }]);
+      expect(value.named).toEqual([{ id: 'persona-priya-raman', name: 'Priya Raman', group: value.groups[0].id }]);
     });
 
     it('keeps the edit on screen when the stored answer changes meanwhile, so what is saved is what is shown', async () => {
@@ -259,7 +273,7 @@ describe('QuestionRowComponent', () => {
       await fixture.whenStable();
       el<HTMLButtonElement>(fixture, 'button.save').click();
 
-      expect(saved).toEqual([{ groups: [{ name: 'Office staff', count: 4 }], named: stored.named }]);
+      expect(saved).toEqual([{ groups: [{ id: expect.stringMatching(/^pool-[0-9a-f]{10}$/), name: 'Office staff', count: 4 }], named: stored.named }]);
     });
   });
 

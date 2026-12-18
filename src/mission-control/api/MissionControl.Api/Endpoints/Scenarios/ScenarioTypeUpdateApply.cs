@@ -84,6 +84,10 @@ public class ScenarioTypeUpdateApplyEndpoint : IEndpoint
                             var people = People.Read(stored, Organizations(state.Decisions)) with { Unstructured = said };
                             var now_ = People.ToJson(people).ToJsonString(Ledger.Storage);
                             Log(decision.QuestionId, decision.Value, now_);
+                            // Said not to apply, it is now the sentence: whose it is and why are the sentence's.
+                            if (decision.NotApplicable)
+                                (decision.Who, decision.DecidedBy, decision.Via, decision.Reason, decision.Quote, decision.Time) =
+                                    (sentence!.Who, sentence.DecidedBy, sentence.Via, sentence.Reason, sentence.Quote, sentence.Time);
                             decision.Value = now_;
                         }
                     }
