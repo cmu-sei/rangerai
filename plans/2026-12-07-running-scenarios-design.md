@@ -125,7 +125,7 @@ Both sides build against this section. An implementer who needs to depart from i
 - **NPCs:** one for each persona, as the scenario describes them, and for each pool enough made-up members to make its
   count, made afresh for each execution and published to its record as `persona` items with `origin: generated` and
   the pool's id. Once the execution's hosts are in the record (the `realization` items, whose identifiers carry the
-  hostname, the host's `roles` and its `pool`), each NPC is given one that runs a GHOSTS client.
+  hostname and the host's `roles`), each NPC is given one that runs a GHOSTS client.
 - It never calls Mission Control, and Mission Control never calls GHOSTS.
 
 ## Mission Control (the Mission Control app)

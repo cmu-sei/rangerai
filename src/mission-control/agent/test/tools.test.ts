@@ -133,6 +133,31 @@ describe("add_group and add_person", () => {
     expect(value.named).toEqual([{ id: "persona-dana", name: "Dana" }]);
   });
 
+  it("on an answer the designer stated, propose the change, each proposal holding what was added before it", async () => {
+    api.stage = 1;
+    api.answers.set("p", { id: "p", stage: 1, value: { groups: [], named: [{ id: "persona-dana", name: "Dana" }], unstructured: "Four office staff and two guards." },
+      who: "stated", by: "dev", via: "person", time: "t" });
+
+    const staff = await run("add_group", { questionId: "p", name: "Office staff", count: 4, reason: "From the sentence." });
+    const guards = await run("add_group", { questionId: "p", name: "Guards", count: 2, clearSentence: true, reason: "From the sentence." });
+
+    expect(staff.isError).toBeFalsy();
+    expect(text(guards)).toContain("proposal P-2");
+    expect((api.answers.get("p")!.value as any).groups).toEqual([]);   // the designer's, until they apply it
+    expect(api.proposals.map(p => (p.after as any).groups.map((g: any) => g.name))).toEqual([["Office staff"], ["Office staff", "Guards"]]);
+    expect((api.proposals[1].after as any).unstructured).toBeUndefined();
+    expect((api.proposals[1].after as any).named).toEqual([{ id: "persona-dana", name: "Dana" }]);
+  });
+
+  it("ask_user refuses a people question: a card can't hold groups and named people", async () => {
+    api.stage = 1;
+
+    const asked = await run("ask_user", { questionId: "p", question: "Who is on the network?", alternatives: ["Four office staff", "Nobody"] });
+
+    expect(asked.details.code).toBe("NOT_A_CARD");
+    expect(text(asked)).toContain("add_group");
+  });
+
   it("refuse a question that isn't about people, and record_answers sends a people question their way", async () => {
     api.stage = 1;
 

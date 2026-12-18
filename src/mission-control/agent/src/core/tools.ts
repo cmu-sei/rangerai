@@ -48,6 +48,8 @@ export interface ToolContext {
   onProposal(proposal: ProposalView): void;
   /** The passages the model has been shown this session, by source and passage; the tools fill it. */
   passages?: Map<string, PassageView>;
+  /** The people answers the tools proposed this session for a stated answer, by question; the tools fill it. */
+  proposedPeople?: Map<string, { groups?: unknown[]; named?: unknown[]; unstructured?: string }>;
 }
 
 export interface ToolDetails {
@@ -251,6 +253,9 @@ export function createTools(ctx: ToolContext): AgentTool<any, ToolDetails>[] {
       const openIds = progress.open.map(q => q.id).join(", ") || "none";
       const found = (await questions(progress.scenarioTypeId, progress.scenarioTypeVersion)).get(params.questionId);
       if (!found) return refuse("UNKNOWN_QUESTION", `There is no question '${params.questionId}'. Open now: ${openIds}.`);
+      // A card answers in a sentence, and a people answer is groups with a count and named people.
+      if (found.question.answer === "people")
+        return refuse("NOT_A_CARD", `'${params.questionId}' is a people question, which a card can't answer. Ask the designer in your reply who is on the network and how many of each, then record what they say with add_group and add_person.`);
       if (conflict) {
         const unread = cites.find(c => !shown.has(passageKey(c.source, c.passage)));
         if (unread)
@@ -435,8 +440,28 @@ export function createTools(ctx: ToolContext): AgentTool<any, ToolDetails>[] {
     if (!found) return refuse("UNKNOWN_QUESTION", `There is no question '${questionId}'.${peopleIds ? ` Open people questions: ${peopleIds}.` : ""}`);
     if (found.question.answer !== "people")
       return refuse("NOT_PEOPLE", `'${questionId}' isn't a people question. Record its answer with record_answers.`);
-    const before = progress.answered.find(a => a.id === questionId)?.value as { groups?: unknown[]; named?: unknown[]; unstructured?: string } | undefined;
+    // What this conversation has proposed for a stated answer is what the next group or person is added to.
+    const before = (proposedPeople.get(questionId) ?? progress.answered.find(a => a.id === questionId)?.value) as PeopleValue | undefined;
     return { groups: [...(before?.groups ?? [])], named: [...(before?.named ?? [])], unstructured: before?.unstructured };
+  };
+  type PeopleValue = { groups?: unknown[]; named?: unknown[]; unstructured?: string };
+  const proposedPeople = (ctx.proposedPeople ??= new Map<string, PeopleValue>());
+  /**
+   * Records the people answer. One the designer stated is theirs to change: the whole new answer becomes a proposal,
+   * and what is returned says so. Each further group or person is a proposal that holds the ones before it too.
+   */
+  const putPeople = async (questionId: string, value: PeopleValue, reason: string, cites: Cite[], added: string): Promise<Result | undefined> => {
+    try {
+      await ctx.api.putDecision(ctx.scenarioId, questionId, { value, who: "proposed", reason, ...(cites.length ? { cites } : {}) });
+      return undefined;
+    } catch (e) {
+      if (!(e instanceof ApiError) || e.code !== "STATED") throw e;
+      const proposal = await ctx.api.propose(ctx.scenarioId, { questionId, value, reason, ...(cites.length ? { cites } : {}) });
+      proposedPeople.set(questionId, value);
+      ctx.onProposal(proposal);
+      return ok(`The designer stated '${questionId}', so adding ${added} is proposal P-${proposal.id}, waiting for an owner or editor to apply or discard it. ` +
+        "It holds everything you added to this answer before it, so the latest one is the one to apply. Don't treat it as decided.", `proposed P-${proposal.id}`);
+    }
   };
   const isRefusal = (r: unknown): r is Result => !!r && typeof r === "object" && "content" in (r as object);
 
@@ -467,10 +492,9 @@ export function createTools(ctx: ToolContext): AgentTool<any, ToolDetails>[] {
       const people = await peopleNow(questionId);
       if (isRefusal(people)) return people;
       const groups = [...people.groups, group];
-      await ctx.api.putDecision(ctx.scenarioId, questionId, {
-        value: { groups, named: people.named, ...(people.unstructured && !clearSentence ? { unstructured: people.unstructured } : {}) },
-        who: "proposed", reason, ...(cites.length ? { cites } : {}),
-      });
+      const proposed = await putPeople(questionId, { groups, named: people.named, ...(people.unstructured && !clearSentence ? { unstructured: people.unstructured } : {}) },
+        reason, cites, `the group "${group.name}"`);
+      if (proposed) return proposed;
       return ok(`Added the group "${group.name}" (${group.count}) to ${questionId}: ${groups.length} ${groups.length === 1 ? "group" : "groups"} now.${cited(cites)}`,
         `added group ${groups.length} to ${questionId}`);
     },
@@ -500,10 +524,9 @@ export function createTools(ctx: ToolContext): AgentTool<any, ToolDetails>[] {
       const people = await peopleNow(questionId);
       if (isRefusal(people)) return people;
       const all = [...people.named, person];
-      await ctx.api.putDecision(ctx.scenarioId, questionId, {
-        value: { groups: people.groups, named: all, ...(people.unstructured ? { unstructured: people.unstructured } : {}) },
-        who: "proposed", reason, ...(cites.length ? { cites } : {}),
-      });
+      const proposed = await putPeople(questionId, { groups: people.groups, named: all, ...(people.unstructured ? { unstructured: people.unstructured } : {}) },
+        reason, cites, String(person.name));
+      if (proposed) return proposed;
       return ok(`Added ${person.name} to ${questionId}: ${all.length} named ${all.length === 1 ? "person" : "people"} now.${cited(cites)}`, `added person ${all.length} to ${questionId}`);
     },
   });

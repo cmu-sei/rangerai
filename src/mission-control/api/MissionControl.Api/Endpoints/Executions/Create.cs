@@ -117,7 +117,7 @@ public class CreateEndpoint : IEndpoint
                 // The execution's own deployment, made before the execution is: its network is checked and stored there, and
                 // nothing of the scenario's is on GraySpace for it. Removed again if no execution comes of this.
                 var started = false;
-                string? deployment = null;
+                var own = false;
                 try
                 {
                     if (network)
@@ -126,8 +126,10 @@ public class CreateEndpoint : IEndpoint
                             return ScenarioState.Missing(id);
                         if (!await grayspace.Shared(ct))
                         {
+                            // Owned from here: Make names the deployment on the run as soon as GraySpace has it, so one
+                            // it then fails to wait for is removed too.
+                            own = true;
                             await steps.Make(run, RunSteps.DeploymentName(scenario.Name, run.Name), scenario.PlayerView, ct);
-                            deployment = run.Deployment;
                             await grayspace.Use(run.Deployment, ct);
                         }
                         // An execution deploys with nobody to fix it: the enclave gets a name and prefix GraySpace takes,
@@ -223,7 +225,7 @@ public class CreateEndpoint : IEndpoint
                     scenario.Version = run.ScenarioVersion;
                     await db.SaveChangesAsync(ct);
                     started = true;
-                    if (deployment is not null)
+                    if (own)
                         await steps.Mark(run, ct);
                     if (network)
                         reconciler.Wake();
@@ -232,7 +234,7 @@ public class CreateEndpoint : IEndpoint
                 }
                 finally
                 {
-                    if (!started && deployment is { } unused)
+                    if (!started && own && run.Deployment is { Length: > 0 } unused)
                         await steps.Discard(unused);
                 }
             })

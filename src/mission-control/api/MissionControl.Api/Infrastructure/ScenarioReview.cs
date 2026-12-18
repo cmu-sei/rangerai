@@ -32,7 +32,7 @@ public sealed class ScenarioReview(BuilderDb db, GraySpaceClient grayspace, ILog
         {
             if (scenario.GraySpaceDeployment is not { Length: > 0 } deployment || await Step(deployment, ct))
             {
-                await Gone(scenarioId, ct);
+                await Gone(scenarioId, scenario.GraySpaceDeployment, ct);
                 return null;
             }
             return "GraySpace is destroying what was deployed there.";
@@ -74,11 +74,16 @@ public sealed class ScenarioReview(BuilderDb db, GraySpaceClient grayspace, ILog
         return true;
     }
 
-    /// <summary>The scenario has no deployment, and its enclave no trial instance or job: they were in it.</summary>
-    private async Task Gone(int scenarioId, CancellationToken ct)
+    /// <summary>
+    /// The scenario has no deployment, and its enclave no trial instance or job: they were in it. Only while the scenario
+    /// still names <paramref name="deployment"/> as being removed: another step may have finished first and a person
+    /// ticked review again since, and that new deployment is not this one.
+    /// </summary>
+    private async Task Gone(int scenarioId, string? deployment, CancellationToken ct)
     {
-        await db.Scenarios.Where(s => s.Id == scenarioId)
-            .ExecuteUpdateAsync(s => s.SetProperty(x => x.GraySpaceDeployment, (string?)null).SetProperty(x => x.GraySpaceRemoving, false), ct);
+        if (await db.Scenarios.Where(s => s.Id == scenarioId && s.GraySpaceRemoving && s.GraySpaceDeployment == deployment)
+                .ExecuteUpdateAsync(s => s.SetProperty(x => x.GraySpaceDeployment, (string?)null).SetProperty(x => x.GraySpaceRemoving, false), ct) == 0)
+            return;
         await db.Enclaves.Where(e => e.ScenarioId == scenarioId)
             .ExecuteUpdateAsync(e => e.SetProperty(x => x.InstanceId, (string?)null).SetProperty(x => x.JobId, (string?)null), ct);
     }

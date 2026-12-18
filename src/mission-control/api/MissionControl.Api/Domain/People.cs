@@ -168,6 +168,15 @@ public static class People
         return answer;
     }
 
+    /// <summary>
+    /// What participants read of the people: those the story names, as they meet them. The groups, which named person
+    /// is one of which, and the older sentence are how the exercise is staffed, for exercise control and the designers.
+    /// </summary>
+    public static PeopleAnswer ForParticipants(PeopleAnswer people) => new([], people.Named.Select(p => p with { Group = null }).ToList());
+
+    /// <summary>A stored people answer as participants read it (<see cref="ForParticipants(PeopleAnswer)"/>); what isn't one is left as it is.</summary>
+    public static JsonNode? ForParticipants(JsonNode? value) => value is JsonObject or JsonArray ? ToJson(ForParticipants(Read(value))) : value;
+
     /// <summary>One line for each group and person, for a reader of the scenario as text.</summary>
     public static IEnumerable<string> Lines(PeopleAnswer people)
     {

@@ -540,6 +540,18 @@ public class ScenarioChecksTests
     }
 
     [Fact]
+    public void A_named_person_is_read_by_participants_so_a_banned_term_there_stops_execute_and_a_groups_words_are_exercise_controls()
+    {
+        var named = Only(WithPeople(new { groups = new[] { Staff() }, named = new[] { new { name = "Dana Whitlock", description = "Calls it a cyber 9/11 on air" } } }),
+            ScenarioChecks.VocabBannedTerm);
+        Assert.Equal((Finding.Stop, "personas"), (named.Severity, named.QuestionId));
+        Assert.Contains("Dana Whitlock", named.Message);
+
+        var group = WithPeople(new { groups = new[] { new { name = "Office staff", count = 4, organization = "City Power", description = "Stage the cyber 9/11" } } });
+        Assert.DoesNotContain(group, f => f.Code == ScenarioChecks.VocabBannedTerm);
+    }
+
+    [Fact]
     public void Groups_and_named_people_that_fit_have_no_findings_and_an_event_can_be_from_a_group()
     {
         var findings = WithPeople(new { groups = new[] { Staff() }, named = new[] { new { name = "Dana Whitlock", role = "press officer", organization = "City Power", group = "Office staff" } } },

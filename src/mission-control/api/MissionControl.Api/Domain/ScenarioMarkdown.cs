@@ -55,7 +55,8 @@ public static partial class ScenarioMarkdown
                 else if (q.Answer == AnswerType.People)
                 {
                     md.Append($"- **{label}:**\n");
-                    foreach (var line in People.Lines(People.Read(JsonNode.Parse(decision.Value))))
+                    var people = People.Read(JsonNode.Parse(decision.Value));
+                    foreach (var line in People.Lines(AudienceFilter.SeesGroups(audience) ? people : People.ForParticipants(people)))
                         md.Append($"  - {Indent(line, "    ")}\n");
                 }
                 else if (JsonNode.Parse(decision.Value) is JsonArray list)

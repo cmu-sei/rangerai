@@ -52,6 +52,9 @@ public class ScenarioTypeUpdateApplyEndpoint : IEndpoint
                     db.Edits.Add(new Edit { ScenarioId = id, Target = target, Before = before, After = after ?? "null", By = caller.User, Via = caller.Via, Time = now });
 
                 var dropped = plan.Dropped.Select(d => d.Id).ToHashSet();
+                var sentence = state.Decisions.FirstOrDefault(d => d.QuestionId == SimulatedUsers && !d.NotApplicable && dropped.Contains(d.QuestionId));
+                var said = sentence is not null && JsonNode.Parse(sentence.Value) is JsonValue text && text.TryGetValue(out string? words) && !string.IsNullOrWhiteSpace(words)
+                    ? words.Trim() : null;
                 foreach (var decision in state.Decisions)
                 {
                     if (dropped.Contains(decision.QuestionId))
@@ -74,18 +77,28 @@ public class ScenarioTypeUpdateApplyEndpoint : IEndpoint
                         }
                         // A line for each named person becomes the people answer, each with the id it had and the
                         // organization its line names. What the scenario said of its groups in a sentence, in a
-                        // question this version no longer asks, is kept beside them until someone makes groups of it.
-                        else if (question.Answer == AnswerType.People && !decision.NotApplicable && stored is JsonArray)
+                        // question this version no longer asks, is kept beside them until someone makes groups of it:
+                        // also when the named people were said not to apply.
+                        else if (question.Answer == AnswerType.People && (stored is JsonArray || (decision.NotApplicable && said is not null)))
                         {
-                            var people = People.Read(stored, Organizations(state.Decisions));
-                            var sentence = state.Decisions.FirstOrDefault(d => d.QuestionId == SimulatedUsers && !d.NotApplicable && dropped.Contains(d.QuestionId));
-                            if (sentence is not null && JsonNode.Parse(sentence.Value) is JsonValue text && text.TryGetValue(out string? said) && !string.IsNullOrWhiteSpace(said))
-                                people = people with { Unstructured = said.Trim() };
+                            var people = People.Read(stored, Organizations(state.Decisions)) with { Unstructured = said };
                             var now_ = People.ToJson(people).ToJsonString(Ledger.Storage);
                             Log(decision.QuestionId, decision.Value, now_);
                             decision.Value = now_;
                         }
                     }
+                }
+                // And when the named people were never answered, the sentence is the people answer so far.
+                if (said is not null && latest.AllQuestions.FirstOrDefault(q => q.Answer == AnswerType.People) is { } asked
+                    && state.Decisions.All(d => d.QuestionId != asked.Id))
+                {
+                    var value = People.ToJson(PeopleAnswer.None with { Unstructured = said }).ToJsonString(Ledger.Storage);
+                    Log(asked.Id, null, value);
+                    db.Decisions.Add(new Decision
+                    {
+                        ScenarioId = id, QuestionId = asked.Id, Stage = latest.Find(asked.Id)!.Value.Stage, Value = value,
+                        Who = sentence!.Who, DecidedBy = sentence.DecidedBy, Via = sentence.Via, Reason = sentence.Reason, Quote = sentence.Quote, Time = sentence.Time
+                    });
                 }
                 var stillAsked = latest.AllQuestions.Select(q => q.Id).ToHashSet();
                 foreach (var proposal in await db.Proposals.Where(p => p.ScenarioId == id && p.Status == ProposalStatus.Pending).ToListAsync(ct))

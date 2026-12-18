@@ -1,4 +1,4 @@
-import { signal } from '@angular/core';
+import { signal, WritableSignal } from '@angular/core';
 import { HttpErrorResponse, HttpHeaders } from '@angular/common/http';
 import { TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
@@ -650,6 +650,18 @@ describe('GraySpacePageComponent', () => {
     expect(box().checked).toBe(false);
     expect(root.querySelector<HTMLButtonElement>('[data-testid="step-validate"]')!.disabled).toBe(true);
     asked.mockRestore();
+  });
+
+  it('reads the other scenario’s deployment when the scenario changes, and shows nothing of the first meanwhile', async () => {
+    const { fixture, api } = await render(undefined, undefined, undefined, null, undefined, { state: 'on', shared: false });
+    expect(api.getGraySpaceOffers).toHaveBeenCalledTimes(1);
+
+    (TestBed.inject(WorkspaceStore).scenarioId as unknown as WritableSignal<number>).set(8);
+    await fixture.whenStable();
+
+    expect(api.getReview).toHaveBeenLastCalledWith(8);
+    expect(api.getGraySpaceOffers).toHaveBeenCalledTimes(2);
+    expect(api.followEnclave).toHaveBeenLastCalledWith(8);
   });
 
   it('hides the box when one deployment is shared by everything', async () => {

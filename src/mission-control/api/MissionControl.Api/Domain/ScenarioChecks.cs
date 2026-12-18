@@ -651,6 +651,14 @@ public static partial class ScenarioChecks
                         passages.Add(new Passage(answer.Question.Id, answer.Stage, i, text, $"event {e.Id} (“{Short(e.Title)}”)"));
                 }
             }
+            else if (answer.Question.Answer == AnswerType.People)
+            {
+                // Of the people, participants read those the story names.
+                var named = visible ? People.Read(answer.Value).Named : [];
+                for (var i = 0; i < named.Count; i++)
+                    passages.Add(new Passage(answer.Question.Id, answer.Stage, null, string.Join("\n", new[] { named[i].Name, named[i].Role, named[i].Organization, named[i].Description }.OfType<string>()),
+                        $"{named[i].Name} in {label}"));
+            }
             else if (visible)
             {
                 // A choice too: the option chosen is in the documents participants are given.

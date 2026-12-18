@@ -204,6 +204,37 @@ describe('QuestionRowComponent', () => {
       }]);
     });
 
+    it('saves without a group whose name was cleared, and its members are in no group', async () => {
+      const { fixture, saved } = await render(people, answer({ id: 'personas', value: { groups: [], named: [{ id: 'persona-priya-raman', name: 'Priya Raman' }] } }));
+      el<HTMLButtonElement>(fixture, 'button.edit').click();
+      await fixture.whenStable();
+      el<HTMLButtonElement>(fixture, 'button.add-group').click();
+      await fixture.whenStable();
+      type(el<HTMLInputElement>(fixture, 'input.group-name'), 'Guards');
+      type(el<HTMLInputElement>(fixture, 'input.group-name'), '');
+      await fixture.whenStable();
+
+      el<HTMLButtonElement>(fixture, 'button.save').click();
+
+      expect(saved).toEqual([{ groups: [], named: [{ id: 'persona-priya-raman', name: 'Priya Raman' }] }]);
+    });
+
+    it('keeps the edit on screen when the stored answer changes meanwhile, so what is saved is what is shown', async () => {
+      const { fixture, saved } = await render(people, answer({ id: 'personas', value: stored }));
+      el<HTMLButtonElement>(fixture, 'button.edit').click();
+      await fixture.whenStable();
+      type(el<HTMLInputElement>(fixture, 'table.groups td.count input'), '6', 'change');
+
+      // The assistant adds a group while the row is open.
+      fixture.componentRef.setInput('answer', answer({ id: 'personas', value: { ...stored, groups: [...stored.groups, { id: 'pool-guards', name: 'Guards', count: 2 }] } }));
+      await fixture.whenStable();
+
+      expect(el<HTMLInputElement>(fixture, 'table.groups td.count input').value).toBe('6');
+      expect((fixture.nativeElement as HTMLElement).querySelectorAll('input.group-name').length).toBe(1);
+      el<HTMLButtonElement>(fixture, 'button.save').click();
+      expect(saved).toEqual([{ groups: [{ ...stored.groups[0], count: 6 }], named: stored.named }]);
+    });
+
     it('says a group is short of its named members while it is edited', async () => {
       const { fixture } = await render(people, answer({ id: 'personas', value: { groups: [{ id: 'g', name: 'Operators', count: 1 }], named: [{ name: 'Dana', group: 'g' }, { name: 'Sam', group: 'g' }] } }));
       el<HTMLButtonElement>(fixture, 'button.edit').click();

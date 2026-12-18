@@ -223,6 +223,15 @@ export class GraySpacePageComponent {
   }
 
   private load(id: number): void {
+    // Another scenario's deployment, offers and jobs are not this one's.
+    clearTimeout(this.reviewTimer);
+    clearTimeout(this.timer);
+    clearTimeout(this.baseTimer);
+    this.review.set(null);
+    this.offers.set(null);
+    this.follow.set(null);
+    this.baseFollow.set(null);
+    this.findings.set(null);
     this.loadPlayerView();
     this.api.getEnclave(id).subscribe({
       next: e => {

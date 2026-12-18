@@ -74,6 +74,9 @@ Each check reads answers by path (decision 2). A question recorded as not applyi
 and the content of any event that is sent to someone (it has a channel or recipients), whoever may see the timeline.
 An inject is read by whoever it is sent to, even when the timeline itself is exercise control's. The vocabulary
 answers are left out: they are about words, not written in them.
+Of a people answer, participants read the named people (name, role, organization, description) and nothing else: the
+groups, which group a named person is one of, and an older scenario's sentence about its groups are exercise
+control's, in every view, export and log a Participant is given.
 
 | # | Code | Reads | Fails when | Default |
 |---|---|---|---|---|

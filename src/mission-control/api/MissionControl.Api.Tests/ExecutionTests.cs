@@ -139,6 +139,8 @@ public partial class ExecutionTests
                     return Json($$"""{"id":"{{id}}","description":"someone else's"}""");
                 if (!Deployments.TryGetValue(id, out var d))
                     return Json($$"""{"detail":"No deployment '{{id}}'"}""", HttpStatusCode.NotFound);
+                if (method == "GET" && WorkerUnknown)
+                    return Json("""{"detail":"boom"}""", HttpStatusCode.InternalServerError);
                 if (method == "GET")
                     return Json(new JsonObject { ["id"] = id, ["description"] = d.Description }.ToJsonString());
                 if (method == "PATCH")
@@ -176,6 +178,9 @@ public partial class ExecutionTests
 
         /// <summary>The hosts a live instance's manifest lists, as JSON.</summary>
         public string Hosts { get; set; } = """[{"hostname":"ws-1"}]""";
+
+        /// <summary>The server can't say how a deployment's worker is: asking after one made here answers 500.</summary>
+        public bool WorkerUnknown { get; set; }
 
         /// <summary>New deployments' workers answer 503 until the test says they've started.</summary>
         public bool StartSlowly { get; set; }
@@ -725,6 +730,23 @@ public partial class ExecutionTests
         Assert.Equal(HttpStatusCode.UnprocessableEntity, refused.StatusCode);
         Assert.Single(grayspace.Deployments);
         Assert.Single((await client.GetFromJsonAsync<JsonArray>($"/api/scenarios/{id}/executions"))!);
+    }
+
+    [Fact]
+    public async Task A_deployment_made_for_an_execution_that_then_cant_be_waited_for_is_removed()
+    {
+        using var factory = new ApiFactory { SharedDeployment = false };
+        var grayspace = new FakeServer();
+        using var app = With(factory, grayspace);
+        var (client, id) = await ReadyAtServer(app);
+        grayspace.WorkerUnknown = true;
+
+        var refused = await PostExecution(client, id, new { });
+
+        Assert.Equal(HttpStatusCode.BadGateway, refused.StatusCode);
+        Assert.Contains(grayspace.Calls, c => c.Route == "POST /api/v1/deployments");
+        Assert.Empty(grayspace.Deployments);
+        Assert.Empty((await client.GetFromJsonAsync<JsonArray>($"/api/scenarios/{id}/executions"))!);
     }
 
     [Fact]

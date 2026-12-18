@@ -85,12 +85,14 @@ public class PeopleAnswerTests
         Assert.Empty(people.Groups);
     }
 
-    [Fact]
-    public async Task A_scenario_moved_to_the_version_that_asks_for_people_keeps_its_named_people_and_its_sentence_about_groups_until_someone_makes_groups_of_it()
+    private const string Sentence = "Four office staff browsing and mailing during the day.";
+
+    /// <summary>
+    /// A scenario of a type as every network one was before (a sentence for the groups, for exercise control, and a line
+    /// for each named person), with the sentence answered; <see cref="Update"/> moves it to the type that asks for people.
+    /// </summary>
+    private static async Task<int> Old(ApiFactory factory, HttpClient owner)
     {
-        using var factory = new ApiFactory();
-        var owner = factory.Client();
-        // A scenario type as every network one was before: a sentence for the groups, and a line for each named person.
         var now = ScenarioTypeOf(SmallUnitType) with { Id = "old-small-unit", Version = "0.0.0", Name = "Old Small Unit" };
         var old = now with
         {
@@ -109,23 +111,93 @@ public class PeopleAnswerTests
         var id = await CreateScenario(owner, "Old Hunt", "old-small-unit");
         SetStage(factory, id, 4);
         (await Put(owner, id, "organizations", new { value = new[] { "Kessick Bay Water Authority: friendly" } })).EnsureSuccessStatusCode();
-        (await Put(owner, id, "simulatedUsers", new { value = "Four office staff browsing and mailing during the day." })).EnsureSuccessStatusCode();
-        (await Put(owner, id, "personas", new { value = new[] { "Dana Whitlock: night-shift plant operator, Kessick Bay Water Authority, messages IT about the readings" } })).EnsureSuccessStatusCode();
+        (await Put(owner, id, "simulatedUsers", new { value = Sentence })).EnsureSuccessStatusCode();
+        return id;
+    }
 
+    private static async Task Update(HttpClient owner, int id)
+    {
+        var now = ScenarioTypeOf(SmallUnitType) with { Id = "old-small-unit", Version = "0.0.0", Name = "Old Small Unit" };
         (await owner.PutAsJsonAsync("/api/admin/scenario-types/old-small-unit", JsonSerializer.SerializeToNode(now, ScenarioTypeCatalog.Json))).EnsureSuccessStatusCode();
         (await owner.PostAsync("/api/admin/scenario-types/old-small-unit/publish", null)).EnsureSuccessStatusCode();
         var preview = (await owner.GetFromJsonAsync<JsonObject>($"/api/scenarios/{id}/scenario-type-update"))!;
-        Assert.Contains(preview["carried"]!.AsArray(), c => (string)c!["id"]! == "personas");
         Assert.Contains(preview["dropped"]!.AsArray(), c => (string)c!["id"]! == "simulatedUsers");
         (await owner.PostAsJsonAsync($"/api/scenarios/{id}/scenario-type-update", new { version = (string)preview["to"]! })).EnsureSuccessStatusCode();
+    }
 
-        var progress = await Progress(owner, id);
-        var people = People.Read(progress["answered"]!.AsArray().Single(a => (string)a!["id"]! == "personas")!["value"]);
+    private static async Task<PeopleAnswer> PeopleOf(HttpClient client, int id) =>
+        People.Read((await Progress(client, id))["answered"]!.AsArray().Single(a => (string)a!["id"]! == "personas")!["value"]);
+
+    [Fact]
+    public async Task A_scenario_moved_to_the_version_that_asks_for_people_keeps_its_named_people_and_its_sentence_about_groups_until_someone_makes_groups_of_it()
+    {
+        using var factory = new ApiFactory();
+        var owner = factory.Client();
+        var id = await Old(factory, owner);
+        (await Put(owner, id, "personas", new { value = new[] { "Dana Whitlock: night-shift plant operator, Kessick Bay Water Authority, messages IT about the readings" } })).EnsureSuccessStatusCode();
+
+        await Update(owner, id);
+
+        var people = await PeopleOf(owner, id);
         var dana = Assert.Single(people.Named);
         Assert.Equal(("persona-dana-whitlock", "Dana Whitlock", "Night-shift plant operator", "Kessick Bay Water Authority"), (dana.Id, dana.Name, dana.Role, dana.Organization));
         Assert.Empty(people.Groups);
-        Assert.Equal("Four office staff browsing and mailing during the day.", people.Unstructured);
+        Assert.Equal(Sentence, people.Unstructured);
         // Nobody is made from the sentence, and the scenario says so.
-        Assert.Contains(progress["gate"]!["findings"]!.AsArray(), f => (string)f!["code"]! == ScenarioChecks.PeopleNotGroups);
+        Assert.Contains((await Progress(owner, id))["gate"]!["findings"]!.AsArray(), f => (string)f!["code"]! == ScenarioChecks.PeopleNotGroups);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task The_sentence_about_groups_is_kept_when_nobody_was_named_or_naming_was_said_not_to_apply(bool notApplicable)
+    {
+        using var factory = new ApiFactory();
+        var owner = factory.Client();
+        var id = await Old(factory, owner);
+        if (notApplicable)
+            (await Put(owner, id, "personas", new { notApplicable = true, reason = "Nobody matters by name." })).EnsureSuccessStatusCode();
+
+        await Update(owner, id);
+
+        var people = await PeopleOf(owner, id);
+        Assert.Equal((0, 0, Sentence), (people.Groups.Count, people.Named.Count, people.Unstructured));
+        Assert.Contains((await Progress(owner, id))["gate"]!["findings"]!.AsArray(), f => (string)f!["code"]! == ScenarioChecks.PeopleNotGroups);
+    }
+
+    [Fact]
+    public async Task A_participant_reads_the_named_people_and_nothing_of_the_groups_or_the_sentence_that_was_exercise_controls()
+    {
+        using var factory = new ApiFactory { Local = true, Roles = new() { ["pat"] = [], ["ed"] = [] } };
+        var owner = factory.Client();
+        var id = await Old(factory, owner);
+        (await Put(owner, id, "personas", new { value = new[] { "Dana Whitlock: night-shift plant operator, Kessick Bay Water Authority" } })).EnsureSuccessStatusCode();
+        await Update(owner, id);
+        (await owner.PutAsJsonAsync($"/api/scenarios/{id}/members/pat", new { role = "Participant" })).EnsureSuccessStatusCode();
+        (await owner.PutAsJsonAsync($"/api/scenarios/{id}/members/ed", new { role = "Editor" })).EnsureSuccessStatusCode();
+        // A group and who is one of it, stated; and the agent's proposal of another.
+        var night = new { name = "Night crew", count = 3, description = "Two of them are moles" };
+        (await Put(owner, id, "personas", new { value = new { groups = new[] { night }, named = new[] { new { name = "Dana Whitlock", group = "Night crew" } }, unstructured = Sentence } })).EnsureSuccessStatusCode();
+        (await factory.Client(agent: true).PostAsJsonAsync($"/api/scenarios/{id}/proposals", new
+        {
+            questionId = "personas", reason = "The brief names a second shift.",
+            value = new { groups = new object[] { night, new { name = "Swing crew", count = 2 } }, named = new[] { new { name = "Dana Whitlock", group = "Night crew" } } }
+        })).EnsureSuccessStatusCode();
+
+        foreach (var route in new[] { "", "/export", "/export?format=markdown", "/log", "/progress", "/proposals" })
+        {
+            var participant = await factory.Client("pat").GetStringAsync($"/api/scenarios/{id}{route}");
+            Assert.DoesNotContain("office staff", participant, StringComparison.OrdinalIgnoreCase);
+            Assert.DoesNotContain("Night crew", participant);
+            Assert.DoesNotContain("night-crew", participant);
+            Assert.DoesNotContain("moles", participant);
+            Assert.DoesNotContain("Swing crew", participant);
+            var editor = await factory.Client("ed").GetStringAsync($"/api/scenarios/{id}{route}");
+            Assert.Contains(route == "/proposals" ? "Swing crew" : "Night crew", editor);
+        }
+        // The person the story names is theirs to read.
+        Assert.Contains("Dana Whitlock", await factory.Client("pat").GetStringAsync($"/api/scenarios/{id}/progress"));
+        Assert.Contains("Dana Whitlock", await factory.Client("pat").GetStringAsync($"/api/scenarios/{id}/export?format=markdown"));
+        Assert.Contains("Dana Whitlock", await factory.Client("pat").GetStringAsync($"/api/scenarios/{id}/export"));
     }
 }

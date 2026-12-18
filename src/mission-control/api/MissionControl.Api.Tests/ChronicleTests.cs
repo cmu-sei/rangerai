@@ -459,9 +459,10 @@ public class ChronicleTests
         Assert.Equal(("host-www", "saltlan-www", "98.245.128.4", "www.kbwa.org"),
             ((string)www["of"]!, (string)www["identifiers"]!["hostname"]!, (string)www["identifiers"]!["publicIp"]!, (string)www["identifiers"]!["fqdn"]!));
         Assert.Equal(("host-staff-ws", "01"), ((string)chronicle.Item("salt-lantern", "rz-staff-ws-01")["of"]!, (string)chronicle.Item("salt-lantern", "rz-staff-ws-01")["identifiers"]!["copy"]!));
-        // What runs on it and whose it is, from the enclave: the simulated users' machines say they run a GHOSTS client, for the one group.
-        Assert.Equal(("ghosts-client", "pool-office-staff"),
-            ((string)chronicle.Item("salt-lantern", "rz-staff-ws-01")["identifiers"]!["roles"]!, (string)chronicle.Item("salt-lantern", "rz-staff-ws-01")["identifiers"]!["pool"]!));
+        // What runs on it, from the enclave: the simulated users' machines say they run a GHOSTS client. Not which group's
+        // they are: participants read this, and a group's id is made from its name.
+        Assert.Equal("ghosts-client", (string)chronicle.Item("salt-lantern", "rz-staff-ws-01")["identifiers"]!["roles"]!);
+        Assert.Null(chronicle.Item("salt-lantern", "rz-staff-ws-01")["identifiers"]!["pool"]);
         var ready = chronicle.Entries("salt-lantern").Last();
         Assert.Equal(("revise", "ready", (string)building["id"]!), ((string)ready["op"]!, (string)ready["item"]!["state"]!, (string)ready["revises"]!));
         Assert.Equal(["host-dc01", "host-www", "host-staff-ws"], ready["item"]!["builds"]!.AsArray().Select(b => (string)b!));

@@ -44,14 +44,26 @@ export class PeopleAnswerComponent {
 
   constructor() {
     // What is stored, until it is edited; editing starts from it.
+    // An answer stored anew while it is being edited (the assistant added a group) doesn't replace the edit on screen:
+    // what is shown is what Save sends.
     effect(() => {
       const stored = peopleOf(this.value());
-      this.editing();
-      untracked(() => this.people.set(stored));
+      const editing = this.editing();
+      untracked(() => {
+        if (!editing || !this.wasEditing) {
+          this.people.set(stored);
+        }
+        this.wasEditing = editing;
+      });
     });
   }
 
+  private wasEditing = false;
+
   protected groupOf(person: NamedPerson): PersonGroup | undefined {
+    if (!person.group) {
+      return undefined;
+    }
     return this.people().groups.find(g => g.id !== undefined && g.id === person.group) ?? this.people().groups.find(g => g.name === person.group);
   }
 
@@ -99,16 +111,16 @@ export class PeopleAnswerComponent {
     const raw = (event.target as HTMLInputElement | HTMLSelectElement).value;
     this.update(p => {
       const before = p.groups[index];
-      const group = { ...before, [field]: field === 'count' ? Math.max(1, Math.floor(Number(raw)) || 1) : raw || undefined } as PersonGroup;
+      const group = { ...before, [field]: field === 'count' ? Math.max(1, Math.floor(Number(raw)) || 1) : field === 'name' ? raw : raw || undefined } as PersonGroup;
       // A group not stored yet is pointed at by its name, which follows it when it is renamed.
-      const named = field === 'name' && !before.id ? p.named.map(n => (n.group === before.name ? { ...n, group: group.name } : n)) : p.named;
+      const named = field === 'name' && !before.id && before.name ? p.named.map(n => (n.group === before.name ? { ...n, group: group.name || undefined } : n)) : p.named;
       return { ...p, groups: p.groups.map((g, i) => (i === index ? group : g)), named };
     });
   }
 
   protected setPerson(index: number, field: keyof NamedPerson, event: Event): void {
     const raw = (event.target as HTMLInputElement | HTMLSelectElement).value;
-    this.update(p => ({ ...p, named: p.named.map((n, i) => (i === index ? { ...n, [field]: raw || undefined } : n)) }));
+    this.update(p => ({ ...p, named: p.named.map((n, i) => (i === index ? { ...n, [field]: field === 'name' ? raw : raw || undefined } : n)) }));
   }
 
   private update(change: (p: PeopleAnswer) => PeopleAnswer): void {
