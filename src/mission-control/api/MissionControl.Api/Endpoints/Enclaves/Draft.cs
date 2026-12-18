@@ -10,7 +10,7 @@ namespace MissionControl.Api.Endpoints.Enclaves;
 
 /// <summary>
 /// POST /scenarios/{id}/enclave/draft — drafts the enclave from the scenario's stage 3 answers and what the connected
-/// GraySpace offers (<see cref="EnclaveDrafter"/>), and saves it as the draft. Its slug and prefix stay; everything
+/// GraySpace offers when the scenario is deployed there for review (<see cref="EnclaveDrafter"/>), and saves it as the draft. Its slug and prefix stay; everything
 /// else is replaced. A scenario with no segments or hosts in stage 3 yet gets a small office network, so the draft
 /// always has something to deploy.
 /// </summary>
@@ -24,8 +24,18 @@ public class DraftEndpoint : IEndpoint
                     return ScenarioState.Missing(id);
                 if (await EnclaveRules.Find(db, id, ct) is not { } enclave)
                     return ScenarioState.Missing(id);
-                var capabilities = await grayspace.ForCore("capabilities", ct) as JsonObject ?? [];
-                var points = await grayspace.AttachmentPoints(ct);
+                // With no review deployment there is no GraySpace to ask what it offers: the draft is made from the
+                // scenario alone, and an execution fits it to what GraySpace has when it deploys.
+                JsonObject capabilities = [];
+                JsonArray points = [];
+                try
+                {
+                    capabilities = await grayspace.ForCore("capabilities", ct) as JsonObject ?? [];
+                    points = await grayspace.AttachmentPoints(ct);
+                }
+                catch (GraySpaceException e) when (e.Code == GraySpaceClient.NoScenarioDeployment)
+                {
+                }
                 var doc = ScenarioDocument.Build(state.ScenarioType, state.Scenario, state.Decisions);
                 enclave.Spec = EnclaveDrafter.Draft(doc, EnclaveRules.Spec(enclave), capabilities, points, options.Value).ToJsonString();
                 EnclaveRules.Touch(db, enclave, http);

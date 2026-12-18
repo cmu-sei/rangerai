@@ -43,11 +43,14 @@ public class Scenario
     public int? Version { get; set; }
 
     /// <summary>
-    /// The ID of the scenario's own deployment on the connected GraySpace server, named after the scenario: where its
-    /// enclave is drafted, checked and tried. Made the first time the scenario asks GraySpace anything; none before, or
-    /// when the connection names one deployment for every scenario. An execution has another, of its own.
+    /// The scenario's review deployment on the connected GraySpace server: made only when someone ticks "Deploy this
+    /// scenario's network for review" on the Deploy to GraySpace page, to look at the network before any execution.
+    /// None otherwise, or when the connection names one deployment for every scenario. An execution has its own.
     /// </summary>
     public string? GraySpaceDeployment { get; set; }
+
+    /// <summary>The review deployment is being taken off GraySpace (the box was unticked, or the scenario archived): nothing more goes to it.</summary>
+    public bool GraySpaceRemoving { get; set; }
 
     /// <summary>
     /// Whether the scenario's network gets a Crucible Player view: on unless someone turns it off on the Topology page.

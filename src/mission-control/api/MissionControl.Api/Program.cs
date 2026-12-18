@@ -50,6 +50,7 @@ builder.Services.AddScoped<GraySpaceClient>();
 // Each execution of a scenario with a network is its own GraySpace deployment; the reconciler steps them through deploy and teardown.
 builder.Services.Configure<RunOptions>(builder.Configuration.GetSection(RunOptions.Section));
 builder.Services.AddScoped<RunSteps>();
+builder.Services.AddScoped<ScenarioReview>();
 builder.Services.AddSingleton<RunReconciler>();
 builder.Services.AddSingleton<KeyedLocks>();
 builder.Services.AddMemoryCache();

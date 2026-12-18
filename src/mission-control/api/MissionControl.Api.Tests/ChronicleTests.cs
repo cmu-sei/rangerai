@@ -86,7 +86,7 @@ public class ChronicleTests
         Assert.Contains(services, s => s is { ServiceType: "Remote access", Address: "remote.kbwa.org", Host: "jump01" });
         Assert.Contains(services, s => s is { ServiceType: "File share", Name: "File share plant-engineering" });
 
-        var dana = WorldParser.Personas(Salt["answers"]!["personas"]!.AsArray().Select(p => (string)p!), ["Kessick Bay Water Authority", "VOLT HERON"]).Single();
+        var dana = WorldParser.Personas(["Dana Whitlock: night-shift plant operator, Kessick Bay Water Authority, twelve years at the plant"], ["Kessick Bay Water Authority", "VOLT HERON"]).Single();
         Assert.Equal(("persona-dana-whitlock", "Dana Whitlock", "Night-shift plant operator", "Kessick Bay Water Authority"), (dana.Id, dana.Name, dana.Role, dana.Organization));
         Assert.Equal("dana.whitlock", WorldParser.Username(dana.Name));
 
@@ -154,7 +154,13 @@ public class ChronicleTests
         var dc01 = chronicle.Item("salt-lantern", "host-dc01");
         Assert.Equal(("device", "net-corp-lan"), ((string)dc01["kind"]!, (string)dc01["relatedObjects"]![0]!["objectId"]!));
         var dana = chronicle.Item("salt-lantern", "persona-dana-whitlock");
-        Assert.Equal(("org-kessick-bay-water-authority", "dana.whitlock"), ((string)dana["organizationId"]!, (string)dana["accounts"]![0]!["username"]!));
+        Assert.Equal(("org-kessick-bay-water-authority", "dana.whitlock@kbwa.org"), ((string)dana["organizationId"]!, (string)dana["accounts"]![0]!["username"]!));
+        Assert.Equal(("Night-shift plant operator", "authored", null), ((string)dana["role"]!, (string)dana["origin"]!, (string?)dana["poolId"]));
+        // A group is a pool, with how many people and who they work for: what GHOSTS makes its NPCs from.
+        var staff = chronicle.Item("salt-lantern", "pool-office-staff");
+        Assert.Equal(("personaPool", "Office staff", 4, "Office worker", "org-kessick-bay-water-authority", "excon"),
+            ((string)staff["kind"]!, (string)staff["name"]!, (int)staff["count"]!, (string)staff["role"]!, (string)staff["organizationId"]!, (string)staff["visibility"]!));
+        Assert.DoesNotContain(record["world"]!.AsArray(), i => (string?)i!["topic"] == "simulatedUsers");
         Assert.Equal(["persona-dana-whitlock"], chronicle.Item("salt-lantern", "pe-e1")["knownBy"]!.AsArray().Select(k => (string)k!));
         Assert.Equal(["org-kessick-valley-ledger"], chronicle.Item("salt-lantern", "pe-e3")["knownBy"]!.AsArray().Select(k => (string)k!));
         Assert.Equal("excon", (string)chronicle.Item("salt-lantern", "gt-gt1")["visibility"]!);
@@ -228,7 +234,8 @@ public class ChronicleTests
         var hosts = spec["hosts"]!.AsArray().OfType<JsonObject>().ToDictionary(h => (string)h["name"]!);
         Assert.Equal(["dc01", "files01", "mail01", "www", "staff-ws", "hmi01", "historian01", "eng-ws01", "jump01", "ledger", "tidewell-portal"], hosts.Keys);
         Assert.Equal(["ad-dc", "dns"], hosts["dc01"]["roles"]!.AsArray().Select(r => (string)r!));
-        Assert.Equal((4, "ghosts-client", "kbwa-staff-ws"), ((int)hosts["staff-ws"]["count"]!, (string)hosts["staff-ws"]["roles"]![0]!, (string)hosts["staff-ws"]["labels"]!["ghosts.pool"]!));
+        // The scenario has one group of simulated users: its machines are labelled with the group's id, which GHOSTS seats by.
+        Assert.Equal((4, "ghosts-client", "pool-office-staff"), ((int)hosts["staff-ws"]["count"]!, (string)hosts["staff-ws"]["roles"]![0]!, (string)hosts["staff-ws"]["labels"]!["ghosts.pool"]!));
         Assert.Equal("ubuntu-24.04-vm", (string)hosts["hmi01"]["image"]!);
         Assert.Equal(["mail01", "www", "jump01"], hosts.Values.Where(h => (bool?)h["publish"] == true).Select(h => (string)h["name"]!));
         Assert.Equal(("ghosts-pandora", "svc-news-site-www-kessickledger-com"), ((string)hosts["ledger"]["image"]!, (string)hosts["ledger"]["labels"]!["chronicle.of"]!));
@@ -452,6 +459,9 @@ public class ChronicleTests
         Assert.Equal(("host-www", "saltlan-www", "98.245.128.4", "www.kbwa.org"),
             ((string)www["of"]!, (string)www["identifiers"]!["hostname"]!, (string)www["identifiers"]!["publicIp"]!, (string)www["identifiers"]!["fqdn"]!));
         Assert.Equal(("host-staff-ws", "01"), ((string)chronicle.Item("salt-lantern", "rz-staff-ws-01")["of"]!, (string)chronicle.Item("salt-lantern", "rz-staff-ws-01")["identifiers"]!["copy"]!));
+        // What runs on it and whose it is, from the enclave: the simulated users' machines say they run a GHOSTS client, for the one group.
+        Assert.Equal(("ghosts-client", "pool-office-staff"),
+            ((string)chronicle.Item("salt-lantern", "rz-staff-ws-01")["identifiers"]!["roles"]!, (string)chronicle.Item("salt-lantern", "rz-staff-ws-01")["identifiers"]!["pool"]!));
         var ready = chronicle.Entries("salt-lantern").Last();
         Assert.Equal(("revise", "ready", (string)building["id"]!), ((string)ready["op"]!, (string)ready["item"]!["state"]!, (string)ready["revises"]!));
         Assert.Equal(["host-dc01", "host-www", "host-staff-ws"], ready["item"]!["builds"]!.AsArray().Select(b => (string)b!));

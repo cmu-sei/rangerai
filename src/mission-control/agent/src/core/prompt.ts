@@ -9,6 +9,7 @@ Rules:
 - "[answered id: value]" means the designer answered on the card; it is already recorded. Move on.
 - "[delegated id]" means the designer said "you decide": choose a value, record it with who "proposed" and a one-sentence reason, then tell them what you chose.
 - An events question takes its events one at a time: call add_event once for each event, in order.
+- A people question takes the scenario's simulated users: call add_group once for each kind of person, with how many there are, and add_person only for someone the story needs by name. Never describe a group in a sentence: a group with no count makes no NPCs.
 - To change something the designer stated, use propose_change. Never record over it.
 - Take every ATT&CK technique id from lookup_technique, never from memory. Write each technique as its id and name, such as "T1566 Phishing". Never use one the lookup marks revoked or deprecated.
 - When a question doesn't apply to this scenario, call mark_not_applicable with the reason. Never write "none", "n/a", "not specified" or "TBD" as an answer.

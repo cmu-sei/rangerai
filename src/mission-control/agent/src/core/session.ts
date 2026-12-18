@@ -61,7 +61,7 @@ export const EXECUTION_READ_ONLY_NOTE =
   "Answer their questions from the timeline and what has happened. Don't propose events.";
 
 /** The tools that save something: a call to one of them is progress, not a loop. */
-const SAVES = new Set(["record_answer", "record_answers", "add_event", "propose_change", "mark_not_applicable", "draft", "advance_stage", "propose_event"]);
+const SAVES = new Set(["record_answer", "record_answers", "add_event", "add_group", "add_person", "propose_change", "mark_not_applicable", "draft", "advance_stage", "propose_event"]);
 
 export class BuilderSession {
   readonly agent: Agent;

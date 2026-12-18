@@ -6,8 +6,7 @@ import {
 } from '../models/builder.model';
 import {
   BaseJobView, EnclaveAnswer, EnclaveView, FollowView, GraySpaceOffers, GraySpaceStatus, GsInstance, GsJob, GsPreflight, GsPutEnclaveResult, GsValidateResult,
-  EnclaveSpec, DeployAnswer, GraySpaceCall
-} from '../models/grayspace.model';
+  EnclaveSpec, DeployAnswer, GraySpaceCall, ReviewView } from '../models/grayspace.model';
 import {
   AddedEvent, AssignmentItem, DeliveryItem, ExecutionPreview, ExecutionTimeline, ExecutionView, ScenarioTimeline, TimelineEventView
 } from '../models/execution.model';
@@ -287,6 +286,16 @@ export class BuilderApiService {
 
   setPlayerView(id: number, enabled: boolean): Observable<{ enabled: boolean }> {
     return this.http.put<{ enabled: boolean }>(`${this.base}/scenarios/${id}/enclave/player`, { enabled });
+  }
+
+  /** Whether the scenario's network is deployed to GraySpace for review, apart from its executions. */
+  getReview(id: number): Observable<ReviewView> {
+    return this.http.get<ReviewView>(`${this.base}/scenarios/${id}/enclave/review`);
+  }
+
+  /** Makes the scenario's own GraySpace deployment, or takes it (and whatever is deployed in it) off again. */
+  setReview(id: number, deployed: boolean): Observable<ReviewView> {
+    return this.http.put<ReviewView>(`${this.base}/scenarios/${id}/enclave/review`, { deployed });
   }
 
   followEnclave(id: number): Observable<FollowView> {

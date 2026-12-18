@@ -1,0 +1,191 @@
+<!doctype html>
+<!--
+  A design mockup, not app code: the Simulated Users question as one structured answer (groups and named people),
+  shown read and in edit. Static HTML with sample data. Replaces the prose "Simulated Users" answer and the
+  one-line-per-person "Named Simulated Users" list.
+-->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Simulated users: groups and named people (mockup)</title>
+<script>
+  (function () {
+    var saved = localStorage.getItem('mc-mock-theme');
+    var dark = saved ? saved === 'dark' : matchMedia('(prefers-color-scheme: dark)').matches;
+    if (location.hash === '#dark') dark = true;
+    if (location.hash === '#light') dark = false;
+    document.documentElement.dataset.theme = dark ? 'dark' : 'light';
+  })();
+</script>
+<link rel="stylesheet" href="mission-control.css">
+<link rel="stylesheet" href="mission-control-pages.css">
+<style>
+  .mock-note { margin: 0 0 18px; padding: 10px 14px; border: 1px dashed var(--line); border-radius: 8px; font-size: 12px; color: var(--muted); }
+  .state-label { margin: 26px 0 8px; font: 500 10px/1.4 var(--mono); letter-spacing: 0.12em; text-transform: uppercase; color: var(--muted); }
+  .question { max-width: 1040px; }
+  .question .ask { margin-top: 2px; color: var(--muted); font-size: 12px; }
+  .people h4 { display: flex; align-items: baseline; gap: 8px; margin: 14px 0 6px; font-size: 12px; font-weight: 600; color: var(--ink); }
+  .people h4 small { font-weight: 400; color: var(--muted); }
+  .people table { width: 100%; border-collapse: collapse; border: 1px solid var(--line); border-radius: 8px; overflow: hidden; }
+  .people th { padding: 6px 10px; background: var(--canvas); border-bottom: 1px solid var(--line); font: 500 10px/1.4 var(--mono); letter-spacing: 0.1em; text-transform: uppercase; color: var(--muted); text-align: left; white-space: nowrap; }
+  .people td { padding: 7px 10px; border-bottom: 1px solid var(--line); font-size: 12px; color: var(--body); vertical-align: top; }
+  .people tbody tr:last-child td { border-bottom: 0; }
+  .people td.n { width: 64px; font-family: var(--mono); color: var(--ink); }
+  .people td.name { font-weight: 600; color: var(--ink); white-space: nowrap; }
+  .people td.x { width: 28px; text-align: right; }
+  .people td small { display: block; color: var(--muted); }
+  .people .field { width: 100%; padding: 4px 6px; font-size: 12px; }
+  .people td.n .field { width: 56px; }
+  .people .add { margin-top: 6px; }
+  .people .x button { border: 0; background: none; color: var(--muted); cursor: pointer; font-size: 14px; line-height: 1; }
+  .people .x button:hover { color: var(--bad); }
+  .total { margin-top: 10px; font-size: 12px; color: var(--muted); }
+  .total strong { color: var(--ink); }
+  .legacy { margin-top: 12px; padding: 10px 12px; border: 1px solid var(--warn-line, #f0d9a8); border-radius: 8px; background: var(--warn-soft, #fff8e6); font-size: 12px; color: var(--body); }
+  .legacy b { color: var(--ink); }
+  .legacy q { display: block; margin: 6px 0 8px; color: var(--muted); font-style: italic; }
+  .finding { display: flex; gap: 8px; align-items: baseline; margin-top: 8px; font-size: 12px; color: var(--body); }
+  .actions { display: flex; gap: 8px; margin-top: 12px; }
+</style>
+</head>
+<body>
+
+<header class="bar">
+  <a class="brand" href="mission-control-home-v2.html"><span class="mark" aria-hidden="true"></span>Mission Control</a>
+  <div class="crumb"><span class="slash">/</span><span>Salt Lantern</span></div>
+  <span class="gap"></span>
+  <div class="profile">
+    <button type="button" id="profile" aria-haspopup="menu" aria-expanded="false"><span class="avatar" aria-hidden="true">J</span>Jordan Avery</button>
+    <div class="menu" id="profile-menu" role="menu" hidden>
+      <button type="button" role="menuitem" id="theme">Dark mode</button>
+    </div>
+  </div>
+</header>
+
+<main>
+  <div class="sheet wide">
+    <p class="mock-note">Mockup. One question, "Simulated Users", replaces today's two (a paragraph for groups, and a list of named
+      people). Three states are shown: answered, being edited, and an older scenario whose groups are still a paragraph.</p>
+
+    <!-- 1. Answered -->
+    <div class="state-label">1 · Answered</div>
+    <div class="question people">
+      <div class="top"><h3>Simulated Users</h3><span class="pill info">Answered</span></div>
+      <p class="ask">Who is on the network besides the participants? Groups get a head count; add a person by name only when the story needs them.</p>
+
+      <h4>Groups <small>GHOSTS makes up the people in each group, new for every execution</small></h4>
+      <table>
+        <thead><tr><th>People</th><th>Group</th><th>Role</th><th>Organization</th><th>What they do</th></tr></thead>
+        <tbody>
+          <tr><td class="n">4</td><td class="name">Office staff</td><td>Office worker</td><td>Kessick Bay Water Authority</td><td>Browse, mail and use the file share during the day</td></tr>
+          <tr><td class="n">2</td><td class="name">Plant operators</td><td>Plant operator</td><td>Kessick Bay Water Authority</td><td>Watch the readings on the night shift<small>1 of 2 is named: Dana Whitlock</small></td></tr>
+          <tr><td class="n">1</td><td class="name">IT contractor</td><td>Help desk technician</td><td>Northgate IT Services</td><td>Answers tickets, resets passwords</td></tr>
+        </tbody>
+      </table>
+
+      <h4>Named people <small>the same person in every execution</small></h4>
+      <table>
+        <thead><tr><th>Name</th><th>Role</th><th>Organization</th><th>Group</th><th>What they do</th></tr></thead>
+        <tbody>
+          <tr><td class="name">Dana Whitlock</td><td>Night-shift plant operator</td><td>Kessick Bay Water Authority</td><td>Plant operators</td><td>Messages IT about the readings</td></tr>
+          <tr><td class="name">Priya Raman</td><td>General manager</td><td>Kessick Bay Water Authority</td><td>None</td><td>Calls for a status report at 01:00</td></tr>
+        </tbody>
+      </table>
+
+      <p class="total"><strong>8 simulated users</strong>: 7 in groups (1 of them named) and 1 named on their own.</p>
+      <div class="by">Stated by Jordan Avery · Dec 18, 10:12<button class="button ghost" type="button">Change</button></div>
+    </div>
+
+    <!-- 2. Editing -->
+    <div class="state-label">2 · Being edited</div>
+    <div class="question people">
+      <div class="top"><h3>Simulated Users</h3></div>
+      <p class="ask">Who is on the network besides the participants? Groups get a head count; add a person by name only when the story needs them.</p>
+
+      <h4>Groups</h4>
+      <table>
+        <thead><tr><th>People</th><th>Group</th><th>Role</th><th>Organization</th><th>What they do</th><th></th></tr></thead>
+        <tbody>
+          <tr>
+            <td class="n"><input class="field" type="number" min="1" value="4" aria-label="People in Office staff"></td>
+            <td><input class="field" value="Office staff" aria-label="Group name"></td>
+            <td><input class="field" value="Office worker" aria-label="Role"></td>
+            <td><select class="field" aria-label="Organization"><option selected>Kessick Bay Water Authority</option><option>Northgate IT Services</option><option>None</option></select></td>
+            <td><input class="field" value="Browse, mail and use the file share during the day" aria-label="What they do"></td>
+            <td class="x"><button type="button" aria-label="Remove Office staff">×</button></td>
+          </tr>
+          <tr>
+            <td class="n"><input class="field" type="number" min="1" value="1" aria-label="People in Plant operators"></td>
+            <td><input class="field" value="Plant operators" aria-label="Group name"></td>
+            <td><input class="field" value="Plant operator" aria-label="Role"></td>
+            <td><select class="field" aria-label="Organization"><option selected>Kessick Bay Water Authority</option><option>Northgate IT Services</option><option>None</option></select></td>
+            <td><input class="field" value="Watch the readings on the night shift" aria-label="What they do"></td>
+            <td class="x"><button type="button" aria-label="Remove Plant operators">×</button></td>
+          </tr>
+        </tbody>
+      </table>
+      <button class="button add" type="button">Add a group</button>
+
+      <h4>Named people</h4>
+      <table>
+        <thead><tr><th>Name</th><th>Role</th><th>Organization</th><th>Group</th><th>What they do</th><th></th></tr></thead>
+        <tbody>
+          <tr>
+            <td><input class="field" value="Dana Whitlock" aria-label="Name"></td>
+            <td><input class="field" value="Night-shift plant operator" aria-label="Role"></td>
+            <td><select class="field" aria-label="Organization"><option selected>Kessick Bay Water Authority</option><option>Northgate IT Services</option><option>None</option></select></td>
+            <td><select class="field" aria-label="Group"><option>None</option><option>Office staff</option><option selected>Plant operators</option></select></td>
+            <td><input class="field" value="Messages IT about the readings" aria-label="What they do"></td>
+            <td class="x"><button type="button" aria-label="Remove Dana Whitlock">×</button></td>
+          </tr>
+          <tr>
+            <td><input class="field" value="Sam Ortega" aria-label="Name"></td>
+            <td><input class="field" value="Plant operator" aria-label="Role"></td>
+            <td><select class="field" aria-label="Organization"><option selected>Kessick Bay Water Authority</option><option>Northgate IT Services</option><option>None</option></select></td>
+            <td><select class="field" aria-label="Group"><option>None</option><option>Office staff</option><option selected>Plant operators</option></select></td>
+            <td><input class="field" value="Relieves Dana at 06:00" aria-label="What they do"></td>
+            <td class="x"><button type="button" aria-label="Remove Sam Ortega">×</button></td>
+          </tr>
+        </tbody>
+      </table>
+      <button class="button add" type="button">Add a person</button>
+
+      <div class="finding"><span class="dot warn" aria-hidden="true"></span><span>Plant operators has 1 person and 2 named members. Raise its count to 2 or move one out.</span></div>
+      <div class="actions">
+        <button class="button primary" type="button">Save</button>
+        <button class="button" type="button">Doesn’t apply</button>
+        <button class="button ghost" type="button">Cancel</button>
+      </div>
+    </div>
+
+    <!-- 3. Older scenario -->
+    <div class="state-label">3 · A scenario made before this change</div>
+    <div class="question people">
+      <div class="top"><h3>Simulated Users</h3><span class="pill warn">Groups not counted yet</span></div>
+      <p class="ask">Who is on the network besides the participants? Groups get a head count; add a person by name only when the story needs them.</p>
+
+      <h4>Groups</h4>
+      <div class="legacy">
+        <b>This was written as a paragraph, so no NPCs are made for it.</b>
+        <q>Five GHOSTS NPCs: four KBWA office staff browsing, mailing and using the file share during the day, and plant operator Dana Whitlock on the night shift.</q>
+        <button class="button" type="button">Ask the assistant to turn it into groups</button>
+        <button class="button ghost" type="button">Add groups myself</button>
+      </div>
+
+      <h4>Named people <small>carried over from "Named Simulated Users"</small></h4>
+      <table>
+        <thead><tr><th>Name</th><th>Role</th><th>Organization</th><th>Group</th><th>What they do</th></tr></thead>
+        <tbody>
+          <tr><td class="name">Dana Whitlock</td><td>Night-shift plant operator</td><td>Kessick Bay Water Authority</td><td>None</td><td>Messages IT about the readings</td></tr>
+        </tbody>
+      </table>
+      <p class="total"><strong>1 simulated user</strong>, named. The paragraph above adds none until it is turned into groups.</p>
+    </div>
+  </div>
+</main>
+
+<script src="mission-control-data.js"></script>
+<script>wireShell();</script>
+</body>
+</html>

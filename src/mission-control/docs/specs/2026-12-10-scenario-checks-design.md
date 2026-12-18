@@ -86,12 +86,15 @@ answers are left out: they are about words, not written in them.
 | 7 | `TIME_OUTSIDE_DURATION` | `/scenario/keyEvents`, `/engagement/timeSlot` | An event's offset is after the exercise ends. Only when the time slot's length is plain; the length read is never shorter than the words allow. | stop |
 | 8 | `TIME_NO_DURATION` | `/engagement/timeSlot` | The answer gives no length that the check can read plainly (none, hedged, or more than one reading), so check 7 can't run. | warning |
 | 9 | `EVENT_NO_TIME` | `/scenario/keyEvents` | An event has no offset. An execution needs one to know when the event happens. | warning |
-| 10 | `REF_UNKNOWN_PARTY` | `/scenario/keyEvents`, `/names/organizations`, `/network/personas`, team answers | An event's `from` or `to` names no organization, persona or team that the scenario declares. | warning |
+| 10 | `REF_UNKNOWN_PARTY` | `/scenario/keyEvents`, `/names/organizations`, `/network/people`, team answers | An event's `from` or `to` names no organization, group of simulated users, named person or team that the scenario declares. | warning |
 | 11 | `HOST_NOT_IN_ENCLAVE` | `/network/hosts`, the enclave | A host listed in the answer is missing from the enclave, or the reverse. | warning |
 | 12 | `VOCAB_BANNED_TERM` | `/vocabulary/banned`, what participants read | A banned term appears, as whole words, in what participants read. | stop |
 | 13 | `GROUND_TRUTH_LEAK` | `/groundTruth`, what participants read | The text of a ground-truth item that isn't participant-visible appears in what participants read. | warning |
 | 14 | `ANSWER_IS_PLACEHOLDER` | every answer | A text answer, list item or event title is a placeholder, such as "None (no network segments)", "N/A" or "TBD", and isn't the answer the question recommends. For a network answer the hint says what the drafter does with it: the small office. | warning |
 | 15 | `CITATION_SOURCE_REMOVED` | every answer's citations | The answer cites a source that has since been removed from the scenario. The citation stays on the answer, marked removed, and nobody can open the passage. Recording the answer again clears it, for a timeline too: an events answer recorded again keeps only what it cites of sources still there. From the [citations design](2026-12-10-citations-design.md). | warning |
+| 16 | `PEOPLE_NOT_GROUPS` | `/network/people` | The simulated users are still described in a sentence (an answer from before groups were structured, kept as `unstructured`), so no NPC is made for them. The hint says to turn it into groups with a count. | warning |
+| 17 | `GROUP_TOO_SMALL` | `/network/people` | A group has more named members than its count. | warning |
+| 18 | `REF_UNKNOWN_ORGANIZATION` | `/network/people`, `/names/organizations` | A group or a named person is at an organization the scenario doesn't have. The hint lists the ones it has. | warning |
 
 How each check reads what it needs:
 
@@ -151,8 +154,12 @@ comes from the first deployment on Fortress.
 GraySpace can build the enclave: names, images, roles, addresses. These checks look at what the answers say, which no
 build check can see.
 
+Checks 16 to 18 came with the people answer (2026-12-18): simulated users are groups, each with a count, and named
+people (`/network/people`), published to Chronicle as `personaPool` and `persona` items. An event's `from` or `to`
+that names a group is known to check 10, which is what the GHOSTS validator's `REF_UNKNOWN_POOL` checked.
+
 The GHOSTS validator's other rules don't apply, because the exercise document has no field for them: triggers and
-flags (`REF_UNSET_FLAG`, `FLAG_NEVER_READ`), n8n workflows (`REF_UNKNOWN_WORKFLOW`), NPC pools (`REF_UNKNOWN_POOL`)
+flags (`REF_UNSET_FLAG`, `FLAG_NEVER_READ`), n8n workflows (`REF_UNKNOWN_WORKFLOW`)
 and a reference list (`REF_UNKNOWN_REFERENCE`). Each comes back if the document gains its field.
 
 The gate already covers most of what the GHOSTS completeness report checked. A scenario type that asks for rules of

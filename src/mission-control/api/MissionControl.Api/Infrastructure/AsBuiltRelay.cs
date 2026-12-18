@@ -167,6 +167,10 @@ public sealed partial class AsBuiltRelay(ChronicleClient chronicle, ILogger<AsBu
         Put("site", (string?)host["site"]);
         Put("segment", (string?)host["segment"]);
         Put("image", (string?)host["image"]);
+        // What runs on it and whose desk it is, for the apps that put something there (GHOSTS seats its NPCs by these).
+        var roles = (host["roles"] as JsonArray ?? specHost?["roles"] as JsonArray ?? []).Select(r => (string?)r).Where(r => !string.IsNullOrEmpty(r));
+        Put("roles", string.Join(", ", roles));
+        Put("pool", (string?)host["labels"]?["ghosts.pool"] ?? (string?)specHost?["labels"]?["ghosts.pool"]);
         if (copy.Success && specHost is not null && (string?)specHost["name"] != name)
             Put("copy", copy.Groups[2].Value);
         return new JsonObject

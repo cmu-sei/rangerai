@@ -84,7 +84,12 @@ public static partial class ChronicleRecordBuilder
         Fact("audience", Text(eng["proficiency"]), "proficiency");
         Fact("network", Text(net["connectivity"]), "connectivity");
         Fact("identity", Text(net["identity"]), "identity");
-        Fact("simulatedUsers", Text(net["simulatedUsers"]), "simulatedUsers", "excon");
+        // Who is on the network: groups and named people (an older scenario's are a line each, and its groups a sentence).
+        var people = net["people"] is JsonObject structured
+            ? People.Read(structured)
+            : People.Read(new JsonArray(Texts(net["personas"]).Select(t => (JsonNode)t).ToArray()), orgs.Keys.ToList());
+        // What nobody has turned into groups yet is still told to exercise control, as a fact: nobody is made from it.
+        Fact("simulatedUsers", people.Unstructured ?? Text(net["simulatedUsers"]), net["people"] is null ? "simulatedUsers" : "personas", "excon");
         foreach (var e in Items(sc["groundTruth"]).Concat(Items(doc["groundTruth"])))
             Add("world", "fact", $"gt-{WorldParser.SlugOf(e.Id ?? e.Text)}", "groundTruth", ("topic", "groundTruth"), ("text", e.Text), ("visibility", e.Visibility));
         // Ground truth is a fact for exercise control, and an app following the record may take the topic to mean so. An
@@ -115,11 +120,21 @@ public static partial class ChronicleRecordBuilder
         foreach (var s in services)
             Add("world", "service", s.Id, "services", ("name", s.Name), ("serviceType", s.ServiceType), ("address", s.Address));
         var mail = services.FirstOrDefault(s => s.ServiceType == "Email");
-        var personas = WorldParser.Personas(Texts(net["personas"]), orgs.Keys.ToList());
+        // A group is a pool: how many, who they are and who they work for. Whatever plays the people makes up its members.
+        // How many background users there are, and what they do, is exercise control's to know.
+        foreach (var g in people.Groups)
+            Add("world", "personaPool", g.Id, "personas", ("name", g.Name), ("description", g.Description), ("role", g.Role),
+                ("count", Math.Max(g.Count, people.Named.Count(n => n.Group == g.Id))),
+                ("organizationId", g.Organization is not null && orgs.TryGetValue(g.Organization, out var employer) ? employer : null), ("visibility", "excon"));
+        // The mailbox is the one the range's mail server is given (EnclaveDrafter.Mailbox), at the mail service's domain.
+        var mailDomain = mail?.Address is { } mailAddress ? EnclaveDrafter.Registrable(mailAddress) : null;
+        var personas = people.Named;
         foreach (var p in personas)
             Add("world", "persona", p.Id, "personas", ("name", p.Name), ("description", p.Description), ("role", p.Role),
-                ("organizationId", p.Organization is null ? null : orgs[p.Organization]), ("origin", "authored"),
-                ("accounts", mail is null ? null : new JsonArray(new JsonObject { ["serviceId"] = mail.Id, ["username"] = WorldParser.Username(p.Name) })));
+                ("organizationId", p.Organization is not null && orgs.TryGetValue(p.Organization, out var employer) ? employer : null),
+                ("poolId", p.Group), ("origin", "authored"),
+                ("accounts", mail is null || (EnclaveDrafter.Mailbox(p.Name) ?? WorldParser.Username(p.Name)) is not { Length: > 0 } mailbox ? null
+                    : new JsonArray(new JsonObject { ["serviceId"] = mail.Id, ["username"] = mailDomain is null ? mailbox : $"{mailbox}@{mailDomain}" })));
 
         // ---- Intent ----
         var measures = Texts(sc["standards"]).ToList();

@@ -134,7 +134,17 @@ export function answerText(value: unknown): string {
   if (Array.isArray(value)) {
     return value.map(itemText).join('; ');
   }
+  // A people answer: each group with how many, then each named person.
+  const people = value as { groups?: { name: string; count: number }[]; named?: { name: string }[] };
+  if (typeof value === 'object' && (Array.isArray(people.groups) || Array.isArray(people.named))) {
+    return [...(people.groups ?? []).map(g => `${g.count} × ${g.name}`), ...(people.named ?? []).map(n => n.name)].join('; ') || '—';
+  }
   return itemText(value);
+}
+
+/** An answer as the pages that list answers show it: a people answer as a line for each group and person, any other as it is. */
+export function peopleLines(value: AnswerValue | undefined): AnswerValue | undefined {
+  return value !== undefined && typeof value === 'object' && !Array.isArray(value) ? answerText(value).split('; ') : value;
 }
 
 /** One item of an answer: a string, or an event's title. */

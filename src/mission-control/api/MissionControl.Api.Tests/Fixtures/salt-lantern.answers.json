@@ -126,7 +126,6 @@
    "Kessick Valley Ledger news site (Pandora)",
    "Tidewell Controls support portal"
   ],
-  "simulatedUsers": "Five GHOSTS NPCs: four KBWA office staff browsing, mailing and using the file share during the day, and plant operator Dana Whitlock on the night shift, who messages IT about the readings and answers the team's questions.",
   "planted": [
    "tw-svc-jmarsh logons on jump01 at 01:12 from an unfamiliar address",
    "Two setpoint changes in the historian at 01:40 and 03:05",
@@ -153,9 +152,25 @@
   "bannedTerms": [
    "Real utility, vendor or country names"
   ],
-  "personas": [
-   "Dana Whitlock: night-shift plant operator, Kessick Bay Water Authority, twelve years at the plant, careful and tired of false alarms; messages IT when the readings look wrong"
-  ]
+  "personas": {
+   "groups": [
+    {
+     "name": "Office staff",
+     "count": 4,
+     "role": "Office worker",
+     "organization": "Kessick Bay Water Authority",
+     "description": "Browse, mail and use the file share during the day"
+    }
+   ],
+   "named": [
+    {
+     "name": "Dana Whitlock",
+     "role": "Night-shift plant operator",
+     "organization": "Kessick Bay Water Authority",
+     "description": "Twelve years at the plant, careful and tired of false alarms; messages IT when the readings look wrong."
+    }
+   ]
+  }
  },
  "executiveSummary": "SALT LANTERN is a four-hour hunt exercise for Mission Element HARBOR of the 41st Cyber Protection Team, set at the fictional Kessick Bay Water Authority. It opens when the night operator reports that chlorine dosing setpoints drifted twice overnight. The team must tell a failing sensor from an intruder, trace VOLT HERON's path from a stolen Tidewell Controls vendor account through the plant's jump host to the engineering workstation, scope the intrusion across IT and OT, and recommend containment that keeps the water safe and flowing. Success is measured by speed to evidence, a complete scope before containment, and no action that touches a process value. A hasty isolation triggers staged ransomware on the corporate side; a coordinated one closes the adversary out cleanly."
 }

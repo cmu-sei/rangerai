@@ -8,10 +8,12 @@ differed, section 7 says what was dropped and why.
 
 ## 1. Why
 
-A scenario reaches Chronicle as it is built. The apps read its record and publish which events they will carry out, as
-`assignment` items: `confirmed`, `proposed` (matched from the event's wording, for a person to confirm) or
-`needsApproval`. A person gives the rest to exercise control. Execute makes an execution with its own record, and a
-person starts its clock.
+A scenario reaches Chronicle as it is built. Execute makes an execution with its own record. The apps read the
+execution's record (GHOSTS reads no scenario record, since 2026-12-18) and publish there which events they will carry
+out, as `assignment` items: `confirmed`, `proposed` (matched from the event's wording, for a person to confirm) or
+`needsApproval`. A person gives the rest to exercise control, on the scenario's timeline or the execution's, and
+starts the execution's clock. GHOSTS carries its decisions from one execution of a scenario to the next, so an
+unchanged event isn't confirmed again for each.
 
 The execution's timeline already marked each event that isn't ready: "Nobody yet", an amber mark, a Confirm button.
 Nothing gathered those events in one place before Start, and nothing held Start while they were open. An execution

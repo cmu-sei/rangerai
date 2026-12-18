@@ -99,7 +99,7 @@ public class ScenarioTypeCatalogTests
         Assert.True(scenarioType.Topology);
         Assert.Equal("Network and Range", scenarioType.Stages[3].Title);
         foreach (var (question, path) in new[] { ("objectives", "/objectives"), ("hosts", "/network/hosts"), ("segments", "/network/segments"), ("services", "/network/services"),
-                     ("personas", "/network/personas"), ("organizations", "/names/organizations"), ("keyEvents", "/scenario/keyEvents"), ("groundTruth", "/groundTruth") })
+                     ("personas", "/network/people"), ("organizations", "/names/organizations"), ("keyEvents", "/scenario/keyEvents"), ("groundTruth", "/groundTruth") })
             Assert.Equal(path, scenarioType.Find(question)!.Value.Question.Path);
         Assert.Equal("scenarioName", scenarioType.Find("exerciseName")!.Value.Question.Default);
     }
@@ -136,14 +136,14 @@ public class ScenarioTypeCatalogTests
         var tabletop = catalog.Find(TestApi.TabletopType)!;
 
         var network = smallUnit.Stages[3].Questions;
-        Assert.Equal(["rangeReference", "segments", "hosts", "services", "connectivity", "identity", "monitoring", "telemetry", "platforms", "simulatedUsers", "personas", "planted", "buildLimits"],
+        Assert.Equal(["rangeReference", "segments", "hosts", "services", "connectivity", "identity", "monitoring", "telemetry", "platforms", "personas", "planted", "buildLimits"],
             network.Select(q => q.Id));
         Assert.All(network, q => Assert.StartsWith("/network/", q.Path));
-        Assert.Equal(["simulatedUsers", "planted"], network.Where(q => q.Visibility == "excon").Select(q => q.Id));
+        Assert.Equal(["planted"], network.Where(q => q.Visibility == "excon").Select(q => q.Id));
 
         Assert.Equal((2, "/network/notional"), (tabletop.Find("notionalNetwork")!.Value.Stage, tabletop.Find("notionalNetwork")!.Value.Question.Path));
         Assert.Equal("/network/liveRange", tabletop.Find("liveRange")!.Value.Question.Path);
-        Assert.Equal(("0.5.0", "0.4.0"), (smallUnit.Version, tabletop.Version));
+        Assert.Equal(("0.6.0", "0.4.0"), (smallUnit.Version, tabletop.Version));
     }
 
     [Fact]

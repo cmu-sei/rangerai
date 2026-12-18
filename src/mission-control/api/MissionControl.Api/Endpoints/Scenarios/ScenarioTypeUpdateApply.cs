@@ -20,6 +20,15 @@ public class ScenarioTypeUpdateApplyEndpoint : IEndpoint
     /// <summary>The log target that records an update.</summary>
     public const string Target = "scenario type version";   // one of ScenarioType.LogNames
 
+    /// <summary>The question older versions asked about groups of simulated users, answered in a sentence.</summary>
+    private const string SimulatedUsers = "simulatedUsers";
+
+    /// <summary>The names in the scenario's organizations answer ("Harrow Port Authority: friendly" is Harrow Port Authority).</summary>
+    private static List<string> Organizations(IReadOnlyList<Decision> decisions) =>
+        decisions.FirstOrDefault(d => d.QuestionId == "organizations" && !d.NotApplicable) is { } answer && JsonNode.Parse(answer.Value) is JsonArray list
+            ? list.Select(i => i is JsonValue v && v.TryGetValue(out string? s) ? s.Split(':')[0].Trim() : null).OfType<string>().Where(s => s.Length > 0).ToList()
+            : [];
+
     public RouteHandlerBuilder Register(RouteGroupBuilder group, string tag) =>
         group.MapPost("/scenarios/{id:int}/scenario-type-update",
             async (int id, ApplyScenarioTypeUpdate body, HttpContext http, ScenarioTypeCatalog scenarioTypes, BuilderDb db, CancellationToken ct) =>
@@ -62,6 +71,19 @@ public class ScenarioTypeUpdateApplyEndpoint : IEndpoint
                         {
                             Log(decision.QuestionId, decision.Value, value);
                             decision.Value = value;
+                        }
+                        // A line for each named person becomes the people answer, each with the id it had and the
+                        // organization its line names. What the scenario said of its groups in a sentence, in a
+                        // question this version no longer asks, is kept beside them until someone makes groups of it.
+                        else if (question.Answer == AnswerType.People && !decision.NotApplicable && stored is JsonArray)
+                        {
+                            var people = People.Read(stored, Organizations(state.Decisions));
+                            var sentence = state.Decisions.FirstOrDefault(d => d.QuestionId == SimulatedUsers && !d.NotApplicable && dropped.Contains(d.QuestionId));
+                            if (sentence is not null && JsonNode.Parse(sentence.Value) is JsonValue text && text.TryGetValue(out string? said) && !string.IsNullOrWhiteSpace(said))
+                                people = people with { Unstructured = said.Trim() };
+                            var now_ = People.ToJson(people).ToJsonString(Ledger.Storage);
+                            Log(decision.QuestionId, decision.Value, now_);
+                            decision.Value = now_;
                         }
                     }
                 }

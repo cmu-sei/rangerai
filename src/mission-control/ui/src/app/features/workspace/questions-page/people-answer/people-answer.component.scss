@@ -1,0 +1,146 @@
+:host {
+  display: block;
+}
+
+h4 {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  margin: 10px 0 5px;
+  font: 600 var(--sb-small) var(--sb-font);
+  color: var(--sb-ink);
+
+  &:first-child {
+    margin-top: 0;
+  }
+
+  small {
+    font-weight: 400;
+    color: var(--sb-muted);
+  }
+}
+
+table {
+  width: 100%;
+  border-collapse: collapse;
+  border: 1px solid var(--sb-line);
+}
+
+th {
+  padding: 5px 9px;
+  border-bottom: 1px solid var(--sb-line);
+  background: var(--sb-canvas);
+  font: 500 10px / 1.4 var(--sb-mono);
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  text-align: left;
+  white-space: nowrap;
+  color: var(--sb-muted);
+}
+
+td {
+  padding: 6px 9px;
+  border-bottom: 1px solid var(--sb-line);
+  vertical-align: top;
+  font-size: var(--sb-small);
+  color: var(--sb-body);
+
+  small {
+    display: block;
+    color: var(--sb-muted);
+  }
+}
+
+tbody tr:last-child td {
+  border-bottom: 0;
+}
+
+.count {
+  width: 64px;
+  font-family: var(--sb-mono);
+  color: var(--sb-ink);
+}
+
+.name {
+  font-weight: 600;
+  color: var(--sb-ink);
+}
+
+.editing {
+  td {
+    padding: 4px 5px;
+  }
+
+  .sb-field {
+    width: 100%;
+    padding: 4px 6px;
+    font-size: var(--sb-small);
+  }
+}
+
+.remove {
+  width: 26px;
+  text-align: right;
+
+  button {
+    padding: 2px 4px;
+    border: 0;
+    background: none;
+    font-size: 15px;
+    line-height: 1;
+    color: var(--sb-muted);
+    cursor: pointer;
+
+    &:hover {
+      color: var(--sb-error);
+    }
+  }
+}
+
+.add-group,
+.add-person {
+  margin-top: 6px;
+}
+
+.total {
+  margin: 8px 0 0;
+  font-size: var(--sb-small);
+  color: var(--sb-muted);
+
+  strong {
+    color: var(--sb-ink);
+  }
+}
+
+// An older scenario's groups, still a sentence.
+.sentence {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 5px;
+  margin: 8px 0;
+  padding: 9px 11px;
+  border: 1px solid var(--sb-attention-line);
+  border-radius: var(--sb-radius);
+  background: var(--sb-attention-soft);
+  font-size: var(--sb-small);
+  color: var(--sb-body);
+
+  b {
+    color: var(--sb-ink);
+  }
+
+  q {
+    font-style: italic;
+    color: var(--sb-muted);
+  }
+}
+
+.short {
+  display: flex;
+  align-items: baseline;
+  gap: 7px;
+  margin-top: 6px;
+  font-size: var(--sb-small);
+  color: var(--sb-attention);
+}

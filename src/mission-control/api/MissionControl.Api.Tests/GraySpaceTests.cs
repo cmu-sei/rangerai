@@ -113,8 +113,12 @@ public class GraySpaceTests
         return made;
     }
 
+    /// <summary>Ticks "Deploy this scenario's network for review": the scenario gets a deployment of its own.</summary>
+    private static Task<HttpResponseMessage> Review(HttpClient client, int id, bool deployed = true) =>
+        client.PutAsJsonAsync($"/api/scenarios/{id}/enclave/review", new { deployed });
+
     [Fact]
-    public async Task A_server_address_gives_each_scenario_a_deployment_of_its_own_named_after_it()
+    public async Task A_scenario_has_a_deployment_of_its_own_only_once_someone_asks_for_it_named_after_it()
     {
         using var factory = new ApiFactory { SharedDeployment = false };
         var grayspace = new FakeGraySpace();
@@ -126,14 +130,28 @@ public class GraySpaceTests
         var nothingYet = made.Count;
         var first = await CreateScenario(admin, scenarioTypeId: SmallUnitType);
         var second = await CreateScenario(admin, scenarioTypeId: SmallUnitType);
+        var unasked = await admin.GetAsync($"/api/grayspace/offers?scenario={first}");
+        var before = await admin.GetFromJsonAsync<JsonObject>($"/api/scenarios/{first}/enclave/review");
+        var drafted = await admin.PostAsync($"/api/scenarios/{first}/enclave/draft", null);   // from the scenario alone
+        var untouched = made.Count;
+        var ticked = await Review(admin, first);
+        (await Review(admin, first)).EnsureSuccessStatusCode();   // again: the one it has
+        (await Review(admin, second)).EnsureSuccessStatusCode();
         var offers = await admin.GetAsync($"/api/grayspace/offers?scenario={first}");
-        await admin.GetAsync($"/api/grayspace/offers?scenario={first}");   // again: the one it has
-        await admin.GetAsync($"/api/grayspace/offers?scenario={second}");
         var unnamed = await admin.GetAsync("/api/grayspace/offers");
 
         Assert.Equal(HttpStatusCode.OK, connected.StatusCode);
         Assert.Equal(Server, (string)JsonNode.Parse(await connected.Content.ReadAsStringAsync())!["url"]!);
         Assert.Equal(0, nothingYet);   // connecting makes nothing
+        // Nor does asking GraySpace about a scenario, or drafting its enclave: it says there is nothing to ask.
+        Assert.Equal(HttpStatusCode.Conflict, unasked.StatusCode);
+        Assert.Equal("NO_SCENARIO_DEPLOYMENT", await Code(unasked));
+        Assert.Equal("off", (string)before!["state"]!);
+        Assert.Equal(HttpStatusCode.OK, drafted.StatusCode);
+        Assert.Equal(0, untouched);
+        var review = JsonNode.Parse(await ticked.Content.ReadAsStringAsync())!;
+        Assert.Equal("on", (string)review["state"]!);
+        Assert.Contains((string)review["deployment"]!, made.Keys);
         Assert.Equal(HttpStatusCode.OK, offers.StatusCode);
         Assert.Equal(2, made.Count);
         Assert.All(made.Keys, id => Assert.Matches("^s[a-z0-9]{3}$", id));
@@ -147,7 +165,7 @@ public class GraySpaceTests
     }
 
     [Fact]
-    public async Task A_scenarios_deployment_GraySpace_no_longer_has_is_made_again_and_a_taken_ID_is_tried_again()
+    public async Task A_scenarios_deployment_GraySpace_no_longer_has_is_made_again_when_asked_for_and_a_taken_ID_is_tried_again()
     {
         using var factory = new ApiFactory { SharedDeployment = false };
         var grayspace = new FakeGraySpace();
@@ -156,6 +174,7 @@ public class GraySpaceTests
         var admin = Client(app);
         (await Connect(admin, Server)).EnsureSuccessStatusCode();
         var id = await CreateScenario(admin, scenarioTypeId: SmallUnitType);
+        (await Review(admin, id)).EnsureSuccessStatusCode();
         (await admin.GetAsync($"/api/grayspace/offers?scenario={id}")).EnsureSuccessStatusCode();
         var before = made.Keys.Single();
 
@@ -163,8 +182,15 @@ public class GraySpaceTests
         var make = grayspace.Routes["POST /api/v1/deployments"];
         var refusals = 1;
         grayspace.Routes["POST /api/v1/deployments"] = () => refusals-- > 0 ? Json("""{"detail":"taken"}""", HttpStatusCode.Conflict) : make();
+        var gone = await admin.GetAsync($"/api/grayspace/offers?scenario={id}");
+        var off = await admin.GetFromJsonAsync<JsonObject>($"/api/scenarios/{id}/enclave/review");
+        var madeNothing = made.Count;
+        (await Review(admin, id)).EnsureSuccessStatusCode();
         var again = await admin.GetAsync($"/api/grayspace/offers?scenario={id}");
 
+        Assert.Equal("NO_SCENARIO_DEPLOYMENT", await Code(gone));   // not made again by asking
+        Assert.Equal("off", (string)off!["state"]!);
+        Assert.Equal(1, madeNothing);
         Assert.Equal(HttpStatusCode.OK, again.StatusCode);
         Assert.Equal(2, made.Count);
         Assert.Equal(3, grayspace.Calls.Count(c => c.Route == "POST /api/v1/deployments"));
@@ -186,6 +212,7 @@ public class GraySpaceTests
         using var app = With(factory, grayspace);
         var admin = Client(app);
         var id = await CreateScenario(admin, scenarioTypeId: SmallUnitType);
+        (await Review(admin, id)).EnsureSuccessStatusCode();
         (await admin.GetAsync($"/api/grayspace/offers?scenario={id}")).EnsureSuccessStatusCode();   // no reconnect needed
         var status = await admin.GetFromJsonAsync<JsonObject>("/api/grayspace");
         var named = await Connect(admin, $"{Server}/deployments/mc/");
@@ -209,6 +236,7 @@ public class GraySpaceTests
         var connected = await admin.PutAsJsonAsync("/api/grayspace", new { url = Server, token = Token, routerPassword = "r0uter-pw" });
         var kept = await Connect(admin, Server);   // no password given: the saved one stays
         var id = await CreateScenario(admin, scenarioTypeId: SmallUnitType);
+        (await Review(admin, id)).EnsureSuccessStatusCode();
         (await admin.GetAsync($"/api/grayspace/offers?scenario={id}")).EnsureSuccessStatusCode();
 
         Assert.Equal("ROUTER_PASSWORD_INVALID", await Code(tooShort));
@@ -289,6 +317,7 @@ public class GraySpaceTests
         var admin = Client(app);
         (await Connect(admin, Server)).EnsureSuccessStatusCode();
         var id = await CreateScenario(admin, scenarioTypeId: SmallUnitType);
+        (await Review(admin, id)).EnsureSuccessStatusCode();
         (await admin.GetAsync($"/api/grayspace/offers?scenario={id}")).EnsureSuccessStatusCode();
         var dep = made.Keys.Single();
         var at = $"/deployments/{dep}/api/v1";
@@ -407,6 +436,7 @@ public class GraySpaceTests
         var admin = Client(app);
         (await Connect(admin, Server)).EnsureSuccessStatusCode();
         var id = await CreateScenario(admin, scenarioTypeId: SmallUnitType);
+        (await Review(admin, id)).EnsureSuccessStatusCode();
         (await admin.GetAsync($"/api/grayspace/offers?scenario={id}")).EnsureSuccessStatusCode();
         var dep = made.Keys.Single();
         var at = $"/deployments/{dep}/api/v1";

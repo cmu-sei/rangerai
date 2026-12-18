@@ -1,3 +1,4 @@
+import { peopleLines } from '../../../shared/execution/execution-labels';
 import { ChangeDetectionStrategy, Component, computed, inject } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { AnswerValue } from '../../../core/models/builder.model';
@@ -47,7 +48,7 @@ export class UpdraftPageComponent {
     {
       id: 'hosts', title: 'Hosts', decides: 'Each host’s image, instance type, number, console and username, or a host cloned from a published lab.',
       commands: ['updraft host list', 'updraft host add', 'updraft host rm', 'updraft host clone'],
-      answers: ['hosts', 'identity', 'monitoring', 'telemetry', 'simulatedUsers', 'planted']
+      answers: ['hosts', 'identity', 'monitoring', 'telemetry', 'simulatedUsers', 'personas', 'planted']
     },
     {
       id: 'services', title: 'Services and Zones', decides: 'The DNS names each host serves, whether over TLS, and the zones that cover them.',
@@ -68,7 +69,7 @@ export class UpdraftPageComponent {
   protected answersFor(decision: Decision): { label: string; value?: AnswerValue }[] {
     const scenarioType = this.store.scenarioType();
     const asked = new Set(scenarioType?.stages.flatMap(s => s.questions.map(q => q.id)));
-    return decision.answers.filter(id => asked.has(id)).map(id => ({ label: labelFor(id, scenarioType), value: this.store.answer(id)?.value }));
+    return decision.answers.filter(id => asked.has(id)).map(id => ({ label: labelFor(id, scenarioType), value: peopleLines(this.store.answer(id)?.value) }));
   }
 
   protected isList(value: AnswerValue): value is string[] {

@@ -11,7 +11,7 @@ export interface QuestionCard {
   question: string;
   recommended?: { answer: string; why: string };
   alternatives: string[];
-  answer: "text" | "choice" | "list" | "events";
+  answer: "text" | "choice" | "list" | "events" | "people";
   options?: string[];
   /**
    * The card is about an answer the designer already stated, which a source disagrees with: what they stated, and the

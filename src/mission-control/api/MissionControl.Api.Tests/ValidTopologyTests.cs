@@ -147,7 +147,7 @@ public class ValidTopologyTests
         var doc = Doc(answers["segments"]!.ToJsonString(), answers["hosts"]!.ToJsonString(), answers["services"]!.ToJsonString(), (string?)answers["identity"],
             (string?)answers["placeAndTime"], "Salt Lantern", answers["organizations"]!.ToJsonString());
         doc["network"]!["connectivity"] = (string?)answers["connectivity"];
-        doc["network"]!["personas"] = answers["personas"]!.DeepClone();
+        doc["network"]!["people"] = answers["personas"]!.DeepClone();
         return doc;
     }
 

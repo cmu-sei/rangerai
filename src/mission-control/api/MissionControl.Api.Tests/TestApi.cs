@@ -44,6 +44,7 @@ public static class TestApi
         _ when q.Path == "/scenario/attackTechniques" => new[] { "T1566 Phishing" },
         AnswerType.Choice => q.Options![0],
         AnswerType.List or AnswerType.Events => new[] { $"Item for {q.Id}" },
+        AnswerType.People => new { groups = new[] { new { name = "Office staff", count = 3 } } },
         _ => $"Answer for {q.Id}"
     };
 

@@ -161,6 +161,77 @@ describe('QuestionRowComponent', () => {
     expect(saved).toEqual([]);
   });
 
+  describe('a people answer', () => {
+    const people: ScenarioTypeQuestion = { id: 'personas', label: 'Simulated Users', text: 'Who is on the network?', why: 'NPCs.', answer: 'people', path: '/network/people' };
+    const stored = {
+      groups: [{ id: 'pool-office-staff', name: 'Office staff', count: 4, role: 'Office worker', organization: 'KBWA' }],
+      named: [{ id: 'persona-dana-whitlock', name: 'Dana Whitlock', role: 'Plant operator', group: 'pool-office-staff' }, { id: 'persona-priya-raman', name: 'Priya Raman' }]
+    };
+    const cells = (fixture: ComponentFixture<unknown>, table: string) =>
+      Array.from((fixture.nativeElement as HTMLElement).querySelectorAll(`table.${table} tbody tr`))
+        .map(tr => Array.from(tr.querySelectorAll('td')).map(td => td.textContent?.replace(/\s+/g, ' ').trim()));
+    const type = (input: HTMLInputElement, value: string, event = 'input') => {
+      input.value = value;
+      input.dispatchEvent(new Event(event));
+    };
+
+    it('shows the groups with how many people, the named people with their group, and the total', async () => {
+      const { fixture } = await render(people, answer({ id: 'personas', value: stored }));
+
+      expect(cells(fixture, 'groups')).toEqual([['4', 'Office staff', 'Office worker', 'KBWA', '1 of 4 named: Dana Whitlock']]);
+      expect(cells(fixture, 'named')).toEqual([['Dana Whitlock', 'Plant operator', '', 'Office staff', ''], ['Priya Raman', '', '', 'None', '']]);
+      expect(el(fixture, '.total').textContent?.replace(/\s+/g, ' ').trim()).toBe('5 simulated users: 4 in groups, 1 named on their own.');
+      expect(el(fixture, '.row').classList).toContain('people');
+    });
+
+    it('saves the groups and people as edited, without the rows left empty', async () => {
+      const { fixture, saved } = await render(people, answer({ id: 'personas', value: stored }));
+      el<HTMLButtonElement>(fixture, 'button.edit').click();
+      await fixture.whenStable();
+
+      type(el<HTMLInputElement>(fixture, 'table.groups td.count input'), '6', 'change');
+      el<HTMLButtonElement>(fixture, 'button.add-group').click();
+      await fixture.whenStable();
+      const names = Array.from((fixture.nativeElement as HTMLElement).querySelectorAll<HTMLInputElement>('input.group-name'));
+      type(names[1], 'Guards');
+      el<HTMLButtonElement>(fixture, 'button.add-person').click();
+      await fixture.whenStable();
+      el<HTMLButtonElement>(fixture, 'button.save').click();
+
+      expect(saved).toEqual([{
+        groups: [{ ...stored.groups[0], count: 6 }, { name: 'Guards', count: 1 }],
+        named: stored.named
+      }]);
+    });
+
+    it('says a group is short of its named members while it is edited', async () => {
+      const { fixture } = await render(people, answer({ id: 'personas', value: { groups: [{ id: 'g', name: 'Operators', count: 1 }], named: [{ name: 'Dana', group: 'g' }, { name: 'Sam', group: 'g' }] } }));
+      el<HTMLButtonElement>(fixture, 'button.edit').click();
+      await fixture.whenStable();
+
+      expect(el(fixture, '.short').textContent?.replace(/\s+/g, ' ').trim()).toBe('Operators has 1 person and 2 named members. Raise its count to 2 or move one out.');
+    });
+
+    it('shows an older scenario’s sentence as making no NPCs, and drops it when the groups cover it', async () => {
+      const { fixture, saved } = await render(people, answer({ id: 'personas', value: { groups: [], named: stored.named, unstructured: 'Four office staff.' } }));
+
+      expect(el(fixture, '.sentence').textContent).toContain('no NPCs are made for it');
+      expect(el(fixture, '.sentence q').textContent).toBe('Four office staff.');
+
+      el<HTMLButtonElement>(fixture, 'button.edit').click();
+      await fixture.whenStable();
+      el<HTMLButtonElement>(fixture, 'button.add-group').click();
+      await fixture.whenStable();
+      type(el<HTMLInputElement>(fixture, 'input.group-name'), 'Office staff');
+      type(el<HTMLInputElement>(fixture, 'table.groups td.count input'), '4', 'change');
+      el<HTMLButtonElement>(fixture, 'button.clear-sentence').click();
+      await fixture.whenStable();
+      el<HTMLButtonElement>(fixture, 'button.save').click();
+
+      expect(saved).toEqual([{ groups: [{ name: 'Office staff', count: 4 }], named: stored.named }]);
+    });
+  });
+
   it('shows a question that doesn’t apply as that, with the reason, not as a value', async () => {
     const { fixture } = await render(objectives, answer({ id: 'objectives', value: null as unknown as AnswerValue, notApplicable: true, reason: 'A drill with one fixed goal.' }));
 

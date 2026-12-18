@@ -20,6 +20,17 @@
   }
 }
 
+// A people answer is two tables: it gets the row's whole width, under the question.
+.row.people {
+  grid-template-columns: 14px minmax(0, 1fr) auto;
+
+  .answer {
+    grid-column: 2 / -1;
+    grid-row: 2;
+    margin-top: 8px;
+  }
+}
+
 // Provenance in the margin.
 .mark {
   width: 9px;

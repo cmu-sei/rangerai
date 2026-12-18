@@ -112,6 +112,8 @@ public partial class ExecutionTests
             }
             switch (method, path)
             {
+                case ("GET", "/api/v1/deployments"):
+                    return Json("[]");
                 case ("GET", "/api/v1/deployments/abc"):
                     return Json("""{"id":"abc","default":true}""");
                 case ("GET", "/deployments/abc/api/v1/base"):
@@ -139,6 +141,11 @@ public partial class ExecutionTests
                     return Json($$"""{"detail":"No deployment '{{id}}'"}""", HttpStatusCode.NotFound);
                 if (method == "GET")
                     return Json(new JsonObject { ["id"] = id, ["description"] = d.Description }.ToJsonString());
+                if (method == "PATCH")
+                {
+                    d.Description = (string?)JsonNode.Parse(body!)!["description"] ?? d.Description;
+                    return Json(new JsonObject { ["id"] = id, ["description"] = d.Description }.ToJsonString());
+                }
                 if (d.Core != "not_deployed" || d.Instances.Count > 0)
                     return Json($$"""{"detail":"Deployment '{{id}}' has a core ({{d.Core}}); destroy it first"}""", HttpStatusCode.Conflict);
                 Deployments.Remove(id);
@@ -187,6 +194,8 @@ public partial class ExecutionTests
                     return Json(new JsonObject { ["job"] = View(New("rollout", id)) }.ToJsonString(), HttpStatusCode.Accepted);
                 case ("GET", "base"):
                     return Json($$"""{"status":"{{d.Core}}"}""");
+                case ("GET", "base/versions"):
+                    return Json("""[{"name":"grayspace/2026.11","deployed":false}]""");
                 case ("GET", "instances"):
                     return Json(new JsonArray(d.Instances.Select(i => (JsonNode)new JsonObject { ["id"] = i }).ToArray()).ToJsonString());
                 case ("DELETE", "base?destroy_instances=true"):
@@ -197,6 +206,8 @@ public partial class ExecutionTests
                     return Json(new JsonArray(all.Select(j => (JsonNode)View(j)).ToArray()).ToJsonString(), HttpStatusCode.Accepted);
                 }
             }
+            if (method == "POST" && rest.StartsWith("enclaves/") && rest.Split('?')[0].EndsWith("/validate"))
+                return Json(Validation, ValidationStatus);
             if (method == "PUT" && rest.StartsWith("enclaves/"))
             {
                 d.Enclave = rest["enclaves/".Length..];
@@ -660,5 +671,102 @@ public partial class ExecutionTests
             Assert.Equal("deploying", await StateOf(client, 1, (int)run["id"]!));
         }
         File.Delete(database);
+    }
+
+    /// <summary>GraySpace connected as a server, as it is outside the tests: no deployment is named, and none is shared.</summary>
+    private static async Task<(HttpClient Client, int Scenario)> ReadyAtServer(WebApplicationFactory<Program> app)
+    {
+        var client = ApiFactory.SignedIn(app, "dev");
+        (await client.PutAsJsonAsync("/api/grayspace", new { url = Server, token = Token })).EnsureSuccessStatusCode();
+        return (client, await CreateScenario(client, "Harbor Blackout", SmallUnitType));
+    }
+
+    private static async Task<string> Review(HttpClient client, int scenario) =>
+        (string)(await client.GetFromJsonAsync<JsonObject>($"/api/scenarios/{scenario}/enclave/review"))!["state"]!;
+
+    private static Task<HttpResponseMessage> SetReview(HttpClient client, int scenario, bool deployed) =>
+        client.PutAsJsonAsync($"/api/scenarios/{scenario}/enclave/review", new { deployed });
+
+    private static async Task StepReviews(WebApplicationFactory<Program> app)
+    {
+        using var scope = app.Services.CreateScope();
+        await scope.ServiceProvider.GetRequiredService<ScenarioReview>().AdvanceAll(CancellationToken.None);
+    }
+
+    [Fact]
+    public async Task An_execution_checks_and_builds_its_network_in_its_own_deployment_and_the_scenario_gets_none()
+    {
+        using var factory = new ApiFactory { SharedDeployment = false };
+        var grayspace = new FakeServer();
+        using var app = With(factory, grayspace);
+        var (client, id) = await ReadyAtServer(app);
+
+        var run = await Start(client, id);
+        var made = Assert.Single(grayspace.Deployments);
+
+        Assert.Matches("^r[a-z0-9]{3}$", made.Key);
+        Assert.Equal("off", await Review(client, id));
+        Assert.Equal("preparing", (string)run["network"]!["state"]!);
+        Assert.Equal(made.Key, (string)run["network"]!["deployment"]!);
+        // Checked and stored there, and marked as the execution's once the execution has its number.
+        Assert.Contains(grayspace.Calls, c => c.Route.StartsWith($"POST /deployments/{made.Key}/api/v1/enclaves/") && c.Route.Contains("/validate"));
+        Assert.Equal($"Mission Control execution {(int)run["id"]!}", made.Value.Description);
+        Assert.Equal("Harbor Blackout execution 1", made.Value.Name);
+        Assert.DoesNotContain(grayspace.Calls, c => c.Route.Contains("/deployments/s"));
+
+        await Step(app);
+        Assert.Equal("deploying", await StateOf(client, id, (int)run["id"]!));
+        Assert.Single(grayspace.Deployments);   // the one made for it, not another
+
+        // A network GraySpace can't build is no execution, and leaves nothing on GraySpace.
+        grayspace.Validation = """{"valid":false,"findings":[{"severity":"error","code":"X","path":"hosts[0]","message":"no such thing"}]}""";
+        var refused = await PostExecution(client, id, new { });
+
+        Assert.Equal(HttpStatusCode.UnprocessableEntity, refused.StatusCode);
+        Assert.Single(grayspace.Deployments);
+        Assert.Single((await client.GetFromJsonAsync<JsonArray>($"/api/scenarios/{id}/executions"))!);
+    }
+
+    [Fact]
+    public async Task Unticking_review_or_archiving_destroys_what_was_deployed_there_and_removes_the_deployment()
+    {
+        using var factory = new ApiFactory { SharedDeployment = false };
+        var grayspace = new FakeServer();
+        using var app = With(factory, grayspace);
+        var (client, id) = await ReadyAtServer(app);
+
+        (await SetReview(client, id, true)).EnsureSuccessStatusCode();
+        var made = Assert.Single(grayspace.Deployments);
+        Assert.Matches("^s[a-z0-9]{3}$", made.Key);
+        made.Value.Core = "healthy";
+        made.Value.Instances = ["harborbl"];
+
+        var unticked = await Body(await SetReview(client, id, false));
+        var asked = await client.GetAsync($"/api/grayspace/offers?scenario={id}");
+        var again = await SetReview(client, id, true);
+        await StepReviews(app);   // still destroying: nothing more to do
+
+        Assert.Equal("removing", (string)unticked["state"]!);
+        Assert.Equal(HttpStatusCode.Conflict, asked.StatusCode);   // nothing more goes to it
+        Assert.Equal(HttpStatusCode.Conflict, again.StatusCode);
+        Assert.Equal("removing", await Review(client, id));
+        Assert.Single(grayspace.Jobs.Values, j => j.Kind == "destroy_base");
+
+        grayspace.Finish(grayspace.LastJob("destroy_base"));
+        foreach (var job in grayspace.Jobs.Values)
+            job.State = "succeeded";
+        await StepReviews(app);
+
+        Assert.Empty(grayspace.Deployments);
+        Assert.Equal("off", await Review(client, id));
+
+        // Archiving a scenario unticks it.
+        (await SetReview(client, id, true)).EnsureSuccessStatusCode();
+        Assert.Single(grayspace.Deployments);
+        (await client.PutAsJsonAsync($"/api/scenarios/{id}/archive", new { archived = true })).EnsureSuccessStatusCode();
+        await StepReviews(app);
+
+        Assert.Empty(grayspace.Deployments);
+        Assert.Equal("off", await Review(client, id));
     }
 }

@@ -188,7 +188,7 @@
     },
     "network": {
       "type": "object",
-      "description": "Network considerations for the network module: segments, hosts, connectivity, identity, monitoring, simulated users and the named ones (personas), what is planted, build limits.",
+      "description": "Network considerations for the network module: segments, hosts, connectivity, identity, monitoring, simulated users (people: groups with a head count, and named people), what is planted, build limits.",
       "additionalProperties": {
         "anyOf": [
           {
@@ -202,6 +202,9 @@
             "items": {
               "$ref": "#/$defs/item"
             }
+          },
+          {
+            "$ref": "#/$defs/people"
           }
         ]
       }
@@ -227,6 +230,47 @@
     }
   },
   "$defs": {
+    "people": {
+      "type": "object",
+      "description": "The scenario's simulated users. A group is many people described once, with how many; whatever plays them makes up its members for each execution. A named person is the same in every execution. unstructured is what an older scenario said of its groups in a sentence, until someone makes groups of it.",
+      "additionalProperties": false,
+      "required": ["groups", "named"],
+      "properties": {
+        "groups": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["id", "name", "count"],
+            "properties": {
+              "id": { "type": "string" },
+              "name": { "type": "string" },
+              "count": { "type": "integer", "minimum": 1 },
+              "role": { "type": "string" },
+              "organization": { "type": "string" },
+              "description": { "type": "string" }
+            }
+          }
+        },
+        "named": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["id", "name"],
+            "properties": {
+              "id": { "type": "string" },
+              "name": { "type": "string" },
+              "role": { "type": "string" },
+              "organization": { "type": "string" },
+              "description": { "type": "string" },
+              "group": { "type": "string", "description": "The id of the group this person is one of." }
+            }
+          }
+        },
+        "unstructured": { "type": "string" }
+      }
+    },
     "deployment": {
       "type": "object",
       "additionalProperties": false,
@@ -309,6 +353,9 @@
               "items": {
                 "$ref": "#/$defs/event"
               }
+            },
+            {
+              "$ref": "#/$defs/people"
             }
           ]
         },

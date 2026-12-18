@@ -2,10 +2,40 @@
 // agent/src/core/api.ts mirrors the same ones for the agent.
 
 /** events: a timeline, a list of TimelineEvent (a plain string still means an event with only a title). */
-export type AnswerType = 'text' | 'choice' | 'list' | 'events';
+export type AnswerType = 'text' | 'choice' | 'list' | 'events' | 'people';
 export type Who = 'stated' | 'proposed';
 export type Via = 'person' | 'agent';
-export type AnswerValue = string | string[] | (string | TimelineEvent)[];
+export type AnswerValue = string | string[] | (string | TimelineEvent)[] | PeopleAnswer;
+
+/** Many simulated users described once, with how many. Whatever plays them makes up its members for each execution. */
+export interface PersonGroup {
+  id?: string;
+  name: string;
+  count: number;
+  role?: string;
+  organization?: string;
+  description?: string;
+}
+
+/** A simulated user the story needs by name. group is the id (or, before it is stored, the name) of the group they are one of. */
+export interface NamedPerson {
+  id?: string;
+  name: string;
+  role?: string;
+  organization?: string;
+  description?: string;
+  group?: string;
+}
+
+/**
+ * The people answer: a scenario's simulated users. unstructured is what an older scenario said of its groups in a
+ * sentence, kept until someone makes groups of it.
+ */
+export interface PeopleAnswer {
+  groups: PersonGroup[];
+  named: NamedPerson[];
+  unstructured?: string;
+}
 
 /**
  * One event of a scenario's timeline, as the events answer stores it. Only the title is required. The id is stable: an

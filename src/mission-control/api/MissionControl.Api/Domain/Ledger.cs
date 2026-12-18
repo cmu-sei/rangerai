@@ -47,6 +47,11 @@ public static class Ledger
                 canonical = events;
                 return problem;
 
+            case AnswerType.People:
+                var wrong = People.Validate(q.Id, value, previous, out var people);
+                canonical = people;
+                return wrong;
+
             default:
                 throw new ArgumentOutOfRangeException(nameof(q), q.Answer, null);
         }

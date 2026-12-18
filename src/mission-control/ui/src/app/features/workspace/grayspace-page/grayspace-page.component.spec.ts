@@ -4,7 +4,7 @@ import { TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
 import { NEVER, Observable, Subject, of, throwError } from 'rxjs';
 import { AnsweredView, Me, ScenarioType, ScenarioTypeQuestion } from '../../../core/models/builder.model';
-import { BaseJobView, DeployAnswer, GraySpaceCall, EnclaveView, FollowView, GraySpaceOffers, GraySpaceStatus, EnclaveSpec } from '../../../core/models/grayspace.model';
+import { BaseJobView, DeployAnswer, GraySpaceCall, EnclaveView, FollowView, GraySpaceOffers, GraySpaceStatus, EnclaveSpec, ReviewView } from '../../../core/models/grayspace.model';
 import { BuilderApiService } from '../../../core/services/builder-api.service';
 import { MeService } from '../../../core/services/me.service';
 import { WorkspaceStore } from '../workspace.store';
@@ -59,7 +59,8 @@ async function render(
   me: Me = { user: 'dev', admin: true },
   shown: GraySpaceOffers = offers,
   drafted: EnclaveSpec | null = null,
-  rights: { edit: boolean; deploy: boolean } = { edit: true, deploy: true }
+  rights: { edit: boolean; deploy: boolean } = { edit: true, deploy: true },
+  review: ReviewView = { state: 'on', deployment: 's4o0', shared: false }
 ) {
   let enclave: EnclaveView = { spec: newSpec() };
   const api = {
@@ -77,6 +78,9 @@ async function render(
     deployEverything: vi.fn((): Observable<DeployAnswer> => of({
       enclave: { ...enclave, instanceId: 'cyberant', jobId: 'job-r1' }, graySpace: { job: { id: 'job-r1', kind: 'rollout', state: 'queued' } }
     })),
+    getReview: vi.fn((): Observable<ReviewView> => of(review)),
+    setReview: vi.fn((_id: number, deployed: boolean): Observable<ReviewView> =>
+      of(review = deployed ? { state: 'on', deployment: 's9zz', shared: false } : { state: 'off', shared: false })),
     getPlayerView: vi.fn(() => of({ enabled: true })),
     getGraySpaceCalls: vi.fn((): Observable<GraySpaceCall[]> => of([
       { id: 2, at: '2026-12-11T22:39:45Z', method: 'POST', url: 'http://gs.local:8000/deployments/s4o0/api/v1/deploy', deployment: 's4o0', scenario: 7, status: 409,
@@ -601,5 +605,56 @@ describe('GraySpacePageComponent', () => {
     expect(root.querySelector('[data-testid="step-destroy"]')).not.toBeNull();
     expect(root.querySelector('[data-testid="step-save"]')).toBeNull();
     expect(section(root, 'Enclave').querySelector<HTMLFieldSetElement>('fieldset.offers-edit')!.disabled).toBe(true);
+  });
+
+  it('asks GraySpace nothing about a scenario that is not deployed for review, and says an execution builds it', async () => {
+    const { api, root } = await render(undefined, undefined, undefined, null, undefined, { state: 'off', shared: false });
+
+    expect(api.getGraySpaceOffers).not.toHaveBeenCalled();
+    expect(api.followEnclave).not.toHaveBeenCalled();
+    expect(api.followBase).not.toHaveBeenCalled();
+    expect(root.querySelector<HTMLInputElement>('[data-testid="review"]')!.checked).toBe(false);
+    expect(root.querySelector('[data-testid="review-pill"]')!.textContent).toContain('Nothing of this scenario is in GraySpace');
+    expect(root.querySelector('[data-testid="review-state"]')!.textContent).toContain('checked and built when you execute');
+    expect(root.querySelector<HTMLButtonElement>('[data-testid="deploy-everything"]')!.disabled).toBe(true);
+    for (const id of ['step-validate', 'step-save', 'step-plan', 'step-create'])
+      expect(root.querySelector<HTMLButtonElement>(`[data-testid="${id}"]`)!.disabled, id).toBe(true);
+    // The design is still Mission Control's to draft and change.
+    expect(root.querySelector<HTMLButtonElement>('[data-testid="enclave-draft"]')!.disabled).toBe(false);
+  });
+
+  it('makes the scenario a deployment when the box is ticked, and removes it when unticked and confirmed', async () => {
+    const { fixture, api, root } = await render(undefined, undefined, undefined, null, undefined, { state: 'off', shared: false });
+    const box = () => root.querySelector<HTMLInputElement>('[data-testid="review"]')!;
+
+    box().click();
+    await fixture.whenStable();
+    fixture.detectChanges();
+
+    expect(api.setReview).toHaveBeenCalledWith(7, true);
+    expect(api.getGraySpaceOffers).toHaveBeenCalledTimes(1);
+    expect(root.querySelector('[data-testid="review-pill"]')!.textContent).toContain('s9zz');
+    expect(root.querySelector<HTMLButtonElement>('[data-testid="step-validate"]')!.disabled).toBe(false);
+
+    const asked = vi.spyOn(window, 'confirm').mockReturnValueOnce(false).mockReturnValueOnce(true);
+    box().click();
+    await fixture.whenStable();
+    fixture.detectChanges();
+    expect(api.setReview).toHaveBeenCalledTimes(1);   // kept
+    expect(box().checked).toBe(true);
+
+    box().click();
+    await fixture.whenStable();
+    fixture.detectChanges();
+    expect(api.setReview).toHaveBeenLastCalledWith(7, false);
+    expect(box().checked).toBe(false);
+    expect(root.querySelector<HTMLButtonElement>('[data-testid="step-validate"]')!.disabled).toBe(true);
+    asked.mockRestore();
+  });
+
+  it('hides the box when one deployment is shared by everything', async () => {
+    const { root } = await render(undefined, undefined, undefined, null, undefined, { state: 'on', shared: true });
+    expect(root.querySelector('[data-testid="review"]')).toBeNull();
+    expect(root.querySelector<HTMLButtonElement>('[data-testid="step-validate"]')!.disabled).toBe(false);
   });
 });
