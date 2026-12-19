@@ -37,7 +37,7 @@ public static class People
     /// <summary>The most people one group can hold: more than a range seats, and a slip of the hand (4000 for 40) is caught.</summary>
     public const int MaxCount = 1000;
 
-    /// <summary>A group's id is this and letters and digits that don't say its name (<see cref="GroupId"/>).</summary>
+    /// <summary>A group's id is this and ten random letters and digits, made when the group is first stored and kept.</summary>
     public const string GroupPrefix = "pool-";
     public const string PersonPrefix = "persona-";
 
@@ -122,7 +122,7 @@ public static class People
             if (TooLong(g, "role", "organization", "description") is { } longField)
                 return $"The {longField} of the group “{name}” is longer than {TextLength} characters.";
             var kept = Text(g["id"]) ?? before.Groups.FirstOrDefault(x => x.Name.Equals(name, StringComparison.OrdinalIgnoreCase))?.Id;
-            groups.Add(new PersonGroup(Id(kept, GroupPrefix, name, groupIds), name, count, Text(g["role"]), Text(g["organization"]), Text(g["description"])));
+            groups.Add(new PersonGroup(Id(kept, GroupPrefix, name, groupIds, stored: true), name, count, Text(g["role"]), Text(g["organization"]), Text(g["description"])));
         }
 
         var named = new List<NamedPerson>();
@@ -201,27 +201,22 @@ public static class People
         return item;
     }
 
-    /// <summary>The id given when it is one and isn't taken; else one made from the name, with a number when that is taken too.</summary>
-    private static string Id(string? given, string prefix, string name, HashSet<string> taken)
+    /// <summary>The id given when it is one and isn't taken; else a person's is made from the name (with a number when that is taken too), and a group's at random.</summary>
+    private static string Id(string? given, string prefix, string name, HashSet<string> taken, bool stored = false)
     {
         if (given is not null && System.Text.RegularExpressions.Regex.IsMatch(given, "^[a-z0-9][a-z0-9-]{0,63}$") && taken.Add(given))
             return given;
-        var slug = prefix == GroupPrefix ? Opaque(name) : WorldParser.SlugOf(name);
-        var made = prefix + slug;
+        // A group is exercise control's, and its id is on what participants read (a named person's record, a host's):
+        // it is made of nothing, so it says nothing of the group, by its name or by a guess at it.
+        // One read with no id (it was never stored through Validate) is numbered by its place, the same each time.
+        string Next(int n) => prefix == GroupPrefix
+            ? prefix + (stored ? Convert.ToHexStringLower(System.Security.Cryptography.RandomNumberGenerator.GetBytes(5)) : $"{taken.Count + n}")
+            : n == 1 ? prefix + WorldParser.SlugOf(name) : $"{prefix}{WorldParser.SlugOf(name)}-{n}";
+        var made = Next(1);
         for (var n = 2; !taken.Add(made); n++)
-            made = $"{prefix}{slug}-{n}";
+            made = Next(n);
         return made;
     }
-
-    /// <summary>The id a group called <paramref name="name"/> is given when it is first stored.</summary>
-    public static string GroupId(string name) => GroupPrefix + Opaque(name);
-
-    /// <summary>
-    /// What a group's id is made of: the same for the same name, and not readable as it. A group is exercise control's,
-    /// and its id is on what participants read (a named person's record, a host's), where the name would give it away.
-    /// </summary>
-    private static string Opaque(string name) =>
-        Convert.ToHexStringLower(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(name.Trim().ToLowerInvariant())))[..10];
 
     private static string? Unknown(JsonObject item, params string[] known) => item.Select(f => f.Key).FirstOrDefault(k => !known.Contains(k));
 

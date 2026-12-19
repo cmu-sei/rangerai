@@ -7,17 +7,17 @@ export function peopleOf(value: unknown): PeopleAnswer {
   return { groups: [...(v.groups ?? [])], named: [...(v.named ?? [])], ...(v.unstructured ? { unstructured: v.unstructured } : {}) };
 }
 
-/** How many simulated users the answer makes: each group's count (at least its named members) and the named people in no group. */
 /**
- * Whether a row says something and has no name: a group with a role, an employer, a description or a named member, or
+ * Whether a row says something and has no name: a group with more than one person, a role, an employer, a description or a named member, or
  * a person with a role, an employer, a description or a group. Such a row is not saved, so Save waits for its name.
  */
 export function unnamedRows(p: PeopleAnswer): boolean {
   const blank = (s?: string) => !s?.trim();
-  return p.groups.some(g => blank(g.name) && (!!g.role || !!g.organization || !!g.description || p.named.some(n => !!n.group && n.group === g.id)))
+  return p.groups.some(g => blank(g.name) && (g.count > 1 || !!g.role || !!g.organization || !!g.description || p.named.some(n => !!n.group && n.group === g.id)))
     || p.named.some(n => blank(n.name) && (!!n.role || !!n.organization || !!n.description || !!n.group));
 }
 
+/** How many simulated users the answer makes: each group's count (at least its named members) and the named people in no group. */
 export function peopleTotal(p: PeopleAnswer): number {
   const members = (g: PersonGroup) => p.named.filter(n => n.group === g.id || n.group === g.name).length;
   const grouped = new Set(p.groups.flatMap(g => [g.id, g.name]));

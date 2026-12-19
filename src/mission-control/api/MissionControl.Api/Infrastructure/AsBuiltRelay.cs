@@ -168,10 +168,12 @@ public sealed partial class AsBuiltRelay(ChronicleClient chronicle, ILogger<AsBu
         Put("segment", (string?)host["segment"]);
         Put("image", (string?)host["image"]);
         // What runs on it and whose desk it is, for the apps that put something there (GHOSTS seats its NPCs by these).
-        // Participants read this: a group's id doesn't say its name (People.GroupId).
+        // Participants read this: a group's id says nothing of the group. A label that isn't a group's id (a host drafted
+        // when the scenario had no one group is labelled by its name) is not a pool of the record, and is left out.
         var roles = (host["roles"] as JsonArray ?? specHost?["roles"] as JsonArray ?? []).Select(r => (string?)r).Where(r => !string.IsNullOrEmpty(r));
         Put("roles", string.Join(", ", roles));
-        Put("pool", (string?)host["labels"]?["ghosts.pool"] ?? (string?)specHost?["labels"]?["ghosts.pool"]);
+        var pool = (string?)host["labels"]?["ghosts.pool"] ?? (string?)specHost?["labels"]?["ghosts.pool"];
+        Put("pool", pool?.StartsWith(People.GroupPrefix, StringComparison.Ordinal) == true ? pool : null);
         if (copy.Success && specHost is not null && (string?)specHost["name"] != name)
             Put("copy", copy.Groups[2].Value);
         return new JsonObject

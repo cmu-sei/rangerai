@@ -134,6 +134,10 @@ public class ChronicleTests
         Assert.Contains("PUT /api/chronicles/harbor-blackout/members", chronicle.Calls);
     }
 
+    /// <summary>The id of the scenario's one group of simulated users.</summary>
+    private static async Task<string> GroupId(HttpClient client, int id) =>
+        People.Read((await Progress(client, id))["answered"]!.AsArray().Single(a => (string)a!["id"]! == "personas")!["value"]).Groups.Single().Id;
+
     [Fact]
     public async Task The_record_is_made_with_the_World_from_the_answers_then_only_what_changed_is_written()
     {
@@ -157,7 +161,9 @@ public class ChronicleTests
         Assert.Equal(("org-kessick-bay-water-authority", "dana.whitlock@kbwa.org"), ((string)dana["organizationId"]!, (string)dana["accounts"]![0]!["username"]!));
         Assert.Equal(("Night-shift plant operator", "authored", null), ((string)dana["role"]!, (string)dana["origin"]!, (string?)dana["poolId"]));
         // A group is a pool, with how many people and who they work for: what GHOSTS makes its NPCs from.
-        var staff = chronicle.Item("salt-lantern", People.GroupId("Office staff"));
+        var staff = chronicle.Item("salt-lantern", await GroupId(client, id));
+        // Its id says nothing of it: a named person's record and a host's carry it, and participants read those.
+        Assert.Matches("^pool-[0-9a-f]{10}$", (string)staff["id"]!);
         Assert.Equal(("personaPool", "Office staff", 4, "Office worker", "org-kessick-bay-water-authority", "excon"),
             ((string)staff["kind"]!, (string)staff["name"]!, (int)staff["count"]!, (string)staff["role"]!, (string)staff["organizationId"]!, (string)staff["visibility"]!));
         Assert.DoesNotContain(record["world"]!.AsArray(), i => (string?)i!["topic"] == "simulatedUsers");
@@ -235,7 +241,7 @@ public class ChronicleTests
         Assert.Equal(["dc01", "files01", "mail01", "www", "staff-ws", "hmi01", "historian01", "eng-ws01", "jump01", "ledger", "tidewell-portal"], hosts.Keys);
         Assert.Equal(["ad-dc", "dns"], hosts["dc01"]["roles"]!.AsArray().Select(r => (string)r!));
         // The scenario has one group of simulated users: its machines are labelled with the group's id, which GHOSTS seats by.
-        Assert.Equal((4, "ghosts-client", People.GroupId("Office staff")), ((int)hosts["staff-ws"]["count"]!, (string)hosts["staff-ws"]["roles"]![0]!, (string)hosts["staff-ws"]["labels"]!["ghosts.pool"]!));
+        Assert.Equal((4, "ghosts-client", await GroupId(client, id)), ((int)hosts["staff-ws"]["count"]!, (string)hosts["staff-ws"]["roles"]![0]!, (string)hosts["staff-ws"]["labels"]!["ghosts.pool"]!));
         Assert.Equal("ubuntu-24.04-vm", (string)hosts["hmi01"]["image"]!);
         Assert.Equal(["mail01", "www", "jump01"], hosts.Values.Where(h => (bool?)h["publish"] == true).Select(h => (string)h["name"]!));
         Assert.Equal(("ghosts-pandora", "svc-news-site-www-kessickledger-com"), ((string)hosts["ledger"]["image"]!, (string)hosts["ledger"]["labels"]!["chronicle.of"]!));
@@ -461,9 +467,8 @@ public class ChronicleTests
         Assert.Equal(("host-staff-ws", "01"), ((string)chronicle.Item("salt-lantern", "rz-staff-ws-01")["of"]!, (string)chronicle.Item("salt-lantern", "rz-staff-ws-01")["identifiers"]!["copy"]!));
         // What runs on it and whose it is, from the enclave: the simulated users' machines say they run a GHOSTS client, for
         // the one group, by an id that doesn't say its name (participants read this).
-        Assert.Equal(("ghosts-client", People.GroupId("Office staff")),
+        Assert.Equal(("ghosts-client", await GroupId(client, id)),
             ((string)chronicle.Item("salt-lantern", "rz-staff-ws-01")["identifiers"]!["roles"]!, (string)chronicle.Item("salt-lantern", "rz-staff-ws-01")["identifiers"]!["pool"]!));
-        Assert.DoesNotContain("office", People.GroupId("Office staff"));
         var ready = chronicle.Entries("salt-lantern").Last();
         Assert.Equal(("revise", "ready", (string)building["id"]!), ((string)ready["op"]!, (string)ready["item"]!["state"]!, (string)ready["revises"]!));
         Assert.Equal(["host-dc01", "host-www", "host-staff-ws"], ready["item"]!["builds"]!.AsArray().Select(b => (string)b!));

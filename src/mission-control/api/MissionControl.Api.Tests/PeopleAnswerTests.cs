@@ -30,10 +30,11 @@ public class PeopleAnswerTests
         });
 
         var group = Assert.Single(people.Groups);
-        Assert.Equal((People.GroupId("Office staff"), "Office staff", 4, "office worker", "City Power", "browse and mail"),
-            (group.Id, group.Name, group.Count, group.Role, group.Organization, group.Description));
+        Assert.Equal(("Office staff", 4, "office worker", "City Power", "browse and mail"), (group.Name, group.Count, group.Role, group.Organization, group.Description));
+        // A group's id says nothing of it; a person's is made from their name.
+        Assert.Matches("^pool-[0-9a-f]{10}$", group.Id);
         var dana = Assert.Single(people.Named);
-        Assert.Equal(("persona-dana-whitlock", "Dana Whitlock", "press officer", People.GroupId("Office staff")), (dana.Id, dana.Name, dana.Role, dana.Group));
+        Assert.Equal(("persona-dana-whitlock", "Dana Whitlock", "press officer", group.Id), (dana.Id, dana.Name, dana.Role, dana.Group));
         // Dana is one of the four.
         Assert.Equal(4, people.Total);
     }
@@ -42,18 +43,19 @@ public class PeopleAnswerTests
     public void A_group_or_person_renamed_by_its_id_keeps_the_id_so_the_record_sees_the_same_one()
     {
         var first = People.ToJson(Stored(new { groups = new[] { new { name = "Office staff", count = 4 } }, named = new[] { new { name = "Dana Whitlock" } } }));
+        var staff = (string)first["groups"]![0]!["id"]!;
 
         var renamed = Stored(new
         {
-            groups = new[] { new { id = People.GroupId("Office staff"), name = "Billing office", count = 5 } },
+            groups = new[] { new { id = staff, name = "Billing office", count = 5 } },
             named = new[] { new { id = "persona-dana-whitlock", name = "Dana Reyes" } }
         }, first);
-        Assert.Equal((People.GroupId("Office staff"), "Billing office", 5), (renamed.Groups[0].Id, renamed.Groups[0].Name, renamed.Groups[0].Count));
+        Assert.Equal((staff, "Billing office", 5), (renamed.Groups[0].Id, renamed.Groups[0].Name, renamed.Groups[0].Count));
         Assert.Equal(("persona-dana-whitlock", "Dana Reyes"), (renamed.Named[0].Id, renamed.Named[0].Name));
 
         // Given again with no ids, as the agent gives it, each keeps the id it had under the same name.
         var again = Stored(new { groups = new[] { new { name = "office staff", count = 6 } }, named = new[] { new { name = "Dana Whitlock" }, new { name = "Sam Ortega" } } }, first);
-        Assert.Equal(People.GroupId("Office staff"), again.Groups[0].Id);
+        Assert.Equal(staff, again.Groups[0].Id);
         Assert.Equal(["persona-dana-whitlock", "persona-sam-ortega"], again.Named.Select(n => n.Id));
     }
 
@@ -186,12 +188,13 @@ public class PeopleAnswerTests
             value = new { groups = new object[] { night, new { name = "Swing crew", count = 2 } }, named = new[] { new { name = "Dana Whitlock", group = "Night crew" } } }
         })).EnsureSuccessStatusCode();
 
+        var nightId = (await PeopleOf(owner, id)).Groups.Single().Id;
         foreach (var route in new[] { "", "/export", "/export?format=markdown", "/log", "/progress", "/proposals" })
         {
             var participant = await factory.Client("pat").GetStringAsync($"/api/scenarios/{id}{route}");
             Assert.DoesNotContain("office staff", participant, StringComparison.OrdinalIgnoreCase);
             Assert.DoesNotContain("Night crew", participant);
-            Assert.DoesNotContain(People.GroupId("Night crew"), participant);
+            Assert.DoesNotContain(nightId, participant);
             Assert.DoesNotContain("work nights", participant);
             Assert.DoesNotContain("moles", participant);
             Assert.DoesNotContain("Swing crew", participant);

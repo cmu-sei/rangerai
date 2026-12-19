@@ -237,6 +237,7 @@ export class GraySpacePageComponent {
 
   private load(id: number): void {
     // Another scenario's deployment, offers, jobs and messages are not this one's.
+    this.busy.set(null);
     this.note.set(null);
     this.quick.set(null);
     this.draftError.set(null);
@@ -310,7 +311,7 @@ export class GraySpacePageComponent {
       this.baseFollow.set(null);
       this.findings.set(null);
       if (was === 'on') {
-        this.api.getEnclave(this.store.scenarioId()).subscribe({ next: e => this.enclave.set(e), error: () => undefined });
+        this.api.getEnclave(this.store.scenarioId()).subscribe({ next: this.current(e => this.enclave.set(e)), error: () => undefined });
       }
     }
     if (r.state === 'removing' && !this.destroyed) {
@@ -331,20 +332,20 @@ export class GraySpacePageComponent {
     this.busy.set('review');
     this.quick.set(null);
     this.api.setReview(this.store.scenarioId(), deployed).subscribe({
-      next: r => {
+      next: this.current(r => {
         this.busy.set(null);
         this.reviewed(r);
-      },
-      error: e => {
+      }),
+      error: this.current(e => {
         this.busy.set(null);
         box.checked = !deployed;
         this.quick.set(errorMessage(e));
-      }
+      })
     });
   }
 
   private loadPlayerView(): void {
-    this.api.getPlayerView(this.store.scenarioId()).subscribe({ next: p => this.playerView.set(p.enabled), error: () => undefined });
+    this.api.getPlayerView(this.store.scenarioId()).subscribe({ next: this.current(p => this.playerView.set(p.enabled)), error: () => undefined });
   }
 
   private loadOffers(): void {
@@ -441,13 +442,21 @@ export class GraySpacePageComponent {
   protected async deployAll(): Promise<void> {
     this.quickRunning.set(true);
     const id = this.store.scenarioId();
+    // The scenario was left for another meanwhile: GraySpace carries the rollout on, and this page says nothing of it.
+    const left = () => id !== this.store.scenarioId();
     try {
       // A core job somebody started on its own: GraySpace starts no rollout until it is done.
       if (this.baseRunning()) {
-        await this.waitFor(() => this.api.followBase(id), f => this.baseFollow.set(f), 'Deploying the core');
+        await this.waitFor(() => this.api.followBase(id), f => left() || this.baseFollow.set(f), 'Deploying the core', left);
+      }
+      if (left()) {
+        return;
       }
       this.quick.set('Starting the deployment…');
       const answer = await this.call(this.api.deployEverything(id, this.chosenVersion(), this.chosenScope()));
+      if (left()) {
+        return;
+      }
       this.enclave.set(answer.enclave);
       // What the checks found in the network answers goes with whatever else there is to say.
       const player = (answer.playerProblem ? ` ${answer.playerProblem}` : '') + (answer.findings ?? []).map(f => ` ${f.message}${f.hint ? ` ${f.hint}` : ''}`).join('');
@@ -457,14 +466,21 @@ export class GraySpacePageComponent {
         this.refresh();
         return;
       }
-      const job = await this.waitFor(() => this.api.followEnclave(id), f => this.follow.set(f), 'Deploying');
-      this.offers.set(await this.call(this.api.getGraySpaceOffers(id)));
+      const job = await this.waitFor(() => this.api.followEnclave(id), f => left() || this.follow.set(f), 'Deploying', left);
+      const offers = left() ? null : await this.call(this.api.getGraySpaceOffers(id));
+      if (left()) {
+        return;
+      }
+      this.offers.set(offers);
       this.refreshBase();
       const instance = this.follow()?.instance;
       this.quick.set((job?.state === 'succeeded'
         ? `Deployed: instance ${instance?.id ?? answer.enclave.instanceId} is ${instance?.state ?? 'built'}.`
         : `The deployment ${job?.state ?? 'stopped'}${job?.stage ? ` at ${job.stage}` : ''}: see Deploy for its log.`) + player + (answer.note ? ` ${answer.note}` : ''));
     } catch (e) {
+      if (left()) {
+        return;
+      }
       const reference = e instanceof HttpErrorResponse ? e.headers?.get('X-Operation-Id') : null;
       // No answer from Mission Control is not a failed deployment: it may have started before the line dropped.
       this.quick.set(e instanceof HttpErrorResponse && (e.status === 0 || e.status === 504)
@@ -519,11 +535,11 @@ export class GraySpacePageComponent {
   }
 
   /** Follows a job until it finishes, every 2 s, showing where it is; its last state, or none when there's no job. */
-  private async waitFor<T extends { job?: GsJob | null }>(follow: () => Observable<T>, seen: (f: T) => void, doing: string): Promise<GsJob | null | undefined> {
+  private async waitFor<T extends { job?: GsJob | null }>(follow: () => Observable<T>, seen: (f: T) => void, doing: string, left: () => boolean): Promise<GsJob | null | undefined> {
     for (;;) {
       const f = await firstValueFrom(follow());
       seen(f);
-      if (!f.job || f.job.finished || this.destroyed) {
+      if (!f.job || f.job.finished || this.destroyed || left()) {
         return f.job;
       }
       this.quick.set(`${doing}: ${f.job.state}${f.job.stage ? ` at ${f.job.stage}` : ''}…`);
@@ -847,17 +863,17 @@ export class GraySpacePageComponent {
     this.note.set(null);
     this.findings.set(null);
     call.subscribe({
-      next: answer => {
+      next: this.current(answer => {
         this.busy.set(null);
         this.enclave.set(answer.enclave);
         done(answer);
-      },
-      error: e => {
+      }),
+      error: this.current(e => {
         this.busy.set(null);
         this.note.set(errorMessage(e));
         const findings = e instanceof HttpErrorResponse ? e.error?.detail?.findings : undefined;
         this.findings.set(Array.isArray(findings) ? findings : null);
-      }
+      })
     });
   }
 
