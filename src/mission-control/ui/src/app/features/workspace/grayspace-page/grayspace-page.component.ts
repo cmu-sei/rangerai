@@ -549,11 +549,15 @@ export class GraySpacePageComponent {
 
   /** One call of Deploy everything; every GraySpace button waits for it. */
   private async call<T>(call: Observable<T>): Promise<T> {
+    const id = this.store.scenarioId();
     this.busy.set('deploy-all');
     try {
       return await firstValueFrom(call);
     } finally {
-      this.busy.set(null);
+      // Left for another scenario meanwhile, what is busy there is that scenario's.
+      if (id === this.store.scenarioId()) {
+        this.busy.set(null);
+      }
     }
   }
 

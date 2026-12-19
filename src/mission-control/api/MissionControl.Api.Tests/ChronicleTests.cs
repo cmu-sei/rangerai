@@ -134,6 +134,21 @@ public class ChronicleTests
         Assert.Contains("PUT /api/chronicles/harbor-blackout/members", chronicle.Calls);
     }
 
+    [Theory]
+    [InlineData("pool-3f9a1c2b7e", "pool-3f9a1c2b7e")]   // the group's id, as the draft labels a host
+    [InlineData("plant operators", "pool-3f9a1c2b7e")]   // its name, as a person types it
+    [InlineData("kbwa-staff-ws", null)]                  // no group of the record
+    [InlineData("pool-gone", null)]
+    public void A_built_hosts_record_names_its_pool_by_id_only_when_its_label_is_one_of_the_records_pools(string label, string? pool)
+    {
+        var items = new Dictionary<string, JsonObject> { ["pool-3f9a1c2b7e"] = new() { ["kind"] = "personaPool", ["id"] = "pool-3f9a1c2b7e", ["name"] = "Plant operators" } };
+        var host = new JsonObject { ["name"] = "ws", ["hostname"] = "ws", ["roles"] = new JsonArray("ghosts-client"), ["labels"] = new JsonObject { ["chronicle.of"] = "host-ws", ["ghosts.pool"] = label } };
+
+        var realization = Infrastructure.AsBuiltRelay.Realization(host, new JsonObject { ["hosts"] = new JsonArray(host.DeepClone()) }, "dep", items);
+
+        Assert.Equal(pool, (string?)realization!["identifiers"]!["pool"]);
+    }
+
     /// <summary>The id of the scenario's one group of simulated users.</summary>
     private static async Task<string> GroupId(HttpClient client, int id) =>
         People.Read((await Progress(client, id))["answered"]!.AsArray().Single(a => (string)a!["id"]! == "personas")!["value"]).Groups.Single().Id;

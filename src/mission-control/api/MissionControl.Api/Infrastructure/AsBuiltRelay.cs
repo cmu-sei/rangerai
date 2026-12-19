@@ -56,7 +56,7 @@ public sealed partial class AsBuiltRelay(ChronicleClient chronicle, ILogger<AsBu
             var builds = new List<string>();
             foreach (var host in hosts.OfType<JsonObject>())
             {
-                var realization = Realization(host, spec, depId);
+                var realization = Realization(host, spec, depId, items);
                 if (realization is null)
                     continue;
                 if (!builds.Contains((string)realization["of"]!))
@@ -103,7 +103,7 @@ public sealed partial class AsBuiltRelay(ChronicleClient chronicle, ILogger<AsBu
         if (state == "ready")
             foreach (var host in hosts)
             {
-                if (Realization(host, spec, depId) is not { } realization)
+                if (Realization(host, spec, depId, items) is not { } realization)
                     continue;
                 realization["id"] = $"rz-{run.Deployment}-{WorldParser.SlugOf((string)host["name"]!, 50)}";
                 if (!builds.Contains((string)realization["of"]!))
@@ -146,7 +146,7 @@ public sealed partial class AsBuiltRelay(ChronicleClient chronicle, ILogger<AsBu
     }
 
     /// <summary>One manifest host as what it became; null when nothing says which World item it builds.</summary>
-    public static JsonObject? Realization(JsonObject host, JsonObject spec, string deploymentId)
+    public static JsonObject? Realization(JsonObject host, JsonObject spec, string deploymentId, IReadOnlyDictionary<string, JsonObject> items)
     {
         var name = (string?)host["name"];
         if (name is null)
@@ -168,12 +168,14 @@ public sealed partial class AsBuiltRelay(ChronicleClient chronicle, ILogger<AsBu
         Put("segment", (string?)host["segment"]);
         Put("image", (string?)host["image"]);
         // What runs on it and whose desk it is, for the apps that put something there (GHOSTS seats its NPCs by these).
-        // Participants read this: a group's id says nothing of the group. A label that isn't a group's id (a host drafted
-        // when the scenario had no one group is labelled by its name) is not a pool of the record, and is left out.
+        // The pool is one of the record's, by the id or the name the host's label gives (a person labelling a host knows
+        // the group by its name); any other label is no pool, and is left out. Participants read this, so it is the id,
+        // which says nothing of the group.
         var roles = (host["roles"] as JsonArray ?? specHost?["roles"] as JsonArray ?? []).Select(r => (string?)r).Where(r => !string.IsNullOrEmpty(r));
         Put("roles", string.Join(", ", roles));
         var pool = (string?)host["labels"]?["ghosts.pool"] ?? (string?)specHost?["labels"]?["ghosts.pool"];
-        Put("pool", pool?.StartsWith(People.GroupPrefix, StringComparison.Ordinal) == true ? pool : null);
+        Put("pool", pool is null ? null : (string?)items.Values.FirstOrDefault(i => (string?)i["kind"] == "personaPool"
+            && ((string?)i["id"] == pool || string.Equals((string?)i["name"], pool.Trim(), StringComparison.OrdinalIgnoreCase)))?["id"]);
         if (copy.Success && specHost is not null && (string?)specHost["name"] != name)
             Put("copy", copy.Groups[2].Value);
         return new JsonObject
