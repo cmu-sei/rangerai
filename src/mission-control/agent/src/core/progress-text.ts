@@ -22,6 +22,7 @@ export function formatProgress(p: Progress): string {
     for (const q of p.open) {
       const type = q.answer === "choice" && q.options ? `choice: ${q.options.join(", ")}`
         : q.answer === "events" ? "events: add each with add_event, one event per call"
+        : q.answer === "people" ? "people: add each group with add_group (with how many), and each person the story needs by name with add_person"
         : q.answer === "list" ? "list: one item per line" : q.answer;
       lines.push(`- ${q.id} [${type}]: ${q.text} | why: ${q.why}${q.recommended ? ` | recommended: ${q.recommended}` : ""}`);
     }

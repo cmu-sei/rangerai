@@ -518,6 +518,81 @@ public class ScenarioChecksTests
         Assert.Contains("City Power", finding.Hint);
     }
 
+    // ---- Simulated users ----
+
+    /// <summary>The same scenario type, asking for its simulated users as groups and named people.</summary>
+    private static readonly Domain.ScenarioType PeopleType = Type with
+    {
+        Stages = Type.Stages.Select(s => s.Number != 3 ? s : s with
+        {
+            Questions = s.Questions.Select(q => q.Id == "personas" ? Q("personas", "/network/people", AnswerType.People) : q).ToList()
+        }).ToList()
+    };
+
+    private static object Staff(int count = 4, string? organization = "City Power") => new { name = "Office staff", count, role = "office worker", organization };
+
+    private static List<Finding> WithPeople(object people, Action<Dictionary<string, object>>? change = null)
+    {
+        var answers = Sound();
+        answers["personas"] = people;
+        change?.Invoke(answers);
+        return Run(answers, PeopleType);
+    }
+
+    [Fact]
+    public void A_named_person_is_read_by_participants_so_a_banned_term_there_stops_execute_and_a_groups_words_are_exercise_controls()
+    {
+        var named = Only(WithPeople(new { groups = new[] { Staff() }, named = new[] { new { name = "Dana Whitlock", description = "Calls it a cyber 9/11 on air" } } }),
+            ScenarioChecks.VocabBannedTerm);
+        Assert.Equal((Finding.Stop, "personas"), (named.Severity, named.QuestionId));
+        Assert.Contains("Dana Whitlock", named.Message);
+
+        var group = WithPeople(new { groups = new[] { new { name = "Office staff", count = 4, organization = "City Power", description = "Stage the cyber 9/11" } } });
+        Assert.DoesNotContain(group, f => f.Code == ScenarioChecks.VocabBannedTerm);
+    }
+
+    [Fact]
+    public void Groups_and_named_people_that_fit_have_no_findings_and_an_event_can_be_from_a_group()
+    {
+        var findings = WithPeople(new { groups = new[] { Staff() }, named = new[] { new { name = "Dana Whitlock", role = "press officer", organization = "City Power", group = "Office staff" } } },
+            a => a["keyEvents"] = new[] { Event("Lights out", from: "Office staff", to: ["Dana Whitlock"], objectiveIds: ["O1", "O2"]) });
+
+        Assert.True(findings.Count == 0, string.Join("\n", findings.Select(f => $"{f.Code}: {f.Message}")));
+    }
+
+    [Fact]
+    public void PEOPLE_NOT_GROUPS()
+    {
+        var finding = Only(WithPeople(new { named = new[] { new { name = "Dana Whitlock" } }, unstructured = "Four office staff browsing during the day." }), ScenarioChecks.PeopleNotGroups);
+
+        Assert.Equal((Finding.Warning, "personas"), (finding.Severity, finding.QuestionId));
+        Assert.Contains("Four office staff", finding.Message);
+        Assert.Contains("groups", finding.Hint);
+    }
+
+    [Fact]
+    public void GROUP_TOO_SMALL()
+    {
+        var named = new[] { new { name = "Dana Whitlock", group = "Office staff" }, new { name = "Sam Ortega", group = "Office staff" } };
+
+        var finding = Only(WithPeople(new { groups = new[] { Staff(1) }, named }), ScenarioChecks.GroupTooSmall);
+
+        Assert.Equal((Finding.Warning, "personas"), (finding.Severity, finding.QuestionId));
+        Assert.Contains("Office staff has 1 person and 2 named members", finding.Message);
+        Assert.Contains("2", finding.Hint);
+    }
+
+    [Fact]
+    public void REF_UNKNOWN_ORGANIZATION()
+    {
+        var finding = Only(WithPeople(new { groups = new[] { Staff(organization: "Harbor Light") }, named = new[] { new { name = "Dana Whitlock", organization = "city power" } } }),
+            ScenarioChecks.RefUnknownOrganization);
+
+        Assert.Equal((Finding.Warning, "personas"), (finding.Severity, finding.QuestionId));
+        Assert.Contains("Office staff is at “Harbor Light”", finding.Message);
+        Assert.Contains("City Power", finding.Hint);
+    }
+
     [Fact]
     public void Parties_are_not_checked_until_the_organizations_and_people_are_answered()
     {

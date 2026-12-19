@@ -26,6 +26,9 @@ public static partial class ScenarioChecks
     public const string TimeNoDuration = "TIME_NO_DURATION";
     public const string EventNoTime = "EVENT_NO_TIME";
     public const string RefUnknownParty = "REF_UNKNOWN_PARTY";
+    public const string PeopleNotGroups = "PEOPLE_NOT_GROUPS";
+    public const string GroupTooSmall = "GROUP_TOO_SMALL";
+    public const string RefUnknownOrganization = "REF_UNKNOWN_ORGANIZATION";
     public const string HostNotInEnclave = "HOST_NOT_IN_ENCLAVE";
     public const string VocabBannedTerm = "VOCAB_BANNED_TERM";
     public const string GroundTruthLeak = "GROUND_TRUTH_LEAK";
@@ -45,6 +48,9 @@ public static partial class ScenarioChecks
         [TimeNoDuration] = Finding.Warning,
         [EventNoTime] = Finding.Warning,
         [RefUnknownParty] = Finding.Warning,
+        [PeopleNotGroups] = Finding.Warning,
+        [GroupTooSmall] = Finding.Warning,
+        [RefUnknownOrganization] = Finding.Warning,
         [HostNotInEnclave] = Finding.Warning,
         [VocabBannedTerm] = Finding.Stop,
         [GroundTruthLeak] = Finding.Warning,
@@ -69,6 +75,7 @@ public static partial class ScenarioChecks
     private const string TimeSlot = "/engagement/timeSlot";
     private const string Organizations = "/names/organizations";
     private const string Personas = "/network/personas";
+    private const string PeoplePath = "/network/people";
     private const string Hosts = "/network/hosts";
     private const string Segments = "/network/segments";
     private const string Banned = "/vocabulary/banned";
@@ -93,8 +100,8 @@ public static partial class ScenarioChecks
     /// <summary>One answer that applies: its question, the stage it is in, and the value.</summary>
     private sealed record Answer(ScenarioTypeQuestion Question, int Stage, JsonNode? Value)
     {
-        /// <summary>The answer's text, or its list items; nothing for events.</summary>
-        public List<string> Texts => Question.Answer == AnswerType.Events ? [] : Value switch
+        /// <summary>The answer's text, or its list items; nothing for events or people.</summary>
+        public List<string> Texts => Question.Answer is AnswerType.Events or AnswerType.People ? [] : Value switch
         {
             JsonArray a => a.Select(Text).OfType<string>().ToList(),
             _ when Text(Value) is { } one => [one],
@@ -104,6 +111,14 @@ public static partial class ScenarioChecks
         public bool IsList => Value is JsonArray;
 
         public List<TimelineEvent> Events => TimelineEvents.Read(Value, Question.IdPrefix);
+
+        /// <summary>The words of the answer a placeholder could be: an event's title, a group's or person's name, or the texts.</summary>
+        public List<string> Words => Question.Answer switch
+        {
+            AnswerType.Events => Events.Select(e => e.Title).ToList(),
+            AnswerType.People => People.Read(Value) is var people ? people.Groups.Select(g => g.Name).Concat(people.Named.Select(n => n.Name)).ToList() : [],
+            _ => Texts
+        };
 
         private static string? Text(JsonNode? node) => node is JsonValue v && v.TryGetValue(out string? s) && !string.IsNullOrWhiteSpace(s) ? s : null;
     }
@@ -161,6 +176,7 @@ public static partial class ScenarioChecks
         ObjectivesAndEvents(reading);
         Timing(reading);
         Parties(reading);
+        SimulatedUsers(reading);
         HostsAndEnclave(reading, scenarioType.Topology ? enclave : null);
         var passages = ParticipantText(reading, scenario);
         BannedTerms(reading, passages);
@@ -513,12 +529,15 @@ public static partial class ScenarioChecks
     private static void Parties(Reading reading)
     {
         // Until the scenario's organizations and personas are answered, an event's sender may be one still to come.
-        if (reading.At(KeyEvents) is not { } events || !reading.Settled(Organizations) || !reading.Settled(Personas))
+        if (reading.At(KeyEvents) is not { } events || !reading.Settled(Organizations) || !reading.Settled(Personas) || !reading.Settled(PeoplePath))
             return;
         var names = new List<string>();
         var organizations = (reading.At(Organizations)?.Texts ?? []).Where(t => !EnclaveDrafter.SaysNone(t.Trim())).Select(t => Head(t)).ToList();
         names.AddRange(organizations);
         names.AddRange(WorldParser.Personas((reading.At(Personas)?.Texts ?? []).Where(t => !EnclaveDrafter.SaysNone(t.Trim())), organizations).Select(p => p.Name));
+        // An event can be from a group, or to one, as it can a person.
+        if (reading.At(PeoplePath) is { } simulated && People.Read(simulated.Value) is var people)
+            names.AddRange(people.Named.Select(p => p.Name).Concat(people.Groups.Select(g => g.Name)));
         var prose = Teams.Select(reading.At).OfType<Answer>().SelectMany(a => a.Texts).ToList();
         if (names.Count == 0 && prose.Count == 0)
             return;   // the scenario declares nobody, so there is nothing to hold an event to
@@ -536,6 +555,34 @@ public static partial class ScenarioChecks
                     names.Count == 0 ? "Name the party as the scenario's answers do, or add it to them."
                         : $"The scenario names {string.Join(", ", names.Take(12))}. Use one of those names, or add this one to the organizations or the named people.");
         }
+    }
+
+    // ---- 9b: simulated users ----
+
+    /// <summary>
+    /// The people answer: groups still written as a sentence (nobody is made from one), a group with fewer people than
+    /// it has named members, and a group or person at an organization the scenario doesn't name.
+    /// </summary>
+    private static void SimulatedUsers(Reading reading)
+    {
+        if (reading.At(PeoplePath) is not { } answer)
+            return;
+        var people = People.Read(answer.Value);
+        if (people.Unstructured is not null)
+            reading.Add(PeopleNotGroups, answer, null,
+                $"The simulated users are still described in a sentence (“{Short(people.Unstructured)}”), so no NPC is made for them.",
+                "Turn the sentence into groups, each with how many people, then clear it. The named people are kept as they are.");
+        foreach (var group in people.Groups)
+            if (people.Named.Count(n => n.Group == group.Id) is var members && members > group.Count)
+                reading.Add(GroupTooSmall, answer, null, $"{group.Name} has {group.Count} {(group.Count == 1 ? "person" : "people")} and {members} named members.",
+                    $"Raise its count to {members}, or move a named person out of it.");
+        if (!reading.Settled(Organizations) || reading.At(Organizations) is not { } declared)
+            return;
+        var organizations = declared.Texts.Where(t => !EnclaveDrafter.SaysNone(t.Trim())).Select(t => Head(t)).ToList();
+        foreach (var (who, organization) in people.Groups.Select(g => (g.Name, g.Organization)).Concat(people.Named.Select(n => (n.Name, n.Organization))))
+            if (organization is not null && !organizations.Contains(organization, StringComparer.OrdinalIgnoreCase))
+                reading.Add(RefUnknownOrganization, answer, null, $"{who} is at “{Short(organization)}”, which isn't one of the scenario's organizations.",
+                    organizations.Count == 0 ? "Add it to the organizations." : $"The scenario's organizations are {string.Join(", ", organizations.Take(12))}. Use one of those, or add this one.");
     }
 
     // ---- 10: hosts and the enclave ----
@@ -604,6 +651,14 @@ public static partial class ScenarioChecks
                         passages.Add(new Passage(answer.Question.Id, answer.Stage, i, text, $"event {e.Id} (“{Short(e.Title)}”)"));
                 }
             }
+            else if (answer.Question.Answer == AnswerType.People)
+            {
+                // Of the people, participants read those the story names.
+                var named = visible ? People.Read(answer.Value).Named : [];
+                for (var i = 0; i < named.Count; i++)
+                    passages.Add(new Passage(answer.Question.Id, answer.Stage, null, string.Join("\n", new[] { named[i].Name, named[i].Role, named[i].Organization, named[i].Description }.OfType<string>()),
+                        $"{named[i].Name} in {label}"));
+            }
             else if (visible)
             {
                 // A choice too: the option chosen is in the documents participants are given.
@@ -659,7 +714,7 @@ public static partial class ScenarioChecks
     {
         foreach (var answer in reading.All().Where(a => a.Question.Answer != AnswerType.Choice))
         {
-            var texts = answer.Question.Answer == AnswerType.Events ? answer.Events.Select(e => e.Title).ToList() : answer.Texts;
+            var texts = answer.Words;
             var network = answer.Question.Path.StartsWith(Network, StringComparison.Ordinal);
             for (var i = 0; i < texts.Count; i++)
                 if (IsPlaceholder(answer.Question, texts[i]))
@@ -680,7 +735,7 @@ public static partial class ScenarioChecks
         if (question.Answer == AnswerType.Choice)
             return null;
         var answer = new Answer(question, 0, value);
-        var texts = question.Answer == AnswerType.Events ? answer.Events.Select(e => e.Title).ToList() : answer.Texts;
+        var texts = answer.Words;
         return texts.FirstOrDefault(t => IsPlaceholder(question, t));
     }
 

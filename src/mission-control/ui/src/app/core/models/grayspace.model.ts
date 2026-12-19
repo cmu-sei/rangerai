@@ -17,6 +17,20 @@ export interface GraySpaceStatus {
   routerPassword?: boolean;
 }
 
+/**
+ * GET /api/scenarios/{id}/enclave/review: whether the scenario's network is on GraySpace for review, apart from any
+ * execution's. Off by default: each execution builds its own.
+ */
+export interface ReviewView {
+  state: 'off' | 'on' | 'removing';
+  /** The scenario's own GraySpace deployment, when it has one. */
+  deployment?: string | null;
+  /** While removing: what GraySpace is still doing. */
+  waiting?: string | null;
+  /** The connection names one deployment for everything (development): always on. */
+  shared: boolean;
+}
+
 export interface GsImage {
   name: string;
   type: string;

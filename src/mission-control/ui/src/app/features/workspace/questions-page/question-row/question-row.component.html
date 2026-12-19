@@ -1,4 +1,4 @@
-<div class="row" role="listitem" [class.editing]="editing()" [attr.data-status]="status()">
+<div class="row" role="listitem" [class.editing]="editing()" [class.people]="question().answer === 'people'" [attr.data-status]="status()">
   <span class="mark" aria-hidden="true"></span>
   <span class="status visually-hidden">{{ status() }}</span>
 
@@ -28,6 +28,8 @@
               <li>@if (e.offset) { <span class="when">{{ offsetText(e.offset) }}</span> }{{ e.title }}</li>
             }
           </ul>
+        } @else if (question().answer === 'people') {
+          <app-people-answer [value]="a.value" />
         } @else if (question().answer === 'list') {
           <ul class="items">
             @for (item of shown(); track $index) {
@@ -86,6 +88,9 @@
                 <option [value]="option" [selected]="option === draft()">{{ option }}</option>
               }
             </select>
+          }
+          @case ('people') {
+            <app-people-answer [value]="answer()?.value" [editing]="true" [organizations]="organizations()" (changed)="peopleDraft.set($event)" />
           }
           @case ('list') {
             <textarea class="sb-field" rows="4" placeholder="One item per line" [value]="draft()" (input)="typed($event)" [attr.aria-label]="label()"></textarea>

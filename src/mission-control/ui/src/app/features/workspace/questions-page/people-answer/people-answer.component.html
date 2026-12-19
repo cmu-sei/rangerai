@@ -1,0 +1,126 @@
+@let p = people();
+@if (!editing()) {
+  @if (p.groups.length) {
+    <h4>Groups <small>GHOSTS makes up the people in each group, new for every execution</small></h4>
+    <table class="groups">
+      <thead><tr><th>People</th><th>Group</th><th>Role</th><th>Organization</th><th>What they do</th></tr></thead>
+      <tbody>
+        @for (g of p.groups; track $index) {
+          <tr>
+            <td class="count">{{ g.count }}</td>
+            <td class="name">{{ g.name }}</td>
+            <td>{{ g.role }}</td>
+            <td>{{ g.organization }}</td>
+            <td>
+              {{ g.description }}
+              @if (namedIn(g); as members) {
+                @if (members.length) { <small>{{ members.length }} of {{ g.count }} named: {{ membersText(members) }}</small> }
+              }
+            </td>
+          </tr>
+        }
+      </tbody>
+    </table>
+  }
+  @if (p.unstructured) {
+    <div class="sentence" role="note">
+      <b>This was written as a sentence, so no NPCs are made for it.</b>
+      <q>{{ p.unstructured }}</q>
+      <span>Ask the assistant to turn it into groups, or choose Change and add them.</span>
+    </div>
+  }
+  @if (p.named.length) {
+    <h4>Named people <small>the same person in every execution</small></h4>
+    <table class="named">
+      <thead><tr><th>Name</th><th>Role</th><th>Organization</th><th>Group</th><th>What they do</th></tr></thead>
+      <tbody>
+        @for (n of p.named; track $index) {
+          <tr>
+            <td class="name">{{ n.name }}</td>
+            <td>{{ n.role }}</td>
+            <td>{{ n.organization }}</td>
+            <td>{{ groupOf(n)?.name ?? 'None' }}</td>
+            <td>{{ n.description }}</td>
+          </tr>
+        }
+      </tbody>
+    </table>
+  }
+  <p class="total">
+    <strong>{{ total() }} simulated {{ total() === 1 ? 'user' : 'users' }}</strong>@if (p.groups.length) {: {{ inGroups() }} in groups@if (alone()) {, {{ alone() }} named on their own}}.
+  </p>
+} @else {
+  <datalist id="people-organizations">
+    @for (o of organizations(); track o) { <option [value]="o"></option> }
+  </datalist>
+
+  <h4>Groups</h4>
+  @if (p.groups.length) {
+    <table class="groups editing">
+      <thead><tr><th>People</th><th>Group</th><th>Role</th><th>Organization</th><th>What they do</th><th></th></tr></thead>
+      <tbody>
+        @for (g of p.groups; track $index; let i = $index) {
+          <tr>
+            <td class="count"><input class="sb-field" type="number" min="1" [value]="g.count" (change)="setGroup(i, 'count', $event)" [attr.aria-label]="'People in ' + (g.name || 'the group')" /></td>
+            <td><input class="sb-field group-name" [value]="g.name" (input)="setGroup(i, 'name', $event)" placeholder="Office staff" aria-label="Group name" /></td>
+            <td><input class="sb-field" [value]="g.role ?? ''" (input)="setGroup(i, 'role', $event)" aria-label="Role" /></td>
+            <td><input class="sb-field" list="people-organizations" [value]="g.organization ?? ''" (input)="setGroup(i, 'organization', $event)" aria-label="Organization" /></td>
+            <td><input class="sb-field" [value]="g.description ?? ''" (input)="setGroup(i, 'description', $event)" aria-label="What they do" /></td>
+            <td class="remove"><button type="button" (click)="removeGroup(i)" [attr.aria-label]="'Remove ' + (g.name || 'the group')">×</button></td>
+          </tr>
+        }
+      </tbody>
+    </table>
+  }
+  <button class="sb-button add-group" type="button" (click)="addGroup()">Add a group</button>
+
+  @if (p.unstructured) {
+    <div class="sentence" role="note">
+      <b>Still a sentence: no NPCs are made for it.</b>
+      <q>{{ p.unstructured }}</q>
+      <button class="sb-button clear-sentence" type="button" (click)="clearSentence()">The groups above cover it: remove the sentence</button>
+    </div>
+  }
+
+  <h4>Named people</h4>
+  @if (p.named.length) {
+    <table class="named editing">
+      <thead><tr><th>Name</th><th>Role</th><th>Organization</th><th>Group</th><th>What they do</th><th></th></tr></thead>
+      <tbody>
+        @for (n of p.named; track $index; let i = $index) {
+          <tr>
+            <td><input class="sb-field person-name" [value]="n.name" (input)="setPerson(i, 'name', $event)" placeholder="Dana Whitlock" aria-label="Name" /></td>
+            <td><input class="sb-field" [value]="n.role ?? ''" (input)="setPerson(i, 'role', $event)" aria-label="Role" /></td>
+            <td><input class="sb-field" list="people-organizations" [value]="n.organization ?? ''" (input)="setPerson(i, 'organization', $event)" aria-label="Organization" /></td>
+            <td>
+              <select class="sb-field" (change)="setPerson(i, 'group', $event)" aria-label="Group">
+                <option value="" [selected]="!groupOf(n)">None</option>
+                @for (g of p.groups; track $index) {
+                  @if (g.name) { <option [value]="keyOf(g)" [selected]="groupOf(n) === g">{{ g.name }}</option> }
+                }
+              </select>
+            </td>
+            <td><input class="sb-field" [value]="n.description ?? ''" (input)="setPerson(i, 'description', $event)" aria-label="What they do" /></td>
+            <td class="remove"><button type="button" (click)="removePerson(i)" [attr.aria-label]="'Remove ' + (n.name || 'the person')">×</button></td>
+          </tr>
+        }
+      </tbody>
+    </table>
+  }
+  <button class="sb-button add-person" type="button" (click)="addPerson()">Add a person</button>
+
+  @if (unnamed()) {
+    <div class="short unnamed" role="alert">
+      <span class="sb-dot warn" aria-hidden="true"></span>
+      Give every group and person a name, or remove the row, before saving.
+    </div>
+  }
+  @for (g of p.groups; track $index) {
+    @if (namedIn(g).length > g.count) {
+      <div class="short" role="note">
+        <span class="sb-dot warn" aria-hidden="true"></span>
+        {{ g.name }} has {{ g.count }} {{ g.count === 1 ? 'person' : 'people' }} and {{ namedIn(g).length }} named members. Raise its count to {{ namedIn(g).length }} or move one out.
+      </div>
+    }
+  }
+}

@@ -7,10 +7,11 @@ using System.Text.RegularExpressions;
 namespace MissionControl.Api.Domain;
 
 /// <summary>
-/// How a question is answered: free text, one of its options, a list of text, or a list of timeline events
-/// (<see cref="TimelineEvent"/>), where a plain string is an event with only a title.
+/// How a question is answered: free text, one of its options, a list of text, a list of timeline events
+/// (<see cref="TimelineEvent"/>), where a plain string is an event with only a title, or the scenario's simulated
+/// users (<see cref="PeopleAnswer"/>): groups with a head count, and people by name.
 /// </summary>
-public enum AnswerType { Text, Choice, List, Events }
+public enum AnswerType { Text, Choice, List, Events, People }
 
 /// <summary>One design question. <see cref="Path"/> is where its answer lands in the scenario document; <see cref="Label"/> names it in a list.</summary>
 public record ScenarioTypeQuestion(

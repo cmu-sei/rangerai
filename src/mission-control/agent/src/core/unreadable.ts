@@ -23,7 +23,7 @@ export function retryNote(message: string): string {
   const name = /call to tool "([^"]+)"/.exec(message)?.[1];
   return `[Your last ${name ? `${name} call` : "tool call"} was not run: its arguments were not valid JSON. ` +
     "Send it again as valid JSON: every key and string in double quotes, quotes inside a string written as \\\", and every brace and bracket closed. " +
-    "Keep it flat: no list inside an item of a list. In record_answers every value is text, a list's items one per line; an event goes in its own add_event call.]";
+    "Keep it flat: no list inside an item of a list. In record_answers every value is text, a list's items one per line; an event goes in its own add_event call, a group in its own add_group call and a named person in add_person.]";
 }
 
 /** A streamFn that makes the call again, up to ATTEMPTS times, when the server couldn't read a tool call's arguments. */

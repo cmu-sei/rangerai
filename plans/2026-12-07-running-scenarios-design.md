@@ -98,6 +98,9 @@ Both sides build against this section. An implementer who needs to depart from i
   whenever the scenario changes. Each timeline
   event is a `plannedEvent` with `title`, `phase`, `offset`, `objectiveIds`, `expectedResponse`, and an `inject`
   (`channel`, `from`, `to`, `content`) when those are filled in. An event that only has a title still publishes.
+- **Simulated users** (2026-12-18): each group is a `personaPool` (name, role, count, organization) and each named
+  person a `persona` (`origin: authored`, its `poolId` when it belongs to a group, its mail account). Chronicle
+  copies both into every execution record.
 - **Execution record** (id: `{scenarioSlug}-x{n}` or similar, unique): created through the endpoint above when
   an execution is created. Then the GraySpace deployment and its hosts (As Built, as the relay writes today, but
   into the execution record), the milestones, any event added during the execution, and `injectDelivery` for an
@@ -107,13 +110,22 @@ Both sides build against this section. An implementer who needs to depart from i
 
 ### What GHOSTS does
 
-- It follows the stream of records.
-- **For a scenario record:** it reads the planned events, decides which are NPC activity, matches each to a
-  workflow or an NPC action, and publishes an `assignment` for each (`by: ghosts`). It does this again when a
-  planned event is added or changed.
+- It follows the stream of execution records only (2026-12-18). A scenario record is read for its name and nothing
+  else: GHOSTS makes no row, assignment or NPC for a scenario.
 - **For an execution record:** it creates a GHOSTS execution from the record's planned events, personas and
-  pools; follows the milestones (start, pause, resume, end); carries out its assigned events on the clock;
-  publishes the result of each; and picks up planned events added during the execution.
+  pools; reads the planned events, decides which are NPC activity, matches each to a workflow or an NPC action, and
+  publishes an `assignment` for each (`by: ghosts`), again when a planned event is added or changed; follows the
+  milestones (start, pause, resume, end); carries out its assigned events on the clock; publishes the result of
+  each; and picks up planned events added during the execution.
+- **One decision for every execution of a scenario:** a later execution of the same scenario takes the earlier one's
+  decision for an event that hasn't changed, and a person's confirmation in one execution is carried to the
+  scenario's other executions that are not over, so people don't confirm the same thing for each execution.
+- **Scenario records from before:** GHOSTS retracts the assignments it once published on a scenario record, so
+  executions made of it no longer start with them.
+- **NPCs:** one for each persona, as the scenario describes them, and for each pool enough made-up members to make its
+  count, made afresh for each execution and published to its record as `persona` items with `origin: generated` and
+  the pool's id. Once the execution's hosts are in the record (the `realization` items, whose identifiers carry the
+  hostname, the host's `roles` and its `pool`), each NPC is given one that runs a GHOSTS client.
 - It never calls Mission Control, and Mission Control never calls GHOSTS.
 
 ## Mission Control (the Mission Control app)

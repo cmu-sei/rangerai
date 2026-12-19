@@ -1,10 +1,11 @@
+import { peopleLines } from '../../../shared/execution/execution-labels';
 import { ChangeDetectionStrategy, Component, DestroyRef, computed, effect, inject, signal, untracked } from '@angular/core';
 import { DOCUMENT, DatePipe, JsonPipe, NgTemplateOutlet } from '@angular/common';
 import { HttpErrorResponse } from '@angular/common/http';
 import { RouterLink } from '@angular/router';
 import { Observable, Subscription, firstValueFrom } from 'rxjs';
 import { AnswerValue } from '../../../core/models/builder.model';
-import {
+import { ReviewView,
   BaseJobView, EnclaveAnswer, EnclaveView, FollowView, GraySpaceOffers, GraySpaceStatus, GsAttach, GsFinding, GsHost, GsJob, GsPreflight,
   GsPutEnclaveResult, GsRole, GsServer, GsValidateResult, EnclaveSpec, GraySpaceCall
 } from '../../../core/models/grayspace.model';
@@ -125,6 +126,10 @@ export class GraySpacePageComponent {
   protected readonly saved = computed(() => this.status()?.connected ?? false);
   /** The saved GraySpace answered just now; every GraySpace step waits for it. */
   protected readonly connected = computed(() => this.saved() && !!this.status()?.answering);
+  /** Whether the scenario's network is on GraySpace for review: off unless someone ticked it. */
+  protected readonly review = signal<ReviewView | null>(null);
+  /** GraySpace answers and the scenario has a deployment of its own there: what checks, plans and deploys the scenario's network needs. */
+  protected readonly live = computed(() => this.connected() && this.review()?.state === 'on');
   /**
    * GraySpace's own UI, which opens on its map, for the link beside "Connected to". The saved address is
    * the one the builder's API reaches it on. A Docker-internal host there (the bridge gateway, say) means
@@ -158,7 +163,7 @@ export class GraySpacePageComponent {
   protected readonly baseRunning = computed(() => !!this.baseFollow()?.job && !this.baseFollow()!.job!.finished);
   protected readonly baseDeployed = computed(() => !!this.offers()?.core && this.offers()!.core!.status !== 'not_deployed');
   /** Whether a core job can start now: GraySpace can run them, and none is running. */
-  protected readonly baseReady = computed(() => this.connected() && !this.busy() && !this.baseRunning() && !!this.server()?.core_jobs);
+  protected readonly baseReady = computed(() => this.live() && !this.busy() && !this.baseRunning() && !!this.server()?.core_jobs);
   /** The version a deploy uses: the one picked, else the deployed one, else the first GraySpace ships. */
   protected readonly chosenVersion = computed(() =>
     this.baseVersion() || this.offers()?.versions?.find(v => v.deployed)?.name || this.offers()?.versions?.[0]?.name || '');
@@ -174,7 +179,7 @@ export class GraySpacePageComponent {
 
   /** Deploy everything runs when nothing else of the page's is, and there is a core to build on: one deployed, or a version to deploy. */
   protected readonly canDeployAll = computed(() =>
-    this.connected() && !this.busy() && !this.quickRunning() && !this.running() && (this.baseDeployed() || !!this.chosenVersion()));
+    this.live() && !this.busy() && !this.quickRunning() && !this.running() && (this.baseDeployed() || !!this.chosenVersion()));
 
   /** Every place a site or an internet host can join the core: an ISP, a location, or an exact router. */
   protected readonly attachOptions = computed<AttachOption[]>(() => {
@@ -213,53 +218,143 @@ export class GraySpacePageComponent {
       clearTimeout(this.timer);
       clearTimeout(this.baseTimer);
       this.connecting?.unsubscribe();
+      clearTimeout(this.reviewTimer);
     });
   }
 
+  /**
+   * <paramref name="seen"/> for an answer about the scenario that is open now: one asked for before the scenario
+   * changed says nothing of this one.
+   */
+  private current<T>(seen: (value: T) => void): (value: T) => void {
+    const id = this.store.scenarioId();
+    return value => {
+      if (id === this.store.scenarioId()) {
+        seen(value);
+      }
+    };
+  }
+
   private load(id: number): void {
+    // Another scenario's deployment, offers, jobs and messages are not this one's.
+    this.busy.set(null);
+    this.note.set(null);
+    this.quick.set(null);
+    this.draftError.set(null);
+    this.connectionError.set(null);
+    clearTimeout(this.reviewTimer);
+    clearTimeout(this.timer);
+    clearTimeout(this.baseTimer);
+    this.review.set(null);
+    this.offers.set(null);
+    this.follow.set(null);
+    this.baseFollow.set(null);
+    this.findings.set(null);
     this.loadPlayerView();
     this.api.getEnclave(id).subscribe({
-      next: e => {
+      next: this.current(e => {
         this.enclave.set(e);
         // An empty enclave is drafted from the network answers on first open; with nothing to draft from, it stays empty.
         if (!e.spec.sites?.length && !e.spec.hosts?.length) {
           this.api.draftEnclave(id).subscribe({
-            next: drafted => {
+            next: this.current(drafted => {
               this.enclave.set(drafted);
               this.note.set('Drafted from the scenario’s network answers. Change anything below.');
-            },
+            }),
             error: () => undefined
           });
         }
-      },
-      error: e => this.draftError.set(errorMessage(e))
+      }),
+      error: this.current(e => this.draftError.set(errorMessage(e)))
     });
     this.api.getGraySpace().subscribe({
-      next: s => {
+      next: this.current(s => {
         this.status.set(s);
         if (s.answering) {
-          this.loadOffers();
-          this.refresh();
-          this.refreshBase();
+          this.loadReview();
         } else if (s.problem) {
           this.connectionError.set(s.problem);
         }
-      },
-      error: e => this.connectionError.set(errorMessage(e))
+      }),
+      error: this.current(e => this.connectionError.set(errorMessage(e)))
+    });
+  }
+
+  private reviewTimer?: ReturnType<typeof setTimeout>;
+
+  /**
+   * Whether the scenario has a GraySpace deployment of its own; with one, what GraySpace offers and what is deployed
+   * there. Without, nothing is asked of GraySpace: the design is Mission Control's until an execution builds it.
+   * Asked again every 3 s while the deployment is being removed.
+   */
+  private loadReview(): void {
+    clearTimeout(this.reviewTimer);
+    this.api.getReview(this.store.scenarioId()).subscribe({
+      next: this.current(r => this.reviewed(r)),
+      error: this.current(e => this.connectionError.set(errorMessage(e)))
+    });
+  }
+
+  private reviewed(r: ReviewView): void {
+    const was = this.review()?.state;
+    this.review.set(r);
+    if (r.state === 'on' && was !== 'on') {
+      this.loadOffers();
+      this.refresh();
+      this.refreshBase();
+    } else if (r.state !== 'on') {
+      // Nothing of the scenario's is there to show.
+      clearTimeout(this.timer);
+      clearTimeout(this.baseTimer);
+      this.offers.set(null);
+      this.follow.set(null);
+      this.baseFollow.set(null);
+      this.findings.set(null);
+      if (was === 'on') {
+        this.api.getEnclave(this.store.scenarioId()).subscribe({ next: this.current(e => this.enclave.set(e)), error: () => undefined });
+      }
+    }
+    if (r.state === 'removing' && !this.destroyed) {
+      this.reviewTimer = setTimeout(() => this.loadReview(), 3000);
+    }
+  }
+
+  /** Ticks or unticks "Deploy this scenario's network for review". Unticking destroys what is deployed there, so it asks first. */
+  protected setReview(deployed: boolean, box: HTMLInputElement): void {
+    const deployment = this.review()?.deployment;
+    if (!deployed) {
+      const there = this.baseDeployed() || !!this.follow()?.instance ? 'Its core and any trial instance are destroyed, then ' : 'Nothing is deployed in it: ';
+      if (!confirm(`Remove this scenario’s network from GraySpace? ${there}deployment ${deployment ?? ''} is removed. The design stays in Mission Control. Executions are not touched.`)) {
+        box.checked = true;
+        return;
+      }
+    }
+    this.busy.set('review');
+    this.quick.set(null);
+    this.api.setReview(this.store.scenarioId(), deployed).subscribe({
+      next: this.current(r => {
+        this.busy.set(null);
+        this.reviewed(r);
+      }),
+      error: this.current(e => {
+        this.busy.set(null);
+        box.checked = !deployed;
+        this.quick.set(errorMessage(e));
+      })
     });
   }
 
   private loadPlayerView(): void {
-    this.api.getPlayerView(this.store.scenarioId()).subscribe({ next: p => this.playerView.set(p.enabled), error: () => undefined });
+    this.api.getPlayerView(this.store.scenarioId()).subscribe({ next: this.current(p => this.playerView.set(p.enabled)), error: () => undefined });
   }
 
   private loadOffers(): void {
     this.api.getGraySpaceOffers(this.store.scenarioId()).subscribe({
-      next: o => {
+      next: this.current(o => {
         this.offers.set(o);
         this.connectionError.set(null);
-      },
-      error: e => this.connectionError.set(errorMessage(e))
+      }),
+      error: this.current(e => this.connectionError.set(errorMessage(e)))
     });
   }
 
@@ -267,13 +362,13 @@ export class GraySpacePageComponent {
   protected refresh(): void {
     clearTimeout(this.timer);
     this.api.followEnclave(this.store.scenarioId()).subscribe({
-      next: f => {
+      next: this.current(f => {
         this.follow.set(f);
         if (f.job && !f.job.finished) {
           this.timer = setTimeout(() => this.refresh(), 2000);
         }
-      },
-      error: e => this.note.set(errorMessage(e))
+      }),
+      error: this.current(e => this.note.set(errorMessage(e)))
     });
   }
 
@@ -281,7 +376,7 @@ export class GraySpacePageComponent {
   protected refreshBase(): void {
     clearTimeout(this.baseTimer);
     this.api.followBase(this.store.scenarioId()).subscribe({
-      next: f => {
+      next: this.current(f => {
         const wasRunning = this.baseRunning();
         this.baseFollow.set(f);
         if (f.job && !f.job.finished) {
@@ -289,8 +384,8 @@ export class GraySpacePageComponent {
         } else if (wasRunning) {
           this.loadOffers();
         }
-      },
-      error: e => this.baseNote.set(errorMessage(e))
+      }),
+      error: this.current(e => this.baseNote.set(errorMessage(e)))
     });
   }
 
@@ -308,9 +403,9 @@ export class GraySpacePageComponent {
         this.status.set(s);
         this.draftToken.set('');
         this.draftRouterPassword.set('');
-        this.loadOffers();
-        this.refresh();
-        this.refreshBase();
+        // Another server has none of the scenarios' deployments: what this one has is asked afresh.
+        this.review.set(null);
+        this.loadReview();
       },
       error: e => {
         this.busy.set(null);
@@ -326,6 +421,8 @@ export class GraySpacePageComponent {
         clearTimeout(this.timer);
         clearTimeout(this.baseTimer);
         this.status.set({ connected: false });
+        clearTimeout(this.reviewTimer);
+        this.review.set(null);
         this.offers.set(null);
         this.follow.set(null);
         this.baseFollow.set(null);
@@ -345,13 +442,21 @@ export class GraySpacePageComponent {
   protected async deployAll(): Promise<void> {
     this.quickRunning.set(true);
     const id = this.store.scenarioId();
+    // The scenario was left for another meanwhile: GraySpace carries the rollout on, and this page says nothing of it.
+    const left = () => id !== this.store.scenarioId();
     try {
       // A core job somebody started on its own: GraySpace starts no rollout until it is done.
       if (this.baseRunning()) {
-        await this.waitFor(() => this.api.followBase(id), f => this.baseFollow.set(f), 'Deploying the core');
+        await this.waitFor(() => this.api.followBase(id), f => left() || this.baseFollow.set(f), 'Deploying the core', left);
+      }
+      if (left()) {
+        return;
       }
       this.quick.set('Starting the deployment…');
       const answer = await this.call(this.api.deployEverything(id, this.chosenVersion(), this.chosenScope()));
+      if (left()) {
+        return;
+      }
       this.enclave.set(answer.enclave);
       // What the checks found in the network answers goes with whatever else there is to say.
       const player = (answer.playerProblem ? ` ${answer.playerProblem}` : '') + (answer.findings ?? []).map(f => ` ${f.message}${f.hint ? ` ${f.hint}` : ''}`).join('');
@@ -361,14 +466,21 @@ export class GraySpacePageComponent {
         this.refresh();
         return;
       }
-      const job = await this.waitFor(() => this.api.followEnclave(id), f => this.follow.set(f), 'Deploying');
-      this.offers.set(await this.call(this.api.getGraySpaceOffers(id)));
+      const job = await this.waitFor(() => this.api.followEnclave(id), f => left() || this.follow.set(f), 'Deploying', left);
+      const offers = left() ? null : await this.call(this.api.getGraySpaceOffers(id));
+      if (left()) {
+        return;
+      }
+      this.offers.set(offers);
       this.refreshBase();
       const instance = this.follow()?.instance;
       this.quick.set((job?.state === 'succeeded'
         ? `Deployed: instance ${instance?.id ?? answer.enclave.instanceId} is ${instance?.state ?? 'built'}.`
         : `The deployment ${job?.state ?? 'stopped'}${job?.stage ? ` at ${job.stage}` : ''}: see Deploy for its log.`) + player + (answer.note ? ` ${answer.note}` : ''));
     } catch (e) {
+      if (left()) {
+        return;
+      }
       const reference = e instanceof HttpErrorResponse ? e.headers?.get('X-Operation-Id') : null;
       // No answer from Mission Control is not a failed deployment: it may have started before the line dropped.
       this.quick.set(e instanceof HttpErrorResponse && (e.status === 0 || e.status === 504)
@@ -423,11 +535,11 @@ export class GraySpacePageComponent {
   }
 
   /** Follows a job until it finishes, every 2 s, showing where it is; its last state, or none when there's no job. */
-  private async waitFor<T extends { job?: GsJob | null }>(follow: () => Observable<T>, seen: (f: T) => void, doing: string): Promise<GsJob | null | undefined> {
+  private async waitFor<T extends { job?: GsJob | null }>(follow: () => Observable<T>, seen: (f: T) => void, doing: string, left: () => boolean): Promise<GsJob | null | undefined> {
     for (;;) {
       const f = await firstValueFrom(follow());
       seen(f);
-      if (!f.job || f.job.finished || this.destroyed) {
+      if (!f.job || f.job.finished || this.destroyed || left()) {
         return f.job;
       }
       this.quick.set(`${doing}: ${f.job.state}${f.job.stage ? ` at ${f.job.stage}` : ''}…`);
@@ -437,11 +549,15 @@ export class GraySpacePageComponent {
 
   /** One call of Deploy everything; every GraySpace button waits for it. */
   private async call<T>(call: Observable<T>): Promise<T> {
+    const id = this.store.scenarioId();
     this.busy.set('deploy-all');
     try {
       return await firstValueFrom(call);
     } finally {
-      this.busy.set(null);
+      // Left for another scenario meanwhile, what is busy there is that scenario's.
+      if (id === this.store.scenarioId()) {
+        this.busy.set(null);
+      }
     }
   }
 
@@ -751,17 +867,17 @@ export class GraySpacePageComponent {
     this.note.set(null);
     this.findings.set(null);
     call.subscribe({
-      next: answer => {
+      next: this.current(answer => {
         this.busy.set(null);
         this.enclave.set(answer.enclave);
         done(answer);
-      },
-      error: e => {
+      }),
+      error: this.current(e => {
         this.busy.set(null);
         this.note.set(errorMessage(e));
         const findings = e instanceof HttpErrorResponse ? e.error?.detail?.findings : undefined;
         this.findings.set(Array.isArray(findings) ? findings : null);
-      }
+      })
     });
   }
 
@@ -790,7 +906,7 @@ export class GraySpacePageComponent {
   protected answersFor(decision: Decision): { label: string; value?: AnswerValue }[] {
     const scenarioType = this.store.scenarioType();
     const asked = new Set(scenarioType?.stages.flatMap(s => s.questions.map(q => q.id)));
-    return decision.answers.filter(id => asked.has(id)).map(id => ({ label: labelFor(id, scenarioType), value: this.store.answer(id)?.value }));
+    return decision.answers.filter(id => asked.has(id)).map(id => ({ label: labelFor(id, scenarioType), value: peopleLines(this.store.answer(id)?.value) }));
   }
 
   protected isList(value: AnswerValue): value is string[] {

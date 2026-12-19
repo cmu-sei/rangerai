@@ -1,4 +1,4 @@
-// The agent's eleven tools. They hold the rules, so a small model can't get around them: a
+// The agent's thirteen tools. They hold the rules, so a small model can't get around them: a
 // refusal comes back as a result with a code (which the evaluation counts) and a message that
 // says what to do instead. API refusals pass through the same way.
 
@@ -11,7 +11,7 @@ import { formatProgress } from "./progress-text.ts";
 import { FENCE_NOTE, attribute, fence, passageKey, quoted, readCites } from "./sources.ts";
 
 /** What the tools need from the API; the tests pass an in-memory stand-in. */
-export type ToolApi = Pick<BuilderApi, "progress" | "scenarioType" | "putDecision" | "propose" | "putDraft" | "advance" | "searchSources" | "lookupTechniques">;
+export type ToolApi = Pick<BuilderApi, "progress" | "scenarioType" | "putDecision" | "propose" | "proposals" | "putDraft" | "advance" | "searchSources" | "lookupTechniques">;
 
 export interface QuestionCard {
   questionId: string;
@@ -48,6 +48,8 @@ export interface ToolContext {
   onProposal(proposal: ProposalView): void;
   /** The passages the model has been shown this session, by source and passage; the tools fill it. */
   passages?: Map<string, PassageView>;
+  /** The people answers the tools proposed this session for a stated answer, by question; the tools fill it. */
+  proposedPeople?: Map<string, { value: { groups?: unknown[]; named?: unknown[]; unstructured?: string }; base: string; proposal: number; cites: Cite[] }>;
 }
 
 export interface ToolDetails {
@@ -251,6 +253,9 @@ export function createTools(ctx: ToolContext): AgentTool<any, ToolDetails>[] {
       const openIds = progress.open.map(q => q.id).join(", ") || "none";
       const found = (await questions(progress.scenarioTypeId, progress.scenarioTypeVersion)).get(params.questionId);
       if (!found) return refuse("UNKNOWN_QUESTION", `There is no question '${params.questionId}'. Open now: ${openIds}.`);
+      // A card answers in a sentence, and a people answer is groups with a count and named people.
+      if (found.question.answer === "people")
+        return refuse("NOT_A_CARD", `'${params.questionId}' is a people question, which a card can't answer. Ask the designer in your reply who is on the network and how many of each, then record what they say with add_group and add_person.`);
       if (conflict) {
         const unread = cites.find(c => !shown.has(passageKey(c.source, c.passage)));
         if (unread)
@@ -362,6 +367,10 @@ export function createTools(ctx: ToolContext): AgentTool<any, ToolDetails>[] {
           refused.push(`${a.questionId}: USE_ADD_EVENT. It is an events question: call add_event once for each event.`);
           continue;
         }
+        if (type === "people") {
+          refused.push(`${a.questionId}: USE_ADD_GROUP. It is a people question: call add_group once for each group, with how many people, and add_person for each person the story needs by name.`);
+          continue;
+        }
         const cites = readCites(a.cites);
         if (typeof cites === "string") {
           refused.push(`${a.questionId}: CITES_UNREADABLE. ${cites}`);
@@ -419,6 +428,115 @@ export function createTools(ctx: ToolContext): AgentTool<any, ToolDetails>[] {
       // cites are sent when there are none, since an empty list would say the whole answer cites nothing.
       await ctx.api.putDecision(ctx.scenarioId, questionId, { value: events, who: "proposed", reason, ...(cites.length ? { cites } : {}) });
       return ok(`Added "${event.title}" to ${questionId}: ${events.length} ${events.length === 1 ? "event" : "events"} now.${cited(cites)}`, `added event ${events.length} to ${questionId}`);
+    },
+  });
+
+  // The people answer as it stands, to add one group or person to: its groups, its named people, and the sentence an
+  // older scenario still has in place of groups.
+  const peopleNow = async (questionId: string) => {
+    const progress = await ctx.api.progress(ctx.scenarioId);
+    const found = (await questions(progress.scenarioTypeId, progress.scenarioTypeVersion)).get(questionId);
+    const peopleIds = progress.open.filter(q => q.answer === "people").map(q => q.id).join(", ");
+    if (!found) return refuse("UNKNOWN_QUESTION", `There is no question '${questionId}'.${peopleIds ? ` Open people questions: ${peopleIds}.` : ""}`);
+    if (found.question.answer !== "people")
+      return refuse("NOT_PEOPLE", `'${questionId}' isn't a people question. Record its answer with record_answers.`);
+    const stored = progress.answered.find(a => a.id === questionId)?.value as PeopleValue | undefined;
+    // What this conversation has proposed for a stated answer is what the next group or person is added to, while that
+    // proposal still waits and the answer is as it was: applied, discarded or edited since, the answer itself is.
+    let waiting = proposedPeople.get(questionId);
+    if (waiting && (JSON.stringify(stored) !== waiting.base || !(await ctx.api.proposals(ctx.scenarioId, "pending")).some(p => p.id === waiting!.proposal))) {
+      proposedPeople.delete(questionId);
+      waiting = undefined;
+    }
+    const before = waiting?.value ?? stored;
+    return { groups: [...(before?.groups ?? [])], named: [...(before?.named ?? [])], unstructured: before?.unstructured, base: JSON.stringify(stored), cited: waiting?.cites ?? [] };
+  };
+  type PeopleValue = { groups?: unknown[]; named?: unknown[]; unstructured?: string };
+  const proposedPeople = (ctx.proposedPeople ??= new Map());
+  /**
+   * Records the people answer. One the designer stated is theirs to change: the whole new answer becomes a proposal,
+   * and what is returned says so. Each further group or person is a proposal that holds the ones before it too.
+   */
+  const putPeople = async (questionId: string, value: PeopleValue, reason: string, cites: Cite[], added: string, now: { base: string; cited: Cite[] }): Promise<Result | undefined> => {
+    try {
+      await ctx.api.putDecision(ctx.scenarioId, questionId, { value, who: "proposed", reason, ...(cites.length ? { cites } : {}) });
+      return undefined;
+    } catch (e) {
+      if (!(e instanceof ApiError) || e.code !== "STATED") throw e;
+      // The proposal is the whole answer, so it cites what the proposals before it cited too.
+      const all = [...now.cited, ...cites.filter(c => !now.cited.some(e => e.source === c.source && e.passage === c.passage))];
+      const proposal = await ctx.api.propose(ctx.scenarioId, { questionId, value, reason, ...(all.length ? { cites: all } : {}) });
+      proposedPeople.set(questionId, { value, base: now.base, proposal: proposal.id, cites: all });
+      ctx.onProposal(proposal);
+      return ok(`The designer stated '${questionId}', so adding ${added} is proposal P-${proposal.id}, waiting for an owner or editor to apply or discard it. ` +
+        "It holds everything you added to this answer before it, so the latest one is the one to apply. Don't treat it as decided.", `proposed P-${proposal.id}`);
+    }
+  };
+  const isRefusal = (r: unknown): r is Result => !!r && typeof r === "object" && "content" in (r as object);
+
+  // One group or person per call, flat and short, as add_event is: a list of objects in one call is what a model
+  // server most often can't read back (unreadable.ts).
+  const addGroup = tool({
+    name: "add_group",
+    label: "Add group",
+    description: "Adds one group of simulated users to a people question's answer: people described together, with how many there are. Each group becomes that many NPCs, made up anew for every execution. Call it once for each group.",
+    parameters: Type.Object({
+      questionId: Type.String({ description: "The people question's id, from get_progress" }),
+      name: Type.String({ description: "What the group is called, such as Office staff" }),
+      count: Type.Integer({ minimum: 1, description: "How many people are in it" }),
+      role: Type.Optional(Type.String({ description: "Their job, such as office worker" })),
+      organization: Type.Optional(Type.String({ description: "Who they work for: one of the scenario's organizations, by name" })),
+      description: Type.Optional(Type.String({ description: "What they do on the network" })),
+      clearSentence: Type.Optional(Type.Boolean({ description: "True on the last group you make from the sentence an older scenario still describes its groups in, to remove that sentence" })),
+      reason: Type.String({ description: "Why this group, in one sentence" }),
+      cites: CitesText(),
+    }),
+    execute: async (params: { questionId: string; name: string; count: number; reason: string; clearSentence?: boolean; cites?: unknown; [field: string]: unknown }) => {
+      const { questionId, reason, cites: given, clearSentence, ...group } = params;
+      if (!reason?.trim()) return refuse("REASON_REQUIRED", "A group needs a one-sentence reason.");
+      const cites = readCites(given);
+      if (typeof cites === "string") return refuse("CITES_UNREADABLE", cites);
+      const named = uncited(reason, cites);
+      if (named) return refuse("CITATION_REQUIRED", citeIt(named));
+      const people = await peopleNow(questionId);
+      if (isRefusal(people)) return people;
+      const groups = [...people.groups, group];
+      const proposed = await putPeople(questionId, { groups, named: people.named, ...(people.unstructured && !clearSentence ? { unstructured: people.unstructured } : {}) },
+        reason, cites, `the group "${group.name}"`, people);
+      if (proposed) return proposed;
+      return ok(`Added the group "${group.name}" (${group.count}) to ${questionId}: ${groups.length} ${groups.length === 1 ? "group" : "groups"} now.${cited(cites)}`,
+        `added group ${groups.length} to ${questionId}`);
+    },
+  });
+
+  const addPerson = tool({
+    name: "add_person",
+    label: "Add person",
+    description: "Adds one simulated user by name to a people question's answer: someone the story needs, the same person in every execution. People who only fill out the network belong in a group (add_group).",
+    parameters: Type.Object({
+      questionId: Type.String({ description: "The people question's id, from get_progress" }),
+      name: Type.String({ description: "The person's name, such as Dana Whitlock" }),
+      role: Type.Optional(Type.String({ description: "Their job" })),
+      organization: Type.Optional(Type.String({ description: "Who they work for: one of the scenario's organizations, by name" })),
+      description: Type.Optional(Type.String({ description: "What they do in the story" })),
+      group: Type.Optional(Type.String({ description: "The name of the group they are one of, if any; add the group first" })),
+      reason: Type.String({ description: "Why the story needs this person by name, in one sentence" }),
+      cites: CitesText(),
+    }),
+    execute: async (params: { questionId: string; name: string; reason: string; cites?: unknown; [field: string]: unknown }) => {
+      const { questionId, reason, cites: given, ...person } = params;
+      if (!reason?.trim()) return refuse("REASON_REQUIRED", "A named person needs a one-sentence reason.");
+      const cites = readCites(given);
+      if (typeof cites === "string") return refuse("CITES_UNREADABLE", cites);
+      const named = uncited(reason, cites);
+      if (named) return refuse("CITATION_REQUIRED", citeIt(named));
+      const people = await peopleNow(questionId);
+      if (isRefusal(people)) return people;
+      const all = [...people.named, person];
+      const proposed = await putPeople(questionId, { groups: people.groups, named: all, ...(people.unstructured ? { unstructured: people.unstructured } : {}) },
+        reason, cites, String(person.name), people);
+      if (proposed) return proposed;
+      return ok(`Added ${person.name} to ${questionId}: ${all.length} named ${all.length === 1 ? "person" : "people"} now.${cited(cites)}`, `added person ${all.length} to ${questionId}`);
     },
   });
 
@@ -536,5 +654,5 @@ export function createTools(ctx: ToolContext): AgentTool<any, ToolDetails>[] {
     },
   });
 
-  return [getProgress, askUser, recordAnswer, recordAnswers, addEvent, proposeChange, draft, advanceStage, searchSources, markNotApplicable, lookupTechnique];
+  return [getProgress, askUser, recordAnswer, recordAnswers, addEvent, addGroup, addPerson, proposeChange, draft, advanceStage, searchSources, markNotApplicable, lookupTechnique];
 }

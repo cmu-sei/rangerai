@@ -1,0 +1,138 @@
+<!doctype html>
+<!--
+  A design mockup, not app code: the top of the Deploy to GraySpace page with the new checkbox. Unticked, a scenario
+  has nothing in GraySpace and only executions build a network. Ticked, the scenario gets a deployment of its own
+  for review. Static HTML; the checkbox switches between the two states.
+-->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Deploy to GraySpace: review checkbox (mockup)</title>
+<script>
+  (function () {
+    var saved = localStorage.getItem('mc-mock-theme');
+    var dark = saved ? saved === 'dark' : matchMedia('(prefers-color-scheme: dark)').matches;
+    if (location.hash === '#dark') dark = true;
+    if (location.hash === '#light') dark = false;
+    document.documentElement.dataset.theme = dark ? 'dark' : 'light';
+  })();
+</script>
+<link rel="stylesheet" href="mission-control.css">
+<link rel="stylesheet" href="mission-control-pages.css">
+<style>
+  .mock-note { margin: 0 0 18px; padding: 10px 14px; border: 1px dashed var(--line); border-radius: 8px; font-size: 12px; color: var(--muted); }
+  .gs-head { display: flex; align-items: baseline; gap: 12px; margin-bottom: 14px; }
+  .gs-head a { font-size: 12px; color: var(--muted); }
+  .gs-head h1 { font-size: 22px; }
+  .overview { padding: 14px 16px; border: 1px solid var(--line); border-radius: 8px; background: var(--surface); }
+  .overview .top { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+  .overview .server { display: flex; flex-wrap: wrap; gap: 4px 18px; margin-top: 10px; font-size: 12px; color: var(--muted); }
+  .review { display: flex; gap: 10px; align-items: flex-start; margin-top: 14px; padding-top: 14px; border-top: 1px solid var(--line); }
+  .review input { margin-top: 3px; }
+  .review b { display: block; color: var(--ink); font-weight: 600; }
+  .review span { display: block; margin-top: 2px; font-size: 12px; color: var(--muted); max-width: 760px; }
+  .review .state { margin-top: 6px; color: var(--body); }
+  .quick { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; margin-top: 14px; }
+  .quick .aside { font-size: 12px; color: var(--muted); }
+  .button[disabled] { opacity: 0.45; cursor: not-allowed; }
+  .steps-list { margin-top: 18px; display: grid; gap: 10px; }
+  .step { display: flex; align-items: center; gap: 14px; padding: 12px 16px; border: 1px solid var(--line); border-radius: 8px; background: var(--surface); }
+  .step .num { flex: none; width: 24px; height: 24px; border-radius: 999px; border: 1px solid var(--line); display: grid; place-items: center; font: 500 11px/1 var(--mono); color: var(--muted); }
+  .step h2 { font-size: 14px; }
+  .step p { font-size: 12px; color: var(--muted); }
+  .step .end { margin-left: auto; display: flex; align-items: center; gap: 8px; }
+  .step .why { font-size: 12px; color: var(--muted); }
+  .dialog-inline { margin-top: 18px; max-width: 520px; padding: 16px 18px; border: 1px solid var(--line); border-radius: 10px; background: var(--surface); }
+  .dialog-inline h3 { font-size: 15px; }
+  .dialog-inline p { margin-top: 6px; font-size: 13px; color: var(--body); }
+  .dialog-inline .end { display: flex; gap: 8px; justify-content: flex-end; margin-top: 14px; }
+  .state-label { margin: 26px 0 8px; font: 500 10px/1.4 var(--mono); letter-spacing: 0.12em; text-transform: uppercase; color: var(--muted); }
+  [data-when][hidden] { display: none; }
+</style>
+</head>
+<body>
+
+<header class="bar">
+  <a class="brand" href="mission-control-home-v2.html"><span class="mark" aria-hidden="true"></span>Mission Control</a>
+  <div class="crumb"><span class="slash">/</span><span>Salt Lantern</span></div>
+  <span class="gap"></span>
+  <div class="profile">
+    <button type="button" id="profile" aria-haspopup="menu" aria-expanded="false"><span class="avatar" aria-hidden="true">J</span>Jordan Avery</button>
+    <div class="menu" id="profile-menu" role="menu" hidden>
+      <button type="button" role="menuitem" id="theme">Dark mode</button>
+    </div>
+  </div>
+</header>
+
+<main>
+  <div class="sheet wide">
+    <p class="mock-note">Mockup. Tick and untick the box to see both states. Only the top of the page and the step headings are
+      drawn; the enclave editor under each step is unchanged.</p>
+
+    <div class="gs-head"><a href="#">Topology</a><h1>Deploy to GraySpace</h1></div>
+
+    <section class="overview" aria-label="GraySpace connection">
+      <div class="top">
+        <span class="pill ok">Connected to https://grayspace.range.local</span>
+        <span class="pill" data-when="off">Nothing of this scenario is in GraySpace</span>
+        <span class="pill info" data-when="on" hidden>Scenario deployment s7kq</span>
+      </div>
+      <p class="server" data-when="on" hidden>
+        <span>No core deployed</span><span>14 images, 22 roles</span><span>pve1: 32 CPUs, 96 of 128 GiB free</span><span>Runs jobs</span>
+      </p>
+
+      <label class="review">
+        <input type="checkbox" id="review">
+        <div>
+          <b>Deploy this scenario’s network for review</b>
+          <span>Participants only ever use an execution, and each execution builds its own network. Tick this to give the
+            scenario a GraySpace deployment of its own, so you can check, plan and try the network before anyone executes it.</span>
+          <span class="state" data-when="off">Off: the design below is kept in Mission Control. It is checked and built when you execute.</span>
+          <span class="state" data-when="on" hidden>On: Check, Plan, a trial instance and Deploy everything work below. Untick to remove it from GraySpace.</span>
+        </div>
+      </label>
+
+      <div class="quick">
+        <button class="button primary" type="button" data-needs>Deploy everything</button>
+        <label><input type="checkbox" data-needs> Create a Player view</label>
+        <span class="aside" data-when="off">Needs the box above.</span>
+        <span class="aside" data-when="on" hidden>Core 2026.11 (lab), then this enclave as drafted, then an instance of it.</span>
+      </div>
+    </section>
+
+    <div class="steps-list">
+      <div class="step"><span class="num">1</span><div><h2>Draft the enclave</h2><p>Sites, networks and hosts from your answers.</p></div>
+        <div class="end"><button class="button" type="button">Draft from scenario</button><button class="button" type="button">Save</button></div></div>
+      <div class="step"><span class="num">2</span><div><h2>Check it</h2><p>GraySpace says whether it can build this.</p></div>
+        <div class="end"><span class="why" data-when="off">Checked when you execute</span><button class="button" type="button" data-needs>Check</button></div></div>
+      <div class="step"><span class="num">3</span><div><h2>Plan it</h2><p>What GraySpace would create, without creating it.</p></div>
+        <div class="end"><span class="why" data-when="off">Needs the box above</span><button class="button" type="button" data-needs>Plan</button></div></div>
+      <div class="step"><span class="num">4</span><div><h2>Try an instance</h2><p>Build the hosts once, to look at them.</p></div>
+        <div class="end"><span class="why" data-when="off">Needs the box above</span><button class="button" type="button" data-needs>Create a trial instance</button></div></div>
+    </div>
+
+    <div class="state-label">Asked when the box is unticked and something is deployed</div>
+    <div class="dialog-inline">
+      <h3>Remove this scenario’s network from GraySpace?</h3>
+      <p>Its core and 1 trial instance (6 hosts) are destroyed, then deployment <span class="mono" style="font-family:var(--mono)">s7kq</span>
+        is removed. The design stays in Mission Control. Executions are not touched.</p>
+      <div class="end"><button class="button ghost" type="button">Keep it</button><button class="button primary" type="button">Remove</button></div>
+    </div>
+  </div>
+</main>
+
+<script src="mission-control-data.js"></script>
+<script>
+  wireShell();
+  const box = document.getElementById('review');
+  const draw = () => {
+    document.querySelectorAll('[data-when]').forEach(e => { e.hidden = (e.dataset.when === 'on') !== box.checked; });
+    document.querySelectorAll('[data-needs]').forEach(e => { e.disabled = !box.checked; });
+  };
+  box.addEventListener('change', draw);
+  if (location.search.includes('on')) box.checked = true;
+  draw();
+</script>
+</body>
+</html>

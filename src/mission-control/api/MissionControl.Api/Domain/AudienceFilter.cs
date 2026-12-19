@@ -18,6 +18,12 @@ public static class AudienceFilter
     public static bool Sees(Audience audience, string? visibility) => Rank(visibility) <= (int)audience;
 
     /// <summary>
+    /// Whether <paramref name="audience"/> reads all of a people answer. Participants read its named people only
+    /// (<see cref="People.ForParticipants(JsonNode?)"/>), so what carries the answer whole is not for them.
+    /// </summary>
+    public static bool SeesGroups(Audience audience) => audience != Audience.Participants;
+
+    /// <summary>
     /// Whether <paramref name="audience"/> may read a log entry about <paramref name="target"/>, which carries the answer
     /// or draft whole. A proposal is about a question. An edit doesn't say whether it changed a question's answer or a
     /// draft, so where one name is both it is read only when both may be; an entry about neither (a question the
@@ -27,6 +33,8 @@ public static class AudienceFilter
     {
         if (audience == Audience.Designers)
             return true;
+        if (!SeesGroups(audience) && scenarioType.AllQuestions.Any(q => q.Id == target && q.Answer == AnswerType.People))
+            return false;
         var named = scenarioType.AllQuestions.Where(q => q.Id == target).Select(q => q.Visibility)
             .Concat(proposal ? [] : scenarioType.Drafts.Where(d => d.Field == target).Select(d => d.Visibility)).ToList();
         return named.Count == 0 ? !proposal && ScenarioType.LogNames.Contains(target) : named.All(v => Sees(audience, v));
@@ -59,6 +67,10 @@ public static class AudienceFilter
             Remove(doc, q.Path);
         foreach (var d in scenarioType.Drafts.Where(d => Rank(d.Visibility) > allowed))
             Remove(doc, d.Path);
+        if (!SeesGroups(audience))
+            foreach (var q in scenarioType.AllQuestions.Where(q => q.Answer == AnswerType.People && Rank(q.Visibility) <= allowed))
+                if (Parent(doc, q.Path) is ({ } parent, var name) && parent[name] is { } people)
+                    parent[name] = People.ForParticipants(people);
         Prune(doc, allowed, top: true);
         return doc;
     }
@@ -73,11 +85,18 @@ public static class AudienceFilter
 
     private static void Remove(JsonObject doc, string path)
     {
+        if (Parent(doc, path) is ({ } parent, var name))
+            parent.Remove(name);
+    }
+
+    /// <summary>The object that holds what is at <paramref name="path"/>, and its name there.</summary>
+    private static (JsonObject? Parent, string Name) Parent(JsonObject doc, string path)
+    {
         var parts = path.Split('/', StringSplitOptions.RemoveEmptyEntries);
         JsonObject? node = doc;
         foreach (var part in parts[..^1])
             node = node?[part] as JsonObject;
-        node?.Remove(parts[^1]);
+        return (node, parts[^1]);
     }
 
     /// <summary>Drops list items labelled above the audience, then anything the filter left empty.</summary>

@@ -33,7 +33,8 @@ public class ListEndpoint : IEndpoint
             if (audience != Audience.Designers)
             {
                 var read = (scenarioTypes.Find(scenario.ScenarioTypeId, scenario.ScenarioTypeVersion)?.AllQuestions ?? [])
-                    .Where(q => AudienceFilter.Sees(audience, q.Visibility)).Select(q => q.Id).ToHashSet();
+                    .Where(q => AudienceFilter.Sees(audience, q.Visibility) && (q.Answer != AnswerType.People || AudienceFilter.SeesGroups(audience)))
+                    .Select(q => q.Id).ToHashSet();
                 proposals = proposals.Where(p => read.Contains(p.QuestionId)).ToList();
             }
             // Citations are for the scenario's designers, as an answer's are.

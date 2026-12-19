@@ -52,6 +52,13 @@ public static partial class ScenarioMarkdown
                     foreach (var e in TimelineEvents.Read(JsonNode.Parse(decision.Value), q.IdPrefix))
                         md.Append($"  - {Indent(EventLine(e), "    ")}\n");
                 }
+                else if (q.Answer == AnswerType.People)
+                {
+                    md.Append($"- **{label}:**\n");
+                    var people = People.Read(JsonNode.Parse(decision.Value));
+                    foreach (var line in People.Lines(AudienceFilter.SeesGroups(audience) ? people : People.ForParticipants(people)))
+                        md.Append($"  - {Indent(line, "    ")}\n");
+                }
                 else if (JsonNode.Parse(decision.Value) is JsonArray list)
                 {
                     md.Append($"- **{label}:**\n");

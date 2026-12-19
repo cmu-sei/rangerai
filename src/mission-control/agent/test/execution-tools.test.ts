@@ -89,7 +89,7 @@ describe("propose_event", () => {
     }]);
     // The stand-in API has no call that adds an event: the only calls were reads.
     expect(api.answers.size).toBe(0);
-    expect(api.proposals).toHaveLength(0);
+    expect(api.made).toHaveLength(0);
   });
 
   it("numbers its proposals", async () => {

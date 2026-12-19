@@ -47,7 +47,7 @@ public class CreateEndpoint : IEndpoint
 
     public RouteHandlerBuilder Register(RouteGroupBuilder group, string tag) =>
         group.MapPost("/scenarios/{id:int}/executions", async (int id, CreateExecution? body, HttpContext http, ScenarioTypeCatalog scenarioTypes, BuilderDb db,
-                GraySpaceClient grayspace, ChronicleClient chronicle, RunReconciler reconciler, KeyedLocks locks,
+                GraySpaceClient grayspace, ChronicleClient chronicle, RunReconciler reconciler, RunSteps steps, KeyedLocks locks,
                 ScenarioRecord record,
                 Microsoft.Extensions.Options.IOptions<EnclaveDraftOptions> options, CancellationToken ct) =>
             {
@@ -114,106 +114,129 @@ public class CreateEndpoint : IEndpoint
                     Updated = now
                 };
 
-                if (network)
+                // The execution's own deployment, made before the execution is: its network is checked and stored there, and
+                // nothing of the scenario's is on GraySpace for it. Removed again if no execution comes of this.
+                var started = false;
+                var own = false;
+                try
                 {
-                    if (await EnclaveRules.Find(db, id, ct) is not { } enclave)
-                        return ScenarioState.Missing(id);
-                    // An execution deploys with nobody to fix it: the enclave gets a name and prefix GraySpace takes,
-                    // a network when it has none, hosts on images their roles run on, as Deploy everything does.
-                    var repaired = EnclaveRules.Spec(enclave);
-                    var made = EnclaveRules.Identify(repaired, scenario);
-                    var slug = (string)repaired["slug"]!;
-                    var prefix = (string)repaired["prefix"]!;
-                    JsonObject? capabilities = null;
-                    try
+                    if (network)
                     {
-                        capabilities = await grayspace.ForCore("capabilities", ct) as JsonObject;
-                        if (capabilities is not null)
-                            made.AddRange(EnclaveDrafter.Complete(ref repaired, ScenarioDocument.Build(state.ScenarioType, state.Scenario, state.Decisions), capabilities,
-                                await grayspace.AttachmentPoints(ct), options.Value));
+                        if (await EnclaveRules.Find(db, id, ct) is not { } enclave)
+                            return ScenarioState.Missing(id);
+                        if (!await grayspace.Shared(ct))
+                        {
+                            // Owned from here: Make names the deployment on the run as soon as GraySpace has it, so one
+                            // it then fails to wait for is removed too.
+                            own = true;
+                            await steps.Make(run, RunSteps.DeploymentName(scenario.Name, run.Name), scenario.PlayerView, ct);
+                            await grayspace.Use(run.Deployment, ct);
+                        }
+                        // An execution deploys with nobody to fix it: the enclave gets a name and prefix GraySpace takes,
+                        // a network when it has none, hosts on images their roles run on, as Deploy everything does.
+                        var repaired = EnclaveRules.Spec(enclave);
+                        var made = EnclaveRules.Identify(repaired, scenario);
+                        var slug = (string)repaired["slug"]!;
+                        var prefix = (string)repaired["prefix"]!;
+                        JsonObject? capabilities = null;
+                        try
+                        {
+                            capabilities = await grayspace.ForCore("capabilities", ct) as JsonObject;
+                            if (capabilities is not null)
+                                made.AddRange(EnclaveDrafter.Complete(ref repaired, ScenarioDocument.Build(state.ScenarioType, state.Scenario, state.Decisions), capabilities,
+                                    await grayspace.AttachmentPoints(ct), options.Value));
+                        }
+                        catch (GraySpaceException)
+                        {
+                            // GraySpace won't say what it offers: the names are still made right, and its check decides.
+                            capabilities = null;
+                        }
+                        if (capabilities is null)
+                            made.AddRange(EnclaveDrafter.Names(repaired));
+                        if (made.Count > 0)
+                            enclave.Spec = repaired.ToJsonString();
+                        // An execution's network is built with nobody watching: one GraySpace can't build is refused now,
+                        // before it is saved there. What GraySpace's check finds that leaves one thing to do is done.
+                        var heeded = new List<string>();
+                        if (await EnclaveRules.Unbuildable(grayspace, repaired, capabilities, slug, prefix, ct, heeded, options.Value) is { } unbuildable)
+                            return unbuildable;
+                        if (heeded.Count > 0)
+                            enclave.Spec = repaired.ToJsonString();
+                        await EnclaveRules.Save(grayspace, enclave, slug, ct);
+                        EnclaveRules.Touch(db, enclave, http);
+                        await db.SaveChangesAsync(ct);
+
+                        var (deployedVersion, deployedScope, _) = await grayspace.CoreTarget(ct);
+                        var version = body?.CoreVersion?.Trim() is { Length: > 0 } v ? v : deployedVersion;
+                        if (version is null)
+                            return ErrorResults.Conflict("NO_CORE_VERSION", "GraySpace ships no core version to deploy, and none was given.");
+                        run.Spec = enclave.Spec;
+                        run.Enclave = slug;
+                        run.EnclaveVersion = enclave.Version;
+                        run.Prefix = prefix;
+                        run.CoreVersion = version;
+                        run.CoreScope = scope ?? deployedScope ?? GraySpaceClient.DefaultScope;
                     }
-                    catch (GraySpaceException)
+
+                    // And nothing changed while GraySpace was asked, which takes seconds: the record holds it, or will, and
+                    // no execution is made of it.
+                    if (network && await ScenarioRecord.Revision(db, id, ct) != written.Basis.Revision)
+                        return Changed(scenario);
+                    var previous = await db.Runs.AsNoTracking().Where(r => r.ScenarioId == id).OrderByDescending(r => r.Id).FirstOrDefaultAsync(ct);
+                    var changes = ExecutionPreview.Changes(state.ScenarioType, await ExecutionPreview.EditsSince(db, id, previous, basis.Edit, ct));
+                    // The enclave as it was stored, which is what the preview compared: what this request repaired in it is
+                    // no change of the designer's, and is the stored enclave from here on.
+                    run.ScenarioVersion = ExecutionPreview.Version(scenario, previous, changes.Count > 0 || ExecutionPreview.NetworkChanged(previous, network, basis.EnclaveSpec));
+
+                    // The execution's own record, seeded from the scenario's.
+                    for (var attempt = 0; run.ChronicleId is null; attempt++)
                     {
-                        // GraySpace won't say what it offers: the names are still made right, and its check decides.
-                        capabilities = null;
+                        var recordId = $"{scenario.Slug}-x{number + attempt}";
+                        // A name left out carries the record's number, so the two agree and no two executions share one.
+                        var name = given is null ? Numbered(scenario.Name, number + attempt) : Named(given);
+                        try
+                        {
+                            // The record is named as the deployment is, "Harbor Blackout - Night shift": Chronicle, and the apps
+                            // that name their own from the record (GHOSTS), list executions of every scenario together.
+                            await chronicle.CreateExecution(scenario.Slug, recordId, RunSteps.DeploymentName(scenario.Name, name), ct);
+                            run.ChronicleId = recordId;
+                            run.Name = name;
+                        }
+                        catch (ChronicleException e) when (e.Status == StatusCodes.Status409Conflict && attempt + 1 < RecordAttempts)
+                        {
+                            // Taken, by an execution from before this file: the next number.
+                        }
+                        catch (ChronicleException e) when (e.Status == StatusCodes.Status422UnprocessableEntity)
+                        {
+                            // Chronicle checked the copy and wouldn't store it all the same: written to since the check
+                            // above, or by rules newer than the ones this was built with. Its findings say which.
+                            return RecordRefused(scenario, e.Message);
+                        }
+                        catch (ChronicleException e) when (e.Status == StatusCodes.Status404NotFound)
+                        {
+                            // Written a moment ago and gone already: someone deleted it in Chronicle. The next try writes it again.
+                            await ScenarioRecord.Mark(db, id, ct);
+                            return ErrorResults.Conflict("SCENARIO_NOT_IN_CHRONICLE",
+                                $"Chronicle has no record {scenario.Slug} to execute. Try again: {scenario.Name} is written to Chronicle again first.");
+                        }
                     }
-                    if (capabilities is null)
-                        made.AddRange(EnclaveDrafter.Names(repaired));
-                    if (made.Count > 0)
-                        enclave.Spec = repaired.ToJsonString();
-                    // An execution's network is built with nobody watching: one GraySpace can't build is refused now,
-                    // before it is saved there. What GraySpace's check finds that leaves one thing to do is done.
-                    var heeded = new List<string>();
-                    if (await EnclaveRules.Unbuildable(grayspace, repaired, capabilities, slug, prefix, ct, heeded, options.Value) is { } unbuildable)
-                        return unbuildable;
-                    if (heeded.Count > 0)
-                        enclave.Spec = repaired.ToJsonString();
-                    await EnclaveRules.Save(grayspace, enclave, slug, ct);
-                    EnclaveRules.Touch(db, enclave, http);
+
+                    db.Runs.Add(run);
+                    scenario.Version = run.ScenarioVersion;
                     await db.SaveChangesAsync(ct);
-
-                    var (deployedVersion, deployedScope, _) = await grayspace.CoreTarget(ct);
-                    var version = body?.CoreVersion?.Trim() is { Length: > 0 } v ? v : deployedVersion;
-                    if (version is null)
-                        return ErrorResults.Conflict("NO_CORE_VERSION", "GraySpace ships no core version to deploy, and none was given.");
-                    run.Spec = enclave.Spec;
-                    run.Enclave = slug;
-                    run.EnclaveVersion = enclave.Version;
-                    run.Prefix = prefix;
-                    run.CoreVersion = version;
-                    run.CoreScope = scope ?? deployedScope ?? GraySpaceClient.DefaultScope;
+                    started = true;
+                    if (own)
+                        await steps.Mark(run, ct);
+                    if (network)
+                        reconciler.Wake();
+                    return Results.Json(await ExecutionRules.View(db, chronicle, run, ct),
+                        statusCode: network ? StatusCodes.Status202Accepted : StatusCodes.Status201Created);
                 }
-
-                // And nothing changed while GraySpace was asked, which takes seconds: the record holds it, or will, and
-                // no execution is made of it.
-                if (network && await ScenarioRecord.Revision(db, id, ct) != written.Basis.Revision)
-                    return Changed(scenario);
-                var previous = await db.Runs.AsNoTracking().Where(r => r.ScenarioId == id).OrderByDescending(r => r.Id).FirstOrDefaultAsync(ct);
-                var changes = ExecutionPreview.Changes(state.ScenarioType, await ExecutionPreview.EditsSince(db, id, previous, basis.Edit, ct));
-                // The enclave as it was stored, which is what the preview compared: what this request repaired in it is
-                // no change of the designer's, and is the stored enclave from here on.
-                run.ScenarioVersion = ExecutionPreview.Version(scenario, previous, changes.Count > 0 || ExecutionPreview.NetworkChanged(previous, network, basis.EnclaveSpec));
-
-                // The execution's own record, seeded from the scenario's.
-                for (var attempt = 0; run.ChronicleId is null; attempt++)
+                finally
                 {
-                    var recordId = $"{scenario.Slug}-x{number + attempt}";
-                    // A name left out carries the record's number, so the two agree and no two executions share one.
-                    var name = given is null ? Numbered(scenario.Name, number + attempt) : Named(given);
-                    try
-                    {
-                        // The record is named as the deployment is, "Harbor Blackout - Night shift": Chronicle, and the apps
-                        // that name their own from the record (GHOSTS), list executions of every scenario together.
-                        await chronicle.CreateExecution(scenario.Slug, recordId, RunSteps.DeploymentName(scenario.Name, name), ct);
-                        run.ChronicleId = recordId;
-                        run.Name = name;
-                    }
-                    catch (ChronicleException e) when (e.Status == StatusCodes.Status409Conflict && attempt + 1 < RecordAttempts)
-                    {
-                        // Taken, by an execution from before this file: the next number.
-                    }
-                    catch (ChronicleException e) when (e.Status == StatusCodes.Status422UnprocessableEntity)
-                    {
-                        // Chronicle checked the copy and wouldn't store it all the same: written to since the check
-                        // above, or by rules newer than the ones this was built with. Its findings say which.
-                        return RecordRefused(scenario, e.Message);
-                    }
-                    catch (ChronicleException e) when (e.Status == StatusCodes.Status404NotFound)
-                    {
-                        // Written a moment ago and gone already: someone deleted it in Chronicle. The next try writes it again.
-                        await ScenarioRecord.Mark(db, id, ct);
-                        return ErrorResults.Conflict("SCENARIO_NOT_IN_CHRONICLE",
-                            $"Chronicle has no record {scenario.Slug} to execute. Try again: {scenario.Name} is written to Chronicle again first.");
-                    }
+                    if (!started && own && run.Deployment is { Length: > 0 } unused)
+                        await steps.Discard(unused);
                 }
-
-                db.Runs.Add(run);
-                scenario.Version = run.ScenarioVersion;
-                await db.SaveChangesAsync(ct);
-                if (network)
-                    reconciler.Wake();
-                return Results.Json(await ExecutionRules.View(db, chronicle, run, ct),
-                    statusCode: network ? StatusCodes.Status202Accepted : StatusCodes.Status201Created);
             })
             .Requires(Need.DeployScenario).ChangesExecution().WithTags(tag);
 

@@ -93,7 +93,7 @@ public sealed class ScenarioTypeDrafter(IHttpClientFactory clients, IOptions<Mod
             - "label": a short name in Title Case
             - "text": the question as it is asked, in one or two sentences
             - "why": one sentence on why the answer matters later
-            - "answer": "text" for free text, "list" for several items (one per line), "events" for a timeline of events (each with a title, and optionally a phase, an offset from the start, a channel, a sender, recipients, content, the expected response and objective ids), or "choice" for one of "options"
+            - "answer": "text" for free text, "list" for several items (one per line), "events" for a timeline of events (each with a title, and optionally a phase, an offset from the start, a channel, a sender, recipients, content, the expected response and objective ids), "people" for the simulated users on a network (groups with a head count, and people by name), or "choice" for one of "options"
             - "options": for "choice" only, 2 to 6 short options
             - "recommended": optional, a suggested answer; for "choice" it must be one of the options
             - "visibility": optional; "excon" when participants must not see the answer because it gives the game away,

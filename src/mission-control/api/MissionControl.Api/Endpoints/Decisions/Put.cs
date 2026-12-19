@@ -95,13 +95,14 @@ public class PutEndpoint : IEndpoint
                 decision.Via = caller.Via;
                 decision.Reason = string.IsNullOrWhiteSpace(body.Reason) ? null : body.Reason.Trim();
                 decision.Quote = caller.IsAgent && who == Who.Stated ? body.Quote : null;
-                // A stated answer cites nothing. An events answer is built an event at a time, each with its own passages:
+                // A stated answer cites nothing. An events answer is built an event at a time, and a people answer a group or
+                // person at a time, each with its own passages:
                 // recorded again with no word of cites, or with more, it keeps what it cited before of the sources still
                 // there, and lets go of what it cited of a source since removed. An empty list of cites says the answer
                 // cites nothing. Any other answer cites what this call gives.
                 if (who == Who.Stated)
                     decision.Citations = null;
-                else if (question.Answer == AnswerType.Events && existing?.Who == Who.Proposed && body.Cites is not { Count: 0 })
+                else if (question.Answer is AnswerType.Events or AnswerType.People && existing?.Who == Who.Proposed && body.Cites is not { Count: 0 })
                     decision.Citations = Citations.Write(Citations.Read(existing.Citations).Where(c => !c.Removed).Union(citations).ToList());
                 else
                     decision.Citations = Citations.Write(citations);

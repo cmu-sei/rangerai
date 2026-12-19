@@ -15,7 +15,7 @@ public record OffersView(JsonNode? Server, JsonNode? Capabilities, JsonNode? Cor
 /// <summary>
 /// GET /grayspace/offers — the connected deployment's server part (images, roles, jobs, capacity), the deployed core's
 /// capabilities (DNS, CAs, ISPs), core, the core versions it ships, attachment points, map and enclaves. The deployment
-/// must answer; any part GraySpace can't give, such as capabilities with no core deployed, is left out, with its reason.
+/// must answer, and a scenario with no review deployment has none to ask (409 NO_SCENARIO_DEPLOYMENT); any part GraySpace can't give, such as capabilities with no core deployed, is left out, with its reason.
 /// The server part is GET /capabilities without what a core adds. With no core deployed it is asked for a shipped
 /// version, and its <c>core</c> is null. Capabilities carry the core names of contract 1.26 from an older GraySpace too.
 /// </summary>
@@ -36,7 +36,7 @@ public class OffersEndpoint : IEndpoint
                     {
                         return await ask();
                     }
-                    catch (GraySpaceException e)
+                    catch (GraySpaceException e) when (e.Code != GraySpaceClient.NoScenarioDeployment)
                     {
                         problems[name] = e.Message;
                         return null;
@@ -50,7 +50,7 @@ public class OffersEndpoint : IEndpoint
                 {
                     target = await grayspace.CoreTarget(ct);
                 }
-                catch (GraySpaceException)
+                catch (GraySpaceException e) when (e.Code != GraySpaceClient.NoScenarioDeployment)
                 {
                     // The core won't say: each part asks as it would have, and says so itself.
                 }

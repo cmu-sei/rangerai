@@ -1,7 +1,8 @@
 import { ChangeDetectionStrategy, Component, computed, input, output, signal } from '@angular/core';
 import { DatePipe } from '@angular/common';
 import { RouterLink } from '@angular/router';
-import { AnsweredView, AnswerValue, Finding, ScenarioTypeQuestion } from '../../../../core/models/builder.model';
+import { AnsweredView, AnswerValue, Finding, PeopleAnswer, ScenarioTypeQuestion } from '../../../../core/models/builder.model';
+import { PeopleAnswerComponent, peopleOf, unnamedRows } from '../people-answer/people-answer.component';
 import { eventsOf, itemText, offsetText } from '../../../../shared/execution/execution-labels';
 import { spaced } from '../../../../shared/labels/question-label';
 import { CitationsComponent } from '../../../../shared/citations/citations.component';
@@ -18,7 +19,7 @@ import { TermTextComponent } from '../../../../shared/help/term-text/term-text.c
 @Component({
   selector: 'app-question-row',
   standalone: true,
-  imports: [CitationsComponent, DatePipe, RouterLink, TermTextComponent],
+  imports: [CitationsComponent, DatePipe, PeopleAnswerComponent, RouterLink, TermTextComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './question-row.component.html',
   styleUrls: ['./question-row.component.scss']
@@ -35,12 +36,16 @@ export class QuestionRowComponent {
   readonly findings = input<Finding[]>([]);
   /** The scenario, to open the passages the answer cites. */
   readonly scenarioId = input(0);
+  /** The scenario's organizations, by name, for a people answer to pick an employer from. */
+  readonly organizations = input<string[]>([]);
 
   protected readonly editing = signal(false);
   /** The editor is asking why the question doesn't apply. */
   protected readonly dismissing = signal(false);
   protected readonly reason = signal('');
   protected readonly draft = signal('');
+  /** A people answer as it is being edited. */
+  protected readonly peopleDraft = signal<PeopleAnswer>({ groups: [], named: [] });
   protected readonly whyShown = signal(false);
 
   protected readonly status = computed(() => {
@@ -65,7 +70,8 @@ export class QuestionRowComponent {
   protected edit(): void {
     const value = this.answer()?.value;
     const options = this.question().options ?? [];
-    this.draft.set(Array.isArray(value) ? value.map(itemText).join('\n') : value ?? (this.question().answer === 'choice' ? options[0] ?? '' : ''));
+    this.peopleDraft.set(peopleOf(value));
+    this.draft.set(Array.isArray(value) ? value.map(itemText).join('\n') : typeof value === 'string' ? value : this.question().answer === 'choice' ? options[0] ?? '' : '');
     this.dismissing.set(false);
     this.reason.set(this.answer()?.notApplicable ? this.answer()?.reason ?? '' : '');
     this.editing.set(true);
@@ -90,6 +96,25 @@ export class QuestionRowComponent {
   }
 
   protected submit(): void {
+    if (this.question().answer === 'people') {
+      // Rows left empty are nobody; a group needs its name and a person theirs.
+      const people = this.peopleDraft();
+      // A row that says something and has no name is not dropped without a word: the editor asks for its name.
+      if (unnamedRows(people)) {
+        return;
+      }
+      const value: PeopleAnswer = {
+        ...people,
+        groups: people.groups.filter(g => g.name.trim()).map(g => ({ ...g, name: g.name.trim() })),
+        named: people.named.filter(n => n.name.trim()).map(n => ({ ...n, name: n.name.trim() }))
+      };
+      if (value.groups.length === 0 && value.named.length === 0 && !value.unstructured) {
+        return;
+      }
+      this.save.emit(value);
+      this.editing.set(false);
+      return;
+    }
     this.emit(this.question().answer === 'list' ? this.draft().split('\n') : this.draft());
   }
 

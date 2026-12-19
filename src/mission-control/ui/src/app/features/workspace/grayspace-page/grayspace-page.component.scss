@@ -121,6 +121,34 @@ h1 {
   gap: 8px 12px;
 }
 
+// The one choice the page has that no other does: whether the scenario is on GraySpace at all.
+.review {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  align-self: stretch;
+  padding-top: 10px;
+  border-top: 1px solid var(--sb-line);
+
+  input {
+    margin-top: 3px;
+  }
+
+  span {
+    display: block;
+  }
+
+  > span > span {
+    color: var(--sb-muted);
+    font-size: var(--sb-small);
+  }
+
+  .state {
+    margin-top: 4px;
+    color: var(--sb-ink);
+  }
+}
+
 .quick {
   display: flex;
   flex-wrap: wrap;

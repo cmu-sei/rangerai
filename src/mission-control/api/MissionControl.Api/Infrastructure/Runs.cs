@@ -285,6 +285,63 @@ public sealed class RunSteps(BuilderDb db, GraySpaceClient grayspace, AsBuiltRel
             $"GraySpace had {IdAttempts} deployment IDs taken in a row; trying again.");
     }
 
+    /// <summary>What marks an execution's deployment while the execution has no number yet (<see cref="Make"/>).</summary>
+    public static string PendingMarker(int scenarioId) => $"Mission Control execution of scenario {scenarioId}";
+
+    /// <summary>
+    /// Makes <paramref name="run"/>'s deployment before the run is stored, so its network can be checked in it and
+    /// nowhere else, and waits for its worker. The run starts at Preparing. <see cref="Discard"/> removes it again when
+    /// no execution comes of it; <see cref="Mark"/> gives it the run's marker once the run has its number.
+    /// </summary>
+    public async Task Make(Run run, string name, bool player, CancellationToken ct)
+    {
+        for (var attempt = 0; attempt < IdAttempts; attempt++)
+        {
+            var id = await NewId(ct);
+            try
+            {
+                await grayspace.CreateDeployment(id, name, PendingMarker(run.ScenarioId), ct, player);
+            }
+            catch (GraySpaceException e) when (e.Upstream == StatusCodes.Status409Conflict)
+            {
+                continue;   // somebody else's: another ID
+            }
+            run.Deployment = id;
+            run.State = RunState.Preparing;
+            await grayspace.Ready(id, ct);
+            return;
+        }
+        throw new GraySpaceException(StatusCodes.Status409Conflict, "DEPLOYMENT_IDS_TAKEN",
+            $"GraySpace had {IdAttempts} deployment IDs taken in a row. Try again.");
+    }
+
+    /// <summary>Removes a deployment <see cref="Make"/> made for an execution that wasn't started: nothing was deployed in it.</summary>
+    public async Task Discard(string deployment)
+    {
+        try
+        {
+            // Not the request's token: it is removed even when the request was given up on.
+            await grayspace.AtServer(HttpMethod.Delete, $"deployments/{Uri.EscapeDataString(deployment)}", null, CancellationToken.None);
+        }
+        catch (GraySpaceException e)
+        {
+            log.LogWarning("Deployment {Deployment}, made for an execution that wasn't started, is still on GraySpace: {Message}", deployment, e.Message);
+        }
+    }
+
+    /// <summary>Marks the deployment <see cref="Make"/> made as the stored run's; GraySpace's own list is the only reader, so a refusal changes nothing.</summary>
+    public async Task Mark(Run run, CancellationToken ct)
+    {
+        try
+        {
+            await grayspace.AtServer(HttpMethod.Patch, $"deployments/{Uri.EscapeDataString(run.Deployment)}", new JsonObject { ["description"] = Marker(run) }, ct);
+        }
+        catch (GraySpaceException e)
+        {
+            log.LogInformation("Deployment {Deployment} keeps its first description: {Message}", run.Deployment, e.Message);
+        }
+    }
+
     /// <summary>A deployment ID no run still on GraySpace has: r and three letters or digits.</summary>
     private async Task<string> NewId(CancellationToken ct)
     {
@@ -484,6 +541,7 @@ public sealed class RunReconciler(IServiceScopeFactory scopes, IOptions<RunOptio
             {
                 using var scope = scopes.CreateScope();
                 await scope.ServiceProvider.GetRequiredService<RunSteps>().AdvanceAll(stop);
+                await scope.ServiceProvider.GetRequiredService<ScenarioReview>().AdvanceAll(stop);
             }
             catch (Exception e) when (e is not OperationCanceledException)
             {

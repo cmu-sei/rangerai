@@ -3,7 +3,7 @@
 
 export type Who = "stated" | "proposed";
 export type Via = "person" | "agent";
-export type AnswerType = "text" | "choice" | "list" | "events";
+export type AnswerType = "text" | "choice" | "list" | "events" | "people";
 
 export interface QuestionView {
   id: string;

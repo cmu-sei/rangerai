@@ -198,7 +198,35 @@ before a change keeps the password it was made with.
 Checked against contract 1.35.0 (`openapi/grayspace-v1.json`): every route, query and body Mission Control sends is in
 it, and 1.27 to 1.35 only added to what it uses.
 
-Not yet: nothing removes a scenario's deployment (scenarios aren't deleted either); remove it in GraySpace.
+## A Scenario Is on GraySpace Only When Asked
+
+2026-12-18. Participants only ever use an execution, and each execution builds its own network, so a scenario no
+longer gets a deployment by asking GraySpace something. This replaces "made the first time the scenario asks
+GraySpace anything" above.
+
+- **A box on Deploy to GraySpace,** "Deploy this scenario's network for review", off by default
+  (`GET/PUT /api/scenarios/{id}/enclave/review`, `{ "deployed": true|false }`; a Deployer changes it). The answer's
+  `state` is `off`, `on` (with the `deployment`) or `removing`.
+- **Ticked:** the scenario's `s…` deployment is made, empty, and everything in the section above works in it: offers,
+  Validate, Save, Plan, the core steps, the trial instance and Deploy everything.
+- **Unticked** (the page asks first): whatever is deployed there is destroyed (`DELETE /core?destroy_instances=true`),
+  then the deployment is removed and the enclave's trial instance and job are forgotten. `RunReconciler` carries this
+  through (`ScenarioReview`), as it does an execution's teardown, so it finishes with nobody on the page; the state is
+  `removing` meanwhile, nothing more goes to the deployment, and ticking again answers 409 `REVIEW_REMOVING`.
+  Archiving a scenario unticks it. A deployment someone removed in GraySpace is forgotten, not made again.
+- **Off:** every route that would ask GraySpace about the scenario answers 409 `NO_SCENARIO_DEPLOYMENT` (offers too,
+  whole, not part by part). The design is still Mission Control's: the enclave is read and changed as before, and
+  Draft from scenario drafts from the scenario alone, with no images or attachment points to choose from. The page
+  disables Validate, Save, Plan, the core and instance steps and Deploy everything, and says why.
+- **An execution needs none of it.** Execute makes the execution's `r…` deployment first, and fits (`Complete`,
+  `Repair`), checks and saves the enclave there, then starts the execution at Preparing. Until the execution has its
+  number the deployment's description is `Mission Control execution of scenario {id}`; then it is
+  `Mission Control execution {id}`. If no execution comes of it (GraySpace can't build the network, the scenario
+  changed meanwhile, Chronicle refuses), the deployment is removed again. Execute waits for the new deployment's
+  worker, up to 30 s.
+- With `GraySpace:SharedDeployment=true` nothing changes: the one deployment is used for everything, the box is
+  hidden, and an execution's deployment is made by the run steps as before.
+- A scenario that already had a deployment keeps it, and shows as ticked.
 
 ## Only Enclaves GraySpace Can Build
 

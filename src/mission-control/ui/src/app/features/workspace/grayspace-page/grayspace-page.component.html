@@ -13,11 +13,20 @@
         } @else if (!connectionError()) {
           <p class="pill" role="note">Checking GraySpace…</p>
         }
+        @if (connected() && review(); as r) {
+          @if (r.state === 'on' && r.deployment) {
+            <p class="pill on" role="note" data-testid="review-pill">Scenario deployment {{ r.deployment }}</p>
+          } @else if (r.state === 'removing') {
+            <p class="pill" role="note" data-testid="review-pill">Removing deployment {{ r.deployment }}</p>
+          } @else if (r.state === 'off') {
+            <p class="pill" role="note" data-testid="review-pill">Nothing of this scenario is in GraySpace</p>
+          }
+        }
         @if (mapUrl(); as map) {
           <a class="map-link" [href]="map" target="_blank" rel="noopener"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M1.5 3.5l4-1.5 5 1.5 4-1.5v10.5l-4 1.5-5-1.5-4 1.5zM5.5 2v10.5M10.5 3.5V14" /></svg>Open GraySpace map ↗</a>
         }
       </div>
-      @if (connected() && server(); as srv) {
+      @if (live() && server(); as srv) {
         @if (!srv.jobs && srv.core_jobs && !baseDeployed()) {
           <!-- Only the core is missing, and Deploy everything deploys it: nothing is blocked. -->
           <p class="pill jobs-pill" role="note" data-testid="jobs-reason">Enclaves need a core first. Deploy everything deploys it.</p>
@@ -35,6 +44,26 @@
           @if (srv.jobs) { <span>Runs jobs</span> }
         </p>
       }
+      @if (connected() && review(); as r) {
+        @if (!r.shared) {
+          <label class="review">
+            <input #reviewBox type="checkbox" data-testid="review" [checked]="r.state === 'on'" [disabled]="!store.canDeploy() || !!busy() || r.state === 'removing' || quickRunning()"
+              (change)="setReview(reviewBox.checked, reviewBox)" />
+            <span>
+              <b>Deploy this scenario’s network for review</b>
+              <span>Participants only ever use an execution, and each execution builds its own network. Tick this to give the scenario a GraySpace
+                deployment of its own, so you can check, plan and try the network before anyone executes it.</span>
+              <span class="state" role="status" data-testid="review-state">
+                @switch (r.state) {
+                  @case ('on') { On: Validate, Plan, a trial instance and Deploy everything work below. Untick to remove it from GraySpace. }
+                  @case ('removing') { Removing it from GraySpace@if (r.waiting) {: {{ r.waiting }}} @else {…} }
+                  @default { Off: the design below is kept in Mission Control. It is checked and built when you execute. }
+                }
+              </span>
+            </span>
+          </label>
+        }
+      }
       @if (connected()) {
         <div class="quick">
           @if (store.canEdit() && store.canDeploy()) {
@@ -44,11 +73,15 @@
             <input type="checkbox" data-testid="player-view" [checked]="playerView()" [disabled]="!store.canEdit()" (change)="setPlayerView($any($event.target).checked)" />
             Create a Player view
           </label>
+          @if (!live()) {
+            <span class="aside" data-testid="needs-review">Deploy everything needs the box above. Executions deploy their own network without it.</span>
+          } @else {
           <span class="aside">
             @if (!baseDeployed()) { Core {{ chosenVersion() }} ({{ chosenScope() }}), then }
             @if (spec()?.sites?.length || spec()?.hosts?.length) { this enclave as drafted, } @else { an enclave drafted from the scenario (a small office if it has no network yet), }
             then an instance of it@if (playerView()) {, then its Player view}. GraySpace carries it through: you can leave this page.
           </span>
+          }
           @if (quick(); as q) {
             <p class="state" role="status" data-testid="deploy-status">{{ q }}</p>
           }
@@ -185,7 +218,7 @@
                 </label>
               </div>
               <span class="buttons base-actions">
-                <button class="sb-button" type="button" [disabled]="!connected() || !!busy() || !chosenVersion()" (click)="checkBase()">Check</button>
+                <button class="sb-button" type="button" [disabled]="!live() || !!busy() || !chosenVersion()" (click)="checkBase()">Check</button>
                 <button class="sb-button primary" type="button" [disabled]="!baseReady() || !preflight()?.ready" (click)="deployBase()">Deploy core</button>
                 <button class="sb-button" type="button" [disabled]="!baseReady() || !baseDeployed()" (click)="configureBase()">Configure core</button>
                 <button class="sb-button" type="button" [disabled]="!baseReady() || !baseDeployed()" (click)="destroyBase()">Destroy core</button>
@@ -216,8 +249,8 @@
               }
               @if (admin()) {
                 <span class="buttons">
-                  <button class="sb-button" type="button" [disabled]="!connected() || !!busy() || !baseRunning()" (click)="baseJob('cancel')">Cancel core job</button>
-                  <button class="sb-button" type="button" [disabled]="!connected() || !!busy() || job.state !== 'failed'" (click)="baseJob('retry')">Retry core job</button>
+                  <button class="sb-button" type="button" [disabled]="!live() || !!busy() || !baseRunning()" (click)="baseJob('cancel')">Cancel core job</button>
+                  <button class="sb-button" type="button" [disabled]="!live() || !!busy() || job.state !== 'failed'" (click)="baseJob('retry')">Retry core job</button>
                 </span>
               }
             }
@@ -462,19 +495,19 @@
               <li>
                 <div><span class="step-name">Validate</span><span class="step-text">Lists errors and warnings in the draft, with their locations and suggested fixes.</span></div>
                 @if (store.canEdit()) {
-                  <button class="sb-button" type="button" [disabled]="!connected() || !!busy()" data-testid="step-validate" (click)="validate()">Validate</button>
+                  <button class="sb-button" type="button" [disabled]="!live() || !!busy()" data-testid="step-validate" (click)="validate()">Validate</button>
                 }
               </li>
               <li>
                 <div><span class="step-name">Save to GraySpace</span><span class="step-text">Stores the draft as a new version of the enclave.</span></div>
                 @if (store.canEdit()) {
-                  <button class="sb-button" type="button" [disabled]="!connected() || !!busy()" data-testid="step-save" (click)="save()">Save</button>
+                  <button class="sb-button" type="button" [disabled]="!live() || !!busy()" data-testid="step-save" (click)="save()">Save</button>
                 }
               </li>
               <li>
                 <div><span class="step-name">Plan</span><span class="step-text">Saves the draft and previews the addresses and capacity the instance would use.</span></div>
                 @if (store.canDeploy()) {
-                  <button class="sb-button" type="button" [disabled]="!connected() || !!busy()" data-testid="step-plan" (click)="plan()">Plan</button>
+                  <button class="sb-button" type="button" [disabled]="!live() || !!busy()" data-testid="step-plan" (click)="plan()">Plan</button>
                 }
               </li>
               <li>
@@ -492,7 +525,7 @@
                   </span>
                 </div>
                 @if (store.canDeploy()) {
-                  <button class="sb-button primary" type="button" [disabled]="!connected() || !!busy()" data-testid="step-create" (click)="create()">Create instance</button>
+                  <button class="sb-button primary" type="button" [disabled]="!live() || !!busy()" data-testid="step-create" (click)="create()">Create instance</button>
                 }
               </li>
               <li>
@@ -518,10 +551,10 @@
                 </div>
                 <span class="buttons">
                   @if (store.canDeploy()) {
-                    <button class="sb-button" type="button" data-testid="step-cancel" [disabled]="!connected() || !!busy() || !running()" (click)="job('cancel')">Cancel</button>
-                    <button class="sb-button" type="button" data-testid="step-retry" [disabled]="!connected() || !!busy() || follow()?.job?.state !== 'failed'" (click)="job('retry')">Retry</button>
+                    <button class="sb-button" type="button" data-testid="step-cancel" [disabled]="!live() || !!busy() || !running()" (click)="job('cancel')">Cancel</button>
+                    <button class="sb-button" type="button" data-testid="step-retry" [disabled]="!live() || !!busy() || follow()?.job?.state !== 'failed'" (click)="job('retry')">Retry</button>
                   }
-                  <button class="sb-button ghost" type="button" [disabled]="!connected() || !enclave()?.jobId" (click)="refresh()">Refresh</button>
+                  <button class="sb-button ghost" type="button" [disabled]="!live() || !enclave()?.jobId" (click)="refresh()">Refresh</button>
                 </span>
               </li>
               <li>
@@ -531,7 +564,7 @@
               <li>
                 <div><span class="step-name">Destroy</span><span class="step-text">Destroys the instance and reverses its actions. GraySpace keeps the instance record.</span></div>
                 @if (store.canDeploy()) {
-                  <button class="sb-button" type="button" [disabled]="!connected() || !!busy() || !enclave()?.instanceId || follow()?.instance?.state === 'destroyed'" data-testid="step-destroy" (click)="destroy()">Destroy instance</button>
+                  <button class="sb-button" type="button" [disabled]="!live() || !!busy() || !enclave()?.instanceId || follow()?.instance?.state === 'destroyed'" data-testid="step-destroy" (click)="destroy()">Destroy instance</button>
                 }
               </li>
             </ol>

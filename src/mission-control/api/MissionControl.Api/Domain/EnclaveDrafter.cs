@@ -7,7 +7,11 @@ using System.Text.RegularExpressions;
 
 namespace MissionControl.Api.Domain;
 
-/// <summary>The GHOSTS API the drafted GHOSTS clients report to (<c>Enclave:Ghosts</c>).</summary>
+/// <summary>
+/// What drafted GHOSTS clients are told (<c>Enclave:Ghosts</c>): the GHOSTS API they report to, and where to fetch the
+/// client from. A site whose GHOSTS hosts are all on GraySpace's image with the client built in sets the second to
+/// nothing, and it is then left out of the enclave.
+/// </summary>
 public sealed class EnclaveDraftOptions
 {
     public const string Section = "Enclave";
@@ -35,7 +39,7 @@ public sealed class EnclaveDraftOptions
 /// workstation, desktop or laptop when it takes the same roles; roles from what it does and the services it runs; public when it serves a website, mail or
 /// remote access at an address. A service whose host is on no segment becomes an internet host (a news site on the
 /// Pandora image). Every host is labelled with the World item it builds (<c>chronicle.of</c>) and the Chronicle
-/// (<c>chronicle.id</c>); GHOSTS hosts get a <c>ghosts.pool</c>.</item>
+/// (<c>chronicle.id</c>); GHOSTS hosts get a <c>ghosts.pool</c>: the id of the scenario's one group of simulated users, when it has exactly one.</item>
 /// <item><b>DNS and TLS:</b> each service address' domain, hosted round robin on GraySpace's DNS hosting servers;
 /// an A record per named address and MX for mail; a certificate for each public website and remote access.</item>
 /// </list>
@@ -439,7 +443,7 @@ public static partial class EnclaveDrafter
             ["ad-dc.realm"] = $"{slug}.internal",
             ["ad-dc.domain"] = (WorldParser.SlugOf(slug, 15).Replace("-", "") is { Length: > 0 } nb ? nb : "CORP").ToUpperInvariant(),
             ["ad-dc.admin_password"] = Secret(slug),
-            ["ghosts-client.client_url"] = ghosts.ClientUrl,
+            ["ghosts-client.client_url"] = string.IsNullOrWhiteSpace(ghosts.ClientUrl) ? null : ghosts.ClientUrl,
             ["ghosts-client.api_url"] = ghosts.ApiUrl
         };
         foreach (var role in hosts.SelectMany(h => (h["roles"] as JsonArray ?? []).Select(r => (string?)r)).OfType<string>().Distinct().Order().ToList())
@@ -598,6 +602,7 @@ public static partial class EnclaveDrafter
         var chronicleId = Text(doc["slug"]) ?? (string?)current["slug"] ?? "scenario";
         var org = FriendlyOrganization(doc);
         var orgTag = Initials(org);
+        var onlyGroup = net["people"] is JsonObject people && People.Read(people).Groups is { Count: 1 } groups ? groups[0].Id : null;
 
         // ---- Sites ----
         var segments = segmentLines.Select(l => Split(l)).Where(s => s.Name.Length > 0).ToList();
@@ -717,8 +722,9 @@ public static partial class EnclaveDrafter
                 image = desktop;
             var hostRoles = RolesFor(roleText, image);
             var labels = new JsonObject { ["chronicle.of"] = h.Id, ["chronicle.id"] = chronicleId };
+            // The one group the scenario has sits at every simulated user's machine; with several, nothing says which sits where.
             if (hostRoles.Any(r => (string?)r == "ghosts-client"))
-                labels["ghosts.pool"] = orgTag is null ? h.Hostname.TrimEnd("0123456789".ToCharArray()) : $"{orgTag}-{h.Hostname.TrimEnd("0123456789".ToCharArray()).TrimEnd('-')}";
+                labels["ghosts.pool"] = onlyGroup ?? (orgTag is null ? h.Hostname.TrimEnd("0123456789".ToCharArray()) : $"{orgTag}-{h.Hostname.TrimEnd("0123456789".ToCharArray()).TrimEnd('-')}");
             var host = new JsonObject
             {
                 ["name"] = h.Hostname,
@@ -832,7 +838,7 @@ public static partial class EnclaveDrafter
         if (usedRoles.Contains("mail"))
         {
             var mailDomain = services.Where(s => s.ServiceType == "Email" && s.Address is not null).Select(s => Registrable(s.Address!)).FirstOrDefault(x => x is not null) ?? domainNames.FirstOrDefault();
-            var users = new JsonArray(WorldParser.Personas(Lines(net["personas"]), []).Select(p => Mailbox(p.Name)).OfType<string>().Distinct()
+            var users = new JsonArray(NamedPeople(net).Select(Mailbox).OfType<string>().Distinct()
                 .Select(u => (JsonNode)new JsonObject { ["name"] = u, ["password"] = secret }).ToArray());
             var mail = new JsonObject { ["users"] = users };
             if (mailDomain is not null)
@@ -842,7 +848,12 @@ public static partial class EnclaveDrafter
         if (usedRoles.Contains("web") && org is not null)
             roleVars["web"] = new JsonObject { ["site_title"] = org };
         if (usedRoles.Contains("ghosts-client"))
-            roleVars["ghosts-client"] = new JsonObject { ["client_url"] = options.Ghosts.ClientUrl, ["api_url"] = options.Ghosts.ApiUrl };
+        {
+            var ghostsClient = new JsonObject { ["api_url"] = options.Ghosts.ApiUrl };
+            if (!string.IsNullOrWhiteSpace(options.Ghosts.ClientUrl))
+                ghostsClient["client_url"] = options.Ghosts.ClientUrl;
+            roleVars["ghosts-client"] = ghostsClient;
+        }
 
         var drafted = new JsonObject
         {
@@ -897,6 +908,10 @@ public static partial class EnclaveDrafter
         var line = Regex.Replace(new string(text.Select(c => char.IsControl(c) ? ' ' : c).ToArray()), @"\s+", " ").Trim();
         return line.Length > limit ? line[..limit].TrimEnd() : line;
     }
+
+    /// <summary>The names of the scenario's named simulated users, from its people answer or an older scenario's lines.</summary>
+    private static IEnumerable<string> NamedPeople(JsonObject net) =>
+        (net["people"] is JsonObject people ? People.Read(people) : People.Read(new JsonArray(Lines(net["personas"]).Select(l => (JsonNode)l).ToArray()))).Named.Select(p => p.Name);
 
     private static readonly HashSet<string> SystemAccounts =
         ["root", "daemon", "bin", "sys", "mail", "postfix", "dovecot", "nobody", "www-data", "ubuntu", "debian", "sshd", "postmaster", "admin", "administrator", "syslog", "games", "man", "news", "backup", "proxy", "list"];

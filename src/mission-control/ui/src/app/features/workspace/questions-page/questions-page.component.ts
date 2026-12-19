@@ -28,6 +28,12 @@ export class QuestionsPageComponent {
     return stage ? stage.questions.filter(q => this.store.answers().has(q.id)).length : 0;
   });
 
+  /** The scenario's organizations by name ("Harrow Port Authority: friendly" is Harrow Port Authority), for a people answer's employers. */
+  protected readonly organizations = computed(() => {
+    const value = this.store.answer('organizations')?.value;
+    return (Array.isArray(value) ? value : []).filter((v): v is string => typeof v === 'string').map(v => v.split(':')[0].trim()).filter(v => v.length > 0);
+  });
+
   protected save(questionId: string, value: AnswerValue): void {
     this.api.answer(this.store.scenarioId(), questionId, value).subscribe({
       next: () => this.store.refresh(),

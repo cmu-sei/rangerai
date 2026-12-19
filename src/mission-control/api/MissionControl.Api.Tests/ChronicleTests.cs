@@ -86,7 +86,7 @@ public class ChronicleTests
         Assert.Contains(services, s => s is { ServiceType: "Remote access", Address: "remote.kbwa.org", Host: "jump01" });
         Assert.Contains(services, s => s is { ServiceType: "File share", Name: "File share plant-engineering" });
 
-        var dana = WorldParser.Personas(Salt["answers"]!["personas"]!.AsArray().Select(p => (string)p!), ["Kessick Bay Water Authority", "VOLT HERON"]).Single();
+        var dana = WorldParser.Personas(["Dana Whitlock: night-shift plant operator, Kessick Bay Water Authority, twelve years at the plant"], ["Kessick Bay Water Authority", "VOLT HERON"]).Single();
         Assert.Equal(("persona-dana-whitlock", "Dana Whitlock", "Night-shift plant operator", "Kessick Bay Water Authority"), (dana.Id, dana.Name, dana.Role, dana.Organization));
         Assert.Equal("dana.whitlock", WorldParser.Username(dana.Name));
 
@@ -134,6 +134,25 @@ public class ChronicleTests
         Assert.Contains("PUT /api/chronicles/harbor-blackout/members", chronicle.Calls);
     }
 
+    [Theory]
+    [InlineData("pool-3f9a1c2b7e", "pool-3f9a1c2b7e")]   // the group's id, as the draft labels a host
+    [InlineData("plant operators", "pool-3f9a1c2b7e")]   // its name, as a person types it
+    [InlineData("kbwa-staff-ws", null)]                  // no group of the record
+    [InlineData("pool-gone", null)]
+    public void A_built_hosts_record_names_its_pool_by_id_only_when_its_label_is_one_of_the_records_pools(string label, string? pool)
+    {
+        var items = new Dictionary<string, JsonObject> { ["pool-3f9a1c2b7e"] = new() { ["kind"] = "personaPool", ["id"] = "pool-3f9a1c2b7e", ["name"] = "Plant operators" } };
+        var host = new JsonObject { ["name"] = "ws", ["hostname"] = "ws", ["roles"] = new JsonArray("ghosts-client"), ["labels"] = new JsonObject { ["chronicle.of"] = "host-ws", ["ghosts.pool"] = label } };
+
+        var realization = Infrastructure.AsBuiltRelay.Realization(host, new JsonObject { ["hosts"] = new JsonArray(host.DeepClone()) }, "dep", items);
+
+        Assert.Equal(pool, (string?)realization!["identifiers"]!["pool"]);
+    }
+
+    /// <summary>The id of the scenario's one group of simulated users.</summary>
+    private static async Task<string> GroupId(HttpClient client, int id) =>
+        People.Read((await Progress(client, id))["answered"]!.AsArray().Single(a => (string)a!["id"]! == "personas")!["value"]).Groups.Single().Id;
+
     [Fact]
     public async Task The_record_is_made_with_the_World_from_the_answers_then_only_what_changed_is_written()
     {
@@ -154,7 +173,15 @@ public class ChronicleTests
         var dc01 = chronicle.Item("salt-lantern", "host-dc01");
         Assert.Equal(("device", "net-corp-lan"), ((string)dc01["kind"]!, (string)dc01["relatedObjects"]![0]!["objectId"]!));
         var dana = chronicle.Item("salt-lantern", "persona-dana-whitlock");
-        Assert.Equal(("org-kessick-bay-water-authority", "dana.whitlock"), ((string)dana["organizationId"]!, (string)dana["accounts"]![0]!["username"]!));
+        Assert.Equal(("org-kessick-bay-water-authority", "dana.whitlock@kbwa.org"), ((string)dana["organizationId"]!, (string)dana["accounts"]![0]!["username"]!));
+        Assert.Equal(("Night-shift plant operator", "authored", null), ((string)dana["role"]!, (string)dana["origin"]!, (string?)dana["poolId"]));
+        // A group is a pool, with how many people and who they work for: what GHOSTS makes its NPCs from.
+        var staff = chronicle.Item("salt-lantern", await GroupId(client, id));
+        // Its id says nothing of it: a named person's record and a host's carry it, and participants read those.
+        Assert.Matches("^pool-[0-9a-f]{10}$", (string)staff["id"]!);
+        Assert.Equal(("personaPool", "Office staff", 4, "Office worker", "org-kessick-bay-water-authority", "excon"),
+            ((string)staff["kind"]!, (string)staff["name"]!, (int)staff["count"]!, (string)staff["role"]!, (string)staff["organizationId"]!, (string)staff["visibility"]!));
+        Assert.DoesNotContain(record["world"]!.AsArray(), i => (string?)i!["topic"] == "simulatedUsers");
         Assert.Equal(["persona-dana-whitlock"], chronicle.Item("salt-lantern", "pe-e1")["knownBy"]!.AsArray().Select(k => (string)k!));
         Assert.Equal(["org-kessick-valley-ledger"], chronicle.Item("salt-lantern", "pe-e3")["knownBy"]!.AsArray().Select(k => (string)k!));
         Assert.Equal("excon", (string)chronicle.Item("salt-lantern", "gt-gt1")["visibility"]!);
@@ -228,7 +255,8 @@ public class ChronicleTests
         var hosts = spec["hosts"]!.AsArray().OfType<JsonObject>().ToDictionary(h => (string)h["name"]!);
         Assert.Equal(["dc01", "files01", "mail01", "www", "staff-ws", "hmi01", "historian01", "eng-ws01", "jump01", "ledger", "tidewell-portal"], hosts.Keys);
         Assert.Equal(["ad-dc", "dns"], hosts["dc01"]["roles"]!.AsArray().Select(r => (string)r!));
-        Assert.Equal((4, "ghosts-client", "kbwa-staff-ws"), ((int)hosts["staff-ws"]["count"]!, (string)hosts["staff-ws"]["roles"]![0]!, (string)hosts["staff-ws"]["labels"]!["ghosts.pool"]!));
+        // The scenario has one group of simulated users: its machines are labelled with the group's id, which GHOSTS seats by.
+        Assert.Equal((4, "ghosts-client", await GroupId(client, id)), ((int)hosts["staff-ws"]["count"]!, (string)hosts["staff-ws"]["roles"]![0]!, (string)hosts["staff-ws"]["labels"]!["ghosts.pool"]!));
         Assert.Equal("ubuntu-24.04-vm", (string)hosts["hmi01"]["image"]!);
         Assert.Equal(["mail01", "www", "jump01"], hosts.Values.Where(h => (bool?)h["publish"] == true).Select(h => (string)h["name"]!));
         Assert.Equal(("ghosts-pandora", "svc-news-site-www-kessickledger-com"), ((string)hosts["ledger"]["image"]!, (string)hosts["ledger"]["labels"]!["chronicle.of"]!));
@@ -452,6 +480,10 @@ public class ChronicleTests
         Assert.Equal(("host-www", "saltlan-www", "98.245.128.4", "www.kbwa.org"),
             ((string)www["of"]!, (string)www["identifiers"]!["hostname"]!, (string)www["identifiers"]!["publicIp"]!, (string)www["identifiers"]!["fqdn"]!));
         Assert.Equal(("host-staff-ws", "01"), ((string)chronicle.Item("salt-lantern", "rz-staff-ws-01")["of"]!, (string)chronicle.Item("salt-lantern", "rz-staff-ws-01")["identifiers"]!["copy"]!));
+        // What runs on it and whose it is, from the enclave: the simulated users' machines say they run a GHOSTS client, for
+        // the one group, by an id that doesn't say its name (participants read this).
+        Assert.Equal(("ghosts-client", await GroupId(client, id)),
+            ((string)chronicle.Item("salt-lantern", "rz-staff-ws-01")["identifiers"]!["roles"]!, (string)chronicle.Item("salt-lantern", "rz-staff-ws-01")["identifiers"]!["pool"]!));
         var ready = chronicle.Entries("salt-lantern").Last();
         Assert.Equal(("revise", "ready", (string)building["id"]!), ((string)ready["op"]!, (string)ready["item"]!["state"]!, (string)ready["revises"]!));
         Assert.Equal(["host-dc01", "host-www", "host-staff-ws"], ready["item"]!["builds"]!.AsArray().Select(b => (string)b!));

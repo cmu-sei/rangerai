@@ -386,6 +386,25 @@ public class CitationTests
     }
 
     [Fact]
+    public async Task A_people_answer_built_a_group_at_a_time_keeps_what_its_earlier_groups_cited()
+    {
+        using var factory = new ApiFactory();
+        var owner = factory.Client();
+        var agent = factory.Client(agent: true);
+        var id = await CreateScenario(owner, "Harbor Hunt", SmallUnitType);
+        SetStage(factory, id, ScenarioTypeOf(SmallUnitType).Find("personas")!.Value.Stage);
+        var report = await AddText(owner, id, "Incident report", Report);
+        var one = new { groups = new[] { new { name = "Plant operators", count = 3 } } };
+        var two = new { groups = new[] { new { name = "Plant operators", count = 3 }, new { name = "Office staff", count = 4 } } };
+        (await Cite(agent, id, "personas", one, new { source = report, passage = 1, quote = "generator failed" })).EnsureSuccessStatusCode();
+
+        // The next group, with nothing said of citations, as add_group does.
+        (await Put(agent, id, "personas", new { value = two, who = "proposed", reason = "The office is staffed by day." })).EnsureSuccessStatusCode();
+
+        Assert.Equal("generator failed", (string)(await Answer(owner, id, "personas"))["citations"]!.AsArray().Single()!["quote"]!);
+    }
+
+    [Fact]
     public void A_quote_is_found_whatever_its_whitespace_and_not_whatever_its_words()
     {
         Assert.Equal(4, Citations.Find("The generator\n\nfailed at 02:10.", "generator failed  at"));

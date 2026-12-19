@@ -102,6 +102,91 @@ describe("ask_user", () => {
   });
 });
 
+describe("add_group and add_person", () => {
+  it("add one group or person per call to what is there, as a proposed answer", async () => {
+    api.stage = 1;
+
+    const staff = await run("add_group", { questionId: "p", name: "Office staff", count: 4, role: "office worker", reason: "They fill the office." });
+    const dana = await run("add_person", { questionId: "p", name: "Dana Whitlock", group: "Office staff", reason: "She reports the readings." });
+
+    expect(staff.isError).toBeFalsy();
+    expect(text(staff)).toBe('Added the group "Office staff" (4) to p: 1 group now.');
+    expect(text(dana)).toBe("Added Dana Whitlock to p: 1 named person now.");
+    expect(api.answers.get("p")).toMatchObject({
+      value: { groups: [{ name: "Office staff", count: 4, role: "office worker" }], named: [{ name: "Dana Whitlock", group: "Office staff" }] },
+      who: "proposed", reason: "She reports the readings.",
+    });
+  });
+
+  it("keep the sentence an older scenario has for its groups until the last group made from it clears it", async () => {
+    api.stage = 1;
+    api.answers.set("p", { id: "p", stage: 1, value: { groups: [], named: [{ id: "persona-dana", name: "Dana" }], unstructured: "Four office staff and two guards." },
+      who: "proposed", by: "agent", via: "agent", time: "t" });
+
+    await run("add_group", { questionId: "p", name: "Office staff", count: 4, reason: "From the sentence." });
+    expect((api.answers.get("p")!.value as any).unstructured).toBe("Four office staff and two guards.");
+
+    await run("add_group", { questionId: "p", name: "Guards", count: 2, clearSentence: true, reason: "From the sentence." });
+    const value = api.answers.get("p")!.value as any;
+    expect(value.unstructured).toBeUndefined();
+    expect(value.groups.map((g: any) => g.name)).toEqual(["Office staff", "Guards"]);
+    expect(value.named).toEqual([{ id: "persona-dana", name: "Dana" }]);
+  });
+
+  it("on an answer the designer stated, propose the change, each proposal holding what was added before it", async () => {
+    api.stage = 1;
+    api.answers.set("p", { id: "p", stage: 1, value: { groups: [], named: [{ id: "persona-dana", name: "Dana" }], unstructured: "Four office staff and two guards." },
+      who: "stated", by: "dev", via: "person", time: "t" });
+
+    const staff = await run("add_group", { questionId: "p", name: "Office staff", count: 4, reason: "From the sentence." });
+    const guards = await run("add_group", { questionId: "p", name: "Guards", count: 2, clearSentence: true, reason: "From the sentence." });
+
+    expect(staff.isError).toBeFalsy();
+    expect(text(guards)).toContain("proposal P-2");
+    expect((api.answers.get("p")!.value as any).groups).toEqual([]);   // the designer's, until they apply it
+    expect(api.made.map(p => (p.after as any).groups.map((g: any) => g.name))).toEqual([["Office staff"], ["Office staff", "Guards"]]);
+    expect((api.made[1].after as any).unstructured).toBeUndefined();
+    expect((api.made[1].after as any).named).toEqual([{ id: "persona-dana", name: "Dana" }]);
+  });
+
+  it("add to the answer as it is once the proposal was discarded or the designer changed the answer", async () => {
+    api.stage = 1;
+    const stated = (value: unknown) => api.answers.set("p", { id: "p", stage: 1, value, who: "stated", by: "dev", via: "person", time: "t" });
+    stated({ groups: [], named: [] });
+    await run("add_group", { questionId: "p", name: "Office staff", count: 4, reason: "r" });
+
+    // The owner discards it and asks for another.
+    api.made[0].status = "discarded";
+    await run("add_group", { questionId: "p", name: "Guards", count: 2, reason: "r" });
+    expect((api.made[1].after as any).groups.map((g: any) => g.name)).toEqual(["Guards"]);
+
+    // The designer edits the answer while that one waits.
+    stated({ groups: [{ id: "pool-1", name: "Security", count: 3 }], named: [] });
+    await run("add_person", { questionId: "p", name: "Sam", reason: "r" });
+    expect(api.made[2].after).toMatchObject({ groups: [{ name: "Security" }], named: [{ name: "Sam" }] });
+  });
+
+  it("ask_user refuses a people question: a card can't hold groups and named people", async () => {
+    api.stage = 1;
+
+    const asked = await run("ask_user", { questionId: "p", question: "Who is on the network?", alternatives: ["Four office staff", "Nobody"] });
+
+    expect(asked.details.code).toBe("NOT_A_CARD");
+    expect(text(asked)).toContain("add_group");
+  });
+
+  it("refuse a question that isn't about people, and record_answers sends a people question their way", async () => {
+    api.stage = 1;
+
+    const list = await run("add_group", { questionId: "c", name: "Office staff", count: 4, reason: "r" });
+    const all = await run("record_answers", { answers: [{ questionId: "p", value: "Four office staff", reason: "r" }] });
+
+    expect(list.details.code).toBe("NOT_PEOPLE");
+    expect(text(all)).toContain("USE_ADD_GROUP");
+    expect(api.answers.size).toBe(0);
+  });
+});
+
 describe("add_event", () => {
   const phish = { title: "Phishing email reaches the billing clerk", offset: "00:05", channel: "Email", to: ["Billing staff"], objectiveIds: ["O1"] };
 
@@ -597,9 +682,9 @@ describe("the other tools", () => {
     expect(text(result)).toContain("Stage 1 is open");
   });
 
-  it("offers no tool beyond the eleven", () => {
+  it("offers no tool beyond the thirteen", () => {
     expect(createTools(ctx).map(t => t.name).sort()).toEqual(
-      ["add_event", "advance_stage", "ask_user", "draft", "get_progress", "lookup_technique", "mark_not_applicable", "propose_change", "record_answer",
+      ["add_event", "add_group", "add_person", "advance_stage", "ask_user", "draft", "get_progress", "lookup_technique", "mark_not_applicable", "propose_change", "record_answer",
         "record_answers", "search_sources"]);
   });
 });
